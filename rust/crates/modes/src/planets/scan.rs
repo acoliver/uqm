@@ -201,7 +201,7 @@ mod tests {
                 let mut story = StoryState::new();
                 story.set_flag(StoryKey::MOONBASE_DESTROYED, moonbase_destroyed);
                 story.set_flag(StoryKey::FOUND_PLUTO_SPATHI, found_pluto_spathi);
-                let before = *story.as_bytes();
+                let before = story.packed();
                 with_empty(|system| {
                     let seed = system.rng.seed();
                     let story_view: &dyn Story = &story;
@@ -243,7 +243,7 @@ mod tests {
                     );
                     assert_eq!(system.rng.seed(), seed);
                 });
-                assert_eq!(story.as_bytes(), &before);
+                assert_eq!(story.packed(), before);
             }
         }
     }

@@ -113,7 +113,7 @@ impl Observer for DispatchObserver {
                     assert!(solar.in_orbit);
                     assert_eq!(solar.selected, Some(Body::Planet(0)));
                     assert_eq!(
-                        cx.kernel.last_activity,
+                        cx.world.last_activity,
                         uqm_engine::world::activity::activity_flags::CHECK_LOAD
                     );
                     None
@@ -251,7 +251,7 @@ fn missing_brainbox_dispatch() -> (SisState, SisState, SisState, PlanetSideSnaps
     game.world.data.game.in_orbit = 1;
     game.world.data.game.ship_facing = 1;
     game.world.set_activity(4);
-    game.kernel.last_activity = uqm_engine::world::activity::activity_flags::CHECK_LOAD;
+    game.world.last_activity = uqm_engine::world::activity::activity_flags::CHECK_LOAD;
     let mut battle = uqm_engine::battle::Battle::new();
     let mut cx = Cx::new(
         &mut battle,
