@@ -219,8 +219,7 @@ mod tests {
         if !uqm_engine::test_support::native_process::own_graphics_process("front_end::gameopt::naming::tests::owned_name_renderers_measure_and_draw_without_published_campaign_owners") { return; }
         use uqm_engine::graphics::{context::ContextLease, drawable::ContextFrame};
         use uqm_engine::test_support::campaign_display::CampaignDisplay;
-        use uqm_engine::Game;
-        let mut game = Game::new();
+        let mut game = crate::test_support::native_game();
         let display = CampaignDisplay::install(&mut game)
             .unwrap_or_else(|error| panic!("naming display: {error}"));
         game.kernel.space_context = game.kernel.status_context;

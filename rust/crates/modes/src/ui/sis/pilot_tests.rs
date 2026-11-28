@@ -3,7 +3,6 @@ use uqm_engine::graphics::{
     drawable::ContextFrame, geometry::Color, geometry::Point, geometry::TextAlign,
 };
 use uqm_engine::test_support::campaign_display::CampaignDisplay;
-use uqm_engine::Game;
 
 #[test]
 #[serial_test::serial]
@@ -14,7 +13,7 @@ fn pilot_uses_the_retained_panel_and_preserves_phase_across_reset() {
     )) {
         return;
     }
-    let mut game = Game::new();
+    let mut game = crate::test_support::native_game();
     let display = CampaignDisplay::install(&mut game)
         .unwrap_or_else(|error| panic!("pilot display fixture: {error}"));
     game.world.data.game.autopilot.x = 0;

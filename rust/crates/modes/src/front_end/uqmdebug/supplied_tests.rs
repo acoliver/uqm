@@ -245,7 +245,7 @@ fn debug_key_uses_the_supplied_rng_and_real_status_resources() {
     }
     use uqm_engine::battle::{frames::FrameSelection, link_queue::ShipPickerResources};
     use uqm_engine::graphics::{drawable::ContextFrame, drawable::LoadedDrawable};
-    let mut game = uqm_engine::Game::new();
+    let mut game = crate::test_support::native_game();
     game.world.story = Some(StoryState::new());
     game.world.set_activity(IN_INTERPLANETARY);
     let display =
@@ -311,7 +311,7 @@ fn event_skip_uses_the_supplied_calendar_and_dispatches_equal_date_events() {
         return;
     }
     use uqm_engine::graphics::drawable::ContextFrame;
-    let mut game = uqm_engine::Game::new();
+    let mut game = crate::test_support::native_game();
     game.world.story = Some(StoryState::new());
     game.world.set_activity(IN_INTERPLANETARY);
     game.world.clock.init();

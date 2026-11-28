@@ -416,8 +416,7 @@ mod tests {
         if !uqm_engine::test_support::native_process::own_graphics_process("ui::sis::gauges::tests::owned_gauges_and_border_draw_without_publishing_campaign_state") { return; }
         use uqm_engine::graphics::drawable::LoadedDrawable;
         use uqm_engine::test_support::campaign_display::CampaignDisplay;
-        use uqm_engine::Game;
-        let mut game = Game::new();
+        let mut game = crate::test_support::native_game();
         let display = CampaignDisplay::install(&mut game)
             .unwrap_or_else(|error| panic!("gauge fixture: {error}"));
         game.kernel

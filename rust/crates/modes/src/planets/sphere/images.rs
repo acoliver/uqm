@@ -61,7 +61,7 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn orbit_images_release_in_the_original_teardown_order() {
-        let mut game = uqm_engine::Game::new();
+        let mut game = crate::test_support::native_game();
         let display =
             uqm_engine::test_support::campaign_display::CampaignDisplay::install(&mut game)
                 .unwrap();

@@ -5,6 +5,10 @@
 pub mod battle;
 pub mod comm;
 pub mod front_end;
+pub mod input;
+
+#[cfg(test)]
+pub(crate) mod test_support;
 pub mod mainloop {
     pub mod restart_menu;
 }

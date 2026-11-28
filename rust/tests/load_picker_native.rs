@@ -5,13 +5,11 @@ mod battle_context;
 use uqm_engine::input_port::frames::Target;
 use uqm_engine::save::slots::SlotPreview;
 use uqm_modes::front_end::gameopt::{picker_action, PickerAction};
+use uqm_modes::input::{flush_input, update_input_state};
 use uqm_rust::{
-    mainloop::{
-        input_abi::{flush_input, update_input_state},
-        restart_menu::{
-            do_restart::{do_restart_frame, DoRestartState},
-            restart_ops::{RestartHost, RestartMenu, RestartMenuOps},
-        },
+    mainloop::restart_menu::{
+        do_restart::{do_restart_frame, DoRestartState},
+        restart_ops::{RestartHost, RestartMenu, RestartMenuOps},
     },
     savegame::live::load::load_game_descriptions,
     savegame::{decode_save, SaveSlots},

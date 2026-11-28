@@ -1,4 +1,7 @@
 #![forbid(unsafe_code)]
+#[path = "support/native_game.rs"]
+mod native_game;
+
 use uqm_engine as engine;
 use uqm_engine::battle::Battle;
 use uqm_engine::battle::Cx;
@@ -17,7 +20,7 @@ fn missing_player_font_aborts_resource_admission() -> Result<(), Box<dyn std::er
     if !native_process::own_graphics_process("missing_player_font_aborts_resource_admission") {
         return Ok(());
     }
-    let mut game = Game::new();
+    let mut game = native_game::game();
     let display = campaign_display_test::CampaignDisplay::install(&mut game)?;
     game.kernel.space_context = game.kernel.status_context;
     let space = graphics::context::ContextLease::require(game.kernel.space_context);
@@ -137,7 +140,7 @@ fn live_callbacks_keep_the_supplied_session_and_phrase_owner(
     ) {
         return Ok(());
     }
-    let mut game = Game::new();
+    let mut game = native_game::game();
     let mut result = Ok(());
     let display = campaign_display_test::CampaignDisplay::install_prepared(
         &mut game,
@@ -147,12 +150,6 @@ fn live_callbacks_keep_the_supplied_session_and_phrase_owner(
                 game.kernel.space_context = game.kernel.status_context;
                 game.kernel.radar_context = game.kernel.status_context;
                 game.kernel.screen_context = game.kernel.status_context;
-                let runtime = uqm_rust::mainloop::input_abi::NativeInputRuntime::new(
-                    None,
-                    Default::default(),
-                    game.kernel.configuration.clone(),
-                );
-                game.kernel.install_input_runtime(std::rc::Rc::new(runtime));
                 game.kernel.activity_frame = game.kernel.screen;
                 game.kernel.star_con_font = game.kernel.tiny_font;
                 let frames = graphics::drawable::LoadedDrawable::create(8, 1, 1, 100)

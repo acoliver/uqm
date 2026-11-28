@@ -258,9 +258,9 @@ fn missing_brainbox_dispatch() -> (SisState, SisState, SisState, PlanetSideSnaps
     let calls = parent_calls.clone();
     runtime
         .input()
-        .replace_callback(Some(uqm_engine::input::InputFrameHook::new(move |_, _| {
+        .install_callback(uqm_engine::input::InputFrameHook::new(move |_, _| {
             calls.set(calls.get() + 1)
-        })));
+        }));
     let mut observer = DispatchObserver::default();
     uqm_modes::planets::solarsys::lifecycle::run_explore_solar_sys(
         &mut cx,
@@ -275,7 +275,7 @@ fn missing_brainbox_dispatch() -> (SisState, SisState, SisState, PlanetSideSnaps
         .unwrap_or_else(|| panic!("resident input owner restored after trip failure"))
         .call(&mut |_| {}, runtime.input().controls());
     assert_eq!(parent_calls.get(), before + 1, "route={:?}", observer.route);
-    runtime.input().replace_callback(None);
+    runtime.input().clear_callback();
     let after = cx.world.data.flagship;
     assert_eq!(observer.admissions, 1, "route={:?}", observer.route);
     assert_eq!(

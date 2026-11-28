@@ -36,4 +36,5 @@ pub mod solarsys;
 
 pub mod pstarmap;
 
+#[cfg(test)]
 mod callback_scope;

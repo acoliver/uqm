@@ -13,7 +13,7 @@ pub(super) fn with_display(
     if !uqm_engine::test_support::native_process::own_graphics_process(name) {
         return;
     }
-    let mut game = uqm_engine::Game::new();
+    let mut game = crate::test_support::native_game();
     let fixture = uqm_engine::test_support::campaign_display::CampaignDisplay::install_prepared(
         &mut game,
         |_| {},

@@ -120,8 +120,7 @@ mod tests {
         context: ContextLease,
     }
 
-    fn fixture() -> Fixture {
-        let mut game = Game::new();
+    fn fixture(mut game: Game) -> Fixture {
         let mut heading = None;
         let display =
             uqm_engine::test_support::campaign_display::CampaignDisplay::install_with_resources(
@@ -158,7 +157,7 @@ mod tests {
             icons,
             canvas,
             context,
-        } = fixture();
+        } = fixture(crate::test_support::native_game());
         let cargo = super::display::CargoDisplay::new(&game.kernel);
         drop((icons, heading));
         let mut other = uqm_engine::Game::new();
@@ -261,7 +260,7 @@ mod tests {
             icons,
             canvas,
             context,
-        } = fixture();
+        } = fixture(Game::new());
         let flagship = &mut game.world.data.flagship;
         for slots in [
             &mut flagship.drive_slots[..],

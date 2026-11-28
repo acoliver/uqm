@@ -1,7 +1,7 @@
-//! The application implementation of the kernel's typed input port.
+//! Native admission and pacing shared by application and fixture composition.
 
+use super::frame::{notify_present, PresentationBoundary};
 use super::live::*;
-use crate::mainloop::input_frame::{notify_present, PresentationBoundary};
 
 fn run_loop(reset: bool, step: &mut InputLoop<'_, '_, '_, '_>) {
     let controls = step.input;
@@ -17,7 +17,7 @@ fn run_loop(reset: bool, step: &mut InputLoop<'_, '_, '_, '_>) {
             step.cx
                 .world
                 .activity_control()
-                .raise_flags(crate::mainloop::types::activity_flags::CHECK_ABORT);
+                .raise_flags(uqm_engine::world::activity::activity_flags::CHECK_ABORT);
             break;
         }
         super::yield_input_loop(|| {
@@ -69,7 +69,7 @@ struct InputLoop<'a, 'b, 'c, 'd> {
     io: &'a mut uqm_engine::observe::Io<'c>,
     frame: &'a mut (dyn uqm_engine::input::Frame + 'd),
     input: &'a uqm_engine::input::InputSession,
-    automation: Option<&'a crate::automation::AutomationObserver>,
+    automation: Option<&'a dyn InputObserver>,
     present: fn(PresentationBoundary),
 }
 
@@ -88,7 +88,7 @@ impl InputLoop<'_, '_, '_, '_> {
         if flags & (first | second) != 0 {
             if let Some(bank) = self.cx.kernel.menu_sound_bank() {
                 let index = u16::from(flags & second != 0);
-                uqm_modes::ui::settings::play_loaded_sound(
+                crate::ui::settings::play_loaded_sound(
                     self.cx.world,
                     &bank.clip(index),
                     0,
@@ -120,15 +120,20 @@ impl InputLoop<'_, '_, '_, '_> {
     }
 }
 
+pub trait InputObserver {
+    fn observer(self: std::sync::Arc<Self>) -> Box<dyn uqm_engine::observe::Observer>;
+    fn complete_save_capture(&self, cx: &mut uqm_engine::battle::Cx<'_>);
+}
+
 pub struct NativeInputRuntime {
-    observer: Option<std::sync::Arc<crate::automation::AutomationObserver>>,
+    observer: Option<std::sync::Arc<dyn InputObserver>>,
     input: uqm_engine::input::InputSession,
     present: fn(PresentationBoundary),
 }
 
 impl NativeInputRuntime {
     pub fn new(
-        observer: Option<std::sync::Arc<crate::automation::AutomationObserver>>,
+        observer: Option<std::sync::Arc<dyn InputObserver>>,
         controls: uqm_engine::input::InputControls,
         configuration: uqm_engine::configuration::Configuration,
     ) -> Self {
@@ -155,7 +160,7 @@ impl uqm_engine::input::InputRuntime for NativeInputRuntime {
 
     fn observer(&self) -> Box<dyn uqm_engine::observe::Observer> {
         match &self.observer {
-            Some(observer) => Box::new(crate::automation::observer::Handle(observer.clone())),
+            Some(observer) => observer.clone().observer(),
             None => Box::new(uqm_engine::observe::Unobserved),
         }
     }

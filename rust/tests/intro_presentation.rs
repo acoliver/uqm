@@ -8,7 +8,7 @@ use uqm_engine::graphics::state::{draw_on_screen, fade_screen};
 use uqm_engine::graphics::{dcq::Screen, geometry::Extent, geometry::Point, geometry::Rect};
 use uqm_engine::test_support::native_probe::register_rect;
 use uqm_engine::video::{decoder::DukVideoDecoder, legacy::LoadedVideo, DUCK_FPS};
-use uqm_rust::mainloop::input_frame::{notify_present, PresentationBoundary};
+use uqm_modes::input::frame::{notify_present, PresentationBoundary};
 
 /// The last frame the window presented, read back by the display.
 #[derive(Clone, Default)]

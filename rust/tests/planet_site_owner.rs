@@ -1,5 +1,8 @@
 //! Retained contact capabilities mutate the supplied campaign, without a published owner.
 #![forbid(unsafe_code)]
+#[path = "support/native_game.rs"]
+mod native_game;
+
 use uqm_engine::species::ship;
 use uqm_engine::{
     battle::{Battle, Cx},
@@ -25,7 +28,7 @@ use uqm_modes::planets::{
 };
 
 fn campaign() -> Game {
-    let mut game = Game::new();
+    let mut game = native_game::game();
     uqm_engine::state::ffi::rust_init_game_state(&mut game.world);
     {
         let mut fleets = game.world.avail_races();

@@ -4,7 +4,7 @@
 mod battle_context;
 use std::cell::RefCell;
 use uqm_engine::observe::{CheckpointView, Injected, InputView, Io, Observer, Presented};
-use uqm_rust::mainloop::input_frame::PresentationBoundary;
+use uqm_modes::input::frame::PresentationBoundary;
 
 thread_local! { static EVENTS: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) }; }
 fn event(value: &'static str) {

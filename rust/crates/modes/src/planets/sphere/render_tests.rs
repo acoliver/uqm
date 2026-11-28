@@ -6,7 +6,7 @@ use uqm_engine::graphics::{
 #[test]
 #[serial_test::serial]
 fn retained_pixels_preserve_row_padding_and_survive_owner_release() {
-    let mut game = uqm_engine::Game::new();
+    let mut game = crate::test_support::native_game();
     let display =
         uqm_engine::test_support::campaign_display::CampaignDisplay::install(&mut game).unwrap();
     {
@@ -63,7 +63,7 @@ fn real_rotation_and_zoom_compile_in_the_library_test_target() {
 #[serial_test::serial]
 fn generated_shield_and_rotating_frames_use_the_supplied_owners() {
     use uqm_engine::graphics::{geometry::DrawMode, geometry::Extent, geometry::Rect};
-    let mut game = uqm_engine::Game::new();
+    let mut game = crate::test_support::native_game();
     let display =
         uqm_engine::test_support::campaign_display::CampaignDisplay::install(&mut game).unwrap();
     {
@@ -180,7 +180,7 @@ fn generated_shield_and_rotating_frames_use_the_supplied_owners() {
 #[serial_test::serial]
 fn normalized_definition_frames_keep_pixels_hotspots_and_release_authority() {
     use uqm_engine::graphics::surface::CapturedSurface;
-    let mut game = uqm_engine::Game::new();
+    let mut game = crate::test_support::native_game();
     let display =
         uqm_engine::test_support::campaign_display::CampaignDisplay::install(&mut game).unwrap();
     {

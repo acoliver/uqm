@@ -21,24 +21,19 @@ impl Application {
     }
 
     pub fn install_input(&mut self, input: uqm_engine::input::InputControls) {
-        let runtime = crate::mainloop::input_abi::NativeInputRuntime::new(
-            self.observer().cloned(),
+        uqm_modes::input::install(
+            &mut self.game.kernel,
             input,
-            self.game.kernel.configuration.clone(),
+            self.observer
+                .clone()
+                .map(|observer| observer as Arc<dyn uqm_modes::input::InputObserver>),
         );
-        uqm_modes::battle::services::install(&mut self.game.kernel);
-        self.game.kernel.install_options_menu(|cx, io| {
-            uqm_modes::front_end::gameopt::game_options(cx, io, None) != 0
-        });
         self.game
             .kernel
             .install_ship_lifecycle(uqm_engine::battle::services::ShipLifecycle {
                 init: crate::game_init::space_resources::init_battle_ships,
                 uninit: crate::game_init::space_resources::uninit_ships,
             });
-        self.game
-            .kernel
-            .install_input_runtime(std::rc::Rc::new(runtime));
     }
 
     pub fn observer(&self) -> Option<&Arc<crate::automation::AutomationObserver>> {
@@ -62,3 +57,12 @@ mod catalog_tests {
 }
 
 pub(crate) mod services;
+
+impl uqm_modes::input::InputObserver for crate::automation::AutomationObserver {
+    fn observer(self: Arc<Self>) -> Box<dyn uqm_engine::observe::Observer> {
+        Box::new(crate::automation::observer::Handle(self))
+    }
+    fn complete_save_capture(&self, cx: &mut uqm_engine::battle::Cx<'_>) {
+        self.complete_save_capture(cx);
+    }
+}

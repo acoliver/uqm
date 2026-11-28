@@ -5,7 +5,7 @@ use uqm_engine::species::ship::{YEHAT_REBEL_SHIP, YEHAT_SHIP};
 use uqm_engine::{
     battle::{Battle, Cx},
     clock::ARILOU_UMGAH_CHECK,
-    Game, StoryKey,
+    StoryKey,
 };
 
 #[test]
@@ -17,7 +17,7 @@ fn clock_adapters_schedule_and_dispatch_on_the_supplied_campaign() {
     )) {
         return;
     }
-    let mut game = Game::new();
+    let mut game = crate::test_support::native_game();
     let display =
         uqm_engine::test_support::campaign_display::CampaignDisplay::install(&mut game).unwrap();
     game.world.story = Some(uqm_engine::world::story::StoryState::new());

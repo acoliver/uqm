@@ -31,7 +31,7 @@ impl Drop for Installed {
     }
 }
 
-fn game(present: fn(uqm_rust::mainloop::input_frame::PresentationBoundary)) -> Game {
+fn game(present: fn(uqm_modes::input::frame::PresentationBoundary)) -> Game {
     let mut game = Game::new();
     uqm_modes::battle::services::install(&mut game.kernel);
     game.world.set_catalog(std::borrow::Cow::Borrowed(
@@ -39,23 +39,19 @@ fn game(present: fn(uqm_rust::mainloop::input_frame::PresentationBoundary)) -> G
     ));
     let configuration = game.kernel.configuration.clone();
     game.kernel.install_input_runtime(std::rc::Rc::new(
-        uqm_rust::mainloop::input_abi::NativeInputRuntime::new(
-            None,
-            Default::default(),
-            configuration,
-        )
-        .with_presentation(present),
+        uqm_modes::input::NativeInputRuntime::new(None, Default::default(), configuration)
+            .with_presentation(present),
     ));
     game
 }
 
 /// Run a test body against a fresh fixture game, serialized with every other body.
 pub fn run<R>(body: impl FnOnce(&uqm_engine::input::InputSession) -> R) -> R {
-    run_with_presentation(uqm_rust::mainloop::input_frame::notify_present, body)
+    run_with_presentation(uqm_modes::input::frame::notify_present, body)
 }
 
 pub fn run_with_presentation<R>(
-    present: fn(uqm_rust::mainloop::input_frame::PresentationBoundary),
+    present: fn(uqm_modes::input::frame::PresentationBoundary),
     body: impl FnOnce(&uqm_engine::input::InputSession) -> R,
 ) -> R {
     let _guard = SERIAL

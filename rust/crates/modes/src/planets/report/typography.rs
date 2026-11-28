@@ -57,7 +57,7 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn independent_report_owners_keep_snapshots_and_leases_live_after_clear() {
-        let mut game = uqm_engine::Game::new();
+        let mut game = crate::test_support::native_game();
         let first = ReportResources::default();
         let second = ReportResources::default();
         let display =

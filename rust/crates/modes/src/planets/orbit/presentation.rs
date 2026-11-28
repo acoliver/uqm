@@ -62,7 +62,7 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn independent_orbits_release_images_after_their_last_retained_frame() {
-        let mut game = uqm_engine::Game::new();
+        let mut game = crate::test_support::native_game();
         let display =
             uqm_engine::test_support::campaign_display::CampaignDisplay::install(&mut game)
                 .unwrap();

@@ -69,7 +69,7 @@ fn real_sis_and_menu_services_draw_with_retained_resources() {
     )) {
         return;
     }
-    let mut game = Game::new();
+    let mut game = crate::test_support::native_game();
     let display = CampaignDisplay::install(&mut game).unwrap();
     game.kernel.space_context = game.kernel.status_context;
     game.kernel.screen_context = game.kernel.status_context;
@@ -182,7 +182,7 @@ fn conversation_headers_use_the_campaign_display_resources() {
     )) {
         return;
     }
-    let mut game = Game::new();
+    let mut game = crate::test_support::native_game();
     let display = conversation_display::ConversationDisplay::install(&mut game).unwrap();
     let frames = LoadedDrawable::create(8, 64, 140, 100).unwrap();
     game.kernel.flag_stat_frame = frames.lease().frame(0).unwrap();

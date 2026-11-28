@@ -48,7 +48,7 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn ui_encounter_title_uses_ship_star_or_planet_from_the_supplied_world() {
-        let mut game = Game::new();
+        let mut game = crate::test_support::native_game();
         let display = campaign_display::CampaignDisplay::install(&mut game)
             .unwrap_or_else(|error| panic!("campaign panel fixture failed: {error}"));
         let context =
