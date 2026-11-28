@@ -6,6 +6,7 @@ pub mod batch;
 pub mod bbox;
 pub mod canvas;
 pub mod colormap;
+mod committed_frame;
 pub mod context;
 pub mod dcq;
 mod draw;

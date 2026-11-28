@@ -1,12 +1,15 @@
 //! Presenting the screens on the display, ported from sdl_common.c and
 //! sdl2_common.c (GPL-2.0-or-later).
-use super::canvas::Canvas;
-use super::dcq::{DrawCommand, Screen};
+use super::committed_frame::CommittedFrame;
+use super::dcq::DrawCommand;
 use super::geometry::Rect;
 use super::presentation_diagnostics::PresentationSample;
 use super::presented_frame::PresentedFrame;
 use super::state::{self, VideoMode, GFXFLAGS_FULLSCREEN};
-use crate::host::{Display, Layer, PresentFrame};
+use crate::host::Display;
+#[cfg(test)]
+#[path = "present_tests.rs"]
+mod callback_tests;
 
 /// Watches the frames the display shows (automation and replay capture).
 pub trait PresentObserver {
@@ -50,7 +53,27 @@ pub fn swap_buffers(redraw: Redraw) {
         return;
     }
     let fade = state::fade_amount();
-    let presented = state::with(|g| {
+    if let Some((mut presentation, committed)) = prepare_frame(redraw, fade) {
+        let frame = presentation
+            .display
+            .present(&committed.view(), &mut |count, samples| {
+                observer
+                    .as_mut()
+                    .and_then(|observer| observer.capture(count, samples))
+            });
+        state::with(|g| {
+            assert!(g.display.is_none(), "display replaced during presentation");
+            g.display = Some(presentation);
+        });
+        if let Some(observer) = observer.as_mut() {
+            observer.presented(frame);
+        }
+    }
+    restore_observer(observer);
+}
+
+fn prepare_frame(redraw: Redraw, fade: i32) -> Option<(Presentation, CommittedFrame)> {
+    state::with(|g| {
         let transition = g.transition_amount;
         let swap = &mut g.swap;
         let mut force = redraw as i32;
@@ -74,74 +97,17 @@ pub fn swap_buffers(redraw: Redraw) {
         swap.last_fade = fade;
         swap.last_transition = transition;
         let system_box = swap.system_box;
-        let Some(presentation) = g.display.as_mut() else {
-            return Some(None);
-        };
-        let layers = layers(
+        let presentation = g.display.take()?;
+        let frame = CommittedFrame::new(
             &g.screens,
-            (transition, g.transition_clip),
+            force,
+            transition,
+            g.transition_clip,
             fade,
             system_box,
         );
-        let frame = PresentFrame {
-            force_redraw: force,
-            transition,
-            fade,
-            layers,
-        };
-        Some(presentation.display.present(&frame, &mut |count, samples| {
-            observer
-                .as_mut()
-                .and_then(|observer| observer.capture(count, samples))
-        }))
-    });
-    if let (Some(frame), Some(observer)) = (presented, observer.as_mut()) {
-        observer.presented(frame);
-    }
-    restore_observer(observer);
-}
-
-/// The layers one presentation composes: the main screen, the transition
-/// screen while a transition runs, the fade colour, then the system box.
-fn layers(
-    screens: &[Canvas],
-    (transition, transition_clip): (i32, Rect),
-    fade: i32,
-    system_box: Option<Rect>,
-) -> Vec<Layer<'_>> {
-    let main = &screens[Screen::Main.index()];
-    let mut layers = vec![Layer::Screen {
-        screen: Screen::Main as i32,
-        canvas: main,
-        alpha: 255,
-        rect: None,
-    }];
-    if transition != 255 {
-        layers.push(Layer::Screen {
-            screen: Screen::Transition as i32,
-            canvas: &screens[Screen::Transition.index()],
-            alpha: (255 - transition) as u8,
-            rect: Some(transition_clip),
-        });
-    }
-    if fade != 255 {
-        layers.push(Layer::Color {
-            rgba: if fade < 255 {
-                [0, 0, 0, (255 - fade) as u8]
-            } else {
-                [255, 255, 255, (fade - 255) as u8]
-            },
-        });
-    }
-    if let Some(rect) = system_box {
-        layers.push(Layer::Screen {
-            screen: Screen::Main as i32,
-            canvas: main,
-            alpha: 255,
-            rect: Some(rect),
-        });
-    }
-    layers
+        Some((presentation, frame))
+    })
 }
 
 fn restore_observer(observer: Option<Box<dyn PresentObserver>>) {
@@ -278,6 +244,7 @@ pub fn supports_hardware_scaling() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::host::PresentFrame;
     use std::cell::RefCell;
     use std::rc::Rc;
 
