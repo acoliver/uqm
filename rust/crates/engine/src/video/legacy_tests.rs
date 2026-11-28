@@ -172,6 +172,60 @@ fn dropping_a_replaced_movie_keeps_the_replacement_playing() {
 }
 
 #[test]
+#[cfg(feature = "audio_heart")]
+fn reconfigure_screen_close_and_session_shutdown_stop_embedded_audio() {
+    in_child(
+        "video::legacy::tests::reconfigure_screen_close_and_session_shutdown_stop_embedded_audio",
+        || {
+            use crate::configuration::runtime::{DisplaySettings, RuntimeSettings};
+            use crate::graphics::{context::ContextLease, present};
+
+            let mut audio = crate::sound::audio_init::init_audio(crate::host::platform()).unwrap();
+            present::init_graphics(
+                crate::host::platform(),
+                1,
+                0,
+                present::GraphicsOptions::default(),
+                320,
+                240,
+            )
+            .unwrap();
+            let mut kernel = crate::kernel::Kernel::new();
+            assert!(kernel.open_screen());
+            let (_mount, content) = logo_content();
+            let descriptor = LoadedVideo::load(&content, c"fixture.video").unwrap();
+            for boundary in 0..3 {
+                let playback = descriptor.play().unwrap();
+                let embedded = active_audio();
+                assert_ne!(embedded, 0);
+                assert!(audio_device::is_playing(embedded));
+                match boundary {
+                    0 => RuntimeSettings::apply(
+                        &ContextLease::require(kernel.screen_context),
+                        Some(DisplaySettings {
+                            driver: 1,
+                            flags: 0,
+                            width: 640,
+                            height: 480,
+                        }),
+                        None,
+                    ),
+                    1 => kernel.close_screen(),
+                    _ => audio.finish().unwrap(),
+                }
+                assert!(!playback.is_playing(), "boundary={boundary}");
+                assert!(!playback.process_frame(), "boundary={boundary}");
+                assert!(!audio_device::is_playing(embedded), "boundary={boundary}");
+                assert!(super::super::movie::active().is_none());
+                drop(playback);
+            }
+            let mode = crate::graphics::state::video_mode();
+            assert_eq!((mode.width, mode.height), (640, 480));
+        },
+    );
+}
+
+#[test]
 fn shipped_spin_retains_video_and_both_audio_tracks_after_descriptor_drop() {
     in_child(
         "video::legacy::tests::shipped_spin_retains_video_and_both_audio_tracks_after_descriptor_drop",
