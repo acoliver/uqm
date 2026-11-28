@@ -2,7 +2,7 @@ use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Output};
 
-fn launch(root: &Path, arguments: &[&str]) -> Output {
+fn launch(root: &Path, arguments: &[&str]) -> std::io::Result<Output> {
     Command::new(env!("CARGO_BIN_EXE_uqm"))
         .args(arguments)
         .current_dir(root)
@@ -13,7 +13,6 @@ fn launch(root: &Path, arguments: &[&str]) -> Output {
         .env_remove("UQM_SAVE_DIR")
         .env_remove("UQM_MELEE_DIR")
         .output()
-        .unwrap()
 }
 
 #[test]
@@ -26,7 +25,7 @@ fn help_version_and_invalid_options_do_not_create_files_or_start_sdl() {
         let root = tempfile::tempdir().unwrap();
         let mut args = arguments;
         args.extend(["--configdir=config", "--logfile=stderr.log"]);
-        let output = launch(root.path(), &args);
+        let output = launch(root.path(), &args).unwrap();
         assert_eq!(output.status.code(), Some(status), "{output:?}");
         let combined = format!(
             "{}{}",
@@ -63,7 +62,8 @@ fn content_check_reads_only_content_even_with_a_logfile_option() {
             "--configdir=config",
             "--logfile=stderr.log",
         ],
-    );
+    )
+    .unwrap();
     assert!(output.status.success(), "{output:?}");
     assert!(String::from_utf8_lossy(&output.stdout).contains("Content OK"));
     assert!(!root.path().join("config").exists());
@@ -84,7 +84,8 @@ fn failed_display_admission_reports_nonzero_and_keeps_one_log_destination() {
             "--configdir=config",
             "--logfile=stderr.log",
         ],
-    );
+    )
+    .unwrap();
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     assert!(output.stderr.is_empty(), "{output:?}");
     let log = std::fs::read_to_string(root.path().join("stderr.log")).unwrap();
@@ -102,7 +103,8 @@ fn a_logfile_open_failure_precedes_directory_and_device_acquisition() {
     let output = launch(
         root.path(),
         &["--configdir=config", "--logfile=missing/log"],
-    );
+    )
+    .unwrap();
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     assert!(String::from_utf8_lossy(&output.stderr).contains("Logging setup failed"));
     assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 0);

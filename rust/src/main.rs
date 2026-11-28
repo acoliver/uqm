@@ -117,12 +117,11 @@ fn launch(args: &[String], parsed: &options::ParsedOptions) -> i32 {
     }))
     .unwrap_or(1);
     let observer = application.observer().cloned();
-    let exit_code = finish_automation(
+    finish_automation(
         observer.as_deref(),
         exit_code,
         parsed.replay_summary.as_deref(),
-    );
-    exit_code
+    )
 }
 
 fn setup_observer(

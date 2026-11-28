@@ -137,6 +137,6 @@ fn replay_audio_exports_follow_sample_completion_and_transport() {
     assert!(!audio::is_playing(looping));
     let last = audio::play(clip(true));
     assert_ne!(last, 0);
-    audio::shutdown().unwrap();
+    audio::shutdown().unwrap_or_else(|error| panic!("replay audio shutdown: {error}"));
     assert!(!audio::is_playing(last));
 }
