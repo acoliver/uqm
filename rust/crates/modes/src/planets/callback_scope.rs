@@ -16,10 +16,9 @@ impl<'a> CallbackScope<'a> {
     }
 
     pub fn install(input: &'a InputSession, callback: InputFrameHook) -> Self {
-        Self {
-            input,
-            previous: input.replace_callback(Some(callback)),
-        }
+        let scope = Self::suspend(input);
+        input.replace_callback(Some(callback));
+        scope
     }
 }
 
@@ -60,6 +59,48 @@ mod tests {
         assert!(independent.callback().is_none());
         drop(orbit);
         assert!(parent.callback().is_none());
+    }
+
+    #[test]
+    fn nested_installs_restore_each_owner_after_return_error_and_unwind() {
+        for outcome in ["returned", "error", "unwind"] {
+            let input = InputSession::default();
+            let calls = Rc::new(Cell::new(0));
+            let hook = |amount| {
+                let calls = calls.clone();
+                InputFrameHook::new(move |_, _| calls.set(calls.get() + amount))
+            };
+            input.replace_callback(Some(hook(100)));
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let _orbit = CallbackScope::install(&input, hook(10));
+                input.callback().unwrap().call(&mut |_| {}, &input);
+                {
+                    let _trip = CallbackScope::suspend(&input);
+                    assert!(input.callback().is_none());
+                    {
+                        let _report = CallbackScope::install(&input, hook(1));
+                        input.callback().unwrap().call(&mut |_| {}, &input);
+                    }
+                    assert!(input.callback().is_none());
+                }
+                input.callback().unwrap().call(&mut |_| {}, &input);
+                assert_eq!(calls.get(), 21);
+                match outcome {
+                    "error" => Err("fixture failed after debit"),
+                    "unwind" => panic!("interrupted orbit"),
+                    _ => Ok(()),
+                }
+            }));
+            match outcome {
+                "error" => assert_eq!(result.unwrap(), Err("fixture failed after debit")),
+                "unwind" => assert!(result.is_err()),
+                _ => assert_eq!(result.unwrap(), Ok(())),
+            }
+            input.callback().unwrap().call(&mut |_| {}, &input);
+            assert_eq!(calls.get(), 121);
+            drop(input.replace_callback(None));
+            assert!(input.callback().is_none());
+        }
     }
 
     #[test]
