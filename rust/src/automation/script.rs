@@ -3836,6 +3836,40 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn u14_commander_fixture_keeps_the_live_route_and_observed_nested_boundaries() {
+        let steps = checked_in_steps("u14-commander-replay-summary");
+        let route = checked_in_steps("comm-encounter-v1");
+        assert_eq!(steps[..16], route[..16]);
+        let boundary = |index: usize, key: &str, value| {
+            let Action::WaitForState(wait) = &steps[index] else {
+                panic!("expected observed boundary at {index}");
+            };
+            assert!(wait
+                .predicate
+                .all
+                .iter()
+                .any(|c| c.key() == key && c.value == value));
+        };
+        boundary(19, "comm:responses_ready", 1);
+        assert!(matches!(&steps[20], Action::TapMenuKey(tap) if tap.key == MenuKey::Down));
+        assert!(matches!(&steps[21], Action::TapMenuKey(tap) if tap.key == MenuKey::Left));
+        assert!(matches!(&steps[22], Action::WaitForCommunicationReplay(_)));
+        assert!(matches!(&steps[23], Action::TapMenuKey(tap) if tap.key == MenuKey::Cancel));
+        boundary(24, "comm:replay_active", 0);
+        boundary(25, "comm:responses_ready", 1);
+        assert!(matches!(&steps[26], Action::TapMenuKey(tap) if tap.key == MenuKey::Cancel));
+        boundary(27, "comm:summary_page_ready", 1);
+        assert!(matches!(&steps[28], Action::TapMenuKey(tap) if tap.key == MenuKey::Right));
+        boundary(29, "comm:summary_page_ready", 0);
+        boundary(29, "comm:responses_ready", 1);
+        assert_eq!(steps[30], Action::Finish);
+        assert!(!steps[16..].iter().any(|action| matches!(
+            action,
+            Action::WaitInputTicks(_) | Action::WaitPresentations(_)
+        )));
+    }
+
     /// The scenario audit: a scenario whose name or domain claims a Starbase
     /// visit, a moon base pickup or a response choice must assert it.
     #[test]

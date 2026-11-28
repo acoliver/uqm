@@ -57,6 +57,8 @@ pub enum StateKey {
     CyborgEnabled,
     CombatSpeed,
     EncounterMenu,
+    /// A live dialogue boundary published by the conversation frame loop.
+    Comm(CommBoundary),
     DateDay,
     DateMonth,
     DateYear,
@@ -72,7 +74,31 @@ pub enum StateKey {
     Story(StoryKey),
 }
 
+/// Dialogue boundaries a script can wait for between nested conversation loops.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommBoundary {
+    /// Responses are offered and the response phase accepts input.
+    ResponsesReady,
+    /// How many responses the current list offers.
+    ResponseCount,
+    /// A replay of the last alien speech is running.
+    ReplayActive,
+    /// A summary page has been drawn and accepts paging input.
+    SummaryPageReady,
+}
+
 impl StateKey {
+    fn comm_key(text: &str) -> Option<Self> {
+        let boundary = match text {
+            "comm:responses_ready" => CommBoundary::ResponsesReady,
+            "comm:response_count" => CommBoundary::ResponseCount,
+            "comm:replay_active" => CommBoundary::ReplayActive,
+            "comm:summary_page_ready" => CommBoundary::SummaryPageReady,
+            _ => return None,
+        };
+        Some(Self::Comm(boundary))
+    }
+
     fn navigation_key(text: &str) -> Option<Self> {
         match text {
             "star:current" => Some(Self::StarCurrent),
@@ -120,7 +146,7 @@ impl StateKey {
                 .map(Self::EscortSpecies)
                 .ok_or_else(|| format!("invalid escort race '{text}'"));
         }
-        if let Some(key) = Self::navigation_key(text) {
+        if let Some(key) = Self::navigation_key(text).or_else(|| Self::comm_key(text)) {
             return Ok(key);
         }
         match text {
@@ -185,8 +211,14 @@ impl StateKey {
             Self::FlagshipDestroyed
             | Self::CyborgEnabled
             | Self::EncounterMenu
+            | Self::Comm(
+                CommBoundary::ResponsesReady
+                | CommBoundary::ReplayActive
+                | CommBoundary::SummaryPageReady,
+            )
             | Self::HyperStopped
             | Self::HyperReady => 1,
+            Self::Comm(CommBoundary::ResponseCount) => 8,
             Self::CombatSpeed => 3,
             Self::EscortCount | Self::EscortSpecies(_) => 12,
             Self::BattleShipsP1 | Self::BattleShipsP2 => u32::from(u8::MAX),
@@ -406,6 +438,25 @@ pub type BossObservation = (
     Option<uqm_engine::battle::observation::samatra::Snapshot>,
 );
 
+fn read_menu_state(ui: &super::ui_observation::UiObservation, key: StateKey) -> u32 {
+    match key {
+        StateKey::EncounterMenu => u32::from(ui.encounter_menu_active()),
+        StateKey::Comm(CommBoundary::ResponsesReady) => {
+            let (active, _) = ui.communication_lifecycle();
+            let (_, count, ready) = ui.communication_responses();
+            u32::from(active && count > 0 && ready)
+        }
+        StateKey::Comm(CommBoundary::ResponseCount) => ui.communication_responses().1 as u32,
+        StateKey::Comm(CommBoundary::ReplayActive) => {
+            u32::from(ui.communication_replay_observation().1)
+        }
+        StateKey::Comm(CommBoundary::SummaryPageReady) => {
+            u32::from(ui.communication_summary_ready())
+        }
+        _ => unreachable!("{key:?} is not a menu observation"),
+    }
+}
+
 fn read_star_state(
     world: &CampaignView,
     ui: &super::ui_observation::UiObservation,
@@ -513,7 +564,7 @@ impl StateSource for LiveCampaign<'_> {
                 Some(read_fitting(world, key))
             }
             StateKey::SisMineralMass => Some(u32::from(world.flagship.total_element_mass)),
-            StateKey::EncounterMenu => Some(u32::from(self.ui.encounter_menu_active())),
+            StateKey::EncounterMenu | StateKey::Comm(_) => Some(read_menu_state(self.ui, key)),
             StateKey::EscortCount => {
                 input_ffi::escort_roster(world).map(|ships| ships.len() as u32)
             }
@@ -580,6 +631,43 @@ mod tests {
         ] {
             assert_eq!(campaign.read(key), Some(value));
         }
+    }
+
+    #[test]
+    fn communication_predicates_follow_live_response_replay_and_summary_boundaries() {
+        let ui = super::super::ui_observation::UiObservation::default();
+        let world = empty_view();
+        let campaign = LiveCampaign {
+            ui: &ui,
+            boss: &|| panic!("communication read the boss"),
+            ending: Default::default(),
+            world: &world,
+            flagship_destroyed: false,
+        };
+        let read = |name| campaign.read(StateKey::parse(name).unwrap());
+        assert_eq!(read("comm:responses_ready"), Some(0));
+        ui.begin_communication();
+        ui.observe_communication_responses(2);
+        assert_eq!(read("comm:response_count"), Some(2));
+        assert_eq!(read("comm:responses_ready"), Some(0));
+        ui.set_communication_responses_ready(true);
+        assert_eq!(read("comm:responses_ready"), Some(1));
+        ui.set_communication_responses_ready(false);
+        ui.observe_communication_replay(true);
+        assert_eq!(read("comm:replay_active"), Some(1));
+        assert_eq!(read("comm:responses_ready"), Some(0));
+        ui.observe_communication_replay(false);
+        assert_eq!(read("comm:replay_active"), Some(0));
+        assert_eq!(read("comm:responses_ready"), Some(0));
+        ui.observe_communication_summary(true);
+        assert_eq!(read("comm:summary_page_ready"), Some(1));
+        ui.observe_communication_summary(false);
+        assert_eq!(read("comm:summary_page_ready"), Some(0));
+        assert_eq!(read("comm:responses_ready"), Some(0));
+        ui.set_communication_responses_ready(true);
+        assert_eq!(read("comm:responses_ready"), Some(1));
+        ui.complete_communication();
+        assert_eq!(read("comm:responses_ready"), Some(0));
     }
 
     #[test]

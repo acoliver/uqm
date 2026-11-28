@@ -55,6 +55,7 @@ pub struct UiObservation {
     communication_responses_ready: AtomicBool,
     communication_active: AtomicBool,
     communication_replay_active: AtomicBool,
+    communication_summary_ready: AtomicBool,
     communication_replay_generation: AtomicU64,
     starbase_menu_active: AtomicBool,
     planet_menu_phase: AtomicUsize,
@@ -81,6 +82,7 @@ impl Default for UiObservation {
             communication_responses_ready: AtomicBool::new(false),
             communication_active: AtomicBool::new(false),
             communication_replay_active: AtomicBool::new(false),
+            communication_summary_ready: AtomicBool::new(false),
             communication_replay_generation: AtomicU64::new(0),
             starbase_menu_active: AtomicBool::new(false),
             planet_menu_phase: AtomicUsize::new(0),
@@ -326,6 +328,15 @@ impl UiObservation {
         )
     }
 
+    pub fn observe_communication_summary(&self, ready: bool) {
+        self.communication_summary_ready
+            .store(ready, Ordering::Release);
+    }
+
+    pub fn communication_summary_ready(&self) -> bool {
+        self.communication_summary_ready.load(Ordering::Acquire)
+    }
+
     /// Read the communication loop's current lifecycle and response list.
     #[must_use]
     pub fn conversation_snapshot(&self) -> ConversationSnapshot {
@@ -380,6 +391,9 @@ impl super::coordinator::AutomationObserver {
             CheckpointView::CommunicationEnded => self.ui.complete_communication(),
             CheckpointView::CommunicationReplay(active) => {
                 self.ui.observe_communication_replay(active)
+            }
+            CheckpointView::CommunicationSummary(ready) => {
+                self.ui.observe_communication_summary(ready)
             }
             CheckpointView::GameOptions(active) => self.observe_game_options(active),
             CheckpointView::PlanetMenu(phase) => self.observe_planet_menu(phase),

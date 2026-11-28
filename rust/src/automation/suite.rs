@@ -16,6 +16,13 @@
 mod domain;
 pub use domain::{Domain, FixtureKind, ScenarioRow};
 
+/// Campaign legs that load a save, fly and orbit, and talk to someone.
+const SAVE_ORBIT_COMM: &[Domain] = &[
+    Domain::SaveLoad,
+    Domain::NavigationOrbitScan,
+    Domain::CommunicationChoices,
+];
+
 /// The complete matrix.
 ///
 /// Adding a scenario file without adding a row here fails
@@ -179,38 +186,10 @@ pub const MATRIX: &[ScenarioRow] = &[
             Domain::BattleOutcomes,
         ],
     ),
-    row(
-        "campaign-s10h-connected-lure-prep",
-        &[
-            Domain::SaveLoad,
-            Domain::NavigationOrbitScan,
-            Domain::CommunicationChoices,
-        ],
-    ),
-    row(
-        "campaign-s10j-connected-combat-prep",
-        &[
-            Domain::SaveLoad,
-            Domain::NavigationOrbitScan,
-            Domain::CommunicationChoices,
-        ],
-    ),
-    row(
-        "campaign-s10k-connected-jugger-prep",
-        &[
-            Domain::SaveLoad,
-            Domain::NavigationOrbitScan,
-            Domain::CommunicationChoices,
-        ],
-    ),
-    row(
-        "campaign-s11b-connected-final-fleet",
-        &[
-            Domain::SaveLoad,
-            Domain::NavigationOrbitScan,
-            Domain::CommunicationChoices,
-        ],
-    ),
+    row("campaign-s10h-connected-lure-prep", SAVE_ORBIT_COMM),
+    row("campaign-s10j-connected-combat-prep", SAVE_ORBIT_COMM),
+    row("campaign-s10k-connected-jugger-prep", SAVE_ORBIT_COMM),
+    row("campaign-s11b-connected-final-fleet", SAVE_ORBIT_COMM),
     row(
         "campaign-s12b-connected-remnants",
         &[
@@ -232,24 +211,10 @@ pub const MATRIX: &[ScenarioRow] = &[
     row("load-connected-samatra-remnants-v1", &[Domain::SaveLoad]),
     row("load-connected-samatra-distraction-v1", &[Domain::SaveLoad]),
     row("load-connected-final-fleet-v1", &[Domain::SaveLoad]),
-    row(
-        "campaign-s12a-connected-samatra",
-        &[
-            Domain::SaveLoad,
-            Domain::NavigationOrbitScan,
-            Domain::CommunicationChoices,
-        ],
-    ),
+    row("campaign-s12a-connected-samatra", SAVE_ORBIT_COMM),
     row("load-connected-chmmr-bomb-v1", &[Domain::SaveLoad]),
     row("load-connected-sun-device-v1", &[Domain::SaveLoad]),
-    row(
-        "campaign-s11a-connected-chmmr",
-        &[
-            Domain::SaveLoad,
-            Domain::NavigationOrbitScan,
-            Domain::CommunicationChoices,
-        ],
-    ),
+    row("campaign-s11a-connected-chmmr", SAVE_ORBIT_COMM),
     row("load-connected-lure-v1", &[Domain::SaveLoad]),
     row(
         "campaign-s10l-connected-sun-device",
@@ -334,38 +299,10 @@ pub const MATRIX: &[ScenarioRow] = &[
             Domain::Starbase,
         ],
     ),
-    row(
-        "campaign-s08f-portal-roundtrip",
-        &[
-            Domain::SaveLoad,
-            Domain::NavigationOrbitScan,
-            Domain::CommunicationChoices,
-        ],
-    ),
-    row(
-        "campaign-s10a-lure-refuel",
-        &[
-            Domain::SaveLoad,
-            Domain::NavigationOrbitScan,
-            Domain::CommunicationChoices,
-        ],
-    ),
-    row(
-        "campaign-s10c-fueled-lure",
-        &[
-            Domain::SaveLoad,
-            Domain::NavigationOrbitScan,
-            Domain::CommunicationChoices,
-        ],
-    ),
-    row(
-        "campaign-s10a-mycon-lure",
-        &[
-            Domain::SaveLoad,
-            Domain::NavigationOrbitScan,
-            Domain::CommunicationChoices,
-        ],
-    ),
+    row("campaign-s08f-portal-roundtrip", SAVE_ORBIT_COMM),
+    row("campaign-s10a-lure-refuel", SAVE_ORBIT_COMM),
+    row("campaign-s10c-fueled-lure", SAVE_ORBIT_COMM),
+    row("campaign-s10a-mycon-lure", SAVE_ORBIT_COMM),
     row(
         "campaign-s10a-driven-ambush",
         &[
@@ -375,40 +312,12 @@ pub const MATRIX: &[ScenarioRow] = &[
             Domain::PlanetSideResults,
         ],
     ),
-    row(
-        "campaign-s10a-full-drives",
-        &[
-            Domain::SaveLoad,
-            Domain::NavigationOrbitScan,
-            Domain::CommunicationChoices,
-        ],
-    ),
-    row(
-        "campaign-s10a-crew-refill",
-        &[
-            Domain::SaveLoad,
-            Domain::NavigationOrbitScan,
-            Domain::CommunicationChoices,
-        ],
-    ),
+    row("campaign-s10a-full-drives", SAVE_ORBIT_COMM),
+    row("campaign-s10a-crew-refill", SAVE_ORBIT_COMM),
     row("load-west-bomb-refueled-v1", &[Domain::SaveLoad]),
-    row(
-        "campaign-s07b-west-refueled",
-        &[
-            Domain::SaveLoad,
-            Domain::NavigationOrbitScan,
-            Domain::CommunicationChoices,
-        ],
-    ),
+    row("campaign-s07b-west-refueled", SAVE_ORBIT_COMM),
     row("load-bomb-refueled-v1", &[Domain::SaveLoad]),
-    row(
-        "campaign-s07a-bomb-refueled",
-        &[
-            Domain::SaveLoad,
-            Domain::NavigationOrbitScan,
-            Domain::CommunicationChoices,
-        ],
-    ),
+    row("campaign-s07a-bomb-refueled", SAVE_ORBIT_COMM),
     row(
         "campaign-s09i-refueled-ambush",
         &[
@@ -427,14 +336,7 @@ pub const MATRIX: &[ScenarioRow] = &[
             Domain::BattleOutcomes,
         ],
     ),
-    row(
-        "campaign-s09h-rainbow-refuel",
-        &[
-            Domain::SaveLoad,
-            Domain::NavigationOrbitScan,
-            Domain::CommunicationChoices,
-        ],
-    ),
+    row("campaign-s09h-rainbow-refuel", SAVE_ORBIT_COMM),
     row(
         "campaign-s09g-funded-vault",
         &[
@@ -460,54 +362,12 @@ pub const MATRIX: &[ScenarioRow] = &[
             Domain::BattleOutcomes,
         ],
     ),
-    row(
-        "campaign-s09e-funded-knowledge",
-        &[
-            Domain::SaveLoad,
-            Domain::NavigationOrbitScan,
-            Domain::CommunicationChoices,
-        ],
-    ),
-    row(
-        "campaign-s08b-crew-ready",
-        &[
-            Domain::SaveLoad,
-            Domain::NavigationOrbitScan,
-            Domain::CommunicationChoices,
-        ],
-    ),
-    row(
-        "campaign-s08c-pkunk-resupply",
-        &[
-            Domain::SaveLoad,
-            Domain::NavigationOrbitScan,
-            Domain::CommunicationChoices,
-        ],
-    ),
-    row(
-        "campaign-s08d-fueled-crew",
-        &[
-            Domain::SaveLoad,
-            Domain::NavigationOrbitScan,
-            Domain::CommunicationChoices,
-        ],
-    ),
-    row(
-        "campaign-s08a-arilou-home",
-        &[
-            Domain::SaveLoad,
-            Domain::NavigationOrbitScan,
-            Domain::CommunicationChoices,
-        ],
-    ),
-    row(
-        "campaign-s09d-syreen-ambush",
-        &[
-            Domain::SaveLoad,
-            Domain::NavigationOrbitScan,
-            Domain::CommunicationChoices,
-        ],
-    ),
+    row("campaign-s09e-funded-knowledge", SAVE_ORBIT_COMM),
+    row("campaign-s08b-crew-ready", SAVE_ORBIT_COMM),
+    row("campaign-s08c-pkunk-resupply", SAVE_ORBIT_COMM),
+    row("campaign-s08d-fueled-crew", SAVE_ORBIT_COMM),
+    row("campaign-s08a-arilou-home", SAVE_ORBIT_COMM),
+    row("campaign-s09d-syreen-ambush", SAVE_ORBIT_COMM),
     row("load-utwig-bomb-v1", &[Domain::SaveLoad]),
     row(
         "campaign-s06c-utwig-bomb",
@@ -525,14 +385,7 @@ pub const MATRIX: &[ScenarioRow] = &[
         &[Domain::SaveLoad, Domain::NavigationOrbitScan],
     ),
     row("load-utwig-alliance-v1", &[Domain::SaveLoad]),
-    row(
-        "campaign-s08a-refitted",
-        &[
-            Domain::SaveLoad,
-            Domain::NavigationOrbitScan,
-            Domain::CommunicationChoices,
-        ],
-    ),
+    row("campaign-s08a-refitted", SAVE_ORBIT_COMM),
     row(
         "campaign-s09c-syreen-vault",
         &[
@@ -541,14 +394,7 @@ pub const MATRIX: &[ScenarioRow] = &[
             Domain::PlanetSideResults,
         ],
     ),
-    row(
-        "campaign-s09a-shattered-knowledge",
-        &[
-            Domain::SaveLoad,
-            Domain::NavigationOrbitScan,
-            Domain::CommunicationChoices,
-        ],
-    ),
+    row("campaign-s09a-shattered-knowledge", SAVE_ORBIT_COMM),
     row(
         "campaign-s09b-syreen-shuttle",
         &[
@@ -567,58 +413,16 @@ pub const MATRIX: &[ScenarioRow] = &[
             Domain::PlanetSideResults,
         ],
     ),
-    row(
-        "campaign-s06a-utwig-alliance",
-        &[
-            Domain::SaveLoad,
-            Domain::NavigationOrbitScan,
-            Domain::CommunicationChoices,
-        ],
-    ),
+    row("campaign-s06a-utwig-alliance", SAVE_ORBIT_COMM),
     row("load-repaired-ultron-v1", &[Domain::SaveLoad]),
-    row(
-        "campaign-s05b-repaired-ultron",
-        &[
-            Domain::SaveLoad,
-            Domain::NavigationOrbitScan,
-            Domain::CommunicationChoices,
-        ],
-    ),
+    row("campaign-s05b-repaired-ultron", SAVE_ORBIT_COMM),
     row("load-south-refueled-v1", &[Domain::SaveLoad]),
-    row(
-        "campaign-s05a-south-refueled",
-        &[
-            Domain::SaveLoad,
-            Domain::NavigationOrbitScan,
-            Domain::CommunicationChoices,
-        ],
-    ),
+    row("campaign-s05a-south-refueled", SAVE_ORBIT_COMM),
     row("load-caster-diversion-v1", &[Domain::SaveLoad]),
-    row(
-        "campaign-s04d-caster-diversion",
-        &[
-            Domain::SaveLoad,
-            Domain::NavigationOrbitScan,
-            Domain::CommunicationChoices,
-        ],
-    ),
+    row("campaign-s04d-caster-diversion", SAVE_ORBIT_COMM),
     row("load-ilwrath-approach-v1", &[Domain::SaveLoad]),
-    row(
-        "campaign-s04c-ilwrath-approach",
-        &[
-            Domain::SaveLoad,
-            Domain::NavigationOrbitScan,
-            Domain::CommunicationChoices,
-        ],
-    ),
-    row(
-        "device-menu-probe",
-        &[
-            Domain::SaveLoad,
-            Domain::NavigationOrbitScan,
-            Domain::CommunicationChoices,
-        ],
-    ),
+    row("campaign-s04c-ilwrath-approach", SAVE_ORBIT_COMM),
+    row("device-menu-probe", SAVE_ORBIT_COMM),
     row("setup-menu-v1", &[Domain::BootMenu]),
     row("netplay-dialog-v1", &[Domain::BootMenu]),
     fixture("samatra-dev-fixture-v1", FixtureKind::DevelopmentSetup),
@@ -638,14 +442,7 @@ pub const MATRIX: &[ScenarioRow] = &[
         ],
     ),
     row("load-north-refueled-v1", &[Domain::SaveLoad]),
-    row(
-        "campaign-s04a-north-refueled",
-        &[
-            Domain::SaveLoad,
-            Domain::NavigationOrbitScan,
-            Domain::CommunicationChoices,
-        ],
-    ),
+    row("campaign-s04a-north-refueled", SAVE_ORBIT_COMM),
     row("load-north-artifacts-v1", &[Domain::SaveLoad]),
     row(
         "campaign-s03d-north-artifacts",
@@ -664,23 +461,9 @@ pub const MATRIX: &[ScenarioRow] = &[
             Domain::BattleOutcomes,
         ],
     ),
-    row(
-        "campaign-s03c-thraddash-diverted",
-        &[
-            Domain::SaveLoad,
-            Domain::NavigationOrbitScan,
-            Domain::CommunicationChoices,
-        ],
-    ),
+    row("campaign-s03c-thraddash-diverted", SAVE_ORBIT_COMM),
     row("load-broken-ultron-v1", &[Domain::SaveLoad]),
-    row(
-        "campaign-s03b-broken-ultron",
-        &[
-            Domain::SaveLoad,
-            Domain::NavigationOrbitScan,
-            Domain::CommunicationChoices,
-        ],
-    ),
+    row("campaign-s03b-broken-ultron", SAVE_ORBIT_COMM),
     row("load-north-ready-v1", &[Domain::SaveLoad]),
     row(
         "campaign-s03a-north-ready",
@@ -723,6 +506,10 @@ pub const MATRIX: &[ScenarioRow] = &[
         &[Domain::Starbase, Domain::NavigationOrbitScan],
     ),
     row("comm-encounter-v1", &[Domain::CommunicationChoices]),
+    row(
+        "u14-commander-replay-summary",
+        &[Domain::CommunicationChoices],
+    ),
     row("repro-comm-menu-initial", &[Domain::CommunicationChoices]),
     row("repro-sol-probe-comm-ui", &[Domain::CommunicationChoices]),
     row("sol-probe-scene-v1", &[Domain::CommunicationChoices]),

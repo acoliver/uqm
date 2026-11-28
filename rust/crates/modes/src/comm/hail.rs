@@ -109,7 +109,6 @@ pub fn finish(comm: &mut Comm, cx: &mut Cx<'_>) {
             .take(),
     );
     space.finish_color_transforms();
-    super::ffi::rust_clear_subtitles(comm);
     crate::ui::settings::stop_music();
     uqm_engine::sound::heart_ffi::stop_sound();
     uqm_engine::sound::heart_ffi::stop_track();

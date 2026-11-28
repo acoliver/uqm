@@ -1,6 +1,6 @@
 //! The communication session driven the way the conversation code drives it:
-//! tracks spliced and played, responses offered and chosen, animation and
-//! oscilloscope state, and the encounter lifecycle.
+//! responses offered and chosen, settings, phrase state, segues and the
+//! encounter lifecycle.
 
 use std::ffi::{c_int, c_uint, CStr, CString};
 use std::sync::atomic::{AtomicU16, Ordering};
@@ -45,192 +45,6 @@ fn the_system_is_initialised_cleared_and_uninitialised() {
     );
     comm.uninit();
     assert!(!comm.is_initialized());
-}
-
-#[test]
-#[serial]
-fn a_spliced_track_has_a_length_and_plays_from_the_start() {
-    let mut owner = Comm::new();
-    let comm = &mut owner;
-    assert!(comm.init().is_ok());
-    let line = CString::new("Greetings, Captain.").unwrap();
-    assert!(!comm.track().is_playing());
-    comm.track_mut()
-        .splice_track(7, Some(line.to_str().unwrap()), 0.0, 2.0);
-    comm.track_mut().splice_track(8, None, 2.0, 1.5);
-    assert!(
-        comm.track().length() >= 3.5 - 1e-3,
-        "length {}",
-        comm.track().length()
-    );
-    assert_eq!(comm.track().position(), 0.0);
-
-    assert!(comm.start_track().is_ok());
-    assert!(comm.track().is_playing());
-    assert!(comm.is_talking());
-    comm.stop_track();
-    assert!(!comm.track().is_playing());
-    assert!(!comm.is_talking());
-}
-
-#[test]
-#[serial]
-fn splicing_text_without_audio_extends_the_track() {
-    let mut owner = Comm::new();
-    let comm = &mut owner;
-    assert!(comm.init().is_ok());
-    let line = CString::new("Silent line").unwrap();
-    let _: fn(&mut super::track::TrackManager, &str, f32, f32) =
-        super::track::TrackManager::splice_text;
-    let before = comm.track().length();
-    assert_eq!(before, 0.0);
-    assert!(comm.current_subtitle().is_none());
-    comm.track_mut()
-        .splice_text(line.to_str().unwrap(), 0.0, 2.0);
-    assert!(comm.track().length() > before);
-}
-
-#[test]
-#[serial]
-fn an_audio_chunk_can_omit_its_subtitle() {
-    let mut owner = Comm::new();
-    let comm = &mut owner;
-    assert!(comm.init().is_ok());
-    comm.track_mut().splice_track(3, None, 0.0, 1.0);
-    assert!(comm.track().length() >= 1.0 - 1e-3);
-    assert!(comm.start_track().is_ok());
-    assert!(
-        comm.current_subtitle().is_none(),
-        "there is nothing to display"
-    );
-}
-
-#[test]
-#[serial]
-fn seeking_rewinding_and_clearing_move_the_play_position() {
-    let mut owner = Comm::new();
-    let comm = &mut owner;
-    assert!(comm.init().is_ok());
-    let line = CString::new("A long speech").unwrap();
-    comm.track_mut()
-        .splice_track(1, Some(line.to_str().unwrap()), 0.0, 10.0);
-    assert!(comm.start_track().is_ok());
-    comm.track_mut().seek(4.0);
-    assert!(
-        (comm.track().position() - 4.0).abs() < 1e-3,
-        "{}",
-        comm.track().position()
-    );
-    comm.track_mut().rewind();
-    assert_eq!(comm.track().position(), 0.0);
-    comm.track_mut().seek(6.5);
-    assert!(
-        (comm.track_mut().commit() - 6.5).abs() < 1e-3,
-        "commit reports where the track is"
-    );
-    comm.track_mut().jump(0.0);
-    assert!((0.0..=10.0).contains(&comm.track().position()));
-    comm.track_mut().clear();
-    assert_eq!(comm.track().length(), 0.0);
-    assert!(!comm.track().is_playing());
-}
-
-#[test]
-#[serial]
-fn paging_moves_between_spliced_lines_and_smooth_scrubbing_moves_half_a_second() {
-    let mut owner = Comm::new();
-    let comm = &mut owner;
-    assert!(comm.init().is_ok());
-    let line = CString::new("One line of speech").unwrap();
-    for (handle, start) in [(1, 0.0), (2, 10.0), (3, 20.0)] {
-        comm.track_mut()
-            .splice_track(handle, Some(line.to_str().unwrap()), start, 10.0);
-    }
-    assert!(comm.start_track().is_ok());
-    assert!((comm.track().length() - 30.0).abs() < 1e-3);
-
-    comm.track_mut().fast_forward_page();
-    assert!((comm.track().position() - 10.0).abs() < 1e-3);
-    comm.track_mut().fast_forward_page();
-    assert!((comm.track().position() - 20.0).abs() < 1e-3);
-    comm.track_mut().fast_forward_page();
-    assert!(
-        (comm.track().position() - 30.0).abs() < 1e-3,
-        "past the last line is the end"
-    );
-
-    comm.track_mut().seek(25.0);
-    comm.track_mut().fast_reverse_page();
-    assert!(
-        (comm.track().position() - 10.0).abs() < 1e-3,
-        "back to the start of the previous line"
-    );
-    comm.track_mut().fast_reverse_page();
-    assert!(comm.track().position().abs() < 1e-3);
-    comm.track_mut().fast_reverse_page();
-    assert!(
-        comm.track().position().abs() < 1e-3,
-        "nothing before the first line"
-    );
-
-    comm.track_mut().seek(5.0);
-    comm.track_mut().fast_forward_smooth();
-    assert!((comm.track().position() - 5.5).abs() < 1e-3);
-    comm.track_mut().fast_reverse_smooth();
-    comm.track_mut().fast_reverse_smooth();
-    assert!((comm.track().position() - 4.5).abs() < 1e-3);
-    comm.track_mut().seek(0.2);
-    comm.track_mut().fast_reverse_smooth();
-    assert!(
-        comm.track().position().abs() < 1e-3,
-        "scrubbing stops at the start"
-    );
-}
-
-#[test]
-#[serial]
-fn waiting_on_a_track_is_over_only_once_it_has_stopped() {
-    let mut owner = Comm::new();
-    let comm = &mut owner;
-    assert!(comm.init().is_ok());
-    let line = CString::new("Speech").unwrap();
-    comm.track_mut()
-        .splice_track(1, Some(line.to_str().unwrap()), 0.0, 5.0);
-    assert!(comm.start_track().is_ok());
-    assert_eq!(c_int::from(comm.wait_track()), 0, "still talking");
-    comm.stop_track();
-    assert!(comm.wait_track());
-}
-
-#[test]
-#[serial]
-fn subtitles_can_be_switched_off_and_on() {
-    let mut owner = Comm::new();
-    let comm = &mut owner;
-    assert!(comm.init().is_ok());
-
-    assert!(comm.subtitles().is_enabled());
-    comm.subtitles_mut().set_enabled(0 != 0);
-    assert!(!comm.subtitles().is_enabled());
-    comm.subtitles_mut().set_enabled(5 != 0);
-    assert!(
-        comm.subtitles().is_enabled(),
-        "any non-zero value turns them on"
-    );
-}
-
-#[test]
-#[serial]
-fn the_current_subtitle_is_borrowed_from_its_conversation() {
-    let mut owner = Comm::new();
-    let comm = &mut owner;
-    assert!(comm.init().is_ok());
-    let line = CString::new("We come in peace.").unwrap();
-    assert!(comm.current_subtitle().is_none());
-    comm.track_mut()
-        .splice_track(1, Some(line.to_str().unwrap()), 0.0, 3.0);
-    assert!(comm.start_track().is_ok());
-    assert_eq!(comm.current_subtitle(), Some("We come in peace."));
 }
 
 #[test]
@@ -421,33 +235,6 @@ fn the_encounter_lifecycle_begins_and_ends_in_order() {
 
 #[test]
 #[serial]
-fn the_oscilloscope_shows_samples_and_clears_back_to_the_centre_line() {
-    let mut owner = Comm::new();
-    let comm = &mut owner;
-    assert!(comm.init().is_ok());
-    let loud: Vec<i16> = vec![20_000; 2048];
-    assert_eq!(comm.oscilloscope().get_y(10), 128);
-    comm.add_oscilloscope_samples(&loud[..0]);
-    comm.add_oscilloscope_samples(&loud);
-    comm.oscilloscope_mut().update();
-    let drawn: Vec<u8> = (0..128)
-        .map(|x| comm.oscilloscope().get_y(x as usize))
-        .collect();
-    assert!(
-        drawn.iter().any(|&y| y != 128),
-        "the waveform moves off the centre line"
-    );
-    assert_eq!(
-        comm.oscilloscope().get_y(100_000),
-        128,
-        "off the display is the centre line"
-    );
-    comm.oscilloscope_mut().clear();
-    assert!((0..128).all(|x| comm.oscilloscope().get_y(x as usize) == 128));
-}
-
-#[test]
-#[serial]
 fn talking_state_intro_mode_fade_and_input_pause_are_plain_settings() {
     let mut owner = Comm::new();
     let comm = &mut owner;
@@ -515,79 +302,31 @@ fn the_segue_round_trips_and_maps_to_a_battle_outcome() {
 
 #[test]
 #[serial]
-fn updating_with_time_does_not_disturb_an_idle_conversation() {
-    let mut owner = Comm::new();
-    let comm = &mut owner;
-    assert!(comm.init().is_ok());
-
-    comm.update(0.25);
-    assert!(!comm.is_talking());
-    assert_eq!(comm.responses().count() as c_int, 0);
-}
-
-#[test]
-#[serial]
-fn the_speech_graphics_and_subtitle_display_refresh_on_the_real_renderer() {
-    super::sis_graphics_font_tests::with_display("comm::ffi_behavior_tests::the_speech_graphics_and_subtitle_display_refresh_on_the_real_renderer", |comm, _, _content| {
-    let line = CString::new("Subtitle text").unwrap();
-    rust_init_speech_graphics(comm);
-    rust_update_speech_graphics(comm);
-    comm.track_mut()
-        .splice_track(1, Some(line.to_str().unwrap()), 0.0, 3.0);
-    assert!(comm.start_track().is_ok());
-    let current = comm.current_subtitle().map(|s| s.to_owned());
-    comm.subtitle_display_mut().check_subtitle(current.as_deref());
-    crate::comm::subtitle_display::SubtitleDisplay::redraw(
-        comm,
-        uqm_engine::input::InputSession::default().preferences().subtitles != 0,
+fn the_speech_graphics_and_response_list_refresh_on_the_real_renderer() {
+    super::sis_graphics_font_tests::with_display(
+        concat!(
+            module_path!(),
+            "::the_speech_graphics_and_response_list_refresh_on_the_real_renderer"
+        ),
+        |comm, _, _content| {
+            rust_init_speech_graphics(comm);
+            rust_update_speech_graphics(comm);
+            offer(comm, "Choice", 1, None);
+            super::sis_graphics::refresh_responses(comm, 0, 0, 1, 0);
+            assert_eq!(
+                comm.responses().count() as c_int,
+                1,
+                "refreshing the list leaves the responses alone"
+            );
+        },
     );
-    rust_clear_subtitles(comm);
-    crate::comm::subtitle_display::SubtitleDisplay::redraw(
-        comm,
-        uqm_engine::input::InputSession::default().preferences().subtitles != 0,
-    );
-    offer(comm, "Choice", 1, None);
-    comm.refresh_response_ui(uqm_engine::World::new().activity());
-    assert_eq!(
-        comm.responses().count() as c_int,
-        1,
-        "refreshing the list leaves the responses alone"
-    );    });
-}
-
-#[test]
-#[serial]
-fn the_conversation_summary_pages_through_what_was_said() {
-    let mut owner = Comm::new();
-    let comm = &mut owner;
-    assert!(comm.init().is_ok());
-    let line = CString::new("Something the alien said").unwrap();
-    let mut game = uqm_engine::Game::new();
-    let mut battle = uqm_engine::battle::Battle::new();
-    let mut cx = uqm_engine::battle::Cx::new(&mut battle, &mut game.world, &mut game.kernel);
-    let mut observer = uqm_engine::observe::Unobserved;
-    let mut io = uqm_engine::observe::Io {
-        observer: &mut observer,
-    };
-    assert_eq!(
-        rust_show_conversation_summary(comm, &mut cx, &mut io),
-        1,
-        "an empty history exits at once"
-    );
-    for i in 0..30 {
-        comm.track_mut()
-            .splice_track(i + 1, Some(line.to_str().unwrap()), i as f32, 1.0);
-    }
-    assert_eq!(rust_show_conversation_summary(comm, &mut cx, &mut io), 1);
 }
 
 #[test]
 fn state_accessors_use_safe_rust_signatures() {
-    let _: fn(&Comm) -> Option<&str> = Comm::current_subtitle;
     let _: fn(&mut Comm, &mut uqm_engine::battle::Cx<'_>) -> u16 = rust_execute_response;
     let _: fn(&mut Comm) = rust_init_speech_graphics;
     let _: fn(&mut Comm) = rust_update_speech_graphics;
-    let _: fn(&mut Comm) = rust_clear_subtitles;
 
     let _: fn(&mut Comm) = rust_clear_responses;
     let _: fn(&Comm) -> super::CommIntroMode = Comm::intro_mode;

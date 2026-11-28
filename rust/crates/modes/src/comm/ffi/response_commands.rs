@@ -11,12 +11,6 @@ pub fn do_response_phrase(
     text: Option<&CStr>,
     func: Option<crate::comm::response::ResponseFunc>,
 ) -> c_int {
-    eprintln!(
-        "[DBG] rust_DoResponsePhrase: ref={} text_null={} func={}",
-        response_ref,
-        text.is_none(),
-        func.is_some()
-    );
     let Some(text) = text else {
         return 0;
     };
@@ -24,17 +18,7 @@ pub fn do_response_phrase(
         return 0;
     };
 
-    let ok = comm.add_response(response_ref, text_str, func);
-    let response_count = comm.responses().count();
-    eprintln!(
-        "[DBG] rust_DoResponsePhrase: added={}, count={}",
-        ok, response_count
-    );
-    if ok {
-        1
-    } else {
-        0
-    }
+    c_int::from(comm.add_response(response_ref, text_str, func))
 }
 
 /// Clear all responses
@@ -65,19 +49,10 @@ pub(super) fn deliver_selected(
     );
     io.observer
         .checkpoint(&uqm_engine::observe::CheckpointView::ResponsesReady(false));
-    let result = {
-        let state = &mut *comm;
-        let activity = cx.world.activity();
-        crate::comm::talk_segue::select_response(activity, state)
-    };
-    if let Some((func, reference)) = result {
-        eprintln!("[DBG] rust_DoCommunication: calling response callback ref={reference}");
+    let activity = cx.world.activity();
+    if let Some((func, reference)) = crate::comm::talk_segue::select_response(activity, comm) {
         func(comm, cx, reference);
         observe_responses(comm, io);
-        eprintln!(
-            "[DBG] rust_DoCommunication: callback returned, talking_finished={}",
-            comm.is_talking_finished()
-        );
     }
 }
 
@@ -108,37 +83,43 @@ mod tests {
         fn presented(&mut self, _: &mut Presented) {}
     }
 
+    /// Choosing a response keeps its text as the player's statement, clears
+    /// the list before the callback runs and publishes what the callback offers.
     #[test]
     #[serial_test::serial]
     fn selected_callback_releases_state_and_publishes_its_result_to_the_observer() {
-        let mut owner = Comm::new();
-        let comm = &mut owner;
         fn callback(comm: &mut Comm, _cx: &mut Cx<'_>, reference: u16) {
             assert_eq!(reference, 17);
-            let state = comm;
-            assert_eq!(state.responses().count(), 0);
-            state.add_response(18, "Next response", None);
+            assert_eq!(comm.responses().count(), 0);
+            comm.add_response(18, "A A", None);
         }
-        {
-            let state = &mut *comm;
-            state.uninit();
-            state.init().unwrap();
-            state.add_response(17, "Select", Some(callback));
-            state.responses_mut().start_display();
-            state.responses_mut().select(0);
-        }
-        let mut game = Game::new();
-        let mut battle = Battle::new();
-        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
-        let mut counts = Counts(Vec::new());
-        deliver_selected(
-            comm,
-            &mut cx,
-            &mut Io {
-                observer: &mut counts,
+        crate::comm::sis_graphics_font_tests::with_display(
+            concat!(
+                module_path!(),
+                "::selected_callback_releases_state_and_publishes_its_result_to_the_observer"
+            ),
+            |comm, _, _| {
+                comm.add_response(17, "A", Some(callback));
+                comm.responses_mut().start_display();
+                comm.responses_mut().select(0);
+                let mut game = Game::new();
+                let mut battle = Battle::new();
+                let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+                let mut counts = Counts(Vec::new());
+                deliver_selected(
+                    comm,
+                    &mut cx,
+                    &mut Io {
+                        observer: &mut counts,
+                    },
+                );
+                assert_eq!(counts.0, [0, 1]);
+                assert_eq!(comm.player_statement.as_c_str(), c"A");
+                assert_eq!(
+                    comm.responses().get(0).map(|entry| entry.response_ref),
+                    Some(18)
+                );
             },
         );
-        assert_eq!(counts.0, [0, 1]);
-        comm.uninit();
     }
 }

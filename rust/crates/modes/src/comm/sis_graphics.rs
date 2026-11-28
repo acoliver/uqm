@@ -273,7 +273,9 @@ pub fn feedback_player_phrase(comm: &Comm, activity: u16, text: Option<&[u8]>) {
     });
 }
 
-fn response_page_text(text: &str) -> Vec<u8> {
+/// Response text as the C 1024-byte `phrase_buf` holds it: up to the first
+/// NUL and at most 1023 bytes.
+pub(crate) fn response_page_text(text: &str) -> Vec<u8> {
     text.bytes()
         .take_while(|&byte| byte != 0)
         .take(1023)
@@ -299,14 +301,14 @@ fn scroll_indicator_origin(frame: &ContextFrame, origin_y: i16) -> Point {
     }
 }
 
-pub fn refresh_responses(comm: &mut Comm, activity: u16, top: u8, count: u8, selected: u8) {
-    comm.response_display = [top, count, selected];
+pub fn refresh_responses(comm: &mut Comm, activity: u16, top: u8, count: u8, selected: u8) -> bool {
     let context = space_context(comm);
     let font = player_font(comm);
     with_player_font(&context, &font, || {
         context.with_batch(|| {
             draw_sis_com_window(comm, activity);
             let mut y = SLIDER_Y + SLIDER_HEIGHT + 1;
+            let mut selected_below = false;
             for index in top..count {
                 let Some(entry) = comm.responses().get(index as usize) else {
                     continue;
@@ -336,14 +338,18 @@ pub fn refresh_responses(comm: &mut Comm, activity: u16, top: u8, count: u8, sel
                 };
                 bullet.draw(&context, &font, color);
                 y = draw_wrapped(&context, &font, &mut text, color);
+                if index == selected {
+                    selected_below = y > SIS_SCREEN_HEIGHT;
+                }
             }
             if top != 0 {
                 scroll_indicator(&context, comm, 6, SLIDER_Y + SLIDER_HEIGHT + 1);
             } else if y > SIS_SCREEN_HEIGHT {
                 scroll_indicator(&context, comm, 7, SIS_SCREEN_HEIGHT - 2);
             }
+            selected_below
         })
-    });
+    })
 }
 
 #[derive(Default)]
@@ -465,6 +471,23 @@ fn do_summary_page_frame(
     true
 }
 
+fn observe_summary_page_frame(
+    comm: &Comm,
+    input: &uqm_engine::input::InputSession,
+    state: &mut SummaryLoopState,
+    activity: u16,
+    observer: &mut dyn uqm_engine::observe::Observer,
+) -> bool {
+    let more = do_summary_page_frame(comm, input, state, activity);
+    observer.checkpoint(&uqm_engine::observe::CheckpointView::CommunicationSummary(
+        more && !state.print_next,
+    ));
+    more
+}
+
+/// The summary opened from the response list (C `SelectConversationSummary
+/// (pES)`, comm.c:959-972): it shows what the player last said, pages
+/// through the conversation and then redraws the offered list.
 pub fn select_conversation_summary(
     comm: &mut Comm,
     cx: &mut uqm_engine::battle::Cx<'_>,
@@ -476,16 +499,7 @@ pub fn select_conversation_summary(
             feedback_player_phrase(comm, cx.world.activity(), Some(text.as_slice()));
         }
     }
-    let mut state = SummaryLoopState {
-        print_next: true,
-        history: uqm_engine::sound::trackplayer::subtitle_history(),
-        ..Default::default()
-    };
-    let runtime = cx.kernel.input_runtime();
-    let input = runtime.input();
-    comm.run_input(cx, io, false, |comm, cx, _| {
-        do_summary_page_frame(comm, input, &mut state, cx.world.activity())
-    });
+    page_conversation_summary(comm, cx, io);
     if comm.response_display[1] > 0 {
         let [top, count, selected] = comm.response_display;
         refresh_responses(comm, cx.world.activity(), top, count, selected);
@@ -493,9 +507,89 @@ pub fn select_conversation_summary(
     super::comm_abi::clear_subtitles(comm);
 }
 
+/// The summary opened during the last replay (C `SelectConversationSummary
+/// (NULL)`): no statement is shown and no list is left to redraw.
+pub fn select_last_replay_summary(
+    comm: &mut Comm,
+    cx: &mut uqm_engine::battle::Cx<'_>,
+    io: &mut uqm_engine::observe::Io<'_>,
+) {
+    page_conversation_summary(comm, cx, io);
+    super::comm_abi::clear_subtitles(comm);
+}
+
+/// Page through the conversation history (C `DoConvSummary`).
+fn page_conversation_summary(
+    comm: &mut Comm,
+    cx: &mut uqm_engine::battle::Cx<'_>,
+    io: &mut uqm_engine::observe::Io<'_>,
+) {
+    let mut state = SummaryLoopState {
+        print_next: true,
+        history: uqm_engine::sound::trackplayer::subtitle_history(),
+        ..Default::default()
+    };
+    let runtime = cx.kernel.input_runtime();
+    let input = runtime.input();
+    io.observer
+        .checkpoint(&uqm_engine::observe::CheckpointView::CommunicationSummary(
+            false,
+        ));
+    comm.run_input(cx, io, false, |comm, cx, io| {
+        observe_summary_page_frame(comm, input, &mut state, cx.world.activity(), io.observer)
+    });
+    io.observer
+        .checkpoint(&uqm_engine::observe::CheckpointView::CommunicationSummary(
+            false,
+        ));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[serial_test::serial]
+    fn summary_readiness_follows_real_page_drawing_and_right_exit() {
+        struct Pages(Vec<bool>);
+        impl uqm_engine::observe::Observer for Pages {
+            fn input_admitted(
+                &mut self,
+                _: &uqm_engine::observe::InputView,
+                _: &mut uqm_engine::battle::Cx<'_>,
+            ) -> uqm_engine::observe::Injected {
+                Default::default()
+            }
+            fn checkpoint(&mut self, checkpoint: &uqm_engine::observe::CheckpointView<'_>) {
+                if let uqm_engine::observe::CheckpointView::CommunicationSummary(ready) = checkpoint
+                {
+                    self.0.push(*ready);
+                }
+            }
+            fn presented(&mut self, _: &mut uqm_engine::observe::Presented) {}
+        }
+        super::super::sis_graphics_font_tests::with_display(
+            "comm::sis_graphics::tests::summary_readiness_follows_real_page_drawing_and_right_exit",
+            |comm, _, _| {
+                let input = uqm_engine::input::InputSession::default();
+                let mut pages = Pages(Vec::new());
+                let mut state = SummaryLoopState {
+                    print_next: true,
+                    ..Default::default()
+                };
+                assert!(observe_summary_page_frame(
+                    comm, &input, &mut state, 0, &mut pages
+                ));
+                assert!(!state.print_next);
+                input.set_menu_key(KEY_MENU_RIGHT, true);
+                input.advance(input.immediate(), input.immediate(), 0);
+                assert!(!observe_summary_page_frame(
+                    comm, &input, &mut state, 0, &mut pages
+                ));
+                assert_eq!(pages.0, [true, false]);
+            },
+        );
+    }
 
     #[test]
     fn conversation_names_are_admitted_once_and_reject_unterminated_buffers() {
@@ -586,7 +680,16 @@ mod tests {
                 let line = text.fit(&font, width, u16::MAX);
                 assert!(!line.end_of_line);
                 assert_eq!((line.characters, line.next), (3, 4));
-                text.draw(context, &font, Color { r: 255, g: 255, b: 255, a: 255 });
+                text.draw(
+                    context,
+                    &font,
+                    Color {
+                        r: 255,
+                        g: 255,
+                        b: 255,
+                        a: 255,
+                    },
+                );
                 context.flush();
                 let frame = context.target();
                 assert!((125..145).any(|y| (0..100).any(|x| {

@@ -5,17 +5,12 @@
 //!
 //! # Architecture
 //!
-//! The communication system consists of:
-//! - Track management for speech playback
-//! - Subtitle timing and display
-//! - Response selection system
-//! - Animation synchronization
-//! - Oscilloscope display for audio waveform
-//!
-//! # Thread Safety
-//!
-//! The comm system is mostly single-threaded but stream callbacks
-//! come from the audio thread. Shared state is protected by Mutex.
+//! One conversation runs synchronously on the game thread through its frame
+//! loop (`hail::hail_alien` driving `ffi::rust_do_communication`): speech
+//! playback through the engine track player, response selection, replay,
+//! the conversation summary and teardown. The track player's phrase callbacks
+//! are the only cross-thread boundary; they queue onto the conversation and
+//! run on the game thread.
 
 mod assets;
 #[cfg(test)]
@@ -38,33 +33,24 @@ pub(crate) mod lifecycle;
 pub(crate) mod live;
 pub mod locdata;
 mod oscill_abi;
-pub mod oscilloscope;
 pub mod phrase_state;
 mod presentation;
 pub use uqm_content::comm::races;
 pub mod response;
-pub mod response_ui;
 pub mod segue;
 pub mod sis_graphics;
 #[cfg(test)]
 mod sis_graphics_font_tests;
 pub mod speech_graphics;
 pub mod state;
-pub mod subtitle;
-pub mod subtitle_display;
-pub mod summary;
 pub mod talk_segue;
 pub(crate) mod text_layout;
-pub mod track;
 pub mod types;
 
 pub use races::descriptor::{AnimationDescriptor, MAX_ANIMATIONS};
 
-pub use oscilloscope::Oscilloscope;
 pub use response::{ResponseEntry, ResponseSystem};
 pub use state::Comm;
-pub use subtitle::{SubtitleChunk, SubtitleTracker};
-pub use track::{SoundChunk, TrackManager};
 pub use types::{CommData, CommError, CommIntroMode, CommResult};
 
 #[cfg(test)]
