@@ -73,3 +73,49 @@ fn load_picker_cancel_reenters_the_production_restart_menu() -> Result<(), Box<d
     );
     Ok(())
 }
+
+#[test]
+fn load_cancel_then_new_stops_in_the_admitted_solar_frame_and_retires_both_campaigns(
+) -> Result<(), Box<dyn Error>> {
+    let temporary = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tmp");
+    std::fs::create_dir_all(&temporary)?;
+    let root = tempfile::Builder::new()
+        .prefix("replay-two-campaigns-")
+        .tempdir_in(temporary)?;
+    install_content(root.path())?;
+    let script =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/restart-two-campaigns-v1.json");
+    let summary = run_script(root.path(), &script, "two-campaigns", false)?;
+    assert_eq!(summary["completed"], true, "{summary}");
+    assert_eq!(summary["final_activity"], 4, "{summary}");
+    let log = std::fs::read_to_string(root.path().join("two-campaigns/game.log"))?;
+    let admissions: Vec<_> = log
+        .lines()
+        .filter(|line| line.contains("RUST_CAMPAIGN_ADMIT "))
+        .collect();
+    assert_eq!(admissions.len(), 2, "{log}");
+    assert!(
+        admissions[0].ends_with("ordinal=1 choice=Load current=0x4 history=0x1000"),
+        "{log}"
+    );
+    assert!(
+        admissions[1].ends_with("ordinal=2 choice=New current=0x4 history=0x3000"),
+        "{log}"
+    );
+    assert_eq!(
+        log.lines()
+            .filter(|line| line.contains("RUST_CAMPAIGN_INITIALIZED "))
+            .count(),
+        2,
+        "{log}"
+    );
+    let retired: Vec<_> = log
+        .lines()
+        .filter(|line| line.contains("RUST_CAMPAIGN_RETIRED "))
+        .collect();
+    assert_eq!(retired.len(), 2, "{log}");
+    for line in retired {
+        assert!(line.ends_with("history=0x4004 initialized=false events=0 ticks=0 rate=0 resources=(0, 0) inputs=false"), "{log}");
+    }
+    Ok(())
+}

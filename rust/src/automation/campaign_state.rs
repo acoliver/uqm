@@ -37,6 +37,7 @@ pub enum StateKey {
     HyperStopped,
     /// The flagship is present and no longer suppressing flight callbacks for a transition.
     HyperReady,
+    SolarFlightFrames,
     StarmapCursorX,
     StarmapCursorY,
     /// `GLOBAL_SIS(FuelOnBoard)`, raw fuel points.
@@ -79,6 +80,7 @@ impl StateKey {
             "hyper:y" => Some(Self::HyperY),
             "hyper:stopped" => Some(Self::HyperStopped),
             "hyper:ready" => Some(Self::HyperReady),
+            "solar:flight_frames" => Some(Self::SolarFlightFrames),
             "starmap:cursor_x" => Some(Self::StarmapCursorX),
             "starmap:cursor_y" => Some(Self::StarmapCursorY),
             _ => None,
@@ -173,7 +175,7 @@ impl StateKey {
             Self::Activity | Self::SisCrew | Self::DateYear | Self::SisMineralMass => {
                 u32::from(u16::MAX)
             }
-            Self::SisFuel | Self::SisRu => u32::MAX,
+            Self::SisFuel | Self::SisRu | Self::SolarFlightFrames => u32::MAX,
             Self::SisLanders
             | Self::DateDay
             | Self::DateMonth
@@ -478,6 +480,11 @@ impl StateSource for LiveCampaign<'_> {
             StateKey::HyperX | StateKey::HyperY | StateKey::HyperStopped | StateKey::HyperReady => {
                 read_hyperspace_state(world, self.ui, key)
             }
+            StateKey::SolarFlightFrames => self
+                .ui
+                .solar_snapshot()
+                .filter(|snapshot| snapshot.flight_admission)
+                .map(|snapshot| snapshot.completed_flight_frames),
             StateKey::Story(key) => world.story_value(key).map(u32::from),
             StateKey::Activity => Some(u32::from(world.activity)),
             StateKey::SisDrive(slot) => {

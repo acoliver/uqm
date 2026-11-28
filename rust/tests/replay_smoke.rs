@@ -66,6 +66,7 @@ fn run_script(
         .arg("--contentdir")
         .arg(root.join("content").canonicalize()?)
         .args(["--res", "320x240", "--scale", "none"])
+        .env("RUST_LOG", "info")
         .env("SDL_VIDEODRIVER", "dummy")
         .env("SDL_AUDIODRIVER", "dummy")
         .stdout(Stdio::from(log.try_clone()?))

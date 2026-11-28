@@ -55,6 +55,7 @@ pub struct SolarSystem {
     selected: Option<Body>,
     in_orbit: bool,
     pub in_ip_flight: bool,
+    pub(super) completed_flight_frames: u32,
     pub wait_intersect: u16,
     pub draw_order: [Option<u8>; 17],
     pub turn_counter: u8,
@@ -100,6 +101,7 @@ impl SolarSystem {
             selected: None,
             in_orbit: false,
             in_ip_flight: false,
+            completed_flight_frames: 0,
             wait_intersect: 0,
             draw_order: [None; 17],
             turn_counter: 0,
@@ -193,6 +195,8 @@ impl SolarSystem {
             retrieval_masks: self.sys.info.planet_info.scan_retrieve_mask,
             screen,
             in_ip_flight: self.in_ip_flight,
+            flight_admission: false,
+            completed_flight_frames: self.completed_flight_frames,
             in_orbit: self.in_orbit,
             wait_intersect: self.wait_intersect,
             inner_planet: match self.location {
@@ -260,7 +264,11 @@ where
     Step: FnMut(&mut Cx<'_>, &mut Io<'_>, &mut SolarSystem) -> bool,
 {
     fn admit(&mut self, cx: &mut Cx<'_>, io: &mut Io<'_>, view: InputView) -> Injected {
-        self.solar.observe(cx, io);
+        let mut snapshot = self.solar.refresh_frame(cx);
+        snapshot.flight_admission =
+            matches!(view, InputView::BeforeUpdate) && snapshot.in_ip_flight && !snapshot.in_orbit;
+        io.observer
+            .checkpoint(&CheckpointView::Solar(Some(&snapshot)));
         uqm_engine::input::admit_observer(cx, io, view)
     }
 

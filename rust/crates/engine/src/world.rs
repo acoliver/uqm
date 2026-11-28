@@ -72,6 +72,13 @@ impl World {
         self.campaign_probe = Some(assets);
     }
 
+    pub fn campaign_resource_counts(&self) -> (usize, usize) {
+        (
+            usize::from(self.campaign_probe.is_some()),
+            self.fleet_resources.len(),
+        )
+    }
+
     pub fn release_campaign_probe(&mut self) {
         self.campaign_probe = None;
     }

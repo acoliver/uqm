@@ -114,13 +114,29 @@ fn run_game(
         observer: input_observer.as_mut(),
     };
     crate::mainloop::lifecycle_abi::uqm_splash_with_bg_init_kernel(&mut cx, &mut io);
-    while {
+    let mut ordinal = 0_u32;
+    loop {
         let mut menu = crate::mainloop::restart_menu::restart_ops::RestartMenu::default();
         let mut host = RestartServices { prepared };
         let mut operations = menu.operations(&mut cx, &mut io, &mut host);
-        crate::mainloop::restart_menu::orchestration::start_game_impl(&mut operations).is_some()
-    } {
-        run_campaign(&mut cx, &mut io, observer.as_ref())?;
+        let Some(start) =
+            crate::mainloop::restart_menu::orchestration::start_game_impl(&mut operations)
+        else {
+            break;
+        };
+        ordinal = ordinal
+            .checked_add(1)
+            .unwrap_or_else(|| panic!("campaign ordinal exhausted"));
+        log::info!(
+            "RUST_CAMPAIGN_ADMIT ordinal={ordinal} choice={:?} current={:#x} history={:#x}",
+            start.choice,
+            cx.world.activity(),
+            cx.world.last_activity
+        );
+        run_campaign(&mut cx, &mut io, observer.as_ref(), ordinal)?;
+        log::info!("RUST_CAMPAIGN_RETIRED ordinal={ordinal} history={:#x} initialized={} events={} ticks={} rate={} resources={:?} inputs={}",
+            cx.world.last_activity, cx.world.clock.initialized(), cx.world.clock.events_ref().count(), cx.world.clock.phase.tick_count, cx.world.clock.phase.day_in_ticks,
+            cx.world.campaign_resource_counts(), cx.kernel.player_input.iter().any(Option::is_some));
     }
     Ok(())
 }
@@ -209,8 +225,14 @@ fn run_campaign(
     cx: &mut Cx<'_>,
     io: &mut Io<'_>,
     observer: Option<&Arc<crate::automation::AutomationObserver>>,
+    ordinal: u32,
 ) -> Result<(), MainLoopError> {
     initialize_campaign(cx)?;
+    log::info!(
+        "RUST_CAMPAIGN_INITIALIZED ordinal={ordinal} resources={:?} events={}",
+        cx.world.campaign_resource_counts(),
+        cx.world.clock.events_ref().count()
+    );
     activate_start_scene(cx, observer);
     loop {
         cx.kernel.set_status_message_mode(1);

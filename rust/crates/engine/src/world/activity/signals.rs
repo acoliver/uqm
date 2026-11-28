@@ -31,7 +31,7 @@ impl ActivityState {
         }
     }
     pub fn activity(&self) -> u16 {
-        self.snapshot().activity()
+        self.value.load(Ordering::Relaxed) as u16
     }
     pub fn set_activity(&mut self, value: u16) {
         self.value
