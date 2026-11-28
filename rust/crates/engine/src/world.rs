@@ -12,6 +12,7 @@ pub const MUSIC_DISABLED: u8 = 8;
 pub const SOUND_DISABLED: u8 = 16;
 
 pub mod activity;
+pub mod campaign;
 pub mod fleet;
 pub mod fuel;
 pub mod new_game;
@@ -48,6 +49,7 @@ pub struct World {
     activity: activity::ActivityState,
     pub data: WorldData,
     pub next_activity: u16,
+    pub last_activity: u16,
     pub queues: CampaignQueues,
     pub clock: super::clock::CampaignCalendar,
     pub story: Option<StoryState>,
@@ -118,6 +120,7 @@ impl World {
             fleet_resources: std::collections::BTreeMap::new(),
             data: WorldData::default(),
             next_activity: 0,
+            last_activity: 0,
             last_encounter_group: 0,
             queues: CampaignQueues::new(),
             clock: super::clock::CampaignCalendar::new(),
@@ -173,6 +176,13 @@ impl World {
     }
     pub fn set_activity(&mut self, activity: u16) {
         self.activity.set_activity(activity);
+    }
+
+    pub fn activity_snapshot(&self) -> activity::ActivitySnapshot {
+        self.activity.snapshot()
+    }
+    pub fn acknowledge_activity(&mut self, seen: activity::ActivitySnapshot, flags: u16) {
+        self.activity.acknowledge(seen, flags);
     }
 
     pub fn activity_control(&self) -> activity::ActivityControl {

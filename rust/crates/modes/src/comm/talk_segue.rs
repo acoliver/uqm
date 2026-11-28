@@ -631,7 +631,7 @@ pub fn alien_talk_segue(input: &InputSession, cx: &mut Cx<'_>, comm: &mut Comm, 
 
             super::commanim_abi::runtime::init_comm_animations(comm);
         };
-        cx.kernel.last_activity &= !0x1000;
+        cx.world.last_activity &= !0x1000;
     }
 
     let finished = talk_segue(input, cx, comm, wait_track);
@@ -770,7 +770,7 @@ pub fn alien_talk_first_call_init(comm: &mut Comm, cx: &mut Cx<'_>) {
         c_bridge::FadeMusic((c_bridge::music_volume::BACKGROUND) as u8, 0i16);
         c_bridge::init_comm_animations(comm);
     };
-    cx.kernel.last_activity &= !0x1000;
+    cx.world.last_activity &= !0x1000;
 }
 
 use crate::comm::ffi::rust_init_speech_graphics;

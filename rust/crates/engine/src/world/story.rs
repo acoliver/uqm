@@ -133,6 +133,16 @@ pub fn copy_state_bits_raw(dest: &mut [u8], target: usize, src: &[u8], begin: us
 mod storage;
 pub use storage::{StoryState, StoryWordKey};
 
+/// Campaign story storage has not yet been admitted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GameStateOwnerError { NotInitialized }
+impl std::fmt::Display for GameStateOwnerError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("campaign story is not initialized")
+    }
+}
+impl std::error::Error for GameStateOwnerError {}
+
 #[cfg(test)]
 mod tests {
     use super::*;

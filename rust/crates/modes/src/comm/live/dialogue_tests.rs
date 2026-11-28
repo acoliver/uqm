@@ -955,11 +955,11 @@ fn first_talk_segue_presents_once_and_consumes_only_the_load_flag() {
         let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || 7);
         converse(&mut cx, DialogueKind::Arilou, |comm, cx| {
             let input = InputSession::default();
-            cx.kernel.last_activity = 0x5003;
+            cx.world.last_activity = 0x5003;
             cx.world.set_activity(0x4003);
             alien_talk_segue(&input, cx, comm, WAIT_TRACK_ALL);
             assert_eq!(
-                cx.kernel.last_activity, 0x5003,
+                cx.world.last_activity, 0x5003,
                 "an aborting segue changes nothing"
             );
             assert!(!comm.first_talk_call);
@@ -967,7 +967,7 @@ fn first_talk_segue_presents_once_and_consumes_only_the_load_flag() {
             cx.world.set_activity(3);
             alien_talk_segue(&input, cx, comm, WAIT_TRACK_ALL);
             assert_eq!(
-                cx.kernel.last_activity, 0x4003,
+                cx.world.last_activity, 0x4003,
                 "the first segue consumes CHECK_LOAD"
             );
             assert!(comm.first_talk_call);
@@ -977,10 +977,10 @@ fn first_talk_segue_presents_once_and_consumes_only_the_load_flag() {
             );
 
             comm.set_talking_finished(false);
-            cx.kernel.last_activity |= 0x1000;
+            cx.world.last_activity |= 0x1000;
             alien_talk_segue(&input, cx, comm, WAIT_TRACK_ALL);
             assert_eq!(
-                cx.kernel.last_activity, 0x5003,
+                cx.world.last_activity, 0x5003,
                 "later segues leave the flag alone"
             );
         });

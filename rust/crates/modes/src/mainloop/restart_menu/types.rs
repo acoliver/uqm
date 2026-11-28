@@ -294,3 +294,13 @@ mod tests {
         assert_ne!(SelectionResult::StayInMenu, SelectionResult::Quit);
     }
 }
+
+/// An admitted restart-menu result, independent of the saved activity word.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RestartChoice {
+    New,
+    Load,
+    Melee,
+    Attract,
+    Quit,
+}

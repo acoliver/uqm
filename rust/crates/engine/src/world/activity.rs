@@ -1,52 +1,7 @@
 //! One live activity word with explicitly supplied observation and flag signaling.
 
-use std::sync::{
-    atomic::{AtomicU16, Ordering},
-    Arc,
-};
-
-pub struct ActivityState {
-    value: Arc<AtomicU16>,
-}
-
-impl ActivityState {
-    pub fn new(value: u16) -> Self {
-        Self {
-            value: Arc::new(AtomicU16::new(value)),
-        }
-    }
-
-    pub fn activity(&self) -> u16 {
-        self.value.load(Ordering::Relaxed)
-    }
-
-    pub fn set_activity(&mut self, value: u16) {
-        self.value.store(value, Ordering::Relaxed);
-    }
-
-    pub fn control(&self) -> ActivityControl {
-        ActivityControl {
-            value: self.value.clone(),
-        }
-    }
-}
-
-/// Reads the owner's current word and raises flags without retaining a World borrow.
-#[derive(Clone)]
-pub struct ActivityControl {
-    value: Arc<AtomicU16>,
-}
-
-impl ActivityControl {
-    pub fn activity(&self) -> u16 {
-        self.value.load(Ordering::Relaxed)
-    }
-
-    /// Return the activity before raising flags, for terminal-outcome recording.
-    pub fn raise_flags(&self, flags: u16) -> u16 {
-        self.value.fetch_or(flags, Ordering::Relaxed)
-    }
-}
+mod signals;
+pub use signals::{ActivityControl, ActivitySnapshot, ActivityState};
 
 /// A raw activity value as stored in C `ACTIVITY` (`UWORD` = `uint16`).
 ///

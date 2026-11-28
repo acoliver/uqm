@@ -302,10 +302,10 @@ pub fn init_communication_with_options(
             return 0;
         }
     }
-    let last_activity = cx.kernel.last_activity;
+    let last_activity = cx.world.last_activity;
     let activity = cx.world.activity();
     if last_activity & CHECK_LOAD != 0 {
-        cx.kernel.last_activity = last_activity & !CHECK_LOAD;
+        cx.world.last_activity = last_activity & !CHECK_LOAD;
     }
     let dimensions = cx.screen_dimensions();
     if last_activity & CHECK_LOAD != 0 && which_comm != conv::COMMANDER {

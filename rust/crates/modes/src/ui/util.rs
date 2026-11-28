@@ -122,7 +122,7 @@ pub fn seed_random_numbers() -> u32 {
 pub fn pause_game(cx: &mut Cx<'_>, input: &InputSession) -> u32 {
     if cx.kernel.activity_frame.is_null()
         || cx.world.activity() & (0x4000 | 0x100) != 0
-        || cx.kernel.last_activity & (0x1000 | 0x2000) != 0
+        || cx.world.last_activity & (0x1000 | 0x2000) != 0
     {
         return 0;
     }

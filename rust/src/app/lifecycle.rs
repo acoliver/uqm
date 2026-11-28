@@ -1,5 +1,7 @@
-use crate::mainloop::state_machine::{self, ActivityDecision, BreakAction, GameStateInfo};
 use crate::mainloop::types::ActivityValue;
+use uqm_engine::world::campaign::{
+    self as state_machine, ActivityDecision, BreakAction, GameStateInfo,
+};
 use uqm_engine::{Kernel, StoryKey, World};
 
 fn state(world: &World) -> GameStateInfo {
@@ -13,8 +15,13 @@ fn state(world: &World) -> GameStateInfo {
 }
 
 pub(super) fn prepare_dispatch(world: &mut World) -> ActivityDecision {
-    let current = ActivityValue::new(world.activity());
+    let seen = world.activity_snapshot();
+    let current = ActivityValue::new(seen.activity());
     let next = ActivityValue::new(world.next_activity);
+    world.acknowledge_activity(
+        seen,
+        uqm_engine::world::activity::activity_flags::CHECK_LOAD,
+    );
     if state_machine::should_zero_velocity(current, next) {
         world.data.game.velocity.zero();
     } else {
@@ -39,16 +46,17 @@ pub(super) fn complete_encounter(world: &mut World, decision: ActivityDecision) 
     }
 }
 
-pub(super) fn finish_dispatch(world: &World, kernel: &mut Kernel) -> BreakAction {
-    kernel.last_activity = world.activity();
-    state_machine::check_break(ActivityValue::new(world.activity()), &state(world))
+pub(super) fn finish_dispatch(world: &mut World, _kernel: &mut Kernel) -> BreakAction {
+    let returned = world.activity();
+    world.last_activity = returned;
+    state_machine::check_break(ActivityValue::new(returned), &state(world))
 }
 
 #[cfg(test)]
 mod tests {
     use super::{complete_encounter, finish_dispatch, prepare_dispatch};
-    use crate::mainloop::state_machine::{ActivityDecision, BreakAction};
     use crate::mainloop::types::activity_flags::*;
+    use uqm_engine::world::campaign::{ActivityDecision, BreakAction};
     use uqm_engine::{world::story::StoryState, Kernel, StoryKey, World};
 
     fn world(activity: u16) -> World {
@@ -69,8 +77,11 @@ mod tests {
         world.set_activity(CHECK_LOAD);
         world.next_activity = 4 | START_INTERPLANETARY;
         complete_encounter(&mut world, decision);
-        assert_eq!(finish_dispatch(&world, &mut kernel), BreakAction::Continue);
-        assert_eq!(kernel.last_activity, CHECK_LOAD);
+        assert_eq!(
+            finish_dispatch(&mut world, &mut kernel),
+            BreakAction::Continue
+        );
+        assert_eq!(world.last_activity, CHECK_LOAD);
         assert_eq!(
             prepare_dispatch(&mut world),
             ActivityDecision::ExploreSolarSystem
@@ -84,12 +95,12 @@ mod tests {
         let mut kernel = Kernel::new();
         world.data.flagship.crew_enlisted = u16::MAX;
         assert_eq!(
-            finish_dispatch(&world, &mut kernel),
+            finish_dispatch(&mut world, &mut kernel),
             BreakAction::ClearRestart
         );
         assert_eq!(world.activity(), 3 | CHECK_RESTART);
         world.set_activity(world.activity() & !CHECK_RESTART);
-        assert_eq!(kernel.last_activity, 3 | CHECK_RESTART);
+        assert_eq!(world.last_activity, 3 | CHECK_RESTART);
     }
 
     #[test]
@@ -193,25 +204,37 @@ mod tests {
     fn dispatch_finish_records_the_returned_activity_on_the_supplied_kernel() {
         let world = world(4 | CHECK_ABORT);
         let mut kernel = Kernel::new();
-        kernel.last_activity = 3;
-        assert_eq!(finish_dispatch(&world, &mut kernel), BreakAction::Continue);
-        assert_eq!(kernel.last_activity, 4 | CHECK_ABORT);
+        world.last_activity = 3;
+        assert_eq!(
+            finish_dispatch(&mut world, &mut kernel),
+            BreakAction::Continue
+        );
+        assert_eq!(world.last_activity, 4 | CHECK_ABORT);
     }
 
     #[test]
     fn break_check_reads_post_dispatch_crew_and_story_state() {
         let mut world = world(3);
         let mut kernel = Kernel::new();
-        assert_eq!(finish_dispatch(&world, &mut kernel), BreakAction::Continue);
+        assert_eq!(
+            finish_dispatch(&mut world, &mut kernel),
+            BreakAction::Continue
+        );
         world.data.flagship.crew_enlisted = u16::MAX;
-        assert_eq!(finish_dispatch(&world, &mut kernel), BreakAction::JustBreak);
+        assert_eq!(
+            finish_dispatch(&mut world, &mut kernel),
+            BreakAction::JustBreak
+        );
         world.set_story_state(StoryKey::KOHR_AH_KILLED_ALL, 1);
         assert_eq!(
-            finish_dispatch(&world, &mut kernel),
+            finish_dispatch(&mut world, &mut kernel),
             BreakAction::InitBlackUrqCommunication
         );
         world.set_activity(3 | CHECK_LOAD);
-        assert_eq!(finish_dispatch(&world, &mut kernel), BreakAction::Continue);
-        assert_eq!(kernel.last_activity, 3 | CHECK_LOAD);
+        assert_eq!(
+            finish_dispatch(&mut world, &mut kernel),
+            BreakAction::Continue
+        );
+        assert_eq!(world.last_activity, 3 | CHECK_LOAD);
     }
 }

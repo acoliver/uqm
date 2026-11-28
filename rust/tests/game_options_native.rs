@@ -78,7 +78,7 @@ fn options_entry(keys: &[u32], from_main: bool) -> (u32, u8, [u8; 16], [u8; 16])
         .unwrap_or_else(|| panic!("options first frame"));
     game.kernel.misc_data_frame = game.kernel.play_frame;
     if from_main {
-        game.kernel.last_activity = uqm_engine::world::activity::activity_flags::CHECK_LOAD;
+        game.world.last_activity = uqm_engine::world::activity::activity_flags::CHECK_LOAD;
     }
     game.kernel.screen_context = game.kernel.status_context;
     game.kernel.space_context = game.kernel.status_context;

@@ -107,7 +107,7 @@ fn owned_entry_keeps_display_order_resource_swap_and_quasispace_state() {
                 .set_story_state(StoryKey::BROADCASTER_RESPONSE, 1);
             game.world.hyper_distance.dx = 123;
             game.world.data.game.autopilot = Point { x: -1, y: 200 };
-            game.kernel.last_activity = activity;
+            game.world.last_activity = activity;
             let star_frame = || {
                 LoadedDrawable::create(0, 1, 1, 1)
                     .unwrap_or_else(|| panic!("star fixture"))
@@ -197,7 +197,7 @@ fn flagship_entry(loading: bool) {
     let mut game = Game::new();
     game.world.data.game.ship_facing = 1;
     if loading {
-        game.kernel.last_activity = CHECK_LOAD | IN_HYPERSPACE;
+        game.world.last_activity = CHECK_LOAD | IN_HYPERSPACE;
     }
     game.kernel.reset_element_capacity(1);
     game.kernel.reset_ship_capacity(0, 1);
@@ -232,7 +232,7 @@ fn flagship_entry(loading: bool) {
     cx.copy_current_to_next(element);
     assert_eq!(hyper_transition(&mut cx, element), !loading);
     if loading {
-        assert_eq!(cx.kernel.last_activity, IN_HYPERSPACE);
+        assert_eq!(cx.world.last_activity, IN_HYPERSPACE);
         assert!(cx.kernel.hyperspace_ship_hooks.0.is_none());
         assert!(cx.kernel.hyperspace_ship_hooks.1.is_none());
     } else {

@@ -127,7 +127,7 @@ fn open_from_restart_while_select_is_held(input: &uqm_engine::input::InputSessio
         cx.kernel.screen_context = previous;
     });
     assert_eq!(
-        crate::battle_context::with(|cx| cx.kernel.last_activity),
+        crate::battle_context::with(|cx| cx.world.last_activity),
         0x1000
     );
     assert_eq!(crate::battle_context::with(|cx| cx.world.activity()), 4);

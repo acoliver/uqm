@@ -251,7 +251,7 @@ pub(crate) mod live {
             let game = &*game;
             (
                 game.kernel.planet_animation.clone(),
-                game.kernel.last_activity,
+                game.world.last_activity,
                 game.kernel.configuration.preferences().shield == 1,
             )
         };

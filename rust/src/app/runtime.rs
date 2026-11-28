@@ -1,10 +1,10 @@
 use super::{lifecycle, Application};
-use crate::mainloop::state_machine::{self, ActivityDecision, BreakAction};
 use crate::mainloop::types::{activity_flags, ActivityValue};
 use crate::mainloop::MainLoopError;
 use std::sync::Arc;
 use uqm_engine::battle::{Battle, Cx};
 use uqm_engine::observe::{CheckpointView, Io, Observer};
+use uqm_engine::world::campaign::{self as state_machine, ActivityDecision, BreakAction};
 #[cfg(test)]
 #[path = "runtime_tests.rs"]
 mod tests;
@@ -118,7 +118,7 @@ fn run_game(
         let mut menu = crate::mainloop::restart_menu::restart_ops::RestartMenu::default();
         let mut host = RestartServices { prepared };
         let mut operations = menu.operations(&mut cx, &mut io, &mut host);
-        crate::mainloop::restart_menu::orchestration::start_game_impl(&mut operations)
+        crate::mainloop::restart_menu::orchestration::start_game_impl(&mut operations).is_some()
     } {
         run_campaign(&mut cx, &mut io, observer.as_ref())?;
     }

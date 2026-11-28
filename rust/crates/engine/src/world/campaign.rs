@@ -12,7 +12,7 @@
 //! @plan PLAN-20260707-MAINLOOP.P05
 //! @requirement REQ-ML-004
 
-use super::types::{activity_flags, ActivityKind, ActivityValue};
+use super::activity::{activity_flags, ActivityKind, ActivityValue};
 
 // ===========================================================================
 //  Types

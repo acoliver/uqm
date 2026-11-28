@@ -139,7 +139,7 @@ pub fn hail_alien(comm: &mut Comm, cx: &mut Cx<'_>, io: &mut Io<'_>) {
             crate::ui::border::draw_conversation_frame(cx.kernel, cx.world, dimensions, title);
         }
         super::sis_graphics::draw_sis_com_window(comm, activity);
-        cx.kernel.last_activity |= 0x1000;
+        cx.world.last_activity |= 0x1000;
         if let Some(callback) = comm.data.init_encounter_func {
             callback(comm, cx);
             super::ffi::observe_responses(comm, io);

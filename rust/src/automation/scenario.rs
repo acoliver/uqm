@@ -341,7 +341,7 @@ pub(crate) struct LinkedSceneEntry<'a> {
 
 impl SceneEntryOps for LinkedSceneEntry<'_> {
     fn set_last_activity(&mut self, activity: u16) {
-        self.kernel.last_activity = activity;
+        self.world.last_activity = activity;
     }
 
     fn set_current_activity(&mut self, activity: u16) {

@@ -8,6 +8,7 @@
 
 use super::do_restart::DoRestartState;
 use super::restart_ops::RestartMenuOps;
+use super::types::RestartChoice;
 use uqm_engine::graphics::{
     colormap::FADE_ALL_TO_BLACK, colormap::FADE_ALL_TO_WHITE, geometry::Color,
 };
@@ -26,8 +27,10 @@ const CHECK_ABORT: u16 = 0x4000;
 #[cfg(test)]
 const CHECK_LOAD: u16 = 0x1000;
 /// `CHECK_RESTART = MAKE_WORD(0, 1<<5) = 0x2000`.
+#[cfg(test)]
 const CHECK_RESTART: u16 = 0x2000;
 /// `SUPER_MELEE = 0`.
+#[cfg(test)]
 const SUPER_MELEE: u16 = 0;
 /// `WON_LAST_BATTLE = 5` (globdata.h activity enum).
 const WON_LAST_BATTLE: u16 = 5;
@@ -46,8 +49,7 @@ const AWESOME_RATING: u8 = 64;
 
 /// Orchestrates the restart menu display, input loop, and cleanup.
 ///
-/// Returns `true` if the player selected New Game or Load Game,
-/// `false` if they quit, timed out, or the game ended.
+/// Returns the actual admitted selection or the stop/attract outcome.
 ///
 /// Matches `RestartMenu()` in restart.c:262-343.
 ///
@@ -56,7 +58,7 @@ const AWESOME_RATING: u8 = 64;
 pub fn restart_menu_impl<O: RestartMenuOps + ?Sized>(
     ops: &mut O,
     menu_state: &mut DoRestartState,
-) -> bool {
+) -> RestartChoice {
     let time_out: u32;
 
     // Reinit race queues (restart.c:264-265)
@@ -124,6 +126,7 @@ pub fn restart_menu_impl<O: RestartMenuOps + ?Sized>(
     // Reset menu for DoInput loop (restart.c:310-312)
     // Only reset initialized flag; cur_state is preserved across calls
     menu_state.initialized = false;
+    menu_state.outcome = None;
 
     // Run the input loop (restart.c:313)
     ops.run_do_input(true, menu_state);
@@ -134,15 +137,14 @@ pub fn restart_menu_impl<O: RestartMenuOps + ?Sized>(
     ops.flash_terminate();
     ops.destroy_menu_graphic();
 
-    // Check timeout (restart.c:324-325)
-    let activity = ops.get_current_activity();
-    if activity == !0u16 {
-        return false;
+    if ops.get_current_activity() & CHECK_ABORT != 0 {
+        return RestartChoice::Quit;
     }
-
-    // Check quit (restart.c:327-328)
-    if activity & CHECK_ABORT != 0 {
-        return false;
+    let choice = menu_state
+        .outcome
+        .unwrap_or_else(|| panic!("restart input stopped without a selection or signal"));
+    if choice == RestartChoice::Attract {
+        return choice;
     }
 
     // Final fade and flush (restart.c:330-342)
@@ -151,8 +153,7 @@ pub fn restart_menu_impl<O: RestartMenuOps + ?Sized>(
     ops.flush_color_xforms();
     ops.seed_random();
 
-    // Return: did the player pick something other than Super Melee?
-    (activity & 0xFF) != SUPER_MELEE
+    choice
 }
 
 // ===========================================================================
@@ -162,7 +163,15 @@ pub fn restart_menu_impl<O: RestartMenuOps + ?Sized>(
 /// Startup policy carried from the menu to campaign initialization.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CampaignStart {
+    pub choice: RestartChoice,
     pub scene_replaces_introduction: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StartOutcome {
+    Campaign(CampaignStart),
+    Attract,
+    Quit,
 }
 
 /// Attempts to start or load a game via the restart menu.
@@ -170,47 +179,40 @@ pub struct CampaignStart {
 /// Loops `RestartMenu` until the player starts/loads a game, plays
 /// Super Melee, quits, or times out.
 ///
-/// Returns the campaign startup policy, or `None` if quit or timed out.
+/// Returns a campaign policy, attract request, or quit outcome.
 ///
 /// Matches `TryStartGame()` in restart.c:355-387.
 ///
 /// @plan PLAN-20260707-RESTARTMENU.P07
 /// @requirement REQ-RM-007
-pub fn try_start_game_impl<O: RestartMenuOps + ?Sized>(ops: &mut O) -> Option<CampaignStart> {
+pub fn try_start_game_impl<O: RestartMenuOps + ?Sized>(ops: &mut O) -> StartOutcome {
     let mut menu_state = DoRestartState::default();
 
     // Save LastActivity, clear CurrentActivity (restart.c:360-361)
-    let activity = ops.get_current_activity();
+    let activity = ops.acknowledge_signals();
     ops.set_last_activity(activity);
     ops.set_current_activity(0);
 
     loop {
-        let started_game = restart_menu_impl(ops, &mut menu_state);
-
-        if started_game {
-            return Some(CampaignStart {
-                scene_replaces_introduction: menu_state.scene_replaces_introduction,
-            });
+        match restart_menu_impl(ops, &mut menu_state) {
+            choice @ (RestartChoice::New | RestartChoice::Load) => {
+                return StartOutcome::Campaign(CampaignStart {
+                    choice,
+                    scene_replaces_introduction: menu_state.scene_replaces_introduction,
+                })
+            }
+            RestartChoice::Melee => {
+                ops.free_game_data();
+                ops.melee();
+                menu_state.initialized = false;
+            }
+            RestartChoice::Attract => {
+                let fade_result = ops.fade_screen(FADE_ALL_TO_BLACK, (ONE_SECOND / 2) as i16);
+                ops.sleep_thread_until(fade_result);
+                return StartOutcome::Attract;
+            }
+            RestartChoice::Quit => return StartOutcome::Quit,
         }
-
-        let activity = ops.get_current_activity();
-
-        if (activity & 0xFF) == SUPER_MELEE && (activity & CHECK_ABORT) == 0 {
-            // Super Melee selected (restart.c:365-369)
-            ops.free_game_data();
-            ops.melee();
-            menu_state.initialized = false;
-            // Loop back to show menu again
-        } else if activity == !0u16 {
-            // Timeout (restart.c:371-374)
-            let fade_result = ops.fade_screen(FADE_ALL_TO_BLACK, (ONE_SECOND / 2) as i16);
-            ops.sleep_thread_until(fade_result);
-            return None;
-        } else if activity & CHECK_ABORT != 0 {
-            // Quit (restart.c:376-377)
-            return None;
-        }
-        // Otherwise loop again
     }
 }
 
@@ -220,43 +222,39 @@ pub fn try_start_game_impl<O: RestartMenuOps + ?Sized>(ops: &mut O) -> Option<Ca
 
 /// Game-start loop with the new-campaign presentation.
 ///
-/// Returns `true` if a game was started, `false` if the player quit.
+/// Returns the campaign policy, or `None` when the player quits.
 ///
 /// Preserves the menu, timeout and control setup from `StartGame()` in
 /// restart.c:390-423, including presentation cancellation and menu re-entry.
 ///
 /// @plan PLAN-20260707-RESTARTMENU.P07
 /// @requirement REQ-RM-007
-pub fn start_game_impl<O: RestartMenuOps + ?Sized>(ops: &mut O) -> bool {
+pub fn start_game_impl<O: RestartMenuOps + ?Sized>(ops: &mut O) -> Option<CampaignStart> {
     loop {
-        let start = loop {
-            if let Some(start) = try_start_game_impl(ops) {
-                break start;
-            }
-            if ops.get_current_activity() == !0u16 {
+        let start = match try_start_game_impl(ops) {
+            StartOutcome::Campaign(start) => start,
+            StartOutcome::Attract => {
                 ops.set_current_activity(0);
                 ops.splash_screen();
                 ops.credits(false);
+                if ops.get_current_activity() & CHECK_ABORT != 0 {
+                    return None;
+                }
+                continue;
             }
-            if ops.get_current_activity() & CHECK_ABORT != 0 {
-                return false;
-            }
+            StartOutcome::Quit => return None,
         };
         play_campaign_introduction(ops, start);
         if ops.get_current_activity() & CHECK_ABORT == 0 {
-            break;
+            ops.set_player_control(0, HUMAN_CONTROL as u16 | STANDARD_RATING as u16);
+            ops.set_player_control(1, COMPUTER_CONTROL as u16 | AWESOME_RATING as u16);
+            return Some(start);
         }
     }
-
-    // Set player controls (restart.c:423-424)
-    ops.set_player_control(0, HUMAN_CONTROL as u16 | STANDARD_RATING as u16);
-    ops.set_player_control(1, COMPUTER_CONTROL as u16 | AWESOME_RATING as u16);
-
-    true
 }
 
 fn play_campaign_introduction(ops: &mut (impl RestartMenuOps + ?Sized), start: CampaignStart) {
-    if ops.get_last_activity() & CHECK_RESTART != 0 && !start.scene_replaces_introduction {
+    if start.choice == RestartChoice::New && !start.scene_replaces_introduction {
         ops.introduction();
     }
 }
@@ -284,6 +282,7 @@ mod tests {
         utwig_bomb: Cell<u8>,
         time_counter: Cell<u32>,
         do_input_activity_after: Cell<u16>,
+        do_input_choice_after: Cell<Option<RestartChoice>>,
         // Tracking
         victory_called: Cell<bool>,
         introduction_calls: Cell<u32>,
@@ -317,6 +316,7 @@ mod tests {
                 utwig_bomb: Cell::new(0),
                 time_counter: Cell::new(100),
                 do_input_activity_after: Cell::new(0),
+                do_input_choice_after: Cell::new(None),
                 victory_called: Cell::new(false),
                 introduction_calls: Cell::new(0),
                 new_game: Cell::new(true),
@@ -406,13 +406,26 @@ mod tests {
         fn set_menu_sounds(&mut self, _s0: u16, _s1: u16) {}
         fn set_default_menu_repeat_delay(&mut self) {}
         fn set_transition_source_null(&mut self) {}
-        fn run_do_input(&mut self, _reset_input: bool, _state: &mut DoRestartState) {
+        fn run_do_input(&mut self, _reset_input: bool, state: &mut DoRestartState) {
             self.input_callbacks.set(self.input_callbacks.get() + 1);
             // Simulate DoInput setting activity via user selection.
             // For new game (IN_INTERPLANETARY), DoRestart also sets
             // LastActivity = CHECK_LOAD | CHECK_RESTART.
             let new_activity = self.do_input_activity_after.get();
             self.current_activity.set(new_activity);
+            state.outcome = Some(self.do_input_choice_after.get().unwrap_or_else(|| {
+                if new_activity & CHECK_ABORT != 0 {
+                    RestartChoice::Quit
+                } else if new_activity == 4 {
+                    if self.new_game.get() {
+                        RestartChoice::New
+                    } else {
+                        RestartChoice::Load
+                    }
+                } else {
+                    RestartChoice::Melee
+                }
+            }));
             if new_activity == 4 {
                 // IN_INTERPLANETARY
                 self.last_activity.set(
@@ -475,6 +488,7 @@ mod tests {
             self.splash_called.set(true);
             // After splash, simulate user quitting on next menu
             self.do_input_activity_after.set(CHECK_ABORT);
+            self.do_input_choice_after.set(None);
         }
         fn do_popup_window_msg(&mut self, _string_id: u16) {}
         fn set_player_control(&mut self, player: u8, control: u16) {
@@ -497,7 +511,7 @@ mod tests {
         let mut state = DoRestartState::default();
         let result = restart_menu_impl(&mut ops, &mut state);
 
-        assert!(result, "non-melee selection should return true");
+        assert_eq!(result, RestartChoice::New);
         assert!(ops.seed_random_called.get());
     }
 
@@ -509,7 +523,7 @@ mod tests {
         let mut state = DoRestartState::default();
         let result = restart_menu_impl(&mut ops, &mut state);
 
-        assert!(!result, "Super Melee should return false from RestartMenu");
+        assert_eq!(result, RestartChoice::Melee);
     }
 
     #[test]
@@ -520,18 +534,18 @@ mod tests {
         let mut state = DoRestartState::default();
         let result = restart_menu_impl(&mut ops, &mut state);
 
-        assert!(!result, "quit should return false");
+        assert_eq!(result, RestartChoice::Quit);
     }
 
     #[test]
     fn restart_menu_timeout_returns_false() {
         let mut ops = MockOps::new();
-        ops.do_input_activity_after.set(!0u16);
+        ops.do_input_choice_after.set(Some(RestartChoice::Attract));
 
         let mut state = DoRestartState::default();
         let result = restart_menu_impl(&mut ops, &mut state);
 
-        assert!(!result, "timeout should return false");
+        assert_eq!(result, RestartChoice::Attract);
     }
 
     #[test]
@@ -591,7 +605,7 @@ mod tests {
 
         let result = try_start_game_impl(&mut ops);
         assert!(
-            result.is_some(),
+            matches!(result, StartOutcome::Campaign(_)),
             "a started game returns its startup policy"
         );
     }
@@ -602,16 +616,16 @@ mod tests {
         ops.do_input_activity_after.set(CHECK_ABORT);
 
         let result = try_start_game_impl(&mut ops);
-        assert!(result.is_none(), "quit cannot start a campaign");
+        assert_eq!(result, StartOutcome::Quit);
     }
 
     #[test]
     fn try_start_game_timeout_returns_false() {
         let mut ops = MockOps::new();
-        ops.do_input_activity_after.set(!0u16);
+        ops.do_input_choice_after.set(Some(RestartChoice::Attract));
 
         let result = try_start_game_impl(&mut ops);
-        assert!(result.is_none(), "timeout cannot start a campaign");
+        assert_eq!(result, StartOutcome::Attract);
     }
 
     // ---- start_game_impl tests -------------------------------------------
@@ -621,7 +635,7 @@ mod tests {
         let mut ops = MockOps::new();
         ops.do_input_activity_after.set(4);
 
-        assert!(start_game_impl(&mut ops));
+        assert!(start_game_impl(&mut ops).is_some());
         assert_eq!(ops.current_activity.get(), 4);
         assert_eq!(ops.last_activity.get(), CHECK_LOAD | CHECK_RESTART);
         assert_eq!(ops.introduction_calls.get(), 1);
@@ -648,6 +662,7 @@ mod tests {
         play_campaign_introduction(
             &mut ops,
             CampaignStart {
+                choice: RestartChoice::New,
                 scene_replaces_introduction: true,
             },
         );
@@ -660,7 +675,7 @@ mod tests {
         let mut ops = MockOps::new();
         ops.do_input_activity_after.set(4);
         ops.new_game.set(false);
-        assert!(start_game_impl(&mut ops));
+        assert!(start_game_impl(&mut ops).is_some());
         assert_eq!(ops.introduction_calls.get(), 0);
     }
 
@@ -669,7 +684,7 @@ mod tests {
         let mut ops = MockOps::new();
         ops.do_input_activity_after.set(4);
         ops.abort_introduction.set(true);
-        assert!(!start_game_impl(&mut ops));
+        assert!(start_game_impl(&mut ops).is_none());
         assert_eq!(ops.introduction_calls.get(), 1);
         assert_eq!(ops.input_callbacks.get(), 2);
     }
@@ -681,7 +696,10 @@ mod tests {
         ops.last_activity.set(0); // No CHECK_RESTART → loaded game
 
         let result = start_game_impl(&mut ops);
-        assert!(result, "should return true");
+        assert!(
+            result.is_some(),
+            "accepted selection returns its campaign policy"
+        );
         assert_eq!(
             ops.player_control_0.get(),
             (HUMAN_CONTROL as u16) | (STANDARD_RATING as u16)
@@ -698,16 +716,16 @@ mod tests {
         ops.do_input_activity_after.set(CHECK_ABORT);
 
         let result = start_game_impl(&mut ops);
-        assert!(!result, "quit cannot start a campaign");
+        assert!(result.is_none(), "quit cannot start a campaign");
     }
 
     #[test]
     fn start_game_timeout_shows_splash_and_credits() {
         let mut ops = MockOps::new();
-        ops.do_input_activity_after.set(!0u16); // Timeout
+        ops.do_input_choice_after.set(Some(RestartChoice::Attract)); // Timeout
 
         let result = start_game_impl(&mut ops);
-        assert!(!result, "timeout should eventually return false");
+        assert!(result.is_none(), "attract returns to menu before quit");
         assert!(
             ops.splash_called.get(),
             "splash should be called on timeout"

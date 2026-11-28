@@ -33,6 +33,7 @@ pub trait RestartMenuOps {
         Injected::default()
     }
     fn get_current_activity(&mut self) -> u16;
+    fn acknowledge_signals(&mut self) -> u16 { self.get_current_activity() }
     fn set_current_activity(&mut self, value: u16);
     fn get_last_activity(&mut self) -> u16;
     fn set_last_activity(&mut self, value: u16);
@@ -154,6 +155,12 @@ impl RestartMenuOps for Operations<'_, '_, '_> {
     fn input(&mut self, view: InputView) -> Injected {
         input::admit_observer(self.cx, self.io, view)
     }
+    fn acknowledge_signals(&mut self) -> u16 {
+        let seen = self.cx.world.activity_snapshot();
+        let returned = seen.activity();
+        self.cx.world.acknowledge_activity(seen, u16::MAX);
+        returned
+    }
     fn get_current_activity(&mut self) -> u16 {
         self.cx.world.activity()
     }
@@ -161,10 +168,10 @@ impl RestartMenuOps for Operations<'_, '_, '_> {
         self.cx.world.set_activity(value);
     }
     fn get_last_activity(&mut self) -> u16 {
-        self.cx.kernel.last_activity
+        self.cx.world.last_activity
     }
     fn set_last_activity(&mut self, value: u16) {
-        self.cx.kernel.last_activity = value;
+        self.cx.world.last_activity = value;
     }
     fn set_next_activity(&mut self, value: u16) {
         self.cx.world.next_activity = value;
