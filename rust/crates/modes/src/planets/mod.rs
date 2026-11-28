@@ -7,7 +7,11 @@ pub mod solar_system;
 
 pub mod c_api;
 pub mod device_effects;
-pub use uqm_content::planets::generate;
+mod generation;
+pub mod generate {
+    pub use super::generation::{generator, Generator};
+    pub use uqm_content::planets::generate::*;
+}
 pub mod render;
 pub mod starmap;
 pub use uqm_content::planets::tables;

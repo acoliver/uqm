@@ -8,7 +8,6 @@ mod resources;
 
 use crate::battle::gendef::*;
 use crate::planets::generate::special::Story;
-use crate::planets::generate::SiteHost;
 use std::ffi::CStr;
 use uqm_engine::battle::Cx;
 use uqm_engine::observe::Io;
@@ -17,6 +16,8 @@ use uqm_engine::world::generation::{ReportDisposition, SolarSys};
 use uqm_engine::world::StarId;
 
 pub struct Site<'a, 'game, 'observer> {
+    #[cfg(test)]
+    pub(crate) on_surface_load: Option<&'a mut dyn FnMut(uqm_engine::world::generation::Body)>,
     content: Option<uqm_engine::resource::Content>,
     pub(crate) game: &'a mut Cx<'game>,
     io: &'a mut Io<'observer>,
@@ -48,6 +49,8 @@ impl<'a, 'game, 'observer> Site<'a, 'game, 'observer> {
     ) -> Self {
         let content = game.kernel.admitted_content();
         Self {
+            #[cfg(test)]
+            on_surface_load: None,
             content,
             game,
             io,
@@ -141,5 +144,3 @@ impl Story for Site<'_, '_, '_> {
         self.game.world.set_word(name, value);
     }
 }
-
-impl SiteHost for Site<'_, '_, '_> {}

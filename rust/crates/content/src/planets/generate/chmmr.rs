@@ -178,46 +178,7 @@ fn ambush_by_ilwrath(site: &mut (impl ChmmrSite + ?Sized)) {
     }
 }
 
-use super::generator::SystemGenerator;
-use super::host::SiteHost;
 use uqm_engine::world::generation::SolarSys;
-
-pub struct Generator;
-
-impl SystemGenerator for Generator {
-    fn generate_planets(&self, system: &mut SolarSys<'_>, host: &mut dyn SiteHost) -> bool {
-        system.layout(|rng, table, size, color, planets| {
-            generate_planets(rng, table, size, color, planets, host)
-        });
-        true
-    }
-    fn generate_moons(
-        &self,
-        system: &mut SolarSys<'_>,
-        planet: u8,
-        _host: &mut dyn SiteHost,
-    ) -> bool {
-        system.layout_moons(planet, |rng, size, color, parent, moons| {
-            generate_moons(
-                rng,
-                size,
-                color,
-                parent.num_planets,
-                moons,
-                Body::Planet(planet),
-            )
-        })
-    }
-
-    fn generate_orbital(
-        &self,
-        system: &mut SolarSys<'_>,
-        body: Body,
-        host: &mut dyn SiteHost,
-    ) -> bool {
-        generate_orbital(system, body, host)
-    }
-}
 
 #[cfg(test)]
 mod tests;

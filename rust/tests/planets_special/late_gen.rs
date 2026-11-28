@@ -3,16 +3,16 @@ use super::Harness;
 use crate::planets_common::late_gen::{self, Kind, Layout, Ops, Scan};
 use uqm_engine::state::game_state_keys::get_game_state;
 use uqm_engine::world::planet::{NodeInfo, PlanetDesc, PlanetFrame, SystemInfo};
-use uqm_modes::planets::generate::sam::Generator as generateSaMatraFunctions;
-use uqm_modes::planets::generate::spa::Generator as generateSpathiFunctions;
-use uqm_modes::planets::generate::vux::Generator as generateVuxFunctions;
-use uqm_modes::planets::generate::SystemGenerator;
+use uqm_modes::planets::generate::Generator;
+use uqm_modes::planets::generate::Generator::Sam as generateSaMatraFunctions;
+use uqm_modes::planets::generate::Generator::Spa as generateSpathiFunctions;
+use uqm_modes::planets::generate::Generator::Vux as generateVuxFunctions;
 
-fn table(kind: Kind) -> &'static dyn SystemGenerator {
+fn table(kind: Kind) -> &'static Generator {
     match kind {
-        Kind::Vux => &generateVuxFunctions as &dyn SystemGenerator,
-        Kind::Samatra => &generateSaMatraFunctions as &dyn SystemGenerator,
-        Kind::Spathi => &generateSpathiFunctions as &dyn SystemGenerator,
+        Kind::Vux => &generateVuxFunctions,
+        Kind::Samatra => &generateSaMatraFunctions,
+        Kind::Spathi => &generateSpathiFunctions,
     }
 }
 impl Ops for Harness {
@@ -91,7 +91,7 @@ impl Ops for Harness {
         let generate =
             |view: &mut uqm_engine::world::generation::SolarSys<'_>,
              info: &mut NodeInfo,
-             host: &mut dyn uqm_modes::planets::generate::SiteHost| {
+             host: &mut uqm_modes::planets::solarsys::site::Site<'_, '_, '_>| {
                 if case.life {
                     table(case.kind).generate_life(view, case.body, case.which, info, host)
                 } else {

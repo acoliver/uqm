@@ -6,7 +6,7 @@ use uqm_engine::state::game_state_keys::set_game_state;
 use uqm_engine::test_support::native_probe;
 use uqm_modes::planets::c_api;
 use uqm_modes::planets::generate::consts::{MAP_HEIGHT, MAP_WIDTH};
-use uqm_modes::planets::generate::sol::Generator as GENERATE_SOL_FUNCTIONS;
+use uqm_modes::planets::generate::Generator::Sol as GENERATE_SOL_FUNCTIONS;
 
 pub fn check(h: &mut Harness) {
     let content = crate::battle_context::with(|cx| cx.kernel.content());
@@ -320,8 +320,6 @@ fn indexed_rescale(content: &uqm_engine::resource::Content) {
     uqm_engine::graphics::state::flush_ex(true);
     println!("real Earth rescale: every indexed elevation pixel matches nearest-neighbor mapping and both frame owners released");
 }
-
-use uqm_modes::planets::generate::SystemGenerator;
 
 fn binary_palettes(content: &uqm_engine::resource::Content) {
     use uqm_engine::strings::sresins;

@@ -119,6 +119,10 @@ impl<'a, 'game, 'observer> Site<'a, 'game, 'observer> {
         body: Body,
         surface: Option<CapturedSurface>,
     ) {
+        #[cfg(test)]
+        if let Some(record) = self.on_surface_load.as_mut() {
+            record(body);
+        }
         assert!(
             self.presentation.is_none(),
             "orbit presentation loaded twice"

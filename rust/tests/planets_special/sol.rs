@@ -4,7 +4,7 @@ use super::Harness;
 use crate::planets_common::sol::{self, Layout, Ops, Scan};
 use uqm_engine::state::game_state_keys::get_game_state;
 use uqm_engine::world::planet::{NodeInfo, PlanetDesc, SystemInfo};
-pub(super) use uqm_modes::planets::generate::sol::Generator as generateSolFunctions;
+pub(super) use uqm_modes::planets::generate::Generator::Sol as generateSolFunctions;
 
 impl Ops for Harness {
     fn planets(&mut self, case: Layout, descs: &mut [PlanetDesc; 16]) -> (bool, u8, u32) {
@@ -78,7 +78,7 @@ impl Ops for Harness {
         let generate =
             |view: &mut uqm_engine::world::generation::SolarSys<'_>,
              info: &mut NodeInfo,
-             host: &mut dyn uqm_modes::planets::generate::SiteHost| {
+             host: &mut uqm_modes::planets::solarsys::site::Site<'_, '_, '_>| {
                 if case.life {
                     generateSolFunctions.generate_life(view, case.body, case.which, info, host)
                 } else {
@@ -139,5 +139,3 @@ pub fn check(table: &[uqm_engine::world::planet::PlanetFrame]) {
         scans.lines().count()
     );
 }
-
-use uqm_modes::planets::generate::SystemGenerator;

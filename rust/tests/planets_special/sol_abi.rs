@@ -6,8 +6,8 @@ use uqm_engine::test_support::native_probe;
 use uqm_modes::battle::gendef::SOL_DEFINED;
 use uqm_modes::planets::c_api;
 use uqm_modes::planets::generate::consts::{MAP_HEIGHT, MAP_WIDTH};
-use uqm_modes::planets::generate::sol::Generator as GENERATE_SOL_FUNCTIONS;
-use uqm_modes::planets::generate::{generator, SystemGenerator};
+use uqm_modes::planets::generate::generator;
+use uqm_modes::planets::generate::Generator::Sol as GENERATE_SOL_FUNCTIONS;
 
 pub fn check() {
     let table = generator(SOL_DEFINED);

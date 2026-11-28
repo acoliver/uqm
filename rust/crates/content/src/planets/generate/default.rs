@@ -309,16 +309,10 @@ fn present(
     site.report(system, disposition)
 }
 
-use super::generator::SystemGenerator;
-use uqm_engine::world::generation::SolarSys;
-
-pub struct Generator;
-
-impl SystemGenerator for Generator {}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use uqm_engine::world::generation::SolarSys;
 
     #[derive(Default)]
     struct FakeNpcs {

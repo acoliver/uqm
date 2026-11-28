@@ -134,29 +134,5 @@ fn check_old_shofixti(host: &mut (impl FleetGroups + Story + ?Sized)) {
     });
 }
 
-use super::generator::SystemGenerator;
-use super::host::SiteHost;
-use uqm_engine::world::generation::SolarSys;
-
-pub struct Generator;
-
-impl SystemGenerator for Generator {
-    fn init_npcs(&self, _system: &mut SolarSys<'_>, host: &mut dyn SiteHost) -> bool {
-        init_npcs(host)
-    }
-    fn reinit_npcs(&self, _system: &mut SolarSys<'_>, host: &mut dyn SiteHost) -> bool {
-        reinit_npcs(host)
-    }
-    fn uninit_npcs(&self, _system: &mut SolarSys<'_>, host: &mut dyn SiteHost) -> bool {
-        uninit_npcs(host)
-    }
-    fn generate_planets(&self, system: &mut SolarSys<'_>, _host: &mut dyn SiteHost) -> bool {
-        system.layout(|rng, _table, size, color, planets| {
-            generate_planets(rng, size, color, planets)
-        });
-        true
-    }
-}
-
 #[cfg(test)]
 mod tests;

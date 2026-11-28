@@ -3,10 +3,7 @@ use super::*;
 use uqm_engine::world::activity::ActivityKind;
 
 const IN_INTERPLANETARY: u16 = ActivityKind::InInterplanetary as u16;
-use crate::planets::generate::{
-    testing::{NoEffects, RecordReport},
-    SiteHost, SystemGenerator,
-};
+use crate::planets::generate::{testing::NoEffects, Generator};
 use std::{borrow::Cow, io};
 use uqm_engine::{world::CStarDesc, StarId};
 
@@ -14,21 +11,17 @@ struct GenerationCalls(usize);
 impl Generation for GenerationCalls {
     fn invoke<R>(
         &mut self,
-        _: &mut Cx<'_>,
-        _: &mut Io<'_>,
+        cx: &mut Cx<'_>,
+        io: &mut Io<'_>,
         solar: &mut SolarSystem,
         run: impl FnOnce(
-            &dyn SystemGenerator,
+            &Generator,
             &mut uqm_engine::world::generation::SolarSys<'_>,
-            &mut dyn SiteHost,
+            &mut crate::planets::solarsys::site::Site<'_, '_, '_>,
         ) -> R,
     ) -> R {
         self.0 += 1;
-        run(
-            crate::planets::generate::generator(solar.sys.star_index()),
-            &mut solar.sys,
-            &mut NoEffects,
-        )
+        crate::planets::solarsys::site::dispatch::invoke(cx, io, solar, run).0
     }
 }
 
@@ -72,8 +65,7 @@ fn traversal_uses_real_generation_and_restores_supplied_state_on_writer_error() 
             game.world.catalog()[0].star_pt,
         ));
     expected.sys.sun.rand_seed = expected.sys.rng.next_random();
-    crate::planets::generate::default::Generator
-        .generate_planets(&mut expected.sys, &mut NoEffects);
+    crate::planets::generate::Generator::Default.generate_planets(&mut expected.sys, &NoEffects);
     let mut battle = uqm_engine::battle::Battle::new();
     let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || {
         panic!("universe traversal must use per-system RNG")
@@ -115,8 +107,8 @@ fn resource_totals_and_indices_use_actual_default_scan_nodes_in_order() {
     let mut game = game();
     game.world.data.game.element_worth = [1, 2, 4, 8, 16, 32, 64, 128];
     let mut solar = SolarSystem::new(&game.world, StarId(0));
-    let generator = crate::planets::generate::default::Generator;
-    generator.generate_planets(&mut solar.sys, &mut NoEffects);
+    let generator = crate::planets::generate::Generator::Default;
+    generator.generate_planets(&mut solar.sys, &NoEffects);
     solar.sys.planets[0].data_index = 0;
     solar.enter_inner(0);
     let body = Body::Planet(0);
@@ -228,42 +220,32 @@ fn traversal_visits_each_planet_and_moon_in_order_before_system_post() {
         calls: usize,
         loads: Vec<Body>,
     }
-    struct NoReport;
-    impl RecordReport for NoReport {
-        fn present(&mut self, _: uqm_engine::world::generation::ReportDisposition) -> bool {
-            panic!("default traversal must not present a discovery report")
-        }
-    }
     impl Generation for OrbitalCalls {
         fn invoke<R>(
             &mut self,
-            _: &mut Cx<'_>,
-            _: &mut Io<'_>,
+            cx: &mut Cx<'_>,
+            io: &mut Io<'_>,
             solar: &mut SolarSystem,
             run: impl FnOnce(
-                &dyn SystemGenerator,
+                &Generator,
                 &mut uqm_engine::world::generation::SolarSys<'_>,
-                &mut dyn SiteHost,
+                &mut crate::planets::solarsys::site::Site<'_, '_, '_>,
             ) -> R,
         ) -> R {
             self.calls += 1;
-            let body = solar.selected_body();
-            let mut no_effects = NoEffects;
-            let mut host = crate::planets::generate::testing::Effects {
-                story: NoEffects,
-                site: &mut no_effects,
-                report: NoReport,
-                lander: NoEffects,
-                load: Some(|| {
-                    self.loads
-                        .push(body.expect("orbital load requires selected body"))
-                }),
-            };
-            run(
-                crate::planets::generate::generator(solar.sys.star_index()),
-                &mut solar.sys,
-                &mut host,
-            )
+            let mut pickup = crate::planet_side::special_effects::PickupContext::NoLander;
+            let mut record = |body| self.loads.push(body);
+            let mut site = crate::planets::solarsys::site::Site::new(
+                cx,
+                io,
+                solar.star(),
+                solar.sys.star_index(),
+                solar.in_orbit(),
+                &mut pickup,
+                None,
+            );
+            site.on_surface_load = Some(&mut record);
+            site.invoke(&mut solar.sys, run)
         }
     }
     #[derive(Default)]

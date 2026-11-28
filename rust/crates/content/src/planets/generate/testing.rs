@@ -178,11 +178,6 @@ impl ReportSite for NoEffects {
         panic!("unexpected report")
     }
 }
-impl super::SiteHost for NoEffects {}
-impl<R: RecordReport, F: FnOnce()> super::SiteHost
-    for Effects<'_, NoEffects, NoEffects, R, NoEffects, F>
-{
-}
 
 impl<S: Story, H: super::host::PlanetSite> super::host::PlanetSite for (&mut S, &mut H) {
     fn load_planet(&mut self, system: &mut SolarSys<'_>, body: Body) {

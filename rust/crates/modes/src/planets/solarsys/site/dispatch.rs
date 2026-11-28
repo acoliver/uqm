@@ -1,7 +1,7 @@
 //! Disjoint campaign/effect and generation loans for one content invocation.
 
 use super::Site;
-use crate::planets::generate::{generator, SiteHost, SystemGenerator};
+use crate::planets::generate::{generator, Generator};
 use crate::planets::solar_system::SolarSystem;
 use uqm_engine::battle::Cx;
 use uqm_engine::observe::Io;
@@ -11,7 +11,7 @@ impl Site<'_, '_, '_> {
     pub fn invoke<R>(
         &mut self,
         system: &mut SolarSys<'_>,
-        run: impl FnOnce(&dyn SystemGenerator, &mut SolarSys<'_>, &mut dyn SiteHost) -> R,
+        run: impl FnOnce(&Generator, &mut SolarSys<'_>, &mut Site<'_, '_, '_>) -> R,
     ) -> R {
         run(generator(self.index), system, self)
     }
@@ -21,7 +21,7 @@ pub fn invoke<R>(
     game: &mut Cx<'_>,
     io: &mut Io<'_>,
     solar: &mut SolarSystem,
-    run: impl FnOnce(&dyn SystemGenerator, &mut SolarSys<'_>, &mut dyn SiteHost) -> R,
+    run: impl FnOnce(&Generator, &mut SolarSys<'_>, &mut Site<'_, '_, '_>) -> R,
 ) -> (
     R,
     Option<crate::planets::orbit::presentation::OrbitPresentation>,
@@ -59,7 +59,7 @@ impl crate::front_end::uqmdebug::Generation for DebugGeneration {
         cx: &mut Cx<'_>,
         io: &mut Io<'_>,
         solar: &mut SolarSystem,
-        run: impl FnOnce(&dyn SystemGenerator, &mut SolarSys<'_>, &mut dyn SiteHost) -> R,
+        run: impl FnOnce(&Generator, &mut SolarSys<'_>, &mut Site<'_, '_, '_>) -> R,
     ) -> R {
         invoke(cx, io, solar, run).0
     }

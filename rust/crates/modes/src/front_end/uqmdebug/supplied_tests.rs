@@ -359,7 +359,7 @@ fn event_skip_uses_the_supplied_calendar_and_dispatches_equal_date_events() {
 #[test]
 #[serial_test::serial]
 fn moon_dump_preserves_world_bytes_and_skips_shielded_and_special_scans() {
-    use crate::planets::generate::{SiteHost, SystemGenerator};
+    use crate::planets::generate::Generator;
     use uqm_engine::{world::generation::SolarSys, world::planet::PlanetInfo, StarId};
     struct NoScans;
     impl Generation for NoScans {
@@ -368,7 +368,11 @@ fn moon_dump_preserves_world_bytes_and_skips_shielded_and_special_scans() {
             _: &mut Cx<'_>,
             _: &mut Io<'_>,
             _: &mut SolarSystem,
-            _: impl FnOnce(&dyn SystemGenerator, &mut SolarSys<'_>, &mut dyn SiteHost) -> R,
+            _: impl FnOnce(
+                &Generator,
+                &mut SolarSys<'_>,
+                &mut crate::planets::solarsys::site::Site<'_, '_, '_>,
+            ) -> R,
         ) -> R {
             panic!("shielded and special moons must not generate resource scans")
         }

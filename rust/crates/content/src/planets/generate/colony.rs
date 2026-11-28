@@ -81,29 +81,4 @@ pub fn generate_orbital(
     true
 }
 
-use super::generator::SystemGenerator;
-use super::host::SiteHost;
 use uqm_engine::world::generation::SolarSys;
-
-pub struct Generator;
-
-impl SystemGenerator for Generator {
-    fn init_npcs(&self, _system: &mut SolarSys<'_>, host: &mut dyn SiteHost) -> bool {
-        init_npcs(host)
-    }
-    fn generate_planets(&self, system: &mut SolarSys<'_>, _host: &mut dyn SiteHost) -> bool {
-        system.layout(|rng, _table, size, color, planets| {
-            generate_planets(rng, size, color, planets)
-        });
-        true
-    }
-
-    fn generate_orbital(
-        &self,
-        system: &mut SolarSys<'_>,
-        body: Body,
-        host: &mut dyn SiteHost,
-    ) -> bool {
-        generate_orbital(system, body, host)
-    }
-}

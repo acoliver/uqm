@@ -45,17 +45,17 @@ fn move_cursor(position: (i16, i16), dx: i16, dy: i16, width: i16) -> (i16, i16)
     (x, y)
 }
 
-use crate::planets::generate::{SiteHost, SystemGenerator};
+use crate::planets::generate::Generator;
 use uqm_engine::world::generation::{Body, SolarSys};
 
 pub fn generate(
-    generator: &dyn SystemGenerator,
+    generator: &Generator,
     system: &mut SolarSys<'_>,
     body: Body,
     node: u16,
     scan: u8,
     info: &mut NodeInfo,
-    host: &dyn SiteHost,
+    host: &dyn crate::planets::generate::special::Story,
 ) -> u16 {
     match scan {
         0 => generator.generate_minerals(system, body, node, info, host),
@@ -66,12 +66,12 @@ pub fn generate(
 }
 
 pub fn pickup(
-    generator: &dyn SystemGenerator,
+    generator: &Generator,
     system: &mut SolarSys<'_>,
     body: Body,
     node: u16,
     scan: u8,
-    host: &mut dyn SiteHost,
+    host: &mut crate::planets::solarsys::site::Site<'_, '_, '_>,
 ) -> bool {
     match scan {
         0 => generator.pickup_minerals(system, body, node, host),
@@ -152,103 +152,34 @@ mod tests {
     }
 
     #[test]
-    fn scan_generation_and_pickup_dispatch_preserve_callback_arguments() {
-        struct Generator;
-        impl SystemGenerator for Generator {
-            fn generate_minerals(
-                &self,
-                system: &mut SolarSys<'_>,
-                body: Body,
-                node: u16,
-                _: &mut NodeInfo,
-                _: &dyn SiteHost,
-            ) -> u16 {
-                node + u16::from(system.body_data_index(body))
-            }
-            fn generate_energy(
-                &self,
-                system: &mut SolarSys<'_>,
-                body: Body,
-                node: u16,
-                info: &mut NodeInfo,
-                host: &dyn SiteHost,
-            ) -> u16 {
-                self.generate_minerals(system, body, node, info, host) + 100
-            }
-            fn generate_life(
-                &self,
-                system: &mut SolarSys<'_>,
-                body: Body,
-                node: u16,
-                info: &mut NodeInfo,
-                host: &dyn SiteHost,
-            ) -> u16 {
-                self.generate_minerals(system, body, node, info, host) + 200
-            }
-            fn pickup_minerals(
-                &self,
-                system: &mut SolarSys<'_>,
-                body: Body,
-                node: u16,
-                _: &mut dyn SiteHost,
-            ) -> bool {
-                node == u16::from(system.body_data_index(body))
-            }
-            fn pickup_energy(
-                &self,
-                system: &mut SolarSys<'_>,
-                body: Body,
-                node: u16,
-                _: &mut dyn SiteHost,
-            ) -> bool {
-                node == u16::from(system.body_data_index(body)) + 1
-            }
-            fn pickup_life(
-                &self,
-                system: &mut SolarSys<'_>,
-                body: Body,
-                node: u16,
-                _: &mut dyn SiteHost,
-            ) -> bool {
-                node == u16::from(system.body_data_index(body)) + 2
-            }
-        }
-        crate::planets::generate::testing::with_empty(|system| {
-            system.layout(|_, _, _, _, planets| {
-                planets[0].data_index = 17;
+    fn scan_generation_dispatches_sol_body_and_scan_kind_without_gameplay_draws() {
+        use crate::planets::generate::testing::{with_empty, NoEffects};
+        with_empty(|system| {
+            system.sun.num_planets = 9;
+            system.planets[2].num_planets = 2;
+            let body = Body::Moon { planet: 2, moon: 1 };
+            let mut info = NodeInfo::default();
+            let generator = crate::planets::generate::generator(1);
+            assert_eq!(
+                generate(generator, system, body, u16::MAX, 1, &mut info, &NoEffects),
                 1
-            });
-            let mut host = crate::planets::generate::testing::NoEffects;
-            for scan in 0..3 {
-                assert_eq!(
-                    generate(
-                        &Generator,
-                        system,
-                        Body::Planet(0),
-                        5,
-                        scan,
-                        &mut NodeInfo::default(),
-                        &host
-                    ),
-                    22 + u16::from(scan) * 100
-                );
-                assert!(pickup(
-                    &Generator,
+            );
+            assert_eq!(
+                generate(generator, system, body, u16::MAX, 2, &mut info, &NoEffects),
+                10
+            );
+            assert_eq!(
+                generate(
+                    generator,
                     system,
                     Body::Planet(0),
-                    17 + u16::from(scan),
-                    scan,
-                    &mut host
-                ));
-                assert!(!pickup(
-                    &Generator,
-                    system,
-                    Body::Planet(0),
-                    30,
-                    scan,
-                    &mut host
-                ));
-            }
+                    u16::MAX,
+                    2,
+                    &mut info,
+                    &NoEffects
+                ),
+                0
+            );
         });
     }
 

@@ -5,8 +5,8 @@ use uqm_engine::state::game_state_keys::get_game_state;
 use uqm_engine::world::queues::IpGroup;
 use uqm_engine::StoryKey;
 use uqm_modes::comm::dispatch::{CHECK_ABORT, CHECK_LOAD, START_ENCOUNTER};
-use uqm_modes::planets::generate::sol::Generator as GENERATE_SOL_FUNCTIONS;
 use uqm_modes::planets::generate::special::Story;
+use uqm_modes::planets::generate::Generator::Sol as GENERATE_SOL_FUNCTIONS;
 
 pub fn check(h: &mut Harness) {
     let keys = [
@@ -221,5 +221,3 @@ pub fn check(h: &mut Harness) {
     crate::battle_context::with(|cx| cx.world.set_activity(activity));
     println!("Sol NPC ABI: real probe file creation/reload/persistence, queue init/uninit/reinit, starbase save/reset, abort/load bits retained");
 }
-
-use uqm_modes::planets::generate::SystemGenerator;
