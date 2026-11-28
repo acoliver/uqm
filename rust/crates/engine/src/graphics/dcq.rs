@@ -93,9 +93,6 @@ pub enum DrawCommand {
         hot: HotSpot,
     },
     DeleteImage(ImageId),
-    /// C: `DELETEDATA`: font glyph pixels released after the draws queued
-    /// before them.
-    DeleteData(Arc<[u8]>),
     ReinitVideo(VideoMode),
     Callback(Callback),
 }
@@ -130,7 +127,6 @@ impl std::fmt::Debug for DrawCommand {
             Self::ScissorDisable => "ScissorDisable",
             Self::SetMipmap { .. } => "SetMipmap",
             Self::DeleteImage(_) => "DeleteImage",
-            Self::DeleteData(_) => "DeleteData",
             Self::ReinitVideo(_) => "ReinitVideo",
             Self::Callback(_) => "Callback",
         };

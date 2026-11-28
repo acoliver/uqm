@@ -1,6 +1,5 @@
 //! Bitmap fonts, ported from font.c and gfxload.c (GPL-2.0-or-later).
 use super::canvas::Canvas;
-use super::dcq::DrawCommand;
 use super::geometry::{Extent, HotSpot, Point, Rect, TextAlign};
 use super::state::{self, Graphics};
 use crate::strings::unicode::{next_char, UniChar};
@@ -356,8 +355,7 @@ impl Graphics {
             .leases += 1;
     }
 
-    /// Let go of a lease; the last one releases the glyphs through the
-    /// queue (C: `release_font_data`).
+    /// Release the font's storage; queued glyphs retain their own pixels.
     pub(crate) fn release_font(&mut self, font: FontId) {
         let entry = self
             .fonts
@@ -368,18 +366,12 @@ impl Graphics {
         if entry.leases != 0 {
             return;
         }
-        let entry = self
-            .fonts
+        self.fonts
             .entries
             .remove(&font.0)
             .unwrap_or_else(|| unreachable!());
         if self.current.font == Some(font) {
             self.set_context_font(None);
-        }
-        for page in entry.font.pages {
-            for glyph in page.chars.into_iter().flatten() {
-                self.enqueue(DrawCommand::DeleteData(glyph.data));
-            }
         }
     }
 }
@@ -596,5 +588,56 @@ mod tests {
             Font::measure(Some(&font), &mut text, None),
             (false, Rect::new(1, 2, 0, 0))
         );
+    }
+
+    #[test]
+    fn queued_glyph_owns_its_pixels_until_drain_or_purge() {
+        use super::super::context::LoadedContext;
+        use super::super::dcq::Screen;
+        use super::super::drawable::LoadedDrawable;
+        use super::super::geometry::Color;
+
+        for purge in [false, true] {
+            state::init_headless(state::VideoMode::default());
+            let display = LoadedDrawable::display(0);
+            let context_owner = LoadedContext::create(c"queued glyph lifetime");
+            let context = context_owner.lease();
+            context.set_frame(display.lease().context_frame(0));
+            let font = LoadedFont::adopt(Font::build(vec![(65, glyph_canvas(1, 1))]));
+            let pixels =
+                state::with(|g| Arc::downgrade(&g.font(font.font()).glyph(65).unwrap().data));
+            let color = Color::rgb(31, 67, 99);
+
+            state::batch();
+            context.draw_text(
+                &font.lease(),
+                c"A",
+                Point::new(2, 3),
+                TextAlign::Left,
+                color,
+            );
+            drop(context);
+            drop(context_owner);
+            drop(font);
+            drop(display);
+            assert!(pixels.upgrade().is_some());
+            assert_eq!(
+                state::draw_on_screen(Screen::Main, |canvas| canvas.color_at(2, 2)),
+                Color::rgb(0, 0, 0)
+            );
+
+            if purge {
+                state::purge();
+            } else {
+                state::reset_batch();
+                state::flush_ex(true);
+            }
+            assert!(pixels.upgrade().is_none());
+            assert_eq!(
+                state::draw_on_screen(Screen::Main, |canvas| canvas.color_at(2, 2)),
+                if purge { Color::rgb(0, 0, 0) } else { color }
+            );
+            state::uninit_headless();
+        }
     }
 }

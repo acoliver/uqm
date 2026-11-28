@@ -615,7 +615,6 @@ fn execute_drawing(g: &mut Graphics, command: DrawCommand) {
         DrawCommand::DeleteImage(id) => {
             images.remove(id);
         }
-        DrawCommand::DeleteData(data) => drop(data),
         DrawCommand::Image { .. }
         | DrawCommand::FilledImage { .. }
         | DrawCommand::FontChar { .. } => {
