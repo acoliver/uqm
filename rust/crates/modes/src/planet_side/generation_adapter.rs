@@ -128,9 +128,11 @@ impl<'a, 'game, 'observer, 'tables> CffiSurfaceGenerator<'a, 'game, 'observer, '
 
     fn generate_node(&mut self, scan_type: ScanType, node: u16, info: &mut NodeInfo) -> u16 {
         let mut pickup = PickupContext::NoLander;
+        let mut game = self.game.borrow_mut();
+        let mut io = self.io.borrow_mut();
         let mut site = Site::new(
-            self.game,
-            self.io,
+            &mut game,
+            &mut io,
             self.star,
             self.system.star_index(),
             self.in_orbit,
@@ -144,9 +146,11 @@ impl<'a, 'game, 'observer, 'tables> CffiSurfaceGenerator<'a, 'game, 'observer, '
     }
 
     fn pickup_node(&mut self, scan_type: ScanType, node: u16, effects: &mut PickupContext) -> bool {
+        let mut game = self.game.borrow_mut();
+        let mut io = self.io.borrow_mut();
         let mut site = Site::new(
-            self.game,
-            self.io,
+            &mut game,
+            &mut io,
             self.star,
             self.system.star_index(),
             self.in_orbit,
@@ -357,9 +361,11 @@ mod tests {
         with_context(|game, io, report| {
             let mut solar = SolarSystem::new(game.borrow().world, StarId(0));
             let mut pickup = PickupContext::NoLander;
+            let mut cx = game.borrow_mut();
+            let mut observe = io.borrow_mut();
             let mut site = Site::new(
-                game,
-                io,
+                &mut cx,
+                &mut observe,
                 solar.star(),
                 solar.sys.star_index(),
                 false,
@@ -369,6 +375,9 @@ mod tests {
             site.invoke(&mut solar.sys, |generator, system, host| {
                 generator.generate_planets(system, host)
             });
+            drop(site);
+            drop(cx);
+            drop(observe);
             assert!(solar.sys.sun.num_planets > 0);
             solar.enter_inner(0);
             solar.enter_orbit(Body::Planet(0));

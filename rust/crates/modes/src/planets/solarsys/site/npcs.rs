@@ -23,63 +23,63 @@ const GROUPS_ADD_NEW: u32 = !0;
 
 impl Npcs for Site<'_, '_, '_> {
     fn init_ip_groups(&mut self) -> bool {
-        let mut game = self.game.borrow_mut();
+        let game = &mut *self.game;
         let solar_frame = *game.solar_geometry();
         let world = &mut *game.world;
 
         initialize_solar_groups(world, world.data.game.battle_group_ref, &solar_frame) != 0
     }
     fn clear_battle_group_ref(&mut self) {
-        let mut game = self.game.borrow_mut();
+        let game = &mut *self.game;
         let world = &mut *game.world;
 
         world.data.game.battle_group_ref = 0;
     }
     fn build_groups(&mut self) {
-        let mut game = self.game.borrow_mut();
+        let game = &mut *self.game;
         let solar_frame = *game.solar_geometry();
         let world = &mut *game.world;
 
         build_groups(world, &solar_frame);
     }
     fn load_ip_groups(&mut self) {
-        let mut game = self.game.borrow_mut();
+        let game = &mut *self.game;
         let world = &mut *game.world;
 
         get_group_info(world, GROUPS_RANDOM, GROUP_LOAD_IP);
     }
     fn save_ip_groups(&mut self) {
-        let mut game = self.game.borrow_mut();
+        let game = &mut *self.game;
         let world = &mut *game.world;
 
         group_storage::put_group_info(world, GROUPS_RANDOM, GROUP_SAVE_IP);
     }
     fn reinit_npc_built_ship_q(&mut self) {
-        let mut game = self.game.borrow_mut();
+        let game = &mut *self.game;
         let world = &mut *game.world;
 
         world.npc_built_ships().reinit();
     }
     fn reinit_ip_group_q(&mut self) {
-        let mut game = self.game.borrow_mut();
+        let game = &mut *self.game;
         let world = &mut *game.world;
 
         world.ip_groups().reinit();
     }
     fn yehat_civil_war(&self) -> bool {
-        let mut game = self.game.borrow_mut();
-        let world = &mut *game.world;
+        let game = &*self.game;
+        let world = &*game.world;
 
         world.flag(StoryKey::YEHAT_CIVIL_WAR) != 0
     }
     fn encounter_race(&self) -> i16 {
-        let mut game = self.game.borrow_mut();
-        let world = &mut *game.world;
+        let game = &*self.game;
+        let world = &*game.world;
 
         world.encounter_race
     }
     fn for_each_ip_group(&mut self, visit: &mut dyn FnMut(&mut IP_GROUP)) {
-        let mut game = self.game.borrow_mut();
+        let game = &mut *self.game;
         let world = &mut *game.world;
 
         let mut groups = world.ip_groups();
@@ -93,13 +93,13 @@ impl Npcs for Site<'_, '_, '_> {
 
 impl FleetGroups for Site<'_, '_, '_> {
     fn battle_group_ref(&self) -> u32 {
-        let mut game = self.game.borrow_mut();
-        let world = &mut *game.world;
+        let game = &*self.game;
+        let world = &*game.world;
 
         world.data.game.battle_group_ref
     }
     fn set_battle_group_ref(&mut self, value: u32) {
-        let mut game = self.game.borrow_mut();
+        let game = &mut *self.game;
         let world = &mut *game.world;
 
         world.data.game.battle_group_ref = value;
@@ -108,19 +108,19 @@ impl FleetGroups for Site<'_, '_, '_> {
         self.clone_fragment(ship, 0, None);
     }
     fn add_new_group(&mut self) -> u32 {
-        let mut game = self.game.borrow_mut();
+        let game = &mut *self.game;
         let world = &mut *game.world;
 
         group_storage::put_group_info(world, GROUPS_ADD_NEW, 1)
     }
     fn reinit_built_queue(&mut self) {
-        let mut game = self.game.borrow_mut();
+        let game = &mut *self.game;
         let world = &mut *game.world;
 
         world.npc_built_ships().reinit();
     }
     fn head_ip_group(&mut self, visit: &mut dyn FnMut(&mut IP_GROUP)) -> bool {
-        let mut game = self.game.borrow_mut();
+        let game = &mut *self.game;
         let world = &mut *game.world;
 
         let mut groups = world.ip_groups();
@@ -138,7 +138,7 @@ impl crate::planets::generate::shof::ShofixtiSite for Site<'_, '_, '_> {
         self.clone_fragment(ship::SHOFIXTI_SHIP, 1, Some(name_index));
     }
     fn put_group_info(&mut self, offset: u32) -> u32 {
-        let mut game = self.game.borrow_mut();
+        let game = &mut *self.game;
         let world = &mut *game.world;
 
         group_storage::put_group_info(world, offset, 1)
@@ -154,8 +154,8 @@ impl crate::planets::generate::sol::orbital::Queues for Site<'_, '_, '_> {
     }
 
     fn built_ship_count(&self) -> u16 {
-        let mut game = self.game.borrow_mut();
-        let world = &mut *game.world;
+        let game = &*self.game;
+        let world = &*game.world;
 
         world.npc_built_ships_ref().count() as u16
     }
@@ -169,12 +169,12 @@ impl crate::planets::generate::sam::GuardSite for Site<'_, '_, '_> {
         Npcs::load_ip_groups(self);
     }
     fn reset_encounter(&mut self) {
-        let mut game = self.game.borrow_mut();
+        let game = &mut *self.game;
         reset_encounter(game.world);
     }
     fn built_ship_count(&self) -> u16 {
-        let mut game = self.game.borrow_mut();
-        let world = &mut *game.world;
+        let game = &*self.game;
+        let world = &*game.world;
 
         world.npc_built_ships_ref().count() as u16
     }
@@ -191,19 +191,19 @@ impl crate::planets::generate::sam::GuardSite for Site<'_, '_, '_> {
         FleetGroups::add_new_group(self)
     }
     fn store_group(&mut self, reference: u32, group: u8) {
-        let mut game = self.game.borrow_mut();
+        let game = &mut *self.game;
         let world = &mut *game.world;
 
         group_storage::put_group_info(world, reference, group);
     }
     fn reinit_built_queue(&mut self) {
-        let mut game = self.game.borrow_mut();
+        let game = &mut *self.game;
         let world = &mut *game.world;
 
         world.npc_built_ships().reinit();
     }
     fn init_ip_groups(&mut self, reference: u32) {
-        let mut game = self.game.borrow_mut();
+        let game = &mut *self.game;
         let solar_frame = *game.solar_geometry();
         let world = &mut *game.world;
 
@@ -211,15 +211,15 @@ impl crate::planets::generate::sam::GuardSite for Site<'_, '_, '_> {
         initialize_solar_groups(world, reference, &solar_frame);
     }
     fn planet_outer_location(&self, planet: u16) -> uqm_engine::graphics::geometry::Point {
-        let game = self.game.borrow();
+        let game = &*self.game;
         crate::planets::solar_coords::outer_location(game.solar_geometry(), planet)
     }
     fn for_each_ip_group(&mut self, visit: &mut dyn FnMut(&mut IP_GROUP)) {
         Npcs::for_each_ip_group(self, visit);
     }
     fn ip_location(&self) -> uqm_engine::graphics::geometry::Point {
-        let mut game = self.game.borrow_mut();
-        let world = &mut *game.world;
+        let game = &*self.game;
+        let world = &*game.world;
 
         let point = world.data.game.ip_location;
         uqm_engine::graphics::geometry::Point {
@@ -228,7 +228,7 @@ impl crate::planets::generate::sam::GuardSite for Site<'_, '_, '_> {
         }
     }
     fn set_and_transform_ip_location(&mut self, location: uqm_engine::graphics::geometry::Point) {
-        let mut game = self.game.borrow_mut();
+        let game = &mut *self.game;
         let solar_frame = *game.solar_geometry();
         let world = &mut *game.world;
 
@@ -247,7 +247,7 @@ impl crate::planets::generate::sam::GuardSite for Site<'_, '_, '_> {
 
 impl Site<'_, '_, '_> {
     fn clone_fragment(&mut self, race: u8, crew: u16, captain: Option<u8>) {
-        let mut game = self.game.borrow_mut();
+        let game = &mut *self.game;
         let world = &mut *game.world;
 
         let fleets = world.avail_races_ref();

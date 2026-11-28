@@ -141,8 +141,8 @@ fn production_provider_threads_pickup_effects_and_only_persists_accepted_nodes()
         solar.enter_inner(target.planet() as u8);
         solar.enter_orbit(target);
         let mut provider = CffiSurfaceGenerator::for_planet_side(
-            &owner,
-            &io,
+            &mut context,
+            &mut observe,
             &mut solar,
             uqm_modes::planets::report::typography::ReportContext {
                 context: scan.lease(),
@@ -260,6 +260,8 @@ fn production_site_presents_and_consumes_an_empty_report_with_supplied_owners() 
             observer: &mut observer,
         });
         let mut pickup = PickupContext::NoLander;
+        let mut context = owner.borrow_mut();
+        let mut observe = io.borrow_mut();
         let mut host = Site::new(
             &owner,
             &io,

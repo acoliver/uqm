@@ -220,15 +220,15 @@ fn scenes(h: &mut Harness) {
             set_game_state(cx.world, uqm_engine::StoryKey::MOONBASE_DESTROYED, 0)
         });
         let typography = crate::battle_context::with(|cx| {
-            let game = std::cell::RefCell::new(cx.reborrow());
+            let mut game = cx.reborrow();
             let mut observer = uqm_engine::observe::Unobserved;
-            let io = std::cell::RefCell::new(uqm_engine::observe::Io {
+            let mut io = uqm_engine::observe::Io {
                 observer: &mut observer,
-            });
+            };
             let mut pickup = uqm_modes::planet_side::special_effects::PickupContext::NoLander;
             let mut site = uqm_modes::planets::solarsys::site::Site::new(
-                &game,
-                &io,
+                &mut game,
+                &mut io,
                 h.state.star(),
                 h.state.sys.star_index(),
                 h.state.in_orbit(),

@@ -3,7 +3,6 @@
 use super::Site;
 use crate::planets::generate::{generator, SiteHost, SystemGenerator};
 use crate::planets::solar_system::SolarSystem;
-use std::cell::RefCell;
 use uqm_engine::battle::Cx;
 use uqm_engine::observe::Io;
 use uqm_engine::world::generation::SolarSys;
@@ -29,14 +28,10 @@ pub fn invoke<R>(
 ) {
     solar.observe(game, io);
     let result = {
-        let game = RefCell::new(game.reborrow());
-        let io = RefCell::new(Io {
-            observer: &mut *io.observer,
-        });
         let mut pickup = crate::planet_side::special_effects::PickupContext::NoLander;
         let mut site = Site::new(
-            &game,
-            &io,
+            game,
+            io,
             solar.star(),
             solar.sys.star_index(),
             solar.in_orbit(),

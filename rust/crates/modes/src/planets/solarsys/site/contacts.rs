@@ -16,15 +16,11 @@ use uqm_engine::species::{conv, ship};
 use uqm_engine::StoryKey;
 impl HomeContactSite for Site<'_, '_, '_> {
     fn start_sphere_tracking(&mut self) -> bool {
-        start_sphere_tracking(self.game.borrow_mut().world, u16::from(self.contact().0))
+        start_sphere_tracking(self.game.world, u16::from(self.contact().0))
     }
     fn notify_others_all_clear(&mut self) {
         let race = u16::from(self.contact().0);
-        crate::navigation::interplanetary::notify_others(
-            &mut self.game.borrow_mut(),
-            race,
-            u8::MAX,
-        );
+        crate::navigation::interplanetary::notify_others(self.game, race, u8::MAX);
     }
     fn save_ip_groups(&mut self) {
         Npcs::save_ip_groups(self);
@@ -33,20 +29,20 @@ impl HomeContactSite for Site<'_, '_, '_> {
         Npcs::reinit_ip_group_q(self);
     }
     fn built_ship_count(&self) -> u16 {
-        built_ship_count(self.game.borrow().world)
+        built_ship_count(self.game.world)
     }
     fn clone_fleet_into_built_queue(&mut self) {
-        clone_infinite_ship_into_built_queue(self.game.borrow_mut().world, self.contact().0)
+        let race = self.contact().0;
+        clone_infinite_ship_into_built_queue(self.game.world, race)
     }
     fn current_activity(&self) -> u16 {
-        self.game.borrow().world.activity()
+        self.game.world.activity()
     }
     fn set_current_activity(&mut self, activity: u16) {
-        self.game.borrow_mut().world.set_activity(activity);
+        self.game.world.set_activity(activity);
     }
     fn set_global_flags_and_data(&mut self, value: u8) {
         self.game
-            .borrow_mut()
             .world
             .set_flag(StoryKey::GLOBAL_FLAGS_AND_DATA, u32::from(value));
     }
@@ -75,7 +71,7 @@ impl orz::OrzSite for Site<'_, '_, '_> {
         FleetGroups::clone_ship_into_built_queue(self, self.contact().0);
     }
     fn repair_sis_border(&mut self) {
-        let cx = self.game.borrow();
+        let cx = &*self.game;
         crate::ui::sis::repair_sis_border(cx.kernel, cx.screen_dimensions());
     }
     fn load_taalo_device_scene(&mut self, system: &mut SolarSys<'_>) {
@@ -85,7 +81,7 @@ impl orz::OrzSite for Site<'_, '_, '_> {
 
 impl thrad::ThraddashSite for Site<'_, '_, '_> {
     fn repair_sis_border(&mut self) {
-        let cx = self.game.borrow();
+        let cx = &*self.game;
         crate::ui::sis::repair_sis_border(cx.kernel, cx.screen_dimensions());
     }
     fn load_aqua_scene(&mut self, system: &mut SolarSys<'_>) {
@@ -108,7 +104,7 @@ impl TalkingPetSite for Site<'_, '_, '_> {
         FleetGroups::clone_ship_into_built_queue(self, self.contact().0);
     }
     fn built_ship_survives(&self) -> bool {
-        built_ship_queue_has_ships(self.game.borrow().world)
+        built_ship_queue_has_ships(self.game.world)
     }
     fn talk_pet(&mut self) {
         // SAFETY: the orbital host exclusively owns the live campaign context on the game thread.
@@ -118,37 +114,36 @@ impl TalkingPetSite for Site<'_, '_, '_> {
 
 impl UrquanEncounterSite for Site<'_, '_, '_> {
     fn begin_urquan_encounter(&mut self, loc: (i16, i16)) -> bool {
-        begin_urquan_encounter(self.game.borrow_mut().world, loc)
+        begin_urquan_encounter(self.game.world, loc)
     }
     fn fade_to_black(&mut self) {
-        let context = uqm_engine::graphics::context::ContextLease::require(
-            self.game.borrow().kernel.screen_context,
-        );
+        let context =
+            uqm_engine::graphics::context::ContextLease::require(self.game.kernel.screen_context);
         fade_to_black_for_two_seconds(context)
     }
     fn move_game_clock_days(&mut self, days: u16) {
-        crate::navigation::events::advance_days(&mut self.game.borrow_mut(), i32::from(days));
+        crate::navigation::events::advance_days(self.game, i32::from(days));
     }
     fn star_point(&self) -> (i16, i16) {
-        let point = self.game.borrow().world.catalog()[self.star.0].star_pt;
+        let point = self.game.world.catalog()[self.star.0].star_pt;
         (point.x, point.y)
     }
     fn fuel_on_board(&self) -> u32 {
-        self.game.borrow().world.data.flagship.fuel_on_board
+        self.game.world.data.flagship.fuel_on_board
     }
     fn delta_fuel(&mut self, delta: i16) {
-        let cx = &mut *self.game.borrow_mut();
+        let cx = &mut *self.game;
         crate::ui::sis::delta_sis_gauges(cx.kernel, cx.world, 0, delta, 0);
     }
     fn random(&mut self) -> u32 {
         uqm_engine::math::random()
     }
     fn clear_sis_message(&mut self) {
-        let cx = self.game.borrow();
+        let cx = &*self.game;
         crate::ui::sis::draw_campaign_message(cx.kernel, cx.world, cx.screen_dimensions().0, None);
     }
     fn draw_hyper_coords(&mut self, loc: (i16, i16)) {
-        let cx = self.game.borrow();
+        let cx = &*self.game;
         crate::ui::sis::draw_hyper_coords(
             cx.kernel,
             cx.screen_dimensions().0,
@@ -160,7 +155,7 @@ impl UrquanEncounterSite for Site<'_, '_, '_> {
 
 impl utw::UtwigSite for Site<'_, '_, '_> {
     fn start_druuge_tracking(&mut self) -> bool {
-        c_api::start_sphere_tracking(self.game.borrow_mut().world, u16::from(ship::DRUUGE_SHIP))
+        c_api::start_sphere_tracking(self.game.world, u16::from(ship::DRUUGE_SHIP))
     }
     fn clone_druuge_into_built_queue(&mut self) {
         FleetGroups::clone_ship_into_built_queue(self, ship::DRUUGE_SHIP);
@@ -170,10 +165,10 @@ impl utw::UtwigSite for Site<'_, '_, '_> {
         self.communicate(conv::DRUUGE)
     }
     fn built_queue_has_ships(&self) -> bool {
-        c_api::built_ship_queue_has_ships(self.game.borrow().world)
+        c_api::built_ship_queue_has_ships(self.game.world)
     }
     fn repair_sis_border(&mut self) {
-        let cx = self.game.borrow();
+        let cx = &*self.game;
         crate::ui::sis::repair_sis_border(cx.kernel, cx.screen_dimensions());
     }
     fn load_scene(&mut self, system: &mut SolarSys<'_>, bomb: bool) {
@@ -190,10 +185,10 @@ impl myc::MyconSite for Site<'_, '_, '_> {
         FleetGroups::clone_ship_into_built_queue(self, ship::MYCON_SHIP);
     }
     fn built_queue_has_ships(&self) -> bool {
-        c_api::built_ship_queue_has_ships(self.game.borrow().world)
+        c_api::built_ship_queue_has_ships(self.game.world)
     }
     fn repair_sis_border(&mut self) {
-        let cx = self.game.borrow();
+        let cx = &*self.game;
         crate::ui::sis::repair_sis_border(cx.kernel, cx.screen_dimensions());
     }
     fn load_scene(&mut self, system: &mut SolarSys<'_>, scene: myc::Scene) {
@@ -207,10 +202,10 @@ impl myc::MyconSite for Site<'_, '_, '_> {
 
 impl vux::VuxSite for Site<'_, '_, '_> {
     fn zex_is_dead(&self) -> bool {
-        self.game.borrow().world.flag(StoryKey::ZEX_IS_DEAD) != 0
+        self.game.world.flag(StoryKey::ZEX_IS_DEAD) != 0
     }
     fn repair_sis_border(&mut self) {
-        let cx = self.game.borrow();
+        let cx = &*self.game;
         crate::ui::sis::repair_sis_border(cx.kernel, cx.screen_dimensions());
     }
     fn load_scene(&mut self, system: &mut SolarSys<'_>, scene: vux::Scene) {
@@ -237,7 +232,7 @@ impl sam::SamatraSite for Site<'_, '_, '_> {
         } else {
             ship::URQUAN_SHIP
         };
-        c_api::clone_infinite_ship_into_built_queue(self.game.borrow_mut().world, race)
+        c_api::clone_infinite_ship_into_built_queue(self.game.world, race)
     }
     fn clone_remnant(&mut self, black: bool) {
         FleetGroups::clone_ship_into_built_queue(
@@ -250,16 +245,16 @@ impl sam::SamatraSite for Site<'_, '_, '_> {
         );
     }
     fn built_queue_has_ships(&self) -> bool {
-        c_api::built_ship_queue_has_ships(self.game.borrow().world)
+        c_api::built_ship_queue_has_ships(self.game.world)
     }
     fn reset_encounter(&mut self) {
-        c_api::reset_encounter(self.game.borrow_mut().world);
+        c_api::reset_encounter(self.game.world);
     }
     fn track_yehat(&mut self) -> bool {
-        c_api::start_sphere_tracking(self.game.borrow_mut().world, u16::from(ship::YEHAT_SHIP))
+        c_api::start_sphere_tracking(self.game.world, u16::from(ship::YEHAT_SHIP))
     }
     fn rebel_escort_feasible(&mut self) -> bool {
-        c_api::rebel_escort_feasible(self.game.borrow().world)
+        c_api::rebel_escort_feasible(self.game.world)
     }
     fn talk_rebels(&mut self) {
         // SAFETY: the orbital host exclusively owns the live campaign context on the game thread.
@@ -283,11 +278,11 @@ impl slylandro::HomeSite for Site<'_, '_, '_> {
 
 impl yehat::YehatSite for Site<'_, '_, '_> {
     fn start_sphere_tracking(&mut self) -> bool {
-        start_sphere_tracking(self.game.borrow_mut().world, u16::from(ship::YEHAT_SHIP))
+        start_sphere_tracking(self.game.world, u16::from(ship::YEHAT_SHIP))
     }
     fn notify_others_all_clear(&mut self) {
         crate::navigation::interplanetary::notify_others(
-            &mut self.game.borrow_mut(),
+            self.game,
             u16::from(ship::YEHAT_SHIP),
             u8::MAX,
         );
@@ -299,20 +294,19 @@ impl yehat::YehatSite for Site<'_, '_, '_> {
         Npcs::reinit_ip_group_q(self);
     }
     fn built_ship_count(&self) -> u16 {
-        built_ship_count(self.game.borrow().world)
+        built_ship_count(self.game.world)
     }
     fn clone_yehat_fleet_into_built_queue(&mut self) {
-        clone_infinite_ship_into_built_queue(self.game.borrow_mut().world, ship::YEHAT_SHIP);
+        clone_infinite_ship_into_built_queue(self.game.world, ship::YEHAT_SHIP);
     }
     fn current_activity(&self) -> u16 {
-        self.game.borrow().world.activity()
+        self.game.world.activity()
     }
     fn set_current_activity(&mut self, activity: u16) {
-        self.game.borrow_mut().world.set_activity(activity);
+        self.game.world.set_activity(activity);
     }
     fn set_global_flags_and_data(&mut self, value: u8) {
         self.game
-            .borrow_mut()
             .world
             .set_flag(StoryKey::GLOBAL_FLAGS_AND_DATA, u32::from(value));
     }
@@ -337,7 +331,7 @@ impl ChmmrSite for Site<'_, '_, '_> {
         self.communicate(conv::CHMMR)
     }
     fn start_ilwrath_sphere_tracking(&mut self) -> bool {
-        start_sphere_tracking(self.game.borrow_mut().world, u16::from(ship::ILWRATH_SHIP))
+        start_sphere_tracking(self.game.world, u16::from(ship::ILWRATH_SHIP))
     }
     fn save_ip_groups(&mut self) {
         Npcs::save_ip_groups(self);
@@ -346,20 +340,19 @@ impl ChmmrSite for Site<'_, '_, '_> {
         Npcs::reinit_ip_group_q(self);
     }
     fn built_ship_count(&self) -> u16 {
-        built_ship_count(self.game.borrow().world)
+        built_ship_count(self.game.world)
     }
     fn clone_ilwrath_fleet_into_built_queue(&mut self) {
-        clone_infinite_ship_into_built_queue(self.game.borrow_mut().world, ship::ILWRATH_SHIP)
+        clone_infinite_ship_into_built_queue(self.game.world, ship::ILWRATH_SHIP)
     }
     fn current_activity(&self) -> u16 {
-        self.game.borrow().world.activity()
+        self.game.world.activity()
     }
     fn set_current_activity(&mut self, activity: u16) {
-        self.game.borrow_mut().world.set_activity(activity);
+        self.game.world.set_activity(activity);
     }
     fn set_global_flags_and_data(&mut self, value: u8) {
         self.game
-            .borrow_mut()
             .world
             .set_flag(StoryKey::GLOBAL_FLAGS_AND_DATA, u32::from(value));
     }

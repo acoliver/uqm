@@ -21,29 +21,36 @@ fn orbital_story_and_queue_hosts_share_the_caller_owner() {
         observer: &mut observer,
     });
     let mut pickup = uqm_modes::planet_side::special_effects::PickupContext::NoLander;
-    let mut story_pickup = uqm_modes::planet_side::special_effects::PickupContext::NoLander;
-    let host = Site::new(
-        &owner,
-        &io,
-        uqm_engine::StarId(0),
-        0,
-        false,
-        &mut pickup,
-        None,
-    );
-    let mut story = Site::new(
-        &owner,
-        &io,
-        uqm_engine::StarId(0),
-        0,
-        false,
-        &mut story_pickup,
-        None,
-    );
-    story.set_flag(StoryKey::YEHAT_CIVIL_WAR, 1);
-    assert_eq!(host.flag(StoryKey::YEHAT_CIVIL_WAR), 1);
-    story.set_word(StoryKey::URQUAN_PROBE_GRPOFFS0, 0x12345678);
-    assert_eq!(host.word(StoryKey::URQUAN_PROBE_GRPOFFS0), 0x12345678);
+    {
+        let mut context = owner.borrow_mut();
+        let mut observe = io.borrow_mut();
+        let mut story = Site::new(
+            &mut context,
+            &mut observe,
+            uqm_engine::StarId(0),
+            0,
+            false,
+            &mut pickup,
+            None,
+        );
+        story.set_flag(StoryKey::YEHAT_CIVIL_WAR, 1);
+        story.set_word(StoryKey::URQUAN_PROBE_GRPOFFS0, 0x12345678);
+    }
+    {
+        let mut context = owner.borrow_mut();
+        let mut observe = io.borrow_mut();
+        let host = Site::new(
+            &mut context,
+            &mut observe,
+            uqm_engine::StarId(0),
+            0,
+            false,
+            &mut pickup,
+            None,
+        );
+        assert_eq!(host.flag(StoryKey::YEHAT_CIVIL_WAR), 1);
+        assert_eq!(host.word(StoryKey::URQUAN_PROBE_GRPOFFS0), 0x12345678);
+    }
     {
         let mut cx = owner.borrow_mut();
         let mut groups = cx.world.ip_groups();

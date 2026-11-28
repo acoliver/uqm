@@ -51,8 +51,21 @@ fn solar_host_round_trips_group_order_and_records_in_its_own_state_file() {
         observer: &mut observer,
     });
     let mut pickup = uqm_modes::planet_side::special_effects::PickupContext::NoLander;
-    let mut site = Site::new(&owner, &io, StarId(7), 0, false, &mut pickup, None);
+    let mut context = owner.borrow_mut();
+    let mut observe = io.borrow_mut();
+    let mut site = Site::new(
+        &mut context,
+        &mut observe,
+        StarId(7),
+        0,
+        false,
+        &mut pickup,
+        None,
+    );
     site.save_ip_groups();
+    drop(site);
+    drop(context);
+    drop(observe);
     assert_eq!(
         owner
             .borrow()
@@ -64,7 +77,21 @@ fn solar_host_round_trips_group_order_and_records_in_its_own_state_file() {
         268 + 2 + 2 * 17
     );
     owner.borrow_mut().world.ip_groups().reinit();
+    let mut context = owner.borrow_mut();
+    let mut observe = io.borrow_mut();
+    let mut site = Site::new(
+        &mut context,
+        &mut observe,
+        StarId(7),
+        0,
+        false,
+        &mut pickup,
+        None,
+    );
     site.load_ip_groups();
+    drop(site);
+    drop(context);
+    drop(observe);
     let cx = owner.borrow();
     let groups = cx.world.ip_groups_ref();
     assert_eq!(groups.count(), 2);

@@ -178,9 +178,11 @@ fn rainbow_ordinal_reads_the_unpublished_visit_star() {
         observer: &mut observer,
     });
     let mut pickup = uqm_modes::planet_side::special_effects::PickupContext::NoLander;
+    let mut context = game.borrow_mut();
+    let mut observe = io.borrow_mut();
     let site = uqm_modes::planets::solarsys::site::Site::new(
-        &game,
-        &io,
+        &mut context,
+        &mut observe,
         StarId(2),
         RAINBOW_DEFINED,
         false,
