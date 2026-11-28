@@ -56,5 +56,50 @@ fn session_shutdown_retires_playback_and_old_assets_cannot_delete_new_buffers() 
     stream::destroy_sound_sample(&mut sample.lock()).unwrap();
     assert!(mixer::mixer_is_buffer(second_buffer));
     stream::destroy_sound_sample(&mut live).unwrap();
+    let effect =
+        super::sample::DecodedSample::new(vec![0; 128], 44100, super::AudioFormat::Mono16, 0.0);
+    for channel in [0, 1] {
+        super::sfx::play_sample(
+            channel,
+            &effect,
+            super::types::SoundPosition::non_positional(),
+            0,
+            0,
+        )
+        .unwrap();
+    }
+    let cursors: Vec<_> = [0, 1]
+        .map(|channel| {
+            stream::with_source(channel, |source| source.effect.as_ref().unwrap().buffers[0])
+                .unwrap()
+        })
+        .into();
+    assert_ne!(
+        cursors[0], cursors[1],
+        "each play has an independent queue cursor"
+    );
+    super::sfx::stop_channel(0, 0).unwrap();
+    assert!(
+        super::sfx::channel_playing(1),
+        "stopping one voice leaves the other playing"
+    );
+    super::sfx::play_sample(
+        0,
+        &effect,
+        super::types::SoundPosition::non_positional(),
+        0,
+        0,
+    )
+    .unwrap();
+    assert_eq!(
+        stream::with_source(0, |source| source.effect.as_ref().unwrap().buffers[0]).unwrap(),
+        cursors[0],
+        "a channel reuses its session-owned buffer"
+    );
+    drop(effect);
+    assert!(
+        super::sfx::channel_playing(0),
+        "the voice retains its PCM after the asset drops"
+    );
     second.finish().unwrap();
 }

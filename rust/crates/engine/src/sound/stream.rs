@@ -313,6 +313,9 @@ pub fn stop_stream(source_index: usize) -> AudioResult<()> {
     let _ = mixer_source::mixer_source_stop(source.handle);
     source.stream_should_be_playing = false;
     source.sample = None;
+    if let Some(mut effect) = source.effect.take() {
+        destroy_sound_sample(&mut effect)?;
+    }
     source.sbuffer = None;
     source.sbuf_size = 0;
     source.sbuf_tail = 0;

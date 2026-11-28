@@ -9,8 +9,6 @@ use parking_lot::Mutex;
 
 use super::control;
 use super::decoder::{DecodeResult, Decoder, LimitedDecoder};
-use super::mixer::buffer as mixer_buffer;
-use super::mixer::{mixer_get_format, mixer_get_frequency};
 use super::music;
 use super::null::NullDecoder;
 use super::sfx;
@@ -489,27 +487,14 @@ fn load_effect(
     files: &dyn crate::host::Files,
     name: &str,
     decoder_name: &str,
-) -> Result<SoundSample, FileError> {
+) -> Result<super::sample::DecodedSample, FileError> {
     let mut decoder = open_audio(files, name, decoder_name)?;
     let freq = decoder.frequency();
     let format = decoder.format();
     let length = decoder.length();
     let pcm =
         super::types::decode_all(decoder.as_mut()).map_err(|error| FileError::at(name, error))?;
-    let mut sample =
-        stream::create_sound_sample(None, 1, None).map_err(|error| FileError::at(name, error))?;
-    sample.length = length;
-    if !sample.buffers.is_empty() && !pcm.is_empty() {
-        let _ = mixer_buffer::mixer_buffer_data(
-            sample.buffers[0],
-            format.to_mixer_format(),
-            &pcm,
-            freq,
-            mixer_get_frequency(),
-            mixer_get_format(),
-        );
-    }
-    Ok(sample)
+    Ok(super::sample::DecodedSample::new(pcm, freq, format, length))
 }
 
 fn open_audio(

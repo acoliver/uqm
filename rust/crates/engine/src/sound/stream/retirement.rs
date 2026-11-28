@@ -52,6 +52,10 @@ fn retire_decoder_sources() -> AudioResult<()> {
     trackplayer::stop_track()?;
     for source in session().sources.iter() {
         let mut retired = std::mem::take(&mut *source.lock());
+        mixer_source::mixer_source_stop(retired.handle)?;
+        if let Some(mut effect) = retired.effect.take() {
+            destroy_sound_sample(&mut effect)?;
+        }
         if let Some(sample) = retired.sample.take() {
             destroy_sound_sample(&mut sample.lock())?;
         }

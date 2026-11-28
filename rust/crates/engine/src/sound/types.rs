@@ -240,6 +240,7 @@ pub trait StreamCallbacks: Send {
 pub struct SoundSource {
     /// The sample currently attached to this source.
     pub sample: Option<Arc<Mutex<SoundSample>>>,
+    pub(crate) effect: Option<SoundSample>,
     /// Mixer source handle.
     pub handle: usize,
     /// Whether this source should currently be streaming audio.
@@ -281,6 +282,7 @@ impl SoundSource {
     pub fn new() -> Self {
         SoundSource {
             sample: None,
+            effect: None,
             handle: 0,
             stream_should_be_playing: false,
             start_time: 0,
@@ -364,30 +366,6 @@ impl MusicRef {
 impl Clone for MusicRef {
     fn clone(&self) -> Self {
         MusicRef(Arc::clone(&self.0))
-    }
-}
-
-/// Sound bank — collection of SFX samples loaded from a resource file.
-pub struct SoundBank {
-    /// Samples in this bank.
-    pub samples: Vec<SoundSample>,
-    /// Resource file name this bank was loaded from.
-    pub source_file: Option<String>,
-}
-
-impl Default for SoundBank {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl SoundBank {
-    /// Create a new empty sound bank.
-    pub fn new() -> Self {
-        SoundBank {
-            samples: Vec::new(),
-            source_file: None,
-        }
     }
 }
 
@@ -528,13 +506,6 @@ mod tests {
         let mref = MusicRef::new(SoundSample::new());
         let mref2 = mref.clone();
         assert!(Arc::ptr_eq(&mref.0, &mref2.0));
-    }
-
-    #[test]
-    fn test_sound_bank_new() {
-        let bank = SoundBank::new();
-        assert!(bank.samples.is_empty());
-        assert!(bank.source_file.is_none());
     }
 
     #[test]

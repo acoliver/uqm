@@ -60,69 +60,14 @@ impl SfxState {
 // SFX Playback (spec §3.4)
 // =============================================================================
 
-/// Play a sound effect on the given channel.
-pub fn play_channel(
-    channel: usize,
-    sound_bank: &SoundBank,
-    sound_index: usize,
-    pos: SoundPosition,
-    positional_object: usize,
-    _priority: i32,
-) -> AudioResult<()> {
-    if channel > LAST_SFX_SOURCE {
-        return Err(AudioError::InvalidChannel(channel));
-    }
-
-    // Stop before play
-    stream::stop_source(channel)?;
-    check_finished_channels();
-
-    // Validate sample exists
-    let sample = sound_bank
-        .samples
-        .get(sound_index)
-        .ok_or(AudioError::InvalidSample)?;
-    stream::assert_sample_session(sample);
-
-    // Set positional audio
-    let state = session().sfx.lock_arc();
-    if state.opt_stereo_sfx {
-        update_sound_position(channel, pos);
-    } else {
-        update_sound_position(
-            channel,
-            SoundPosition {
-                positional: false,
-                x: 0,
-                y: 0,
-            },
-        );
-    }
-    drop(state);
-
-    // Bind buffer and play via mixer
-    stream::with_source(channel, |source| {
-        source.positional_object = positional_object;
-        let handle = source.handle;
-        if !sample.buffers.is_empty() {
-            let _ = mixer_source::mixer_set_buffer(handle, Some(sample.buffers[0]));
-        }
-        let _ = mixer_source::mixer_source_play(handle);
-    })
-    .ok_or(AudioError::InvalidChannel(channel))?;
-
-    Ok(())
-}
-
 /// Play a single pre-decoded SoundSample on a channel (called from FFI).
 pub fn play_sample(
     channel: usize,
-    sample: &SoundSample,
+    sample: &super::sample::DecodedSample,
     pos: SoundPosition,
     positional_object: usize,
     _priority: i32,
 ) -> AudioResult<()> {
-    stream::assert_sample_session(sample);
     if channel > LAST_SFX_SOURCE {
         return Err(AudioError::InvalidChannel(channel));
     }
@@ -145,22 +90,32 @@ pub fn play_sample(
     }
     drop(state);
 
-    stream::with_source(channel, |source| {
+    let mut cursor = match stream::with_source(channel, |source| source.effect.take()).flatten() {
+        Some(cursor) => cursor,
+        None => stream::create_sound_sample(None, 1, None)?,
+    };
+    cursor.length = sample.length;
+    if !sample.pcm.is_empty() {
+        let buffer = cursor.buffers[0];
+        super::mixer::mixer_buffer_data(
+            buffer,
+            sample.format.to_mixer_format(),
+            &sample.pcm,
+            sample.frequency,
+            super::mixer::mixer_get_frequency(),
+            super::mixer::mixer_get_format(),
+        )?;
+    }
+    stream::with_source(channel, |source| -> AudioResult<()> {
         source.positional_object = positional_object;
-        let handle = source.handle;
-        if !sample.buffers.is_empty() {
-            let buf_id = sample.buffers[0];
-            let r = mixer_source::mixer_set_buffer(handle, Some(buf_id));
-            // Verify the buffer was actually queued
-            let queued_after = mixer_source::mixer_source_status(handle).map(|status| status.queued as i32).unwrap_or(-1);
-            let state_after = mixer_source::mixer_source_status(handle).map(|status| status.state as i32).unwrap_or(-1);
-            eprintln!("[play_sample] ch={} handle={} buf_id={} set_result={:?} queued_after={} state=0x{:x}", channel, handle, buf_id, r, queued_after, state_after);
-        } else {
-            eprintln!("[play_sample] ch={} handle={} NO BUFFERS", channel, handle);
+        if !sample.pcm.is_empty() {
+            mixer_source::mixer_set_buffer(source.handle, Some(cursor.buffers[0]))?;
         }
-        let _ = mixer_source::mixer_source_play(handle);
+        source.effect = Some(cursor);
+        mixer_source::mixer_source_play(source.handle)?;
+        Ok(())
     })
-    .ok_or(AudioError::InvalidChannel(channel))?;
+    .ok_or(AudioError::InvalidChannel(channel))??;
 
     Ok(())
 }
@@ -269,36 +224,6 @@ pub fn set_sfx_volume(volume: i32) {
 }
 
 // =============================================================================
-// SFX Loading / Release
-// =============================================================================
-
-/// Load sound bank data from a resource.
-///
-/// In the full system, this parses a resource file listing WAV filenames,
-/// loads each decoder, pre-decodes all audio, and uploads to mixer buffers.
-/// Here we accept a filename for resource tracking.
-pub fn get_sound_bank_data(filename: &str) -> AudioResult<SoundBank> {
-    if filename.is_empty() {
-        return Err(AudioError::ResourceNotFound("empty filename".into()));
-    }
-
-    // Resource loading will be connected via FFI in P20.
-    // For now, return an empty bank that tracks its source.
-    Ok(SoundBank {
-        samples: Vec::new(),
-        source_file: Some(filename.to_string()),
-    })
-}
-
-/// Release a sound bank.
-pub fn release_sound_bank_data(sound_bank: SoundBank) -> AudioResult<()> {
-    for mut sample in sound_bank.samples {
-        stream::destroy_sound_sample(&mut sample)?;
-    }
-    Ok(())
-}
-
-// =============================================================================
 // Tests
 // =============================================================================
 
@@ -312,37 +237,10 @@ mod tests {
     // REQ-SFX-PLAY-01..09
     #[test]
 
-    fn test_play_channel_invalid_channel_error() {
-        let bank = SoundBank {
-            samples: Vec::new(),
-            source_file: None,
-        };
-        let result = play_channel(
+    fn test_play_sample_invalid_channel_error() {
+        let result = play_sample(
             999,
-            &bank,
-            0,
-            SoundPosition {
-                positional: false,
-                x: 0,
-                y: 0,
-            },
-            0,
-            0,
-        );
-        assert!(result.is_err());
-    }
-
-    #[test]
-
-    fn test_play_channel_missing_sample_error() {
-        let bank = SoundBank {
-            samples: Vec::new(),
-            source_file: None,
-        };
-        let result = play_channel(
-            0,
-            &bank,
-            0,
+            &super::super::sample::DecodedSample::default(),
             SoundPosition {
                 positional: false,
                 x: 0,
@@ -416,24 +314,8 @@ mod tests {
     }
 
     // REQ-SFX-LOAD-01..07
-    #[test]
-
-    fn test_get_sound_bank_data_empty_lines() {
-        let result = get_sound_bank_data("");
-        assert!(result.is_err());
-    }
 
     // REQ-SFX-RELEASE-01..04
-    #[test]
-
-    fn test_release_sound_bank_data_empty_ok() {
-        let bank = SoundBank {
-            samples: Vec::new(),
-            source_file: None,
-        };
-        let result = release_sound_bank_data(bank);
-        assert!(result.is_ok());
-    }
 
     // REQ-SFX-VOLUME-01
     #[test]
@@ -460,14 +342,5 @@ mod tests {
             assert!(MIN_DISTANCE > 0.0);
             assert!(MAX_FX == NUM_SFX_CHANNELS);
         }
-    }
-
-    #[test]
-    fn test_sound_bank_empty() {
-        let bank = SoundBank {
-            samples: Vec::new(),
-            source_file: None,
-        };
-        assert!(bank.samples.is_empty());
     }
 }

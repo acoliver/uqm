@@ -22,6 +22,7 @@ pub mod null;
 pub mod ogg;
 pub mod replay_audio;
 pub mod resource_types;
+pub mod sample;
 pub(crate) mod session;
 #[cfg(all(test, feature = "audio_heart"))]
 mod session_tests;

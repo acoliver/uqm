@@ -341,16 +341,12 @@ fn channel_calls_ignore_idle_channels() {
 #[test]
 fn channel_playback_retains_the_full_object_address_on_the_selected_channel() {
     let _engine = Engine::start();
-    let mut sample = stream::create_sound_sample(None, 1, None).unwrap();
-    super::mixer::buffer::mixer_buffer_data(
-        sample.buffers[0],
-        super::mixer::MixerFormat::Mono16 as u32,
-        &[0; 128],
+    let sample = super::sample::DecodedSample::new(
+        vec![0; 128],
         22050,
-        22050,
-        super::mixer::MixerFormat::Stereo16,
-    )
-    .unwrap();
+        super::formats::AudioFormat::Mono16,
+        0.0,
+    );
     let object = usize::MAX - 0xABCD;
     set_positional_object(2, 42);
     super::sfx::play_sample(1, &sample, SoundPosition::non_positional(), object, 255).unwrap();
@@ -361,7 +357,6 @@ fn channel_playback_retains_the_full_object_address_on_the_selected_channel() {
     assert_eq!(channel_playing(1), 0);
     set_positional_object(1, 0);
     set_positional_object(2, 0);
-    stream::destroy_sound_sample(&mut sample).unwrap();
 }
 
 #[test]

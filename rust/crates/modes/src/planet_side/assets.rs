@@ -85,7 +85,7 @@ mod tests {
     fn fixture_bank() -> uqm_engine::sound::owned_bank::LoadedSoundBank {
         uqm_engine::sound::owned_bank::LoadedSoundBank::from_samples(
             (0..13)
-                .map(|_| uqm_engine::sound::types::SoundSample::new())
+                .map(|_| uqm_engine::sound::sample::DecodedSample::default())
                 .collect(),
         )
     }
@@ -109,7 +109,7 @@ mod tests {
     fn lander_audio_retains_its_bank_and_accepts_an_unpublished_world() {
         let bank = uqm_engine::sound::owned_bank::LoadedSoundBank::from_samples(
             (0..13)
-                .map(|_| uqm_engine::sound::types::SoundSample::new())
+                .map(|_| uqm_engine::sound::sample::DecodedSample::default())
                 .collect(),
         );
         let identity = bank.clip(8).identity();

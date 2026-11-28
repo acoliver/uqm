@@ -1,9 +1,6 @@
 //! Sound entries retaining the detached bank that owns their decoded samples.
 
-use super::{
-    sfx,
-    types::{SoundPosition, SoundSample},
-};
+use super::{sample::DecodedSample, sfx, types::SoundPosition};
 use crate::strings::owned_table::EntryRef;
 use std::rc::Rc;
 
@@ -11,7 +8,7 @@ use std::rc::Rc;
 pub struct LoadedSoundBank(Rc<Bank>);
 
 pub(super) struct Bank {
-    samples: Box<[SoundSample]>,
+    samples: Box<[DecodedSample]>,
 }
 
 impl std::fmt::Debug for Bank {
@@ -22,14 +19,6 @@ impl std::fmt::Debug for Bank {
     }
 }
 
-impl Drop for Bank {
-    fn drop(&mut self) {
-        for sample in &mut self.samples {
-            let _ = super::stream::destroy_sound_sample(sample);
-        }
-    }
-}
-
 #[derive(Debug, Clone)]
 pub struct SoundClip {
     bank: LoadedSoundBank,
@@ -37,7 +26,7 @@ pub struct SoundClip {
 }
 
 impl LoadedSoundBank {
-    pub fn from_samples(samples: Vec<SoundSample>) -> Self {
+    pub fn from_samples(samples: Vec<DecodedSample>) -> Self {
         assert!(
             !samples.is_empty() && samples.len() <= i32::MAX as usize,
             "sound bank requires a bounded nonempty sample list"
@@ -95,7 +84,7 @@ mod tests {
 
     #[test]
     fn clips_retain_their_bank_and_keep_wrapping_entry_selection() {
-        let bank = LoadedSoundBank::from_samples(vec![SoundSample::new()]);
+        let bank = LoadedSoundBank::from_samples(vec![DecodedSample::default()]);
         let weak = Rc::downgrade(&bank.0);
         let clip = bank.clip(0);
         assert_eq!(clip.identity(), bank.clip(u16::MAX).identity());
@@ -109,8 +98,9 @@ mod tests {
 
     #[test]
     fn entry_refs_name_the_bank_and_the_current_sound() {
-        let bank = LoadedSoundBank::from_samples(vec![SoundSample::new(), SoundSample::new()]);
-        let other = LoadedSoundBank::from_samples(vec![SoundSample::new()]);
+        let bank =
+            LoadedSoundBank::from_samples(vec![DecodedSample::default(), DecodedSample::default()]);
+        let other = LoadedSoundBank::from_samples(vec![DecodedSample::default()]);
         assert_eq!(bank.len(), 2);
         assert_eq!(bank.entry_ref(1), bank.entry_ref(0).with_index(1));
         assert_ne!(bank.entry_ref(0).table(), other.entry_ref(0).table());
