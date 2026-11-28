@@ -35,7 +35,9 @@ pub(super) fn table_from_binary(file: &[u8]) -> Result<LoadedBinaryTable, Binary
     }
     let mut data = &rest[extra_words as usize * 4..];
     let entries = lengths
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .enumerate()
         .map(|(index, bytes)| {
             let length = word(bytes);

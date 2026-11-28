@@ -501,7 +501,8 @@ mod tests {
     }
 
     fn plain(text: &[u8]) -> Option<LoadedTextTable> {
-        load_plain_table(&mut Memory::new(text), text.len() as u32).unwrap()
+        load_plain_table(&mut Memory::new(text), text.len() as u32)
+            .unwrap_or_else(|error| panic!("fixture text table: {error}"))
     }
 
     #[test]
