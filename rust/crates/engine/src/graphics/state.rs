@@ -255,6 +255,7 @@ pub(crate) fn init(mode: VideoMode, display: Option<Presentation>) {
 
 /// Release the screens and the display (C: `TFB_UninitGraphics`).
 pub(crate) fn uninit() -> Option<Presentation> {
+    purge();
     with(|g| {
         g.screens.clear();
         g.display.take()
@@ -756,24 +757,72 @@ pub(crate) fn pixel_rect(rect: Rect) -> super::canvas::PixelRect {
 /// C: `TFB_PurgeDanglingGraphics`: drop queued drawing, releasing the images
 /// it was asked to delete.
 pub fn purge() {
-    with(|g| {
-        let deleted: Vec<ImageId> = g
-            .queue
-            .drain()
-            .filter_map(|command| match command {
-                DrawCommand::DeleteImage(id) => Some(id),
-                _ => None,
-            })
-            .collect();
-        for id in deleted {
-            g.images.remove(id);
+    loop {
+        let commands: Vec<_> = with(|g| g.queue.drain().collect());
+        if commands.is_empty() {
+            break;
         }
-    });
+        for command in commands {
+            match command {
+                DrawCommand::DeleteImage(id) => drop(with(|g| g.images.remove(id))),
+                command => drop(command),
+            }
+        }
+    }
 }
 
 #[cfg(test)]
 mod thread_tests {
     use super::super::{context::LoadedContext, drawable::LoadedDrawable};
+
+    #[test]
+    fn purge_drops_callback_leases_without_holding_the_renderer_borrow() {
+        use super::*;
+        use crate::graphics::context::ContextLease;
+
+        init_headless(VideoMode::default());
+        let before = with(|g| g.images.len());
+        let owner = LoadedContext::create(c"purged callback");
+        let context = owner.context();
+        let lease = owner.lease();
+        let drawable = LoadedDrawable::create(0, 2, 2, 1).unwrap();
+        lease.set_frame(drawable.lease().context_frame(0));
+        batch();
+        callback(move || drop(lease));
+        drop(owner);
+        drop(drawable);
+        assert_eq!(with(|g| g.images.len()), before + 1);
+        purge();
+        assert_eq!(with(|g| g.images.len()), before);
+        assert!(std::panic::catch_unwind(|| ContextLease::retain(context)).is_err());
+        reset_batch();
+        uninit_headless();
+    }
+
+    #[test]
+    fn shutdown_discards_hidden_work_before_releasing_the_screens() {
+        use super::*;
+        use std::{cell::Cell, rc::Rc};
+
+        init_headless(VideoMode::default());
+        let called = Rc::new(Cell::new(false));
+        let retained = Rc::new(());
+        let storage = Rc::downgrade(&retained);
+        let call = called.clone();
+        batch();
+        callback(move || {
+            call.set(true);
+            drop(retained);
+        });
+        assert!(storage.upgrade().is_some());
+        uninit_headless();
+        assert!(storage.upgrade().is_none());
+        assert!(!called.get());
+        init_headless(VideoMode::default());
+        flush_ex(true);
+        assert!(!called.get());
+        uninit_headless();
+    }
 
     /// #891: graphics state belongs to the thread that uses it, so threads
     /// allocate and release without racing each other's registries.
