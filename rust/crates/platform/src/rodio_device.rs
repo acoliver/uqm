@@ -7,8 +7,8 @@ use std::thread::JoinHandle;
 
 use rodio::{OutputStream, Sink};
 
-use uqm_engine::bridge_log::rust_bridge_log_msg;
 use uqm_engine::host::AudioPort;
+use uqm_engine::logging::diagnostic;
 use uqm_engine::sound::audio_device::{AudioCommand, PcmClip};
 
 pub struct RodioDevice {
@@ -30,10 +30,10 @@ fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 impl AudioPort for RodioDevice {
     fn start(&self) -> bool {
-        rust_bridge_log_msg("RUST_AUDIO_INIT: starting rodio audio system");
+        diagnostic("RUST_AUDIO_INIT: starting rodio audio system");
         let mut sender = locked(&self.sender);
         if sender.is_some() {
-            rust_bridge_log_msg("RUST_AUDIO_INIT: already initialized");
+            diagnostic("RUST_AUDIO_INIT: already initialized");
             return true;
         }
         let (tx, rx) = mpsc::channel();
@@ -43,13 +43,13 @@ impl AudioPort for RodioDevice {
         {
             Ok(thread) => thread,
             Err(error) => {
-                rust_bridge_log_msg(&format!("RUST_AUDIO_INIT: no audio thread: {error}"));
+                diagnostic(&format!("RUST_AUDIO_INIT: no audio thread: {error}"));
                 return false;
             }
         };
         *sender = Some(tx);
         *locked(&self.thread) = Some(thread);
-        rust_bridge_log_msg("RUST_AUDIO_INIT: success");
+        diagnostic("RUST_AUDIO_INIT: success");
         true
     }
 
@@ -59,27 +59,30 @@ impl AudioPort for RodioDevice {
             .is_some_and(|sender| sender.send(command).is_ok())
     }
 
-    fn shutdown(&self) {
+    fn shutdown(&self) -> Result<(), String> {
         self.send(AudioCommand::Shutdown);
         // Dropping the sender also ends a thread that is waiting for commands.
         *locked(&self.sender) = None;
         if let Some(handle) = locked(&self.thread).take() {
-            let _ = handle.join();
+            handle
+                .join()
+                .map_err(|_| "movie audio worker panicked".to_owned())?;
         }
+        Ok(())
     }
 }
 
 /// Serve commands until shutdown. Without an output device every clip gets
 /// handle 0 and nothing reports playing.
 fn device_thread(commands: Receiver<AudioCommand>) {
-    rust_bridge_log_msg("RUST_AUDIO_THREAD: starting");
+    diagnostic("RUST_AUDIO_THREAD: starting");
     let stream = match OutputStream::try_default() {
         Ok(stream) => {
-            rust_bridge_log_msg("RUST_AUDIO_THREAD: output stream opened");
+            diagnostic("RUST_AUDIO_THREAD: output stream opened");
             Some(stream)
         }
         Err(error) => {
-            rust_bridge_log_msg(&format!(
+            diagnostic(&format!(
                 "RUST_AUDIO_THREAD: failed to open output - {error}"
             ));
             None
@@ -115,14 +118,14 @@ fn device_thread(commands: Receiver<AudioCommand>) {
     for (_, sink) in sinks {
         sink.stop();
     }
-    rust_bridge_log_msg("RUST_AUDIO_THREAD: stopped");
+    diagnostic("RUST_AUDIO_THREAD: stopped");
 }
 
 fn play(output: &rodio::OutputStreamHandle, clip: PcmClip) -> Option<Sink> {
     let sink = match Sink::try_new(output) {
         Ok(sink) => sink,
         Err(error) => {
-            rust_bridge_log_msg(&format!("RUST_AUDIO: failed to create sink: {error}"));
+            diagnostic(&format!("RUST_AUDIO: failed to create sink: {error}"));
             return None;
         }
     };
@@ -169,10 +172,21 @@ mod tests {
             "a clip without a device never plays"
         );
         assert!(device.send(AudioCommand::Stop(handle)));
-        device.shutdown();
+        device.shutdown().unwrap();
         assert!(
             !device.send(AudioCommand::Stop(handle)),
             "nothing runs after shutdown"
         );
+    }
+    #[test]
+    fn a_panicked_audio_worker_is_reported_and_can_be_restarted() {
+        let device = RodioDevice {
+            sender: Mutex::new(None),
+            thread: Mutex::new(Some(std::thread::spawn(|| panic!("audio worker fault")))),
+        };
+        assert!(device.shutdown().unwrap_err().contains("panicked"));
+        assert!(locked(&device.thread).is_none());
+        assert!(device.start());
+        device.shutdown().unwrap();
     }
 }

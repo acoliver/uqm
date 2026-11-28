@@ -358,7 +358,7 @@ fn log_mix_diagnostics(sources: &[(usize, Arc<Mutex<MixerSource>>)]) {
                 (*h, g.state, g.next_queued, g.gain)
             })
             .collect();
-        crate::bridge_log::rust_bridge_log_msg(&format!(
+        crate::logging::diagnostic(&format!(
             "MIX_DIAG#{}: {} sources: {:?}",
             mix_n,
             sources.len(),
@@ -523,7 +523,7 @@ fn log_music_buffer_once(buf_guard: &MixerBuffer, chansize: u32, channels: u32, 
     {
         LOGGED_MUSIC.store(true, std::sync::atomic::Ordering::Relaxed);
         if let Some(ref data) = buf_guard.data {
-            crate::bridge_log::rust_bridge_log_msg(&format!(
+            crate::logging::diagnostic(&format!(
                 "MUSIC_BUF_DEBUG: org_freq={} org_chans={} chansize={} sampsize={} size={} data.len={} high={} low={} mixer_freq={} mixer_chans={}",
                 buf_guard.org_freq, buf_guard.org_channels, chansize, buf_guard.sampsize,
                 buf_guard.size, data.len(), buf_guard.high, buf_guard.low, mixer_freq, channels

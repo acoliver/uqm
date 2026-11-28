@@ -20,7 +20,7 @@ fn in_child(test: &str, body: impl FnOnce()) {
     crate::graphics::state::init_headless(crate::graphics::state::VideoMode::default());
     body();
     stop_player();
-    crate::sound::audio_device::shutdown();
+    crate::sound::audio_device::shutdown().unwrap();
     crate::graphics::state::uninit_headless();
 }
 

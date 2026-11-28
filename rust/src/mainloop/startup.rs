@@ -40,18 +40,22 @@ pub struct Prepared {
 
 /// Bring every subsystem up on the SDL owner thread, once, after command-line
 /// parsing. Returns the prepared run, or the startup failure status.
-pub fn initialize(
+pub(crate) fn initialize(
+    services: &mut crate::app::services::Services<'_>,
     input: &uqm_engine::input::InputSession,
     parsed: &options::ParsedOptions,
     args: &[String],
     observer: Option<std::sync::Arc<crate::automation::AutomationObserver>>,
-) -> Result<Prepared, i32> {
-    if !start_services(parsed, args) {
-        return Err(1);
-    }
-    let vfs = uqm_engine::io::Vfs::with_disk(uqm_engine::host::platform().disk());
+) -> Result<(), i32> {
+    start_services(args);
+    services.thread = true;
+    #[cfg(not(test))]
+    let vfs = uqm_engine::io::Vfs::with_disk(services.platform.disk());
+    #[cfg(test)]
+    let vfs =
+        uqm_engine::io::Vfs::with_disk(super::launch_probe::observe_disk(services.platform.disk()));
     let settings = Settings::default();
-    let mut bindings = Bindings::default();
+    let bindings = Bindings::default();
     apply_options(input, parsed);
     let addons = match prepare_directories(&vfs, parsed) {
         Some(addons) => addons,
@@ -75,10 +79,7 @@ pub fn initialize(
         .melee_dir()
         .unwrap_or_else(|| panic!("prepared teams"))
         .snapshot();
-    if !start_media(input, parsed, observer, &mut bindings, &content, &config) {
-        return Err(1);
-    }
-    Ok(Prepared {
+    services.prepared = Some(Prepared {
         settings,
         bindings,
         content,
@@ -86,41 +87,36 @@ pub fn initialize(
         saves,
         teams,
         addons,
-    })
+    });
+    #[cfg(test)]
+    {
+        let prepared = services.prepared.as_mut().unwrap();
+        super::launch_probe::directories_prepared(
+            &prepared.content,
+            &prepared.config,
+            &prepared.saves,
+            &prepared.teams,
+        );
+        if super::launch_probe::checkpoint(super::launch_probe::Event::DirectoriesPrepared) {
+            return Err(1);
+        }
+    }
+    start_media(services, input, parsed, observer)?;
+    #[cfg(test)]
+    if super::launch_probe::checkpoint(super::launch_probe::Event::InputAcquired) {
+        return Err(1);
+    }
+    Ok(())
 }
 
-/// Logging, SDL, memory and the game thread.
-fn start_services(parsed: &options::ParsedOptions, args: &[String]) -> bool {
-    uqm_engine::log_abi::log_init(15);
-    uqm_engine::bridge_log::rust_bridge_init();
-    if let Some(path) = &parsed.log_file {
-        if let Err(error) = uqm_platform::os::stderr::redirect_stderr(path.as_ref()) {
-            eprintln!("Could not open logfile: {error}");
-            return false;
-        }
-        for (i, arg) in args.iter().enumerate() {
-            log::info!("argv[{i}] = [{arg}]");
-        }
+fn start_services(args: &[String]) {
+    for (i, arg) in args.iter().enumerate() {
+        log::debug!("argv[{i}] = [{arg}]");
     }
-    log::info!("The Ur-Quan Masters v{}\nThis software comes with ABSOLUTELY NO WARRANTY; for details see the included 'COPYING' file.", env!("CARGO_PKG_VERSION"));
-    tracing::info!("Initializing base SDL functionality.");
-    match uqm_platform::os::sdl::init_video() {
-        Ok(version) => tracing::info!(
-            "Using SDL version {}.{}.{} (compiled with {}.{}.{})",
-            version.major,
-            version.minor,
-            version.patch,
-            version.major,
-            version.minor,
-            version.patch,
-        ),
-        Err(error) => {
-            tracing::error!("{error}");
-            return false;
-        }
-    }
+    log::info!("The Ur-Quan Masters v{}", env!("CARGO_PKG_VERSION"));
     uqm_engine::threading::init_game_thread();
-    true
+    #[cfg(test)]
+    super::launch_probe::record(super::launch_probe::Event::ThreadAcquired);
 }
 
 /// The config, content, melee and save directories and the addon shadows.
@@ -198,21 +194,29 @@ fn apply_options(input: &uqm_engine::input::InputSession, parsed: &options::Pars
 
 /// Graphics, colour maps and input.
 fn start_media(
+    services: &mut crate::app::services::Services<'_>,
     input: &uqm_engine::input::InputSession,
     parsed: &options::ParsedOptions,
     observer: Option<std::sync::Arc<crate::automation::AutomationObserver>>,
-    bindings: &mut Bindings,
-    content: &Dir,
-    config: &Dir,
-) -> bool {
+) -> Result<(), i32> {
     let (driver, flags) = graphics_config(parsed);
     uqm_engine::graphics::present::init_graphics(
+        services.platform,
         driver,
         flags,
         graphics_options(observer),
         parsed.resolution_width,
         parsed.resolution_height,
-    );
+    )
+    .map_err(|error| {
+        log::error!("{error}");
+        1
+    })?;
+    services.display = true;
+    #[cfg(test)]
+    if super::launch_probe::checkpoint(super::launch_probe::Event::DisplayAcquired) {
+        return Err(1);
+    }
     let gamma = if globals::set_gamma_correction(parsed.gamma) {
         parsed.gamma
     } else {
@@ -221,16 +225,24 @@ fn start_media(
     input
         .configuration
         .update_preferences(|preferences| preferences.gamma = gamma);
+    #[cfg(test)]
+    super::launch_probe::record(super::launch_probe::Event::InputAcquireStarted);
+    services.input = true;
+    let prepared = services
+        .prepared
+        .as_mut()
+        .unwrap_or_else(|| panic!("launch directories not prepared"));
     if let Err(error) = uqm_engine::input_port::sdl_input::init_input(
+        services.platform,
         input.controls(),
-        bindings,
-        Some(content),
-        Some(config),
+        &mut prepared.bindings,
+        Some(&prepared.content),
+        Some(&prepared.config),
     ) {
         log::error!("{error}");
-        return false;
+        return Err(1);
     }
-    true
+    Ok(())
 }
 
 #[cfg(test)]

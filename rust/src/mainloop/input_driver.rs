@@ -11,7 +11,13 @@ fn run_loop(reset: bool, step: &mut InputLoop<'_, '_, '_, '_>) {
     loop {
         uqm_engine::host::process_async();
         uqm_engine::graphics::events::process_events();
-        process_utility_keys(controls);
+        if process_utility_keys(controls) {
+            step.cx
+                .world
+                .activity_control()
+                .raise_flags(crate::mainloop::types::activity_flags::CHECK_ABORT);
+            break;
+        }
         super::yield_input_loop(uqm_engine::threading::yield_task);
         if step
             .input(uqm_engine::observe::InputView::BeforeUpdate)
@@ -40,17 +46,17 @@ fn run_loop(reset: bool, step: &mut InputLoop<'_, '_, '_, '_>) {
 }
 
 /// The abort and fullscreen utility keys, applied after immediate input is sampled.
-fn process_utility_keys(input: &uqm_engine::input::InputSession) {
+fn process_utility_keys(input: &uqm_engine::input::InputSession) -> bool {
     use uqm_engine::input::frames::{KEY_ABORT, KEY_FULLSCREEN};
     let state = input.immediate();
     if state.menu[KEY_ABORT as usize] != 0 {
-        uqm_engine::log_abi::log_show_box(false, false);
-        std::process::exit(0);
+        return true;
     }
     if state.menu[KEY_FULLSCREEN as usize] != 0 {
         flush_input(input);
         uqm_engine::graphics::present::toggle_fullscreen();
     }
+    false
 }
 
 struct InputLoop<'a, 'b, 'c, 'd> {

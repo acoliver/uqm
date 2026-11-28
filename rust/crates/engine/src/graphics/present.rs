@@ -173,7 +173,7 @@ pub fn has_display() -> bool {
 pub fn present_video(pixels: &[u32], width: u32, height: u32) -> bool {
     state::with(|g| {
         let Some(presentation) = g.display.as_mut() else {
-            crate::bridge_log::rust_bridge_log_msg(
+            crate::logging::diagnostic(
                 "RUST_VIDEO: rust_present_video_to_window no graphics state",
             );
             return false;
@@ -181,7 +181,7 @@ pub fn present_video(pixels: &[u32], width: u32, height: u32) -> bool {
         match presentation.display.present_video(pixels, width, height) {
             Ok(()) => true,
             Err(error) => {
-                crate::bridge_log::rust_bridge_log_msg(&format!("RUST_VIDEO: {error}"));
+                crate::logging::diagnostic(&format!("RUST_VIDEO: {error}"));
                 false
             }
         }
@@ -213,17 +213,16 @@ pub struct GraphicsOptions {
     pub observer: Option<Box<dyn PresentObserver>>,
 }
 
-/// C: `TFB_InitGraphics`: open the window and create the screens. A display
-/// that cannot be opened ends the process, as in C.
-pub fn init_graphics(driver: i32, flags: i32, options: GraphicsOptions, width: i32, height: i32) {
-    let display =
-        match crate::host::platform().open_display(flags, options.native_position, width, height) {
-            Ok(display) => display,
-            Err(error) => {
-                log::error!("Graphics initialization failed: {error}");
-                crate::host::exit(1);
-            }
-        };
+/// Open the window and create the screens, leaving no display on failure.
+pub fn init_graphics(
+    platform: &dyn crate::host::Platform,
+    driver: i32,
+    flags: i32,
+    options: GraphicsOptions,
+    width: i32,
+    height: i32,
+) -> Result<(), String> {
+    let display = platform.open_display(flags, options.native_position, width, height)?;
     state::init(
         VideoMode {
             driver,
@@ -236,6 +235,7 @@ pub fn init_graphics(driver: i32, flags: i32, options: GraphicsOptions, width: i
             observer: options.observer,
         }),
     );
+    Ok(())
 }
 
 /// C: `TFB_UninitGraphics`.
@@ -266,8 +266,7 @@ pub(crate) fn reinit_video(mode: VideoMode) {
     if reinit_graphics(mode).is_err() {
         log::error!("Could not provide requested mode: reverting to last known driver.");
         if reinit_graphics(previous).is_err() {
-            log::error!("Video reinitialization failed");
-            crate::host::exit(1);
+            panic!("Video reinitialization failed after restoring the previous mode");
         }
     }
     swap_buffers(Redraw::Yes);
@@ -363,7 +362,15 @@ mod tests {
     #[test]
     fn reconfiguration_keeps_the_screen_canvases_and_records_the_mode() {
         use super::super::dcq::Screen;
-        init_graphics(1, 0, GraphicsOptions::default(), 640, 480);
+        init_graphics(
+            crate::host::platform(),
+            1,
+            0,
+            GraphicsOptions::default(),
+            640,
+            480,
+        )
+        .unwrap();
         state::draw_on_screen(Screen::Main, |canvas| canvas.set_pixel(3, 4, 0x1234_5600));
         state::reinit_video(VideoMode {
             driver: 1,

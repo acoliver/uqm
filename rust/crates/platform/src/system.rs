@@ -79,12 +79,6 @@ impl System for OsSystem {
             .unwrap_or_else(|error| panic!("could not start thread {name}: {error}"));
         Box::new(OsWorker(handle))
     }
-    fn at_exit(&self, handler: fn()) {
-        super::os::sdl::at_exit(handler);
-    }
-    fn exit(&self, code: i32) -> ! {
-        std::process::exit(code)
-    }
 }
 
 /// Host paths opened directly.

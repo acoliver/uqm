@@ -243,20 +243,6 @@ fn page_decoders(
 // Stream operations
 // =============================================================================
 
-pub fn init_stream_decoder() -> c_int {
-    match stream::init_stream_decoder() {
-        Ok(()) => 0,
-        Err(e) => {
-            eprintln!("InitStreamDecoder: {}", e);
-            -1
-        }
-    }
-}
-
-pub fn uninit_stream_decoder() {
-    let _ = stream::uninit_stream_decoder();
-}
-
 pub fn stop_stream(source: u32) {
     let _ = stream::stop_stream(source as usize);
 }
@@ -632,13 +618,6 @@ mod tests {
     }
 
     use super::*;
-
-    #[test]
-    fn test_init_stream_decoder_return_type() {
-        // Verify the facade signature returns c_int
-        let f: fn() -> c_int = init_stream_decoder;
-        let _ = f; // type-check only; calling mutates global state
-    }
 
     #[test]
     fn test_playing_stream_returns_int() {

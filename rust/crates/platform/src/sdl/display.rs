@@ -2,7 +2,6 @@
 //! renderer, with the optional 2x and xBRZ filters and scanlines.
 use sdl2::pixels::PixelFormatEnum;
 use sdl2::render::BlendMode;
-use uqm_engine::bridge_log::rust_bridge_log_msg;
 use uqm_engine::graphics::canvas::Canvas;
 use uqm_engine::graphics::presentation_diagnostics::{screen_result, PresentationSample};
 use uqm_engine::graphics::presented_frame::PresentedFrame;
@@ -11,6 +10,7 @@ use uqm_engine::graphics::state::{
     GFXFLAGS_FULLSCREEN, GFXFLAGS_SCANLINES, SCREEN_HEIGHT, SCREEN_WIDTH,
 };
 use uqm_engine::host::{Display, Layer, PresentFrame};
+use uqm_engine::logging::diagnostic;
 
 #[cfg(all(feature = "debug-process", target_os = "macos"))]
 use super::macos;
@@ -39,6 +39,7 @@ pub struct SdlDisplay {
     canvas: sdl2::render::Canvas<sdl2::video::Window>,
     #[cfg(feature = "debug-process")]
     video: sdl2::VideoSubsystem,
+    _joysticks: sdl2::JoystickSubsystem,
     sdl: sdl2::Sdl,
     flags: i32,
     /// The configured window size (C: `ScreenWidthActual`/`ScreenHeightActual`).
@@ -62,13 +63,16 @@ impl SdlDisplay {
         width: i32,
         height: i32,
     ) -> Result<Self, String> {
-        rust_bridge_log_msg(&format!(
+        diagnostic(&format!(
             "RUST_GFX_INIT: flags=0x{flags:x} ({flags}) width={width} height={height}"
         ));
         log_scaler_flags(flags);
         let sdl = sdl2::init().map_err(|e| format!("SDL2 init failed: {e}"))?;
+        let joysticks = sdl
+            .joystick()
+            .map_err(|e| format!("joystick subsystem: {e}"))?;
         let video = sdl.video().map_err(|e| format!("video subsystem: {e}"))?;
-        rust_bridge_log_msg(&format!(
+        diagnostic(&format!(
             "RUST_GFX_INIT: SDL2 video driver: {}",
             video.current_video_driver()
         ));
@@ -100,16 +104,17 @@ impl SdlDisplay {
         canvas
             .set_logical_size(SCREEN_WIDTH as u32, SCREEN_HEIGHT as u32)
             .map_err(|e| format!("set_logical_size failed: {e}"))?;
-        rust_bridge_log_msg(&format!(
+        diagnostic(&format!(
             "RUST_GFX_INIT: Logical size {SCREEN_WIDTH}x{SCREEN_HEIGHT} (window {width}x{height})"
         ));
-        rust_bridge_log_msg(&format!("RUST_GFX_INIT: Renderer: {}", canvas.info().name));
+        diagnostic(&format!("RUST_GFX_INIT: Renderer: {}", canvas.info().name));
         #[cfg(not(feature = "debug-process"))]
         let _ = native_position;
         let mut display = Self {
             canvas,
             #[cfg(feature = "debug-process")]
             video,
+            _joysticks: joysticks,
             sdl,
             flags,
             size: (width as u32, height as u32),
@@ -126,7 +131,7 @@ impl SdlDisplay {
         if flags & GFXFLAGS_FULLSCREEN != 0 {
             display.reconfigure(flags, width, height)?;
         }
-        rust_bridge_log_msg("RUST_GFX_INIT: Success");
+        diagnostic("RUST_GFX_INIT: Success");
         Ok(display)
     }
 
@@ -147,7 +152,7 @@ impl SdlDisplay {
                     .resize(scaled * height * factor as usize * 4, 0);
                 if self.flags & (XBRZ3 | XBRZ4) != 0 {
                     if !self.xbrz_logged {
-                        rust_bridge_log_msg(&format!("RUST_GFX: xBRZ scaler active ({factor}x)"));
+                        diagnostic(&format!("RUST_GFX: xBRZ scaler active ({factor}x)"));
                         self.xbrz_logged = true;
                     }
                     let rgba: Vec<u8> = words
@@ -173,7 +178,7 @@ impl SdlDisplay {
                     }
                 } else {
                     if !self.software_scaler_logged {
-                        rust_bridge_log_msg(&format!(
+                        diagnostic(&format!(
                             "RUST_GFX: integer 2x scaler active (flags {:#x})",
                             self.flags
                         ));
@@ -306,7 +311,7 @@ impl SdlDisplay {
             // Cocoa can rebase its bottom-left frame before SDL updates its
             // cached top-left position, even after the display-change
             // placement ran.
-            rust_bridge_log_msg(&format!(
+            diagnostic(&format!(
                 "NATIVE_PLACEMENT: display={bounds:?} changed={display_changed} client={position:?} native={native:?} requested=({x}, {y})"
             ));
             self.samples.push(PresentationSample::Display {
@@ -360,22 +365,22 @@ impl Display for SdlDisplay {
         }
         #[cfg(feature = "debug-process")]
         if let Err(error) = self.sync_native_display_geometry() {
-            rust_bridge_log_msg(&format!(
+            diagnostic(&format!(
                 "RUST_GFX_POSTPROCESS: display placement failed: {error}"
             ));
-            std::process::exit(1);
+            panic!("display presentation failed: {error}");
         }
         if self.flags & GFXFLAGS_SCANLINES != 0 {
             if let Err(error) = self.scanlines() {
-                rust_bridge_log_msg(&format!("RUST_GFX_POSTPROCESS: scanlines failed: {error}"));
-                std::process::exit(1);
+                diagnostic(&format!("RUST_GFX_POSTPROCESS: scanlines failed: {error}"));
+                panic!("display presentation failed: {error}");
             }
         }
         self.presentation_count = self.presentation_count.saturating_add(1);
         let presented = capture(self.presentation_count, &self.samples).and_then(|generation| {
             self.readback(generation)
                 .map_err(|error| {
-                    rust_bridge_log_msg(&format!(
+                    diagnostic(&format!(
                         "RUST_GFX_POSTPROCESS: presented-frame readback failed: {error}"
                     ));
                 })
@@ -431,7 +436,7 @@ impl Display for SdlDisplay {
         }
         let _ = self.canvas.set_logical_size(old_width, old_height);
         copied.map_err(|e| format!("Failed to copy video texture: {e}"))?;
-        rust_bridge_log_msg(&format!(
+        diagnostic(&format!(
             "RUST_VIDEO: Presented frame {width}x{height} scaled to {scaled_width}x{scaled_height} at ({x},{y}) window={window_width}x{window_height}"
         ));
         Ok(())
@@ -503,7 +508,7 @@ fn log_scaler_flags(flags: i32) {
         (9, "SCALE_XBRZ4"),
     ] {
         if flags & (1 << bit) != 0 {
-            rust_bridge_log_msg(&format!("  {name} set"));
+            diagnostic(&format!("  {name} set"));
         }
     }
 }

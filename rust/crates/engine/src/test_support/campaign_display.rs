@@ -77,7 +77,8 @@ impl CampaignDisplay {
         )?;
         std::env::set_var("SDL_VIDEODRIVER", "dummy");
         std::env::set_var("SDL_AUDIODRIVER", "dummy");
-        init_graphics(1, 0, options, 320, 240);
+        init_graphics(crate::host::platform(), 1, 0, options, 320, 240)
+            .unwrap_or_else(|error| panic!("fixture display: {error}"));
         {
             let content = crate::test_support::native_session::ContentMount::new(directory.path());
             let content = content.load_index("fixture.rmp");

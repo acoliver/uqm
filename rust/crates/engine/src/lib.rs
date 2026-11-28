@@ -2,7 +2,6 @@
 //! that `uqm-platform` implements.
 #![forbid(unsafe_code)]
 
-pub mod bridge_log;
 pub mod callback;
 pub mod collections;
 pub mod configuration;

@@ -107,11 +107,6 @@ pub fn init_joysticks() -> Result<Vec<String>, String> {
     // SAFETY: SDL's joystick calls are made on the thread that owns SDL, after
     // the video subsystem start-up; the names SDL returns are terminated strings.
     unsafe {
-        if sys::SDL_InitSubSystem(sys::SDL_INIT_JOYSTICK) == -1 {
-            return Err(CStr::from_ptr(sys::SDL_GetError())
-                .to_string_lossy()
-                .into_owned());
-        }
         let names = (0..sys::SDL_NumJoysticks())
             .map(|index| {
                 CStr::from_ptr(sys::SDL_JoystickNameForIndex(index))
@@ -297,6 +292,7 @@ mod tests {
         set_text_input(true);
         set_text_input(false);
         assert!(poll().iter().all(|event| !matches!(event, HostEvent::Quit)));
+        let _joysticks = sdl.joystick().unwrap();
         assert!(init_joysticks().is_ok());
     }
 }

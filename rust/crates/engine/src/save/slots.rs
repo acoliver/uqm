@@ -51,6 +51,10 @@ impl crate::Kernel {
         self.services.save_slots = Some(slots);
     }
 
+    pub fn clear_save_slots(&mut self) {
+        self.services.save_slots = None;
+    }
+
     pub fn save_slots(&self) -> SaveSlots {
         self.services
             .save_slots

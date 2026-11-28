@@ -14,7 +14,7 @@ use crate::sound::audio_device::AudioCommand;
 
 /// A running output stream; `stop` ends it.
 pub trait AudioOutput: Send {
-    fn stop(self: Box<Self>);
+    fn stop(self: Box<Self>) -> Result<(), String>;
 }
 
 /// What an output device calls to fill its next buffer of interleaved
@@ -27,7 +27,7 @@ pub trait AudioPort: Send + Sync {
     fn start(&self) -> bool;
     /// Deliver a command; `false` when the device is not running.
     fn send(&self, command: AudioCommand) -> bool;
-    fn shutdown(&self);
+    fn shutdown(&self) -> Result<(), String>;
 }
 
 pub trait Platform: Send + Sync {

@@ -24,6 +24,10 @@ use super::mixer::types::SourceProp;
 use super::music;
 use super::types::*;
 
+mod retirement;
+
+pub use retirement::uninit_stream_decoder;
+
 // =============================================================================
 // Format Conversion
 // =============================================================================
@@ -43,6 +47,7 @@ struct StreamEngine {
     fade: Mutex<FadeState>,
     /// Decoder thread handle.
     decoder_thread: Mutex<Option<Box<dyn crate::host::Worker>>>,
+    source_handles: Mutex<Vec<usize>>,
     /// Shutdown flag for decoder thread.
     shutdown: AtomicBool,
     /// Condvar to wake the decoder thread when a stream starts.
@@ -57,6 +62,7 @@ impl StreamEngine {
         StreamEngine {
             fade: Mutex::new(FadeState::new()),
             decoder_thread: Mutex::new(None),
+            source_handles: Mutex::new(Vec::new()),
             shutdown: AtomicBool::new(false),
             wake: Condvar::new(),
             wake_mutex: Mutex::new(()),
@@ -706,9 +712,9 @@ pub fn stop_source(source_index: usize) -> AudioResult<()> {
 /// This allocates mixer sources for each sound source slot, initializes
 /// the mixer, starts a mixer-pump thread (feeding mixer output into rodio),
 /// and spawns the stream decoder thread.
-pub fn init_stream_decoder() -> AudioResult<()> {
+pub fn init_stream_decoder(platform: &dyn crate::host::Platform) -> AudioResult<()> {
     let mut guard = ENGINE.decoder_thread.lock();
-    if guard.is_some() {
+    if !ENGINE.source_handles.lock().is_empty() {
         return Err(AudioError::AlreadyInitialized);
     }
 
@@ -723,7 +729,9 @@ pub fn init_stream_decoder() -> AudioResult<()> {
         }
     }
 
-    if crate::host::is_replay() {
+    *ENGINE.source_handles.lock() = handles;
+
+    if platform.clock().is_replay() {
         let previous = ENGINE
             .replay_mixer
             .lock()
@@ -739,14 +747,14 @@ pub fn init_stream_decoder() -> AudioResult<()> {
 
     // The output device pulls 44.1 kHz stereo from the mixer.
     let mut pump = MixerPump::default();
-    *MIXER_OUTPUT.lock() =
-        crate::host::platform().audio_output(Box::new(move |output| pump.fill(output)));
+    *MIXER_OUTPUT.lock() = platform.audio_output(Box::new(move |output| pump.fill(output)));
 
     ENGINE.shutdown.store(false, Ordering::Release);
-    *guard = Some(crate::host::spawn(
-        "audio stream decoder",
-        stream_decoder_task,
-    ));
+    *guard = Some(
+        platform
+            .system()
+            .spawn("audio stream decoder", Box::new(stream_decoder_task)),
+    );
     Ok(())
 }
 
@@ -781,32 +789,6 @@ impl MixerPump {
             self.pos += 1;
         }
     }
-}
-
-/// Shut down the streaming decoder subsystem.
-///
-/// Signals the decoder thread to stop and joins it.
-pub fn uninit_stream_decoder() -> AudioResult<()> {
-    ENGINE.replay_mixer.lock().take();
-    // Stop the output device first.
-    if let Some(output) = MIXER_OUTPUT.lock().take() {
-        output.stop();
-    }
-
-    let handle = {
-        let mut guard = ENGINE.decoder_thread.lock();
-        guard.take()
-    };
-
-    if let Some(handle) = handle {
-        ENGINE.shutdown.store(true, Ordering::Release);
-        ENGINE.wake.notify_one();
-        if !handle.join() {
-            eprintln!("[stream] decoder thread panicked on join");
-        }
-    }
-
-    Ok(())
 }
 
 // =============================================================================
@@ -1673,7 +1655,7 @@ mod tests {
     #[test]
     fn test_init_decoder_spawns_thread() {
         let _serial = ENGINE_TEST_LOCK.lock();
-        init_stream_decoder().unwrap();
+        init_stream_decoder(crate::host::platform()).unwrap();
         let guard = ENGINE.decoder_thread.lock();
         assert!(guard.is_some());
         drop(guard);
@@ -1683,7 +1665,7 @@ mod tests {
     #[test]
     fn test_uninit_decoder_joins_thread() {
         let _serial = ENGINE_TEST_LOCK.lock();
-        init_stream_decoder().unwrap();
+        init_stream_decoder(crate::host::platform()).unwrap();
         uninit_stream_decoder().unwrap();
         let guard = ENGINE.decoder_thread.lock();
         assert!(guard.is_none());
@@ -1695,6 +1677,23 @@ mod tests {
         // Should not error when no thread is running
         let result = uninit_stream_decoder();
         assert!(result.is_ok());
+    }
+    #[test]
+    fn decoder_retirement_releases_samples_and_sources_before_retry() {
+        let _serial = ENGINE_TEST_LOCK.lock();
+        for _ in 0..3 {
+            init_stream_decoder(crate::host::platform()).unwrap();
+            let handles = ENGINE.source_handles.lock().clone();
+            let sample = Arc::new(Mutex::new(create_sound_sample(None, 1, None).unwrap()));
+            let weak = Arc::downgrade(&sample);
+            with_source(MUSIC_SOURCE, |source| source.sample = Some(sample));
+            uninit_stream_decoder().unwrap();
+            assert!(weak.upgrade().is_none());
+            assert!(handles
+                .iter()
+                .all(|handle| !mixer_source::mixer_is_source(*handle)));
+            assert!(ENGINE.source_handles.lock().is_empty());
+        }
     }
 }
 

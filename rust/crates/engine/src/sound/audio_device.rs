@@ -5,9 +5,9 @@
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 
-use crate::bridge_log::rust_bridge_log_msg;
 use crate::host::clock::{Clock, ReplayClock};
 use crate::host::AudioPort;
+use crate::logging::diagnostic;
 
 /// Interleaved 16-bit PCM and how to play it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,8 +74,8 @@ pub fn start() -> bool {
     crate::host::platform().audio().start()
 }
 
-pub fn shutdown() {
-    crate::host::platform().audio().shutdown();
+pub fn shutdown() -> Result<(), String> {
+    crate::host::platform().audio().shutdown()
 }
 
 /// Play `clip`; its handle, or 0 when the device is not running or refuses it.
@@ -84,7 +84,7 @@ pub fn play(clip: PcmClip) -> u32 {
     if send(AudioCommand::Play(clip, tx)) {
         rx.recv().unwrap_or(0)
     } else {
-        rust_bridge_log_msg("RUST_AUDIO: play failed (audio thread not running?)");
+        diagnostic("RUST_AUDIO: play failed (audio thread not running?)");
         0
     }
 }
@@ -129,12 +129,13 @@ impl AudioPort for ReplayAudioPort {
         true
     }
 
-    fn shutdown(&self) {
+    fn shutdown(&self) -> Result<(), String> {
         let now = self.clock.now_ticks(std::panic::Location::caller());
         self.sounds
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .command(AudioCommand::Shutdown, now);
+        Ok(())
     }
 }
 

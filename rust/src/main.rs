@@ -7,50 +7,60 @@
 //! (no separate game thread), and tears down subsystems on exit.
 #![forbid(unsafe_code)]
 
-use std::process::exit;
+use std::process::ExitCode;
 
 use uqm_rust::mainloop::logging;
 use uqm_rust::mainloop::options;
 
-fn main() {
-    let args: Vec<String> = std::env::args().collect();
-    // Parse command-line options in Rust (replaces C parseOptions)
-    let parsed = options::parse(&args);
+fn main() -> ExitCode {
+    ExitCode::from(run() as u8)
+}
 
+fn run() -> i32 {
+    let args: Vec<String> = std::env::args().collect();
+    let parsed = options::parse(&args);
     if parsed.parse_error {
         eprintln!("Invalid option. Run with -h to see the allowed arguments.");
-        exit(1);
+        return 1;
     }
-
-    // Every mode after this, the content check included, reads files and time
-    // through the platform.
-    uqm_platform::install(parsed.replay.is_some());
-
-    // Handle early-exit modes (version/usage) that bypass the full init
     match parsed.run_mode {
         options::RunMode::Version => {
             println!("{}", env!("CARGO_PKG_VERSION"));
-            exit(0);
+            return 0;
         }
         options::RunMode::Usage => {
-            print_usage();
-            exit(0);
+            println!("{}", options::build_command().render_long_help());
+            return 0;
         }
         options::RunMode::CheckContent => {
-            match uqm_rust::mainloop::content::check(parsed.content_dir.as_deref()) {
-                Ok(path) => println!("Content OK: {}", path.display()),
+            uqm_platform::install(false);
+            return match uqm_rust::mainloop::content::check(parsed.content_dir.as_deref()) {
+                Ok(path) => {
+                    println!("Content OK: {}", path.display());
+                    0
+                }
                 Err(error) => {
                     eprintln!("Content check failed: {error:#}");
-                    exit(1);
+                    1
                 }
-            }
-            exit(0);
+            };
         }
         options::RunMode::Normal => {}
     }
+    if let Err(error) = logging::init(parsed.log_file.as_deref()) {
+        eprintln!("Logging setup failed: {error}");
+        return 1;
+    }
+    uqm_platform::install(parsed.replay.is_some());
+    let status = launch(&args, &parsed);
+    if let Err(error) = logging::finish() {
+        eprintln!("Log finalization failed: {error}");
+        return 1;
+    }
+    status
+}
 
-    logging::init(&parsed.log_file);
-
+fn launch(args: &[String], parsed: &options::ParsedOptions) -> i32 {
     // The frame loop runs on this thread; see threading::qos. Declared after
     // argument handling so --version, --help and --check-content stay inert.
     #[cfg(target_os = "macos")]
@@ -64,7 +74,7 @@ fn main() {
     if let Some(scenario) = &parsed.replay {
         if parsed.native_window_proof.is_some() {
             eprintln!("Replay cannot be combined with native-window proof.");
-            exit(1);
+            return 1;
         }
         let path = std::path::PathBuf::from(scenario);
         let path = if path.is_file() {
@@ -86,24 +96,32 @@ fn main() {
 
     let game = uqm_engine::Game::new();
     let input = uqm_engine::input::InputControls::default();
-    let observer = setup_observer(
+    let observer = match setup_observer(
         &auto_opts,
         parsed.native_window_proof.as_deref(),
         game.world.activity_control(),
         input.clone(),
         game.kernel.configuration.clone(),
-    );
+    ) {
+        Ok(observer) => observer,
+        Err(error) => {
+            eprintln!("Automation setup failed: {error}");
+            return 1;
+        }
+    };
     let mut application = uqm_rust::app::Application::new(game, observer);
 
     application.install_input(input);
-    let exit_code = uqm_rust::app::run(&mut application, &args, &parsed);
+    let exit_code = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        uqm_rust::app::run(&mut application, args, parsed)
+    }))
+    .unwrap_or(1);
     let observer = application.observer().cloned();
-    let exit_code = finish_automation(
+    finish_automation(
         observer.as_deref(),
         exit_code,
         parsed.replay_summary.as_deref(),
-    );
-    exit(exit_code);
+    )
 }
 
 fn setup_observer(
@@ -112,7 +130,7 @@ fn setup_observer(
     activity: uqm_engine::world::activity::ActivityControl,
     input: uqm_engine::input::InputControls,
     configuration: uqm_engine::configuration::Configuration,
-) -> Option<std::sync::Arc<uqm_rust::automation::AutomationObserver>> {
+) -> Result<Option<std::sync::Arc<uqm_rust::automation::AutomationObserver>>, String> {
     // Build capabilities resolved from build.vars at compile time
     let caps = uqm_rust::automation::BuildCapabilities::from_flags(&[
         ("RUST_OWNS_MAIN", true),
@@ -130,31 +148,26 @@ fn setup_observer(
                     std::path::Path::new(config),
                     &setup.output_root,
                 ) {
-                    eprintln!("Native-window proof setup failed: {error}");
-                    exit(1);
+                    return Err(format!("Native-window proof setup failed: {error}"));
                 }
             }
             // Active automation validated — initialize the coordinator.
-            Some(uqm_rust::automation::AutomationObserver::new(
+            Ok(Some(uqm_rust::automation::AutomationObserver::new(
                 setup.script,
                 setup.output_root,
                 activity,
                 input,
                 configuration,
-            ))
+            )))
         }
         Ok(None) => {
             if native_window_proof.is_some() {
-                eprintln!("Native-window proof requires active automation.");
-                exit(1);
+                return Err("Native-window proof requires active automation.".into());
             }
             // Inactive — proceed normally
-            None
+            Ok(None)
         }
-        Err(e) => {
-            eprintln!("Automation setup failed: {e}");
-            exit(1);
-        }
+        Err(e) => Err(e.to_string()),
     }
 }
 
@@ -184,46 +197,61 @@ fn finish_automation(
     exit_code
 }
 
-fn print_usage() {
-    println!("Options:");
-    println!("  --version                 (print version and exit) ");
-    println!("  --check-content           (verify content without config, saves or SDL)");
-    println!("  -r, --res=WIDTHxHEIGHT (default 1280x960)");
-    println!("  -f, --fullscreen (default off)");
-    println!("  -w, --windowed (default on)");
-    println!("  -o, --opengl (default off)");
-    println!("  -x, --nogl (default on)");
-    println!("  -k, --keepaspectratio (default on)");
-    println!("  -c, --scale=MODE (hq, xbrz3, xbrz4, or none) (default xbrz3)");
-    println!("  -b, --meleezoom=MODE (step/pc or smooth/3do; default 3do)");
-    println!("  -s, --scanlines (default off)");
-    println!("  -p, --fps (default off)");
-    println!("  -g, --gamma=CORRECTIONVALUE (default 1.0)");
-    println!("  -C, --configdir=CONFIGDIR");
-    println!("  -n, --contentdir=CONTENTDIR");
-    println!("  -M, --musicvol=VOLUME (0-100, default 100)");
-    println!("  -S, --sfxvol=VOLUME (0-100, default 100)");
-    println!("  -T, --speechvol=VOLUME (0-100, default 100)");
-    println!("  -q, --audioquality=QUALITY (high, medium or low, default medium)");
-    println!("  -u, --nosubtitles");
-    println!("  -l, --logfile=FILE (sends console output to logfile FILE)");
-    println!("  --addon ADDON (may be specified multiple times)");
-    println!("  --addondir=ADDONDIR");
-    println!("  --renderer=name");
-    println!("  --sound=DRIVER (openal, mixsdl, none; default mixsdl)");
-    println!("  --stereosfx (positional sound effects)");
-    println!("  --safe (start in safe mode)");
-    println!("  --replay=SCENARIO         (deterministic scenario execution)");
-    println!("  --replay-summary=FILE     (write replay counters and completion)");
-    println!("  --automation-script=FILE   (enable runtime automation)");
-    println!("  --automation-output=DIR    (automation output directory)");
-    #[cfg(feature = "debug-process")]
-    println!("  --native-window-proof=FILE (proof-only native-window configuration)");
-    println!("The following can take '3do' or 'pc':");
-    println!("  -i, --intro   : Intro/ending version (default 3do)");
-    println!("  --cscan       : coarse-scan display (default 3do)");
-    println!("  --menu        : menu type (default pc)");
-    println!("  --font        : font types and colors (default pc)");
-    println!("  --shield      : slave shield type (default 3do)");
-    println!("  --scroll      : comm scroll (default 3do)");
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn observer(
+        output: &std::path::Path,
+    ) -> (
+        uqm_engine::World,
+        std::sync::Arc<uqm_rust::automation::AutomationObserver>,
+    ) {
+        let source = br#"{"version":1,"name":"launch-finalizer","steps":[{"action":"finish"}],"budgets":{"max_input_ticks":10,"max_presentations":10,"max_wallclock_seconds":60}}"#;
+        let script = uqm_rust::automation::validate_script(
+            uqm_rust::automation::parse_script(source, "launch.json").unwrap(),
+            "launch.json",
+        )
+        .unwrap();
+        let world = uqm_engine::World::new();
+        let observer = uqm_rust::automation::AutomationObserver::new(
+            script,
+            output.into(),
+            world.activity_control(),
+            Default::default(),
+            Default::default(),
+        );
+        (world, observer)
+    }
+
+    #[test]
+    fn aborted_observation_reaches_the_finalizer_and_cannot_return_success() {
+        let output = tempfile::tempdir().unwrap();
+        let (world, observer) = observer(output.path());
+        world
+            .activity_control()
+            .raise_flags(uqm_rust::mainloop::types::activity_flags::CHECK_ABORT);
+        assert_ne!(finish_automation(Some(&observer), 0, None), 0);
+        assert!(observer.finalize(0).unwrap_err().contains("more than once"));
+        let receipt: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(output.path().join("teardown-complete.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(receipt["runtime_finalized"], true);
+        assert_eq!(receipt["callbacks_quiescent"], true);
+        assert_eq!(receipt["trace_durable"], true);
+    }
+
+    #[test]
+    fn failed_evidence_cannot_return_the_successful_game_status() {
+        let root = tempfile::tempdir().unwrap();
+        let output = root.path().join("output");
+        std::fs::write(&output, b"a file cannot hold evidence").unwrap();
+        let (_world, observer) = observer(&output);
+        assert_eq!(finish_automation(Some(&observer), 0, None), 1);
+        assert_eq!(
+            std::fs::read(output).unwrap(),
+            b"a file cannot hold evidence"
+        );
+    }
 }

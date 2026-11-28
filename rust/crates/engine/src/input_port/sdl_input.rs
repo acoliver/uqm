@@ -248,12 +248,13 @@ impl std::error::Error for InputInitError {}
 /// Start the driver: bring up SDL's joystick subsystem, load the configured
 /// gestures and bind them to `controls`.
 pub fn init_input(
+    platform: &dyn crate::host::Platform,
     controls: &InputControls,
     bindings: &mut Bindings,
     content: Option<&Dir>,
     config: Option<&Dir>,
 ) -> Result<(), InputInitError> {
-    init_joysticks()?;
+    init_joysticks(platform)?;
     install_controls(controls, bindings, content, config);
     Ok(())
 }
@@ -286,8 +287,8 @@ pub fn attach_controls(controls: &InputControls) {
     INPUT.lock().controls = Some(controls.clone());
 }
 
-fn init_joysticks() -> Result<(), InputInitError> {
-    let names = crate::host::platform().init_joysticks().map_err(|error| {
+fn init_joysticks(platform: &dyn crate::host::Platform) -> Result<(), InputInitError> {
+    let names = platform.init_joysticks().map_err(|error| {
         InputInitError(format!("Couldn't initialize joystick subsystem: {error}"))
     })?;
     crate::log_abi::log_message(

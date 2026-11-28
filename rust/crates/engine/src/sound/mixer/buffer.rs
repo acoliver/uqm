@@ -229,7 +229,7 @@ pub fn mixer_buffer_data(
     // Validate the format - if either is 0, something is wrong
     if src_bpc == 0 || src_chans == 0 {
         // Log the issue and return error
-        crate::bridge_log::rust_bridge_log_msg(&format!(
+        crate::logging::diagnostic(&format!(
             "RUST_MIXER_BUFFER_DATA: Invalid format 0x{:x} (bpc={}, chans={})",
             format, src_bpc, src_chans
         ));

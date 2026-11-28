@@ -59,7 +59,6 @@ fn code_resources_and_species_loader_preserve_mapping_copy_ownership_and_failure
         index.push_str("test.invalid.code = SHIP:255\n");
         std::fs::write(fixture.path().join("ships.rmp"), &index).unwrap();
         {
-            uqm_engine::log_abi::log_init(100);
             crate::battle_context::with(|cx| {
                 uqm_engine::state::ffi::rust_init_game_state(cx.world)
             });

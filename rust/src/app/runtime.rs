@@ -17,26 +17,82 @@ pub fn run(
 ) -> i32 {
     let runtime = application.game.kernel.input_runtime();
     let observer = application.observer().cloned();
-    let mut prepared =
-        match crate::mainloop::startup::initialize(runtime.input(), parsed, arguments, observer) {
-            Ok(prepared) => prepared,
-            Err(status) => return status.max(0),
-        };
-
-    application
-        .game
-        .kernel
-        .install_save_slots(crate::savegame::live::slots(prepared.saves.clone()));
-    let observer = application.observer().cloned();
-    let result = match run_game(&mut application.game, observer, &mut prepared) {
-        Ok(()) => 0,
-        Err(error) => {
-            eprintln!("app::run: fatal error: {error}");
+    let run_observer = observer.clone();
+    let mut services = super::services::Services::new(&mut application.game);
+    let result = (|| {
+        crate::mainloop::startup::initialize(
+            &mut services,
+            runtime.input(),
+            parsed,
+            arguments,
+            observer,
+        )?;
+        #[cfg(test)]
+        crate::mainloop::launch_probe::record(
+            crate::mainloop::launch_probe::Event::PreparedAdmitted,
+        );
+        let prepared = services
+            .prepared
+            .as_mut()
+            .unwrap_or_else(|| panic!("launch directories not prepared"));
+        services
+            .game
+            .kernel
+            .install_save_slots(crate::savegame::live::slots(prepared.saves.clone()));
+        #[cfg(test)]
+        crate::mainloop::launch_probe::record(
+            crate::mainloop::launch_probe::Event::AudioAcquireStarted,
+        );
+        services.audio = true;
+        uqm_engine::sound::audio_init::init_audio(services.platform).map_err(|error| {
+            log::error!("{error}");
             1
+        })?;
+        #[cfg(test)]
+        if crate::mainloop::launch_probe::checkpoint(
+            crate::mainloop::launch_probe::Event::AudioAcquired,
+        ) {
+            return Err(1);
         }
-    };
-    crate::mainloop::teardown::teardown_subsystems();
-    result
+        // Kernel admission can acquire a screen or catalog before returning an error.
+        services.kernel = true;
+        #[cfg(test)]
+        crate::mainloop::launch_probe::record(
+            crate::mainloop::launch_probe::Event::KernelAdmissionStarted,
+        );
+        if crate::game_init::kernel_abi::load_kernel(
+            &mut services.game.kernel,
+            &mut services.game.world,
+            prepared,
+        ) == 0
+        {
+            return Err(1);
+        }
+        #[cfg(test)]
+        {
+            if crate::mainloop::launch_probe::checkpoint(
+                crate::mainloop::launch_probe::Event::KernelAcquired,
+            ) {
+                return Err(1);
+            }
+            if crate::mainloop::launch_probe::stop_after_kernel() {
+                return Ok(());
+            }
+        }
+        run_game(services.game, run_observer, prepared).map_err(|error| {
+            log::error!("app::run: fatal error: {error}");
+            1
+        })
+    })();
+    let finished = services.finish();
+    if let Err(error) = &finished {
+        log::error!("Service finalization failed: {error}");
+    }
+    if result.is_ok() && finished.is_ok() {
+        0
+    } else {
+        1
+    }
 }
 
 fn run_game(
@@ -51,10 +107,6 @@ fn run_game(
         &mut game.kernel,
         uqm_engine::math::random,
     );
-    uqm_engine::sound::audio_init::init_audio();
-    if crate::game_init::kernel_abi::load_kernel(cx.kernel, cx.world, prepared) == 0 {
-        return Err(MainLoopError::LoadKernelFailed);
-    }
     cx.world.set_activity(0);
     let runtime = cx.kernel.input_runtime();
     let mut input_observer = runtime.observer();
@@ -62,25 +114,15 @@ fn run_game(
         observer: input_observer.as_mut(),
     };
     crate::mainloop::lifecycle_abi::uqm_splash_with_bg_init_kernel(&mut cx, &mut io);
-    let mut result = Ok(());
     while {
         let mut menu = crate::mainloop::restart_menu::restart_ops::RestartMenu::default();
         let mut host = RestartServices { prepared };
-        let started = crate::mainloop::restart_menu::orchestration::start_game_impl(
-            &mut menu.operations(&mut cx, &mut io, &mut host),
-        );
-        started
+        let mut operations = menu.operations(&mut cx, &mut io, &mut host);
+        crate::mainloop::restart_menu::orchestration::start_game_impl(&mut operations)
     } {
-        if let Err(error) = run_campaign(&mut cx, &mut io, observer.as_ref()) {
-            result = Err(error);
-            break;
-        }
+        run_campaign(&mut cx, &mut io, observer.as_ref())?;
     }
-    crate::game_init::cleanup::uninit_game_kernel(&mut cx);
-    uqm_content::ships::master_native::engine::free(cx.world, cx.kernel);
-    crate::game_init::cleanup::free_kernel(cx.kernel);
-    uqm_engine::log_abi::log_show_box(false, false);
-    result
+    Ok(())
 }
 
 struct RestartServices<'a> {

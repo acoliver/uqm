@@ -1,5 +1,3 @@
-use std::ffi::CString;
-
 /// Game log levels, most severe first. A message is shown when its level is
 /// at or below the output threshold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -19,22 +17,13 @@ impl LogLevel {
     pub const FATAL: LogLevel = LogLevel::User;
 }
 
-/// Add a log entry by calling the C log_add function via FFI
-pub fn log_add(level: LogLevel, message: &str) {
-    // Convert the Rust string to a C string
-    let _c_msg = match CString::new(message) {
-        Ok(s) => s,
-        Err(_) => {
-            // If the string contains a null byte, we can't convert it
-            // Just return silently or handle however is appropriate
-            return;
-        }
-    };
+/// Runtime diagnostics share the application's log destination and filter.
+pub fn diagnostic(message: &str) {
+    log::debug!("{message}");
+}
 
-    // Call the C log_add function
-    // Note: In Phase 0, this is a stub - the actual C function may not be available
-    // For now, we'll just print to stderr
-    eprintln!("[{:?}] {}", level, message);
+pub fn log_add(level: LogLevel, message: &str) {
+    crate::log_abi::log_message(level, message);
 }
 
 /// Convenience macro for fatal errors

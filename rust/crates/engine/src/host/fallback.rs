@@ -145,7 +145,9 @@ impl AudioPort for NoDevice {
     fn send(&self, _command: AudioCommand) -> bool {
         false
     }
-    fn shutdown(&self) {}
+    fn shutdown(&self) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 struct TestSystem(Instant);
@@ -184,10 +186,6 @@ impl System for TestSystem {
                 .spawn(body)
                 .unwrap_or_else(|error| panic!("spawn {name}: {error}")),
         ))
-    }
-    fn at_exit(&self, _handler: fn()) {}
-    fn exit(&self, code: i32) -> ! {
-        panic!("a test process exited with {code}")
     }
 }
 

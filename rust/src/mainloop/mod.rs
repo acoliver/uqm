@@ -30,9 +30,10 @@ pub mod logging;
 pub mod options;
 pub mod options_abi;
 pub use uqm_modes::mainloop::restart_menu;
+#[cfg(test)]
+pub(crate) mod launch_probe;
 pub mod startup;
 pub mod state_machine;
-pub mod teardown;
 pub mod types;
 
 pub use state_machine::{

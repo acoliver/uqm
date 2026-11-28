@@ -20,7 +20,6 @@ pub use libc::{
 pub use libc::{EACCES, EINVAL, EIO, ENOSPC};
 
 pub mod errno;
-pub mod sdl;
 pub mod stderr;
 
 #[cfg(unix)]
