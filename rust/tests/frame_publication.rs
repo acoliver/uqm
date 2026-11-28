@@ -3,7 +3,7 @@
 #[path = "support/battle_context.rs"]
 mod battle_context;
 use std::cell::RefCell;
-use uqm_engine::observe::{Injected, InputView, Io, Observer};
+use uqm_engine::observe::{CheckpointView, Injected, InputView, Io, Observer, Presented};
 use uqm_rust::mainloop::input_frame::PresentationBoundary;
 
 thread_local! { static EVENTS: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) }; }
@@ -35,13 +35,25 @@ impl Observer for Recording {
         assert_eq!(boundary, "input-loop");
         event("simulation");
     }
+    fn checkpoint(&mut self, view: &CheckpointView<'_>) {
+        assert_eq!(*view, CheckpointView::InputSampled(HOOK_SAMPLE));
+        event("checkpoint");
+    }
+    fn presented(&mut self, _: &mut Presented) {
+        panic!("this test intercepts publication without installing a window or presentation hook");
+    }
 }
+
+const HOOK_SAMPLE: u16 = 0x7e57;
 
 #[test]
 fn nested_first_and_final_publications_surround_the_complete_callback() {
     EVENTS.with_borrow_mut(Vec::clear);
     battle_context::run_with_presentation(present, |input| {
-        input.install_callback(uqm_engine::input::InputFrameHook::new(|_, _| event("hook")));
+        input.install_callback(uqm_engine::input::InputFrameHook::new(|emit, _| {
+            event("hook");
+            emit(CheckpointView::InputSampled(HOOK_SAMPLE));
+        }));
         let mut observer = Recording(None);
         let mut io = Io {
             observer: &mut observer,
@@ -67,11 +79,13 @@ fn nested_first_and_final_publications_surround_the_complete_callback() {
                 "before",
                 "after",
                 "hook",
+                "checkpoint",
                 "outer",
                 "entry",
                 "before",
                 "after",
                 "hook",
+                "checkpoint",
                 "inner",
                 "present",
                 "simulation",
