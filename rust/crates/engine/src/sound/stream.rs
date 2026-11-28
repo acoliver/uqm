@@ -9,11 +9,12 @@
 //! tagging for subtitle synchronization, scope data for the
 //! oscilloscope display, and music fade effects.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use crate::sound::session::state as session;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
-use parking_lot::{Condvar, Mutex};
+use parking_lot::Mutex;
 
 use super::decoder::{DecodeError, Decoder};
 use super::formats::AudioFormat;
@@ -23,7 +24,9 @@ use super::mixer::source as mixer_source;
 use super::music;
 use super::types::*;
 
+mod engine;
 mod output;
+pub(super) use engine::StreamEngine;
 mod retirement;
 use output::MixerPump;
 
@@ -41,45 +44,6 @@ fn audio_format_to_mixer(fmt: AudioFormat) -> u32 {
 // =============================================================================
 // Internal State (spec §3.1.2)
 // =============================================================================
-
-/// Global streaming engine state.
-struct StreamEngine {
-    /// Fade state — protected by its own mutex, separate from sources.
-    fade: Mutex<FadeState>,
-    /// Decoder thread handle.
-    decoder_thread: Mutex<Option<Box<dyn crate::host::Worker>>>,
-    source_handles: Mutex<Vec<usize>>,
-    /// Shutdown flag for decoder thread.
-    shutdown: AtomicBool,
-    /// Condvar to wake the decoder thread when a stream starts.
-    wake: Condvar,
-    /// Mutex paired with the condvar.
-    wake_mutex: Mutex<()>,
-    replay_mixer: Mutex<Option<super::replay_audio::ReplayMixer>>,
-}
-
-impl StreamEngine {
-    fn new() -> Self {
-        StreamEngine {
-            fade: Mutex::new(FadeState::new()),
-            decoder_thread: Mutex::new(None),
-            source_handles: Mutex::new(Vec::new()),
-            shutdown: AtomicBool::new(false),
-            wake: Condvar::new(),
-            wake_mutex: Mutex::new(()),
-            replay_mixer: Mutex::new(None),
-        }
-    }
-}
-
-static ENGINE: std::sync::LazyLock<StreamEngine> = std::sync::LazyLock::new(StreamEngine::new);
-
-/// Global array of sound sources, indexed by source ID.
-static SOURCES: std::sync::LazyLock<Vec<Mutex<SoundSource>>> = std::sync::LazyLock::new(|| {
-    (0..NUM_SOUNDSOURCES)
-        .map(|_| Mutex::new(SoundSource::new()))
-        .collect()
-});
 
 // =============================================================================
 // Sample Lifecycle (spec §3.1.3)
@@ -104,6 +68,7 @@ pub fn create_sound_sample(
         decoder,
         length: 0.0,
         buffers,
+        storage: Some(session().mixer_buffers.clone()),
         num_buffers,
         buffer_tags,
         offset: 0,
@@ -115,14 +80,25 @@ pub fn create_sound_sample(
 
 /// Destroy a sound sample, releasing all mixer buffers.
 pub fn destroy_sound_sample(sample: &mut SoundSample) -> AudioResult<()> {
-    if !sample.buffers.is_empty() {
-        let _ = mixer_buffer::mixer_delete_buffers(&sample.buffers);
+    if let Some(storage) = sample.storage.take() {
+        mixer_buffer::delete_buffers_from(&storage, &sample.buffers)?;
     }
     sample.buffers.clear();
     sample.num_buffers = 0;
     sample.buffer_tags.clear();
     sample.callbacks = None;
     Ok(())
+}
+
+pub(super) fn assert_sample_session(sample: &SoundSample) {
+    assert!(
+        sample.buffers.is_empty()
+            || sample
+                .storage
+                .as_ref()
+                .is_some_and(|storage| Arc::ptr_eq(storage, &session().mixer_buffers)),
+        "sample belongs to a retired audio session"
+    );
 }
 
 /// Attach opaque user data to a sample.
@@ -187,6 +163,7 @@ pub fn play_stream_with_offset_override(
     if source_index >= NUM_SOUNDSOURCES {
         return Err(AudioError::InvalidSource(source_index));
     }
+    assert_sample_session(&sample_arc.lock());
     // Stop any existing stream on this source
     stop_stream(source_index)?;
 
@@ -204,6 +181,7 @@ pub fn play_stream_with_offset_override(
         sample_pre.callbacks = cbs;
     }
 
+    super::trackplayer::dispatch_tags();
     let mut source = get_source(source_index)?;
     let mut sample = sample_arc.lock();
 
@@ -322,7 +300,7 @@ pub fn play_stream_with_offset_override(
     drop(sample);
     drop(source);
     // Wake decoder thread
-    ENGINE.wake.notify_one();
+    session().stream.wake.notify_one();
     Ok(())
 }
 
@@ -469,7 +447,7 @@ const VAD_MIN_ENERGY: i32 = 100;
 
 /// Static AGC state matching C's `static` variables in `GraphForegroundStream`.
 /// Persists across calls for smooth waveform normalization.
-struct AgcState {
+pub(super) struct AgcState {
     page_sum: i32,
     pages: [i32; AGC_PAGE_COUNT],
     page_head: usize,
@@ -478,14 +456,18 @@ struct AgcState {
     avg_amp: i32,
 }
 
-static AGC: Mutex<AgcState> = Mutex::new(AgcState {
-    page_sum: DEF_PAGE_MAX * AGC_PAGE_COUNT as i32,
-    pages: [DEF_PAGE_MAX; AGC_PAGE_COUNT],
-    page_head: 0,
-    frame_sum: 0,
-    frames: 0,
-    avg_amp: DEF_PAGE_MAX,
-});
+impl AgcState {
+    pub(super) fn new() -> Self {
+        AgcState {
+            page_sum: DEF_PAGE_MAX * AGC_PAGE_COUNT as i32,
+            pages: [DEF_PAGE_MAX; AGC_PAGE_COUNT],
+            page_head: 0,
+            frame_sum: 0,
+            frames: 0,
+            avg_amp: DEF_PAGE_MAX,
+        }
+    }
+}
 
 pub fn graph_foreground_stream(
     data: &mut [u8],
@@ -572,7 +554,7 @@ pub fn graph_foreground_stream(
     let mut read_pos =
         ((source.sbuf_head + delta_aligned.min(source.sbuf_size)) % source.sbuf_size) as usize;
 
-    let mut agc = AGC.lock();
+    let mut agc = session().agc.lock_arc();
     let target_amp = (height as i32 >> 1) >> 1;
     let scale = if agc.avg_amp > 0 {
         agc.avg_amp / target_amp.max(1)
@@ -665,7 +647,7 @@ pub fn set_music_stream_fade(how_long: u32, end_volume: i32) -> bool {
         return false;
     }
     let start_volume = music::current_music_volume();
-    let mut fade = ENGINE.fade.lock();
+    let mut fade = session().stream.fade.lock_arc();
     fade.start_time = get_time_counter();
     fade.interval = how_long;
     fade.start_volume = start_volume;
@@ -687,7 +669,10 @@ pub fn with_source<F, R>(source_index: usize, f: F) -> Option<R>
 where
     F: FnOnce(&mut SoundSource) -> R,
 {
-    SOURCES.get(source_index).map(|s| f(&mut s.lock()))
+    session()
+        .sources
+        .get(source_index)
+        .map(|s| f(&mut s.lock_arc()))
 }
 
 /// Stop a sound source (non-streaming SFX stop).
@@ -695,8 +680,10 @@ where
 /// Stops the mixer source and clears the associated sample.
 pub fn stop_source(source_index: usize) -> AudioResult<()> {
     let handle = {
-        let source = SOURCES
+        let source = session()
+            .sources
             .get(source_index)
+            .cloned()
             .ok_or(AudioError::InvalidChannel(source_index))?;
         let mut source = source.lock();
         let handle = source.handle;
@@ -714,8 +701,8 @@ pub fn stop_source(source_index: usize) -> AudioResult<()> {
 /// the mixer, starts a mixer-pump thread (feeding mixer output into rodio),
 /// and spawns the stream decoder thread.
 pub fn init_stream_decoder(platform: &dyn crate::host::Platform) -> AudioResult<()> {
-    let mut guard = ENGINE.decoder_thread.lock();
-    if !ENGINE.source_handles.lock().is_empty() {
+    let mut guard = session().stream.decoder_thread.lock_arc();
+    if !session().stream.source_handles.lock_arc().is_empty() {
         return Err(AudioError::AlreadyInitialized);
     }
 
@@ -725,20 +712,17 @@ pub fn init_stream_decoder(platform: &dyn crate::host::Platform) -> AudioResult<
     let handles = mixer_source::mixer_gen_sources(NUM_SOUNDSOURCES as u32)
         .map_err(|_| AudioError::NotInitialized)?;
     for (i, &handle) in handles.iter().enumerate() {
-        if let Some(src_mutex) = SOURCES.get(i) {
+        if let Some(src_mutex) = session().sources.get(i) {
             src_mutex.lock().handle = handle;
         }
     }
 
-    *ENGINE.source_handles.lock() = handles;
+    *session().stream.source_handles.lock_arc() = handles;
 
     if platform.clock().is_replay() {
-        let previous = ENGINE
-            .replay_mixer
-            .lock()
-            .replace(super::replay_audio::ReplayMixer::new(
-                crate::host::now_ticks(),
-            ));
+        let previous = session().stream.replay_mixer.lock_arc().replace(
+            super::replay_audio::ReplayMixer::new(crate::host::now_ticks()),
+        );
         assert!(
             previous.is_none(),
             "replay stream decoder initialized twice"
@@ -748,9 +732,10 @@ pub fn init_stream_decoder(platform: &dyn crate::host::Platform) -> AudioResult<
 
     // The output device pulls 44.1 kHz stereo from the mixer.
     let mut pump = MixerPump::default();
-    *MIXER_OUTPUT.lock() = platform.audio_output(Box::new(move |output| pump.fill(output)));
+    *session().stream.output.lock_arc() =
+        platform.audio_output(Box::new(move |output| pump.fill(output)));
 
-    ENGINE.shutdown.store(false, Ordering::Release);
+    session().stream.shutdown.store(false, Ordering::Release);
     *guard = Some(
         platform
             .system()
@@ -759,21 +744,22 @@ pub fn init_stream_decoder(platform: &dyn crate::host::Platform) -> AudioResult<
     Ok(())
 }
 
-/// The running output device the mixer feeds.
-static MIXER_OUTPUT: Mutex<Option<Box<dyn crate::host::AudioOutput>>> = Mutex::new(None);
-
 // =============================================================================
 // Internal Functions
 // =============================================================================
 
 /// Decoder thread entry point. Loops until `shutdown` is set.
 fn stream_decoder_task() {
-    while !ENGINE.shutdown.load(Ordering::Acquire) {
+    let session = session();
+    while !session.stream.shutdown.load(Ordering::Acquire) {
         let any_active = process_decoder_pass(false);
 
         if !any_active {
-            let mut guard = ENGINE.wake_mutex.lock();
-            let _ = ENGINE.wake.wait_for(&mut guard, Duration::from_millis(100));
+            let mut guard = session.stream.wake_mutex.lock();
+            let _ = session
+                .stream
+                .wake
+                .wait_for(&mut guard, Duration::from_millis(100));
         } else {
             crate::host::yield_now();
         }
@@ -786,8 +772,8 @@ fn process_decoder_pass(replay: bool) -> bool {
     let mut any_active = false;
 
     for source_idx in MUSIC_SOURCE..NUM_SOUNDSOURCES {
-        let source = match SOURCES.get(source_idx) {
-            Some(s) => s.lock(),
+        let source = match session().sources.get(source_idx) {
+            Some(s) => s.lock_arc(),
             None => continue,
         };
 
@@ -812,7 +798,7 @@ fn process_decoder_pass(replay: bool) -> bool {
 /// Decoder callbacks execute here on the game thread, never on a host thread.
 pub(crate) fn advance_replay() {
     let frames = {
-        let mut mixer = ENGINE.replay_mixer.lock();
+        let mut mixer = session().stream.replay_mixer.lock_arc();
         let Some(mixer) = mixer.as_mut() else {
             return;
         };
@@ -851,8 +837,8 @@ fn process_source_stream(source_index: usize, sample_arc: &Arc<Mutex<SoundSample
     let mut deferred: Vec<DeferredCallback> = Vec::new();
 
     {
-        let mut source = match SOURCES.get(source_index) {
-            Some(s) => s.lock(),
+        let mut source = match session().sources.get(source_index) {
+            Some(s) => s.lock_arc(),
             None => return,
         };
         // The decoder thread captured `sample_arc` under an earlier lock of this
@@ -1098,19 +1084,19 @@ fn execute_deferred_callbacks(
         return;
     }
 
-    // Validity check: verify source still points to this sample
-    {
-        let source = match SOURCES.get(source_index) {
-            Some(s) => s.lock(),
-            None => return,
-        };
-        match source.sample.as_ref() {
-            Some(s) if Arc::ptr_eq(s, sample_arc) => {}
-            _ => return, // stream was stopped
-        }
-    }
-
     for action in deferred {
+        // Validity check: verify source still points to this sample
+        {
+            let source = match session().sources.get(source_index) {
+                Some(s) => s.lock_arc(),
+                None => return,
+            };
+            match source.sample.as_ref() {
+                Some(s) if Arc::ptr_eq(s, sample_arc) => {}
+                _ => return, // stream was stopped
+            }
+        }
+
         let mut sample = sample_arc.lock();
         let mut cbs = sample.callbacks.take();
         match action {
@@ -1143,13 +1129,15 @@ fn execute_deferred_callbacks(
             }
         }
         sample.callbacks = cbs;
+        drop(sample);
+        super::trackplayer::dispatch_tags();
     }
 }
 
 /// Process music volume fade on each decoder iteration.
 fn process_music_fade() {
     let (volume, done) = {
-        let fade = ENGINE.fade.lock();
+        let fade = session().stream.fade.lock_arc();
         if fade.interval == 0 {
             return;
         }
@@ -1162,7 +1150,7 @@ fn process_music_fade() {
     music::set_music_volume(volume);
 
     if done {
-        let mut fade = ENGINE.fade.lock();
+        let mut fade = session().stream.fade.lock_arc();
         fade.interval = 0;
     }
 }
@@ -1199,10 +1187,13 @@ fn remove_scope_data(source: &mut SoundSource, amount: usize) {
 // =============================================================================
 
 /// Get a locked reference to a source by index.
-fn get_source(index: usize) -> AudioResult<parking_lot::MutexGuard<'static, SoundSource>> {
-    SOURCES
+fn get_source(
+    index: usize,
+) -> AudioResult<parking_lot::lock_api::ArcMutexGuard<parking_lot::RawMutex, SoundSource>> {
+    session()
+        .sources
         .get(index)
-        .map(|m| m.lock())
+        .map(|m| m.lock_arc())
         .ok_or(AudioError::InvalidSource(index))
 }
 
@@ -1268,13 +1259,13 @@ mod pipeline_tests;
 /// Interval of the scheduled music fade; 0 when none is running.
 #[cfg(test)]
 pub(crate) fn music_fade_interval() -> u32 {
-    ENGINE.fade.lock().interval
+    session().stream.fade.lock_arc().interval
 }
 
 /// Retires any scheduled music fade, for tests that shut the engine down.
 #[cfg(test)]
 pub(crate) fn clear_music_fade() {
-    *ENGINE.fade.lock() = FadeState::new();
+    *session().stream.fade.lock_arc() = FadeState::new();
 }
 
 #[cfg(test)]
@@ -1306,12 +1297,12 @@ mod tests {
 
     #[test]
     fn test_engine_exists() {
-        let _ = &*ENGINE;
+        let _ = &*session().stream;
     }
 
     #[test]
     fn test_sources_count() {
-        assert_eq!(SOURCES.len(), NUM_SOUNDSOURCES);
+        assert_eq!(session().sources.len(), NUM_SOUNDSOURCES);
     }
 
     #[test]
@@ -1329,7 +1320,7 @@ mod tests {
     #[test]
     fn test_fade_state_initial() {
         let _serial = ENGINE_TEST_LOCK.lock();
-        let fade = ENGINE.fade.lock();
+        let fade = session().stream.fade.lock_arc();
         assert_eq!(fade.interval, 0);
     }
 
@@ -1338,11 +1329,11 @@ mod tests {
     #[test]
     fn the_idle_fade_test_waits_for_the_lock_of_the_fade_it_reads() {
         let serial = ENGINE_TEST_LOCK.lock();
-        ENGINE.fade.lock().interval = 100;
+        session().stream.fade.lock_arc().interval = 100;
         let idle_fade_test = Probe::spawn(test_fade_state_initial);
 
         let ran_without_the_lock = idle_fade_test.finishes_within_grace();
-        ENGINE.fade.lock().interval = 0;
+        session().stream.fade.lock_arc().interval = 0;
         drop(serial);
         let outcome = idle_fade_test.join();
 
@@ -1627,7 +1618,7 @@ mod tests {
     fn test_init_decoder_spawns_thread() {
         let _serial = ENGINE_TEST_LOCK.lock();
         init_stream_decoder(crate::host::platform()).unwrap();
-        let guard = ENGINE.decoder_thread.lock();
+        let guard = session().stream.decoder_thread.lock_arc();
         assert!(guard.is_some());
         drop(guard);
         uninit_stream_decoder().unwrap();
@@ -1638,7 +1629,7 @@ mod tests {
         let _serial = ENGINE_TEST_LOCK.lock();
         init_stream_decoder(crate::host::platform()).unwrap();
         uninit_stream_decoder().unwrap();
-        let guard = ENGINE.decoder_thread.lock();
+        let guard = session().stream.decoder_thread.lock_arc();
         assert!(guard.is_none());
     }
 
@@ -1654,7 +1645,7 @@ mod tests {
         let _serial = ENGINE_TEST_LOCK.lock();
         for _ in 0..3 {
             init_stream_decoder(crate::host::platform()).unwrap();
-            let handles = ENGINE.source_handles.lock().clone();
+            let handles = session().stream.source_handles.lock_arc().clone();
             let sample = Arc::new(Mutex::new(create_sound_sample(None, 1, None).unwrap()));
             let weak = Arc::downgrade(&sample);
             with_source(MUSIC_SOURCE, |source| source.sample = Some(sample));
@@ -1663,7 +1654,7 @@ mod tests {
             assert!(handles
                 .iter()
                 .all(|handle| !mixer_source::mixer_is_source(*handle)));
-            assert!(ENGINE.source_handles.lock().is_empty());
+            assert!(session().stream.source_handles.lock_arc().is_empty());
         }
     }
 }
@@ -1754,8 +1745,8 @@ mod replay {
         assert_ne!(trackplayer::playing_track_num(), 0);
         consume_replay_frames(time.frames_until(841, 44100));
         assert_eq!(trackplayer::playing_track_num(), 0);
-        assert!(ENGINE.decoder_thread.lock().is_none());
-        assert!(MIXER_OUTPUT.lock().is_none());
+        assert!(session().stream.decoder_thread.lock_arc().is_none());
+        assert!(session().stream.output.lock_arc().is_none());
         trackplayer::stop_track().unwrap();
         with_source(SPEECH_SOURCE, |source| *source = SoundSource::new());
         mixer::mixer_delete_sources(&[handle]).unwrap();

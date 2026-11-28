@@ -5,6 +5,7 @@
 //! Music and speech playback — wraps the stream engine for MUSIC_SOURCE
 //! and SPEECH_SOURCE with volume control, fading, and resource management.
 
+use crate::sound::session::state as session;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
@@ -19,7 +20,7 @@ use super::types::*;
 // =============================================================================
 
 /// Music subsystem state.
-struct MusicState {
+pub(crate) struct MusicState {
     /// Current music reference being played.
     cur_music_ref: Option<MusicRef>,
     /// Current speech reference being played.
@@ -32,7 +33,7 @@ struct MusicState {
 }
 
 impl MusicState {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         MusicState {
             cur_music_ref: None,
             cur_speech_ref: None,
@@ -43,9 +44,6 @@ impl MusicState {
     }
 }
 
-static MUSIC_STATE: std::sync::LazyLock<Mutex<MusicState>> =
-    std::sync::LazyLock::new(|| Mutex::new(MusicState::new()));
-
 #[derive(Clone)]
 pub enum MusicRequest {
     Absent,
@@ -54,7 +52,7 @@ pub enum MusicRequest {
 }
 
 pub fn remember_music(request: MusicRequest, continuous: bool, priority: u8, enabled: bool) {
-    MUSIC_STATE.lock().requested = (request.clone(), continuous, priority);
+    session().music.lock_arc().requested = (request.clone(), continuous, priority);
     if enabled {
         play_requested(&request, continuous, priority);
     }
@@ -79,7 +77,7 @@ fn stop_request(request: &MusicRequest) {
     }
 }
 pub fn requested_music() -> (MusicRequest, bool, u8) {
-    MUSIC_STATE.lock().requested.clone()
+    session().music.lock_arc().requested.clone()
 }
 
 pub fn set_requested_enabled(enabled: bool) {
@@ -93,20 +91,23 @@ pub fn set_requested_enabled(enabled: bool) {
     }
 }
 pub fn stop_requested_music() {
-    let request = std::mem::replace(&mut MUSIC_STATE.lock().requested.0, MusicRequest::Absent);
+    let request = std::mem::replace(
+        &mut session().music.lock_arc().requested.0,
+        MusicRequest::Absent,
+    );
     stop_request(&request);
 }
 pub fn stop_music_request(request: &MusicRequest) {
-    MUSIC_STATE.lock().requested.0 = MusicRequest::Absent;
+    session().music.lock_arc().requested.0 = MusicRequest::Absent;
     stop_request(request);
 }
 pub fn pause_requested_music() {
-    if !matches!(MUSIC_STATE.lock().requested.0, MusicRequest::Absent) {
+    if !matches!(session().music.lock_arc().requested.0, MusicRequest::Absent) {
         let _ = plr_pause();
     }
 }
 pub fn resume_requested_music() {
-    if !matches!(MUSIC_STATE.lock().requested.0, MusicRequest::Absent) {
+    if !matches!(session().music.lock_arc().requested.0, MusicRequest::Absent) {
         let _ = plr_resume();
     }
 }
@@ -121,14 +122,14 @@ pub fn plr_play_song(music_ref: &MusicRef, continuous: bool, _priority: i32) -> 
 
     stream::play_stream(sample_arc, MUSIC_SOURCE, continuous, true, true)?;
 
-    let mut state = MUSIC_STATE.lock();
+    let mut state = session().music.lock_arc();
     state.cur_music_ref = Some(music_ref.clone());
     Ok(())
 }
 
 /// Stop music playback.
 pub fn plr_stop(music_ref: &MusicRef) -> AudioResult<()> {
-    let state = MUSIC_STATE.lock();
+    let state = session().music.lock_arc();
     let matches = state
         .cur_music_ref
         .as_ref()
@@ -138,7 +139,7 @@ pub fn plr_stop(music_ref: &MusicRef) -> AudioResult<()> {
     if matches {
         drop(state);
         stream::stop_stream(MUSIC_SOURCE)?;
-        let mut state = MUSIC_STATE.lock();
+        let mut state = session().music.lock_arc();
         state.cur_music_ref = None;
     }
     Ok(())
@@ -146,7 +147,7 @@ pub fn plr_stop(music_ref: &MusicRef) -> AudioResult<()> {
 
 /// Check if music is currently playing.
 pub fn plr_playing(music_ref: &MusicRef) -> bool {
-    let state = MUSIC_STATE.lock();
+    let state = session().music.lock_arc();
     let matches = state
         .cur_music_ref
         .as_ref()
@@ -161,7 +162,7 @@ pub fn plr_playing(music_ref: &MusicRef) -> bool {
 
 /// Seek within the current music track.
 pub fn plr_seek(music_ref: &MusicRef, pos: u32) -> AudioResult<()> {
-    let state = MUSIC_STATE.lock();
+    let state = session().music.lock_arc();
     let matches = state
         .cur_music_ref
         .as_ref()
@@ -176,20 +177,20 @@ pub fn plr_seek(music_ref: &MusicRef, pos: u32) -> AudioResult<()> {
 
 /// Stop the currently active music (sentinel ~0 path).
 pub fn plr_stop_current() -> AudioResult<()> {
-    let state = MUSIC_STATE.lock();
+    let state = session().music.lock_arc();
     if state.cur_music_ref.is_none() {
         return Ok(());
     }
     drop(state);
     stream::stop_stream(MUSIC_SOURCE)?;
-    let mut state = MUSIC_STATE.lock();
+    let mut state = session().music.lock_arc();
     state.cur_music_ref = None;
     Ok(())
 }
 
 /// Check whether any current music is playing (sentinel ~0 path).
 pub fn plr_playing_current() -> bool {
-    let state = MUSIC_STATE.lock();
+    let state = session().music.lock_arc();
     if state.cur_music_ref.is_none() {
         return false;
     }
@@ -199,7 +200,7 @@ pub fn plr_playing_current() -> bool {
 
 /// Seek within current music track (sentinel ~0 path).
 pub fn plr_seek_current(pos: u32) -> AudioResult<()> {
-    let state = MUSIC_STATE.lock();
+    let state = session().music.lock_arc();
     if state.cur_music_ref.is_none() {
         return Ok(());
     }
@@ -225,7 +226,7 @@ pub fn plr_resume() -> AudioResult<()> {
 pub fn snd_play_speech(music_ref: &MusicRef) -> AudioResult<()> {
     let sample_arc = Arc::clone(&music_ref.0);
     stream::play_stream(sample_arc, SPEECH_SOURCE, false, false, true)?;
-    let mut state = MUSIC_STATE.lock();
+    let mut state = session().music.lock_arc();
     state.cur_speech_ref = Some(music_ref.clone());
     Ok(())
 }
@@ -233,7 +234,7 @@ pub fn snd_play_speech(music_ref: &MusicRef) -> AudioResult<()> {
 /// Stop speech playback.
 pub fn snd_stop_speech() -> AudioResult<()> {
     stream::stop_stream(SPEECH_SOURCE)?;
-    let mut state = MUSIC_STATE.lock();
+    let mut state = session().music.lock_arc();
     state.cur_speech_ref = None;
     Ok(())
 }
@@ -256,8 +257,8 @@ pub fn get_music_data(filename: &str) -> AudioResult<MusicRef> {
 /// Release a music reference.
 pub fn release_music_data(music_ref: MusicRef) -> AudioResult<()> {
     // Stop if this is the currently active music
-    {
-        let state = MUSIC_STATE.lock();
+    if let Some(playback) = super::session::installed() {
+        let state = playback.music.lock_arc();
         let is_active = state
             .cur_music_ref
             .as_ref()
@@ -266,7 +267,7 @@ pub fn release_music_data(music_ref: MusicRef) -> AudioResult<()> {
         if is_active {
             drop(state);
             stream::stop_stream(MUSIC_SOURCE)?;
-            let mut state = MUSIC_STATE.lock();
+            let mut state = session().music.lock_arc();
             state.cur_music_ref = None;
         }
     }
@@ -296,7 +297,7 @@ pub fn check_music_res_name(filename: &str) -> bool {
 pub fn set_music_volume(volume: i32) {
     let clamped = volume.clamp(0, MAX_VOLUME);
     let gain = {
-        let mut state = MUSIC_STATE.lock();
+        let mut state = session().music.lock_arc();
         state.music_volume = clamped;
         state.music_volume_scale * (clamped as f32 / MAX_VOLUME as f32)
     };
@@ -308,7 +309,7 @@ pub fn set_music_volume(volume: i32) {
 
 /// Get current music volume (0..MAX_VOLUME).
 pub fn current_music_volume() -> i32 {
-    MUSIC_STATE.lock().music_volume
+    session().music.lock_arc().music_volume
 }
 
 /// Fade music volume over time.
@@ -353,13 +354,13 @@ mod tests {
         stop_requested_music();
         assert!(sample.upgrade().is_none());
         assert!(matches!(
-            MUSIC_STATE.lock().requested.0,
+            session().music.lock_arc().requested.0,
             MusicRequest::Absent
         ));
         remember_music(MusicRequest::Current, false, 0, false);
         stop_music_request(&MusicRequest::Absent);
         assert!(matches!(
-            MUSIC_STATE.lock().requested.0,
+            session().music.lock_arc().requested.0,
             MusicRequest::Absent
         ));
         pause_requested_music();
@@ -453,7 +454,7 @@ mod tests {
     fn test_set_music_volume_updates_state() {
         let _serial = ENGINE_TEST_LOCK.lock();
         set_music_volume(128);
-        let state = MUSIC_STATE.lock();
+        let state = session().music.lock_arc();
         assert_eq!(state.music_volume, 128);
     }
 

@@ -7,6 +7,7 @@
 
 use crate::sound::mixer::buffer::mixer_get_buffer;
 use crate::sound::mixer::types::*;
+use crate::sound::session::state as session;
 use parking_lot::Mutex;
 use std::sync::Arc;
 
@@ -98,9 +99,6 @@ impl Default for MixerSource {
     }
 }
 
-/// Global source storage
-static SOURCE_POOL: Mutex<Vec<Option<Arc<Mutex<MixerSource>>>>> = Mutex::new(Vec::new());
-
 /// Generate new source objects
 ///
 /// Returns handles to newly created sources.
@@ -109,7 +107,7 @@ pub fn mixer_gen_sources(n: u32) -> Result<Vec<usize>, MixerError> {
         return Ok(Vec::new());
     }
 
-    let mut pool = SOURCE_POOL.lock();
+    let mut pool = session().mixer_sources.lock_arc();
     let mut handles = Vec::with_capacity(n as usize);
 
     for _ in 0..n {
@@ -130,7 +128,7 @@ pub fn mixer_delete_sources(handles: &[usize]) -> Result<(), MixerError> {
         return Ok(());
     }
 
-    let mut pool = SOURCE_POOL.lock();
+    let mut pool = session().mixer_sources.lock_arc();
 
     // First pass: validate all sources can be deleted
     for &handle in handles {
@@ -160,7 +158,7 @@ pub fn mixer_delete_sources(handles: &[usize]) -> Result<(), MixerError> {
 
 /// Check if a handle is a valid source
 pub fn mixer_is_source(handle: usize) -> bool {
-    let pool = SOURCE_POOL.lock();
+    let pool = session().mixer_sources.lock_arc();
 
     if handle >= pool.len() {
         return false;
@@ -174,7 +172,7 @@ pub fn mixer_is_source(handle: usize) -> bool {
 
 /// Get a reference to a source by handle
 pub fn mixer_get_source(handle: usize) -> Option<Arc<Mutex<MixerSource>>> {
-    let pool = SOURCE_POOL.lock();
+    let pool = session().mixer_sources.lock_arc();
 
     if handle >= pool.len() {
         return None;
@@ -185,7 +183,7 @@ pub fn mixer_get_source(handle: usize) -> Option<Arc<Mutex<MixerSource>>> {
 
 /// Get all sources with their handles (for mixing)
 pub fn get_all_sources() -> Vec<(usize, Arc<Mutex<MixerSource>>)> {
-    let pool = SOURCE_POOL.lock();
+    let pool = session().mixer_sources.lock_arc();
     let mut result = Vec::new();
 
     for (i, slot) in pool.iter().enumerate() {

@@ -9,6 +9,7 @@
 use super::*;
 use crate::sound::mixer::playback_tests as mixer_playback;
 use crate::sound::mixer::types::{BufferState, SourceState};
+use crate::sound::session::state as session;
 use crate::sound::test_support::{Probe, ScriptedDecoder, ENGINE_TEST_LOCK};
 
 const CHUNK: usize = 400;
@@ -833,7 +834,7 @@ fn deferred_callbacks_run_in_order_for_the_current_stream() {
 // ---------------------------------------------------------------------------
 
 fn reset_agc() {
-    *AGC.lock() = AgcState {
+    *session().agc.lock_arc() = AgcState {
         page_sum: DEF_PAGE_MAX * AGC_PAGE_COUNT as i32,
         pages: [DEF_PAGE_MAX; AGC_PAGE_COUNT],
         page_head: 0,
@@ -951,9 +952,9 @@ fn adding_scope_data_without_a_ring_buffer_is_a_no_op() {
 #[test]
 fn a_zero_length_fade_is_refused_and_leaves_the_fade_state_alone() {
     let _guard = lock_test();
-    ENGINE.fade.lock().interval = 0;
+    session().stream.fade.lock_arc().interval = 0;
     assert!(!set_music_stream_fade(0, 50));
-    assert_eq!(ENGINE.fade.lock().interval, 0);
+    assert_eq!(session().stream.fade.lock_arc().interval, 0);
 }
 
 #[test]
@@ -963,7 +964,7 @@ fn a_fade_records_the_distance_to_the_target_and_applies_the_starting_volume() {
 
     assert!(set_music_stream_fade(120, 100));
     {
-        let fade = ENGINE.fade.lock();
+        let fade = session().stream.fade.lock_arc();
         assert_eq!(fade.interval, 120);
         assert_eq!(fade.start_volume, 40);
         assert_eq!(fade.delta, 60);
@@ -972,11 +973,11 @@ fn a_fade_records_the_distance_to_the_target_and_applies_the_starting_volume() {
 
     assert_eq!(music::current_music_volume(), 40, "no time has passed");
     assert_eq!(
-        ENGINE.fade.lock().interval,
+        session().stream.fade.lock_arc().interval,
         120,
         "the fade is still running"
     );
-    ENGINE.fade.lock().interval = 0;
+    session().stream.fade.lock_arc().interval = 0;
     process_music_fade();
     assert_eq!(
         music::current_music_volume(),
@@ -991,7 +992,7 @@ fn a_fade_whose_interval_has_elapsed_is_retired() {
     music::set_music_volume(10);
     // The test clock is frozen at zero; a start time of u32::MAX is exactly one
     // tick before it once the subtraction wraps, so the one-tick fade is over.
-    *ENGINE.fade.lock() = FadeState {
+    *session().stream.fade.lock_arc() = FadeState {
         start_time: u32::MAX,
         interval: 1,
         start_volume: 10,
@@ -1000,7 +1001,11 @@ fn a_fade_whose_interval_has_elapsed_is_retired() {
 
     process_music_fade();
 
-    assert_eq!(ENGINE.fade.lock().interval, 0, "the fade completes");
+    assert_eq!(
+        session().stream.fade.lock_arc().interval,
+        0,
+        "the fade completes"
+    );
 }
 
 #[test]

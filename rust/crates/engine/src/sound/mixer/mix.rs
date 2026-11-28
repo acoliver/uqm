@@ -11,15 +11,13 @@ use crate::sound::mixer::resample::{
 };
 use crate::sound::mixer::source::{mixer_get_source, MixerSource};
 use crate::sound::mixer::types::*;
+use crate::sound::session::state as session;
 use parking_lot::Mutex;
 use std::sync::Arc;
 
-/// Global mixer state
-static MIXER_STATE: Mutex<Option<MixerState>> = Mutex::new(None);
-
 /// Mixer state structure
 #[derive(Debug)]
-struct MixerState {
+pub(crate) struct MixerState {
     last_error: MixerError,
     format: MixerFormat,
     chansize: u32,
@@ -32,7 +30,12 @@ struct MixerState {
 }
 
 impl MixerState {
-    fn new(freq: u32, format: MixerFormat, quality: MixerQuality, flags: MixerFlags) -> Self {
+    pub(crate) fn new(
+        freq: u32,
+        format: MixerFormat,
+        quality: MixerQuality,
+        flags: MixerFlags,
+    ) -> Self {
         let chansize = format.bytes_per_channel();
         let channels = format.channels();
         MixerState {
@@ -58,13 +61,13 @@ pub fn mixer_init(
     quality: MixerQuality,
     flags: MixerFlags,
 ) -> Result<(), MixerError> {
-    let mut state = MIXER_STATE.lock();
+    let mut state = session().mixer.lock_arc();
 
     // Already initialized - uninit first
     if state.is_some() {
         drop(state);
         mixer_uninit()?;
-        state = MIXER_STATE.lock();
+        state = session().mixer.lock_arc();
     }
 
     *state = Some(MixerState::new(frequency, format, quality, flags));
@@ -76,7 +79,7 @@ pub fn mixer_init(
 ///
 /// Cleans up all mixer state.
 pub fn mixer_uninit() -> Result<(), MixerError> {
-    let mut state = MIXER_STATE.lock();
+    let mut state = session().mixer.lock_arc();
 
     if state.is_none() {
         return Ok(());
@@ -89,7 +92,7 @@ pub fn mixer_uninit() -> Result<(), MixerError> {
 
 /// Get the last error
 pub fn mixer_get_error() -> MixerError {
-    let mut state = MIXER_STATE.lock();
+    let mut state = session().mixer.lock_arc();
     if let Some(ref mut s) = *state {
         let error = s.last_error;
         s.last_error = MixerError::NoError;
@@ -101,12 +104,12 @@ pub fn mixer_get_error() -> MixerError {
 
 /// Check if mixer is initialized
 pub fn mixer_is_initialized() -> bool {
-    MIXER_STATE.lock().is_some()
+    session().mixer.lock_arc().is_some()
 }
 
 /// Get the mixer format
 pub fn mixer_get_format() -> MixerFormat {
-    let state = MIXER_STATE.lock();
+    let state = session().mixer.lock_arc();
     state
         .as_ref()
         .map(|s| s.format)
@@ -115,31 +118,31 @@ pub fn mixer_get_format() -> MixerFormat {
 
 /// Get the mixer frequency
 pub fn mixer_get_frequency() -> u32 {
-    let state = MIXER_STATE.lock();
+    let state = session().mixer.lock_arc();
     state.as_ref().map(|s| s.freq).unwrap_or(44100)
 }
 
 /// Get the mixer channels
 pub fn mixer_get_channels() -> u32 {
-    let state = MIXER_STATE.lock();
+    let state = session().mixer.lock_arc();
     state.as_ref().map(|s| s.channels).unwrap_or(2)
 }
 
 /// Get the mixer channel size
 pub fn mixer_get_chansize() -> u32 {
-    let state = MIXER_STATE.lock();
+    let state = session().mixer.lock_arc();
     state.as_ref().map(|s| s.chansize).unwrap_or(2)
 }
 
 /// Get the mixer sample size
 pub fn mixer_get_sampsize() -> u32 {
-    let state = MIXER_STATE.lock();
+    let state = session().mixer.lock_arc();
     state.as_ref().map(|s| s.sampsize).unwrap_or(4)
 }
 
 /// Get the mixer quality
 pub fn mixer_get_quality() -> MixerQuality {
-    let state = MIXER_STATE.lock();
+    let state = session().mixer.lock_arc();
     state
         .as_ref()
         .map(|s| s.quality)
@@ -148,13 +151,13 @@ pub fn mixer_get_quality() -> MixerQuality {
 
 /// Get the mixer flags
 pub fn mixer_get_flags() -> MixerFlags {
-    let state = MIXER_STATE.lock();
+    let state = session().mixer.lock_arc();
     state.as_ref().map(|s| s.flags).unwrap_or(MixerFlags::None)
 }
 
 /// Activate a source (add to active list)
 pub fn activate_source(handle: usize) -> Result<(), MixerError> {
-    let mut state_guard = MIXER_STATE.lock();
+    let mut state_guard = session().mixer.lock_arc();
     let state = state_guard.as_mut().ok_or(MixerError::InvalidOperation)?;
 
     // Check if source is already active
@@ -179,7 +182,7 @@ pub fn activate_source(handle: usize) -> Result<(), MixerError> {
 
 /// Deactivate a source (remove from active list)
 pub fn deactivate_source(handle: usize) {
-    let mut state_guard = MIXER_STATE.lock();
+    let mut state_guard = session().mixer.lock_arc();
     if let Some(state) = state_guard.as_mut() {
         for slot in &mut state.active_sources {
             if *slot == Some(handle) {
@@ -321,7 +324,7 @@ pub fn mixer_mix_channels(stream: &mut [u8]) -> Result<(), MixerError> {
 /// The frequency is returned with it so the mixing loop does not have to
 /// re-lock MIXER_STATE once per source per sample.
 fn mixer_output_format() -> Option<(u32, u32, u32)> {
-    let state = MIXER_STATE.lock();
+    let state = session().mixer.lock_arc();
 
     let Some(ref s) = *state else {
         static NONE_COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -577,7 +580,7 @@ fn clip_sample(fullsamp: f32, chansize: u32) -> i32 {
 /// This is used for timing purposes without actual audio output.
 pub fn mixer_mix_fake(stream: &mut [u8]) -> Result<(), MixerError> {
     let (chansize, channels) = {
-        let state = MIXER_STATE.lock();
+        let state = session().mixer.lock_arc();
         let state = state.as_ref().ok_or(MixerError::InvalidOperation)?;
         (state.chansize, state.channels)
     };
@@ -590,7 +593,7 @@ pub fn mixer_mix_fake(stream: &mut [u8]) -> Result<(), MixerError> {
         let mut active = Vec::new();
 
         {
-            let state_guard = MIXER_STATE.lock();
+            let state_guard = session().mixer.lock_arc();
             if let Some(state) = state_guard.as_ref() {
                 for &handle in &state.active_sources {
                     if let Some(h) = handle {

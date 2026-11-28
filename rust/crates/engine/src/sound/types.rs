@@ -166,6 +166,7 @@ pub struct SoundSample {
     pub length: f32,
     /// Mixer buffer handles.
     pub buffers: Vec<usize>,
+    pub(crate) storage: Option<Arc<super::mixer::buffer::BufferStorage>>,
     /// Number of active buffers.
     pub num_buffers: u32,
     /// Per-buffer tags for subtitle synchronization.
@@ -193,6 +194,7 @@ impl SoundSample {
             decoder: None,
             length: 0.0,
             buffers: Vec::new(),
+            storage: None,
             num_buffers: 0,
             buffer_tags: Vec::new(),
             offset: 0,

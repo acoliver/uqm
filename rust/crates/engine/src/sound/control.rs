@@ -7,9 +7,8 @@
 //! Provides per-category volume control (SFX, speech), source stop/clean operations, and
 //! `sound_playing`/`wait_for_sound_end` for synchronization.
 
+use crate::sound::session::state as session;
 use std::time::Duration;
-
-use parking_lot::Mutex;
 
 use super::mixer::source as mixer_source;
 use super::mixer::SourceProp;
@@ -29,7 +28,7 @@ pub const NORMAL_VOLUME: i32 = MAX_VOLUME;
 // =============================================================================
 
 /// Per-category volume state.
-pub struct VolumeState {
+pub(crate) struct VolumeState {
     /// Music volume (0..MAX_VOLUME).
     pub music_volume: i32,
     /// Music gain scale (0.0..1.0).
@@ -41,7 +40,7 @@ pub struct VolumeState {
 }
 
 impl VolumeState {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         VolumeState {
             music_volume: NORMAL_VOLUME,
             music_volume_scale: 1.0,
@@ -50,9 +49,6 @@ impl VolumeState {
         }
     }
 }
-
-static VOLUME: std::sync::LazyLock<Mutex<VolumeState>> =
-    std::sync::LazyLock::new(|| Mutex::new(VolumeState::new()));
 
 // =============================================================================
 // Initialization (spec §3.5)
@@ -107,7 +103,7 @@ pub fn stop_sound() {
 
 /// Set the SFX volume and apply gain to all SFX sources.
 pub fn set_sfx_volume(volume: i32) {
-    let mut vol = VOLUME.lock();
+    let mut vol = session().volume.lock_arc();
     vol.sfx_volume_scale = volume as f32 / MAX_VOLUME as f32;
     let scale = vol.sfx_volume_scale;
     drop(vol);
@@ -121,7 +117,7 @@ pub fn set_sfx_volume(volume: i32) {
 
 /// Set the speech volume and apply gain to the speech source.
 pub fn set_speech_volume(volume: i32) {
-    let mut vol = VOLUME.lock();
+    let mut vol = session().volume.lock_arc();
     vol.speech_volume_scale = volume as f32 / MAX_VOLUME as f32;
     let scale = vol.speech_volume_scale;
     drop(vol);
@@ -228,7 +224,7 @@ mod tests {
     fn test_set_sfx_volume_all_channels() {
         let _serial = ENGINE_TEST_LOCK.lock();
         set_sfx_volume(128); // should not panic
-        let state = VOLUME.lock();
+        let state = session().volume.lock_arc();
         assert!((state.sfx_volume_scale - (128.0 / 255.0)).abs() < 0.01);
     }
 
@@ -237,7 +233,7 @@ mod tests {
     fn test_set_speech_volume_speech_source() {
         let _serial = ENGINE_TEST_LOCK.lock();
         set_speech_volume(200); // should not panic
-        let state = VOLUME.lock();
+        let state = session().volume.lock_arc();
         assert!((state.speech_volume_scale - (200.0 / 255.0)).abs() < 0.01);
     }
 

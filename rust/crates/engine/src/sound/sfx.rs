@@ -12,6 +12,8 @@
 //! calls to set X, Y, Z position components individually via the
 //! PositionX/Y/Z source properties added in P02b.
 
+#[cfg(test)]
+use crate::sound::session::state as session;
 use parking_lot::Mutex;
 
 use super::mixer::source as mixer_source;
@@ -35,7 +37,7 @@ pub const MAX_FX: usize = NUM_SFX_CHANNELS;
 // =============================================================================
 
 /// SFX subsystem state.
-struct SfxState {
+pub(crate) struct SfxState {
     /// Whether stereo SFX positioning is enabled.
     opt_stereo_sfx: bool,
     /// SFX master volume (0..MAX_VOLUME).
@@ -45,7 +47,7 @@ struct SfxState {
 }
 
 impl SfxState {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         SfxState {
             opt_stereo_sfx: false,
             sfx_volume: MAX_VOLUME,
@@ -53,9 +55,6 @@ impl SfxState {
         }
     }
 }
-
-static SFX_STATE: std::sync::LazyLock<Mutex<SfxState>> =
-    std::sync::LazyLock::new(|| Mutex::new(SfxState::new()));
 
 // =============================================================================
 // SFX Playback (spec §3.4)
@@ -83,9 +82,10 @@ pub fn play_channel(
         .samples
         .get(sound_index)
         .ok_or(AudioError::InvalidSample)?;
+    stream::assert_sample_session(sample);
 
     // Set positional audio
-    let state = SFX_STATE.lock();
+    let state = session().sfx.lock_arc();
     if state.opt_stereo_sfx {
         update_sound_position(channel, pos);
     } else {
@@ -122,6 +122,7 @@ pub fn play_sample(
     positional_object: usize,
     _priority: i32,
 ) -> AudioResult<()> {
+    stream::assert_sample_session(sample);
     if channel > LAST_SFX_SOURCE {
         return Err(AudioError::InvalidChannel(channel));
     }
@@ -129,7 +130,7 @@ pub fn play_sample(
     stream::stop_source(channel)?;
     check_finished_channels();
 
-    let state = SFX_STATE.lock();
+    let state = session().sfx.lock_arc();
     if state.opt_stereo_sfx {
         update_sound_position(channel, pos);
     } else {
@@ -182,7 +183,7 @@ pub fn channel_playing(channel: usize) -> bool {
 
 /// Set the volume for a specific channel.
 pub fn set_channel_volume(channel: usize, volume: i32, _priority: i32) {
-    let state = SFX_STATE.lock();
+    let state = session().sfx.lock_arc();
     let gain = (volume as f32 / MAX_VOLUME as f32) * state.sfx_volume_scale;
     drop(state);
     stream::with_source(channel, |source| {
@@ -262,7 +263,7 @@ pub fn set_positional_object(source_index: usize, object: usize) {
 
 /// Set the SFX master volume (0..MAX_VOLUME).
 pub fn set_sfx_volume(volume: i32) {
-    let mut state = SFX_STATE.lock();
+    let mut state = session().sfx.lock_arc();
     state.sfx_volume = volume;
     state.sfx_volume_scale = volume as f32 / MAX_VOLUME as f32;
 }
@@ -291,15 +292,9 @@ pub fn get_sound_bank_data(filename: &str) -> AudioResult<SoundBank> {
 
 /// Release a sound bank.
 pub fn release_sound_bank_data(sound_bank: SoundBank) -> AudioResult<()> {
-    // Stop any channels using samples from this bank
-    for sample in &sound_bank.samples {
-        // Destroy mixer resources for each sample
-        let mut sample_clone = stream::create_sound_sample(None, 0, None)?;
-        sample_clone.buffers = sample.buffers.clone();
-        stream::destroy_sound_sample(&mut sample_clone)?;
+    for mut sample in sound_bank.samples {
+        stream::destroy_sound_sample(&mut sample)?;
     }
-    // Bank dropped by Rust ownership
-    drop(sound_bank);
     Ok(())
 }
 

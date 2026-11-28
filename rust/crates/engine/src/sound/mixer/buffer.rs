@@ -6,8 +6,11 @@
 //! This module provides functions to create, delete, and manipulate buffers.
 
 use crate::sound::mixer::types::*;
+use crate::sound::session::state as session;
 use parking_lot::Mutex;
 use std::sync::Arc;
+
+pub(crate) type BufferStorage = Mutex<Vec<Option<Arc<Mutex<MixerBuffer>>>>>;
 
 /// Audio buffer containing PCM data
 #[derive(Debug)]
@@ -94,12 +97,6 @@ impl Default for MixerBuffer {
     }
 }
 
-/// Global buffer storage
-///
-/// Uses Arc<Mutex<>> for thread-safe access to the buffer pool.
-/// Buffers are stored by index in the vector.
-static BUFFER_POOL: Mutex<Vec<Option<Arc<Mutex<MixerBuffer>>>>> = Mutex::new(Vec::new());
-
 /// Generate new buffer objects
 ///
 /// Returns handles to newly created buffers.
@@ -109,7 +106,7 @@ pub fn mixer_gen_buffers(n: u32) -> Result<Vec<usize>, MixerError> {
         return Ok(Vec::new());
     }
 
-    let mut pool = BUFFER_POOL.lock();
+    let mut pool = session().mixer_buffers.lock_arc();
 
     // Reserve index 0 as "no buffer" sentinel on first allocation
     if pool.is_empty() {
@@ -132,11 +129,18 @@ pub fn mixer_gen_buffers(n: u32) -> Result<Vec<usize>, MixerError> {
 ///
 /// Removes buffers from the pool. All buffers must be valid and not in use.
 pub fn mixer_delete_buffers(handles: &[usize]) -> Result<(), MixerError> {
+    delete_buffers_from(&session().mixer_buffers, handles)
+}
+
+pub(crate) fn delete_buffers_from(
+    storage: &BufferStorage,
+    handles: &[usize],
+) -> Result<(), MixerError> {
     if handles.is_empty() {
         return Ok(());
     }
 
-    let mut pool = BUFFER_POOL.lock();
+    let mut pool = storage.lock();
 
     // First pass: validate all buffers can be deleted
     for &handle in handles {
@@ -172,7 +176,7 @@ pub fn mixer_delete_buffers(handles: &[usize]) -> Result<(), MixerError> {
 
 /// Check if a handle is a valid buffer
 pub fn mixer_is_buffer(handle: usize) -> bool {
-    let pool = BUFFER_POOL.lock();
+    let pool = session().mixer_buffers.lock_arc();
 
     if handle >= pool.len() {
         return false;
@@ -186,7 +190,7 @@ pub fn mixer_is_buffer(handle: usize) -> bool {
 
 /// Get a reference to a buffer by handle
 pub fn mixer_get_buffer(handle: usize) -> Option<Arc<Mutex<MixerBuffer>>> {
-    let pool = BUFFER_POOL.lock();
+    let pool = session().mixer_buffers.lock_arc();
 
     if handle >= pool.len() {
         return None;

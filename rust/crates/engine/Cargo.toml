@@ -16,7 +16,7 @@ serde = { version = "1", features = ["derive"] }
 uqm-save = { path = "../save", version = "=0.9.0" }
 anyhow = "1.0"
 thiserror = "1.0"
-parking_lot = "0.12"
+parking_lot = { version = "0.12", features = ["arc_lock"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 png = "0.18"
 portable-atomic = "1.9"

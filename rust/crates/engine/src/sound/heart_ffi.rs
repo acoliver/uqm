@@ -277,7 +277,7 @@ pub fn splice_track(
     track_name: Option<&CStr>,
     track_text: Option<&CStr>,
     timestamp: Option<&CStr>,
-    callback: Option<Box<dyn Fn(i32) + Send>>,
+    callback: Option<std::sync::Arc<dyn Fn(i32) + Send + Sync>>,
 ) {
     let name = track_name
         .filter(|s| !s.is_empty())
@@ -641,11 +641,11 @@ mod tests {
     fn phrase_callback_is_optional_and_reusable_when_seeking() {
         use std::sync::atomic::{AtomicU32, Ordering};
 
-        let absent: Option<Box<dyn Fn(i32) + Send>> = None;
+        let absent: Option<std::sync::Arc<dyn Fn(i32) + Send + Sync>> = None;
         assert!(absent.is_none());
         let calls = std::sync::Arc::new(AtomicU32::new(0));
         let captured = calls.clone();
-        let callback: Box<dyn Fn(i32) + Send> = Box::new(move |_| {
+        let callback: std::sync::Arc<dyn Fn(i32) + Send + Sync> = Arc::new(move |_| {
             captured.fetch_add(1, Ordering::SeqCst);
         });
         callback(0);

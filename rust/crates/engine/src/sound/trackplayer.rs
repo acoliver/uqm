@@ -8,6 +8,7 @@
 //! Builds on the stream engine (`stream.rs`) to play sequences of
 //! `SoundChunk`s, each with its own decoder, subtitle text, and timing.
 
+use crate::sound::session::state as session;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 
@@ -60,7 +61,7 @@ pub struct SoundChunk {
     pub text_cstr: Option<std::ffi::CString>,
     /// Per-chunk callback (first page only).
     /// Must be Fn, not FnOnce — callbacks can fire multiple times on seek.
-    pub callback: Option<Box<dyn Fn(i32) + Send>>,
+    pub callback: Option<std::sync::Arc<dyn Fn(i32) + Send + Sync>>,
 }
 
 impl SoundChunk {
@@ -84,13 +85,17 @@ pub struct SubPage {
 
 #[path = "trackplayer_subtitles.rs"]
 mod subtitles;
+mod tags;
 pub use subtitles::{subtitle_history, subtitle_snapshot, SubtitleIdentity, SubtitleSnapshot};
+pub(crate) use tags::dispatch as dispatch_tags;
+use tags::queue as do_track_tag;
 
 /// Global track player state.
 ///
 /// Protected by `TRACK_STATE` mutex. Owns the chunk sequence; the cursors
 /// are indices into it.
-pub struct TrackPlayerState {
+pub(crate) struct TrackPlayerState {
+    pending_tags: std::collections::VecDeque<tags::Tag>,
     /// Chunks in playback order.
     pub chunks: Vec<SoundChunk>,
     /// Index of the last chunk that carries subtitle text.
@@ -114,8 +119,9 @@ pub struct TrackPlayerState {
 }
 
 impl TrackPlayerState {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         TrackPlayerState {
+            pending_tags: std::collections::VecDeque::new(),
             chunks: Vec::new(),
             last_sub: None,
             cur_chunk: None,
@@ -129,12 +135,6 @@ impl TrackPlayerState {
         }
     }
 }
-
-/// Global track player state (mutex-protected).
-/// When nesting locks, acquire source -> sample -> track state, as stream
-/// callbacks do. Never wait for a source or sample while holding track state.
-static TRACK_STATE: std::sync::LazyLock<Mutex<TrackPlayerState>> =
-    std::sync::LazyLock::new(|| Mutex::new(TrackPlayerState::new()));
 
 /// Details for a resolved seek target.
 struct SeekTarget {
@@ -166,7 +166,7 @@ pub struct TrackCallbacks;
 
 impl StreamCallbacks for TrackCallbacks {
     fn on_start_stream(&mut self, sample: &mut SoundSample) -> bool {
-        let mut state = TRACK_STATE.lock();
+        let mut state = session().track.lock_arc();
         if state.sound_sample.is_none() {
             return false;
         }
@@ -189,7 +189,7 @@ impl StreamCallbacks for TrackCallbacks {
     }
 
     fn on_end_chunk(&mut self, sample: &mut SoundSample, buffer: usize) -> bool {
-        let mut state = TRACK_STATE.lock();
+        let mut state = session().track.lock_arc();
         if state.sound_sample.is_none() {
             return false;
         }
@@ -221,7 +221,7 @@ impl StreamCallbacks for TrackCallbacks {
     }
 
     fn on_end_stream(&mut self, _sample: &mut SoundSample) {
-        let mut state = TRACK_STATE.lock();
+        let mut state = session().track.lock_arc();
         state.cur_chunk = None;
         state.cur_sub_chunk = None;
     }
@@ -239,7 +239,7 @@ impl StreamCallbacks for TrackCallbacks {
         // The tag carries the chunk index. Stopping the track clears the
         // sample's tags under the sample lock this callback holds, so an index
         // past the end can only come from a tag that names no chunk.
-        let mut state = TRACK_STATE.lock();
+        let mut state = session().track.lock_arc();
         if tag.data < state.chunks.len() {
             do_track_tag(&mut state, tag.data);
         }
@@ -262,10 +262,10 @@ pub fn splice_track(
     track_name: Option<&str>,
     track_text: Option<&str>,
     timestamp: Option<&str>,
-    mut callback: Option<Box<dyn Fn(i32) + Send>>,
+    mut callback: Option<std::sync::Arc<dyn Fn(i32) + Send + Sync>>,
     mut decoders: Vec<Box<dyn Decoder>>,
 ) -> AudioResult<()> {
-    let mut state = TRACK_STATE.lock();
+    let mut state = session().track.lock_arc();
 
     // No text → early return
     let Some(text) = track_text else {
@@ -408,7 +408,7 @@ pub fn splice_multi_track(decoders: Vec<Box<dyn Decoder>>, text: Option<&str>) -
     let Some(text) = text else {
         return Ok(());
     };
-    let mut state = TRACK_STATE.lock();
+    let mut state = session().track.lock_arc();
     if state.track_count == 0 {
         return Err(AudioError::InvalidSample);
     }
@@ -463,7 +463,7 @@ pub fn splice_multi_track(decoders: Vec<Box<dyn Decoder>>, text: Option<&str>) -
 pub fn play_track(scope: bool) -> AudioResult<()> {
     // Phase 1: Extract state under TRACK_STATE lock
     let sample_arc = {
-        let mut state = TRACK_STATE.lock();
+        let mut state = session().track.lock_arc();
         let Some(sample_arc) = state.sound_sample.clone() else {
             eprintln!("[DBG] play_track: sound_sample is None, returning early");
             return Ok(());
@@ -493,9 +493,9 @@ pub fn stop_track() -> AudioResult<()> {
 
     // Deferred callbacks can still own the sample after StopStream returns.
     // Wait for them before taking track state, in the same order they use.
-    let sample_arc = TRACK_STATE.lock().sound_sample.clone();
+    let sample_arc = session().track.lock_arc().sound_sample.clone();
     let mut sample = sample_arc.as_ref().map(|sample| sample.lock());
-    let mut state = TRACK_STATE.lock();
+    let mut state = session().track.lock_arc();
 
     state.track_count = 0;
     state.tracks_length.store(0, Ordering::Release);
@@ -513,6 +513,7 @@ pub fn stop_track() -> AudioResult<()> {
     }
 
     state.chunks.clear();
+    state.pending_tags.clear();
     state.last_sub = None;
     state.dec_offset = 0.0;
     Ok(())
@@ -521,13 +522,13 @@ pub fn stop_track() -> AudioResult<()> {
 /// Jump past end — effectively stops playback.
 pub fn jump_track(_track_num: u32) -> AudioResult<()> {
     {
-        let state = TRACK_STATE.lock();
+        let state = session().track.lock_arc();
         if state.sound_sample.is_none() {
             return Ok(());
         }
     }
     let _ = stream::stop_stream(SPEECH_SOURCE);
-    let mut state = TRACK_STATE.lock();
+    let mut state = session().track.lock_arc();
     state.cur_chunk = None;
     state.cur_sub_chunk = None;
     Ok(())
@@ -541,7 +542,7 @@ pub fn pause_track() -> AudioResult<()> {
 /// Resume track playback.
 pub fn resume_track() -> AudioResult<()> {
     {
-        let state = TRACK_STATE.lock();
+        let state = session().track.lock_arc();
         if state.cur_chunk.is_none() {
             return Ok(());
         }
@@ -557,7 +558,7 @@ pub fn playing_track() -> bool {
 /// Returns the track number currently playing (1-based), or 0 if nothing is playing.
 /// Matches C `PlayingTrack()` which returns `cur_chunk->track_num + 1`.
 pub fn playing_track_num() -> u16 {
-    let state = TRACK_STATE.lock();
+    let state = session().track.lock_arc();
     if state.sound_sample.is_none() {
         return 0;
     }
@@ -575,7 +576,7 @@ pub fn playing_track_num() -> u16 {
 /// Uses stream start_time-based position like C get_current_track_pos().
 pub fn fast_reverse_smooth() -> AudioResult<()> {
     {
-        let state = TRACK_STATE.lock();
+        let state = session().track.lock_arc();
         if state.sound_sample.is_none() {
             return Ok(());
         }
@@ -594,7 +595,7 @@ pub fn fast_reverse_smooth() -> AudioResult<()> {
 /// Uses stream start_time-based position like C get_current_track_pos().
 pub fn fast_forward_smooth() -> AudioResult<()> {
     {
-        let state = TRACK_STATE.lock();
+        let state = session().track.lock_arc();
         if state.sound_sample.is_none() {
             return Ok(());
         }
@@ -612,7 +613,7 @@ pub fn fast_forward_smooth() -> AudioResult<()> {
 /// Jump backward by one subtitle page.
 pub fn fast_reverse_page() -> AudioResult<()> {
     let (sample_arc, offset_ticks) = {
-        let mut state = TRACK_STATE.lock();
+        let mut state = session().track.lock_arc();
         let Some(sample_arc) = state.sound_sample.clone() else {
             return Ok(());
         };
@@ -644,7 +645,7 @@ pub fn fast_forward_page() -> AudioResult<()> {
     // Strict C parity: page FF must be based on current subtitle page marker only.
     // If cur_sub_chunk is absent, C behavior is to fall through to end-of-track seek.
     let page_target = {
-        let mut state = TRACK_STATE.lock();
+        let mut state = session().track.lock_arc();
         let Some(sample_arc) = state.sound_sample.clone() else {
             return Ok(());
         };
@@ -672,7 +673,7 @@ pub fn fast_forward_page() -> AudioResult<()> {
     } else {
         // Match C FastForward_Page -> seek_track(tracks_length + 1), not direct stop.
         let end_plus_one = {
-            let state = TRACK_STATE.lock();
+            let state = session().track.lock_arc();
             state
                 .tracks_length
                 .load(Ordering::Acquire)
@@ -694,7 +695,7 @@ pub fn get_track_position(in_units: u32) -> u32 {
 }
 
 fn track_position(in_units: u32, read_position: impl FnOnce() -> u32) -> u32 {
-    let state = TRACK_STATE.lock();
+    let state = session().track.lock_arc();
     if state.sound_sample.is_none() {
         return 0;
     }
@@ -812,12 +813,12 @@ fn append_text(chunk: &mut SoundChunk, text: &str) {
 /// - attach selected decoder to sample and restart stream if needed
 fn seek_to_position(pos: u32) -> AudioResult<()> {
     eprintln!("[PARITY][SEEK] request_ticks={}", pos);
-    let Some(sample_arc) = TRACK_STATE.lock().sound_sample.clone() else {
+    let Some(sample_arc) = session().track.lock_arc().sound_sample.clone() else {
         return Ok(());
     };
     let has_chunk = stream::with_source(SPEECH_SOURCE, |source| {
         let mut sample = sample_arc.lock();
-        let mut state = TRACK_STATE.lock();
+        let mut state = session().track.lock_arc();
         let target = resolve_seek_target(&mut state, pos);
         eprintln!(
             "[PARITY][SEEK] resolved clamped_ticks={} seek_time_ms={} has_chunk={}",
@@ -877,6 +878,7 @@ fn seek_to_position(pos: u32) -> AudioResult<()> {
     })
     .ok_or(AudioError::InvalidSource(SPEECH_SOURCE))?;
 
+    dispatch_tags();
     if !has_chunk {
         let _ = stream::stop_stream(SPEECH_SOURCE);
     } else if !stream::playing_stream(SPEECH_SOURCE) {
@@ -947,16 +949,6 @@ fn find_prev_page_inner(chunks: &[SoundChunk], cur: Option<usize>) -> Option<usi
         .rev()
         .find(|&index| chunks[index].tag_me)
         .or(Some(0))
-}
-
-/// Handle a buffer tag event for subtitle synchronization.
-/// Must be called with TRACK_STATE held. Takes &mut TrackPlayerState to
-/// avoid re-locking (FIX: ISSUE-MISC-03).
-fn do_track_tag(state: &mut TrackPlayerState, index: usize) {
-    if let Some(ref cb) = state.chunks[index].callback {
-        cb(0);
-    }
-    state.cur_sub_chunk = Some(index);
 }
 
 /// Get the total track end time in game ticks.
@@ -1110,7 +1102,7 @@ mod tests {
     #[test]
     fn test_splice_track_creates_first_sample() {
         let _serial = ENGINE_TEST_LOCK.lock();
-        let state = TRACK_STATE.lock();
+        let state = session().track.lock_arc();
         let had_sample = state.sound_sample.is_some();
         drop(state);
         // After first splice_track with a name, state should have a sample
@@ -1130,7 +1122,7 @@ mod tests {
             track_num: 2,
             text: Some("Subtitle text".into()),
             text_cstr: None,
-            callback: Some(Box::new(|_| {})),
+            callback: Some(Arc::new(|_| {})),
         };
         assert_eq!(chunk.start_time, 500.0);
         assert_eq!(chunk.run_time, ms_to_ticks(1000) as i32);
@@ -1178,7 +1170,7 @@ mod tests {
         let _serial = ENGINE_TEST_LOCK.lock();
         let result = stop_track();
         assert!(result.is_ok());
-        let state = TRACK_STATE.lock();
+        let state = session().track.lock_arc();
         assert_eq!(state.track_count, 0);
         assert!(state.chunks.is_empty());
         assert!(state.last_sub.is_none());
@@ -1258,7 +1250,7 @@ mod tests {
     }
 
     fn chunks_in_track() -> usize {
-        TRACK_STATE.lock().chunks.len()
+        session().track.lock_arc().chunks.len()
     }
 
     /// `splice_multi_track` appends to whatever track list exists, so the two
