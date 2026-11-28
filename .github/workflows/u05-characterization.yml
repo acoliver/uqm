@@ -1,0 +1,58 @@
+name: U05 parent characterization
+
+on:
+  push:
+    branches: [ir/redesign-u05]
+
+permissions:
+  contents: read
+
+jobs:
+  parent:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SDL_VIDEODRIVER: dummy
+      SDL_AUDIODRIVER: dummy
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+      - uses: dtolnay/rust-toolchain@1.98.0
+        with:
+          components: rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          key: u05-parent
+      - name: Run the unchanged parent behavior with characterization tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p tmp/u05-parent
+          git rev-parse HEAD HEAD~2 > tmp/u05-parent/commits.txt
+          test "$(git rev-parse HEAD~2)" = d1182ff0182de2266702240915eb85b4177a6505
+          cd rust
+          cargo fmt --all --check
+          video=video::legacy::tests::dropping_a_replaced_movie_keeps_the_replacement_playing
+          audio=sound::stream::replay::music_eos_is_observed_at_the_exact_replay_pcm_boundary
+          set +e
+          cargo test --locked -p uqm-engine --lib "$video" -- --exact --nocapture --test-threads=1 > ../tmp/u05-parent/video.log 2>&1
+          video_rc=$?
+          cargo test --locked -p uqm-engine --lib "$audio" -- --exact --nocapture --test-threads=1 > ../tmp/u05-parent/audio.log 2>&1
+          audio_rc=$?
+          set -e
+          printf 'video=%s\naudio=%s\n' "$video_rc" "$audio_rc" | tee ../tmp/u05-parent/exits.txt
+          cat ../tmp/u05-parent/video.log ../tmp/u05-parent/audio.log
+          test "$video_rc" -eq 101
+          grep -F "dropping A must not stop B's picture" ../tmp/u05-parent/video.log
+          grep -F '0 passed; 1 failed;' ../tmp/u05-parent/video.log
+          test "$audio_rc" -eq 0
+          grep -F '1 passed; 0 failed;' ../tmp/u05-parent/audio.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: u05-parent-results
+          path: tmp/u05-parent
+          if-no-files-found: error
+          retention-days: 3
