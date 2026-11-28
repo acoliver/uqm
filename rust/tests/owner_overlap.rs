@@ -38,7 +38,7 @@ use uqm_engine::species::ship::SAMATRA_SHIP;
 use uqm_engine::species::species_id::{
     SPECIES_ID_EARTHLING_ID, SPECIES_ID_SA_MATRA_ID, SPECIES_ID_SIS_SHIP_ID, SPECIES_ID_VUX_ID,
 };
-use uqm_engine::world::activity::activity_flags::{CHECK_ABORT, IN_BATTLE, START_INTERPLANETARY};
+use uqm_engine::world::activity::activity_flags::CHECK_ABORT;
 use uqm_engine::world::IN_HYPERSPACE;
 use uqm_engine::{Game, World};
 const CREW_POD: u32 = 3;

@@ -995,6 +995,6 @@ fn runtime_errors_say_which_part_failed() {
     let state: RuntimeError = GameStateOwnerError::NotInitialized.into();
     assert_eq!(
         state.to_string(),
-        "game state: the game-state singleton is not initialised"
+        "game state: campaign story is not initialized"
     );
 }

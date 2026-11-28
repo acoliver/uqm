@@ -95,11 +95,12 @@ pub(super) fn story(
                 value(fields, "mode.story", &index.to_string(), byte);
             }
         }
+        // Recorded fields retain their historical bytes, independently of runtime diagnostics.
         None => value(
             fields,
             "mode.story",
             "unavailable",
-            uqm_engine::state::ffi::GameStateOwnerError::NotInitialized,
+            "the game-state singleton is not initialised",
         ),
     }
 }
@@ -202,7 +203,10 @@ mod tests {
         let mut game = uqm_engine::Game::new();
         let mut fields = Fields::new();
         story(&mut fields, game.world.story.as_ref());
-        assert!(fields.contains_key("mode.story.unavailable"));
+        assert_eq!(
+            fields["mode.story.unavailable"],
+            "the game-state singleton is not initialised"
+        );
         uqm_engine::state::ffi::rust_init_game_state(&mut game.world);
         let mut fields = Fields::new();
         story(&mut fields, game.world.story.as_ref());
