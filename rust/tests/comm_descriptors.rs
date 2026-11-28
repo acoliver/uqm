@@ -297,3 +297,79 @@ fn live_callbacks_keep_the_supplied_session_and_phrase_owner(
     display.finish(game);
     Ok(())
 }
+
+#[test]
+#[serial_test::serial]
+fn production_intro_modes_release_the_batch_reset_mode_and_complete_the_selected_effect() {
+    if !native_process::own_graphics_process(
+        "production_intro_modes_release_the_batch_reset_mode_and_complete_the_selected_effect",
+    ) {
+        return;
+    }
+    engine::host::install_test(true);
+    let mut game = native_game::game();
+    let display = campaign_display_test::CampaignDisplay::install(&mut game).unwrap();
+    game.kernel.space_context = game.kernel.status_context;
+    game.kernel.radar_context = game.kernel.status_context;
+    let activity = graphics::drawable::LoadedDrawable::create(6, 8, 6, 10).unwrap();
+    game.kernel.activity_frame = activity.first_frame();
+    let space = graphics::context::ContextLease::require(game.kernel.space_context);
+    space.set_frame(graphics::drawable::ContextFrame::retain(game.kernel.screen));
+    let mut battle = Battle::new();
+    {
+        let mut cx = Cx::new(
+            &mut battle,
+            &mut game.world,
+            &mut game.kernel,
+            engine::math::random,
+        );
+        for mode in 0..=3 {
+            let mut comm = Comm::with_options(uqm_modes::comm::CommOptions {
+                oscilloscope: false,
+                slider: false,
+                ..Default::default()
+            });
+            comm.data.definition = uqm_modes::comm::races::descriptor::CommDescriptor {
+                alien_frame_res: Some(c"fixture.comm.graphics"),
+                alien_font_res: Some(c"fixture.comm.font"),
+                alien_text_width: 100,
+                ..Default::default()
+            };
+            comm.set_intro_transition(uqm_modes::comm::CommIntroMode::from(mode), 84);
+            uqm_modes::comm::hail::prepare(&mut comm, cx.world, cx.kernel, (320, 240)).unwrap();
+            assert_eq!(engine::test_support::native_probe::batch_depth(), 1);
+            assert_eq!(comm.intro_mode() as u32, mode);
+            if mode == 3 {
+                graphics::state::fade_screen(254, 0);
+                assert_eq!(graphics::state::fade_amount(), 0);
+            }
+            cx.kernel.last_activity |= 0x1000;
+            let started = engine::host::now_ticks();
+            uqm_modes::comm::talk_segue::alien_talk_first_call_init(&mut comm, &mut cx);
+            assert_eq!(engine::test_support::native_probe::batch_depth(), 0);
+            assert_eq!(comm.intro_mode(), uqm_modes::comm::CommIntroMode::Default);
+            assert_eq!(cx.kernel.last_activity & 0x1000, 0);
+            assert!(comm.speech_graphics().is_initialized());
+            if mode == 3 {
+                assert_eq!(graphics::state::fade_amount(), 0);
+                let input = cx.kernel.input_runtime();
+                engine::threading::pacing::linked::sleep_thread(input.input(), 42);
+                assert_eq!(graphics::state::fade_amount(), 127);
+                engine::threading::pacing::linked::sleep_thread(input.input(), 42);
+                assert_eq!(graphics::state::fade_amount(), 255);
+            } else {
+                assert!(engine::host::now_ticks().wrapping_sub(started) >= 840 * 31 / 60);
+            }
+            graphics::state::flush();
+            let pixel = space
+                .target()
+                .pixel(graphics::geometry::Point { x: 8, y: 11 });
+            assert_eq!((pixel.r, pixel.g, pixel.b), (180, 0, 0));
+            uqm_modes::comm::hail::finish(&mut comm, &mut cx);
+            assert_eq!(engine::test_support::native_probe::batch_depth(), 0);
+        }
+    }
+    drop(space);
+    drop(activity);
+    display.finish(game);
+}

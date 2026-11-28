@@ -28,3 +28,24 @@ impl Joysticks for NoJoysticks {
         Err(format!("joystick {index} is unavailable"))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_host_without_joysticks_enumerates_empty_and_rejects_every_slot() {
+        let devices: Box<dyn Joysticks> = Box::new(NoJoysticks);
+        assert!(devices.names().unwrap().is_empty());
+        for index in [0, 1, u32::MAX] {
+            let error = match devices.open(index) {
+                Ok(_) => panic!("unavailable host opened joystick {index}"),
+                Err(error) => error,
+            };
+            assert_eq!(error, format!("joystick {index} is unavailable"));
+            assert!(devices.names().unwrap().is_empty());
+        }
+        drop(devices);
+        assert!(NoJoysticks.names().unwrap().is_empty());
+    }
+}

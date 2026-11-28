@@ -118,3 +118,6 @@ pub fn install(
         .install_options_menu(|cx, io| crate::front_end::gameopt::game_options(cx, io, None) != 0);
     kernel.install_input_runtime(std::rc::Rc::new(runtime));
 }
+
+#[cfg(test)]
+mod tests;
