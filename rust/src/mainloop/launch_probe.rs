@@ -232,12 +232,25 @@ mod tests {
         true
     }
 
+    fn content_fixture(root: &Path, with_assets: bool) -> std::path::PathBuf {
+        let content = root.join("content");
+        std::fs::create_dir(&content).unwrap();
+        if with_assets {
+            let archive = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../sc2/content/packages/uqm-0.8.0-content.uqm");
+            zip::ZipArchive::new(std::fs::File::open(archive).unwrap())
+                .unwrap()
+                .extract(&content)
+                .unwrap();
+        }
+        std::fs::write(content.join("version"), b"0.8.0\n").unwrap();
+        content
+    }
+
     fn launch() -> (i32, Scope, Application) {
         uqm_platform::install(false);
         let root = std::env::current_dir().unwrap();
-        let content = root.join("content");
-        std::fs::create_dir(&content).unwrap();
-        std::fs::write(content.join("version"), "0.8.0\n").unwrap();
+        let content = content_fixture(&root, false);
         let options = ParsedOptions {
             config_dir: Some(root.join("config").to_str().unwrap().into()),
             content_dir: Some(content.to_str().unwrap().into()),
@@ -301,15 +314,10 @@ mod tests {
         }
         uqm_platform::install(false);
         let root = std::env::current_dir().unwrap();
+        let content = content_fixture(&root, true);
         let options = ParsedOptions {
             config_dir: Some(root.join("config").to_str().unwrap().into()),
-            content_dir: Some(
-                Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("../sc2/content")
-                    .to_str()
-                    .unwrap()
-                    .into(),
-            ),
+            content_dir: Some(content.to_str().unwrap().into()),
             resolution_width: 320,
             resolution_height: 240,
             scaler: 0,
@@ -359,6 +367,7 @@ mod tests {
             assert!(!present::has_display());
             assert!(application.game.kernel.admitted_content().is_none());
             scope.assert_mounts_retired();
+            assert_directories_survive();
             drop(scope);
             let retry = Scope::at(stage, false);
             assert_eq!(
@@ -369,9 +378,7 @@ mod tests {
             assert!(retry.events().contains(&Event::KernelAcquired));
             assert!(!present::has_display());
             retry.assert_mounts_retired();
-            for directory in ["config", "config/save", "config/teams"] {
-                assert!(root.join(directory).is_dir());
-            }
+            assert_directories_survive();
         }
     }
     #[test]
@@ -382,15 +389,10 @@ mod tests {
         }
         uqm_platform::install(false);
         let root = std::env::current_dir().unwrap();
+        let content = content_fixture(&root, true);
         let options = ParsedOptions {
             config_dir: Some(root.join("config").to_str().unwrap().into()),
-            content_dir: Some(
-                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("../sc2/content")
-                    .to_str()
-                    .unwrap()
-                    .into(),
-            ),
+            content_dir: Some(content.to_str().unwrap().into()),
             resolution_width: 320,
             resolution_height: 240,
             scaler: 0,
@@ -426,5 +428,6 @@ mod tests {
         assert!(!present::has_display());
         assert!(application.game.kernel.admitted_content().is_none());
         scope.assert_mounts_retired();
+        assert_directories_survive();
     }
 }

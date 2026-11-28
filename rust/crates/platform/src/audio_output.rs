@@ -127,13 +127,18 @@ mod tests {
             let shutdown = Arc::new(AtomicBool::new(false));
             let output = Box::new(CpalOutput {
                 shutdown: shutdown.clone(),
-                thread: std::thread::spawn(move || { assert!(!worker_panics, "worker failure"); }),
+                thread: std::thread::spawn(move || {
+                    assert!(!worker_panics, "worker failure");
+                }),
                 failed: Arc::new(AtomicBool::new(!worker_panics)),
             });
             let error = output.stop().unwrap_err();
             assert!(shutdown.load(Ordering::Acquire));
-            assert!(error.contains(if worker_panics { "worker panicked" } else { "callback panicked" }));
+            assert!(error.contains(if worker_panics {
+                "worker panicked"
+            } else {
+                "callback panicked"
+            }));
         }
     }
-
 }

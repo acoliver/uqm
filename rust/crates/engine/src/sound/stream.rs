@@ -805,10 +805,14 @@ pub fn uninit_stream_decoder() -> AudioResult<()> {
     let decoder_result = if let Some(handle) = handle {
         ENGINE.shutdown.store(true, Ordering::Release);
         ENGINE.wake.notify_one();
-        if handle.join() { Ok(()) } else {
+        if handle.join() {
+            Ok(())
+        } else {
             Err(AudioError::DecoderError("decoder worker panicked".into()))
         }
-    } else { Ok(()) };
+    } else {
+        Ok(())
+    };
 
     let sources_result = retire_decoder_sources();
     output_result.and(decoder_result).and(sources_result)
@@ -816,7 +820,9 @@ pub fn uninit_stream_decoder() -> AudioResult<()> {
 
 fn retire_decoder_sources() -> AudioResult<()> {
     let handles = std::mem::take(&mut *ENGINE.source_handles.lock());
-    if handles.is_empty() { return Ok(()); }
+    if handles.is_empty() {
+        return Ok(());
+    }
     // All audio callbacks and the decoder have stopped before these owners retire.
     music::plr_stop_current()?;
     super::trackplayer::stop_track()?;
@@ -1729,11 +1735,12 @@ mod tests {
             with_source(MUSIC_SOURCE, |source| source.sample = Some(sample));
             uninit_stream_decoder().unwrap();
             assert!(weak.upgrade().is_none());
-            assert!(handles.iter().all(|handle| !mixer_source::mixer_is_source(*handle)));
+            assert!(handles
+                .iter()
+                .all(|handle| !mixer_source::mixer_is_source(*handle)));
             assert!(ENGINE.source_handles.lock().is_empty());
         }
     }
-
 }
 
 #[cfg(test)]

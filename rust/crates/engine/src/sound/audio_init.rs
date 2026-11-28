@@ -44,7 +44,10 @@ static AUDIO_INITED: AtomicBool = AtomicBool::new(false);
 ///
 /// Must be called once from the main thread before any audio call.
 pub fn init_audio(platform: &dyn crate::host::Platform) -> Result<(), super::types::AudioError> {
-    assert!(!AUDIO_INITED.load(Ordering::SeqCst), "audio already acquired");
+    assert!(
+        !AUDIO_INITED.load(Ordering::SeqCst),
+        "audio already acquired"
+    );
     log::info!("initAudio: Using Rust mixer backend");
 
     if !start_mixer() {

@@ -189,5 +189,4 @@ mod tests {
         assert!(device.start());
         device.shutdown().unwrap();
     }
-
 }
