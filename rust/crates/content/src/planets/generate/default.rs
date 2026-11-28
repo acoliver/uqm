@@ -14,6 +14,7 @@ use crate::planets::generate::surface::{self, BIOLOGICAL_SCAN, ENERGY_SCAN, MINE
 use uqm_engine::math::RandomContext;
 use uqm_engine::save::summary::PLANET_NUMBER_BASE;
 use uqm_engine::world::generation::ReportDisposition;
+use uqm_engine::world::generation::SolarSys;
 use uqm_engine::world::planet::{NodeInfo, PlanetDesc, PlanetFrame, SystemInfo};
 use uqm_engine::world::queues::IpGroup as IP_GROUP;
 
@@ -312,7 +313,6 @@ fn present(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use uqm_engine::world::generation::SolarSys;
 
     #[derive(Default)]
     struct FakeNpcs {

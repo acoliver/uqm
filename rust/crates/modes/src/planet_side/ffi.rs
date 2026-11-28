@@ -73,30 +73,24 @@ pub fn run_session(
         input.misc_data_frame.frame_count() != 0,
         "lander trip requires retained misc frames"
     );
-    let game = std::cell::RefCell::new(cx.reborrow());
-    let observe = std::cell::RefCell::new(uqm_engine::observe::Io {
-        observer: &mut *io.observer,
-    });
-    let admission = admit_trip(&mut game.borrow_mut(), &observe);
+    let admission = admit_trip(cx, io);
     let result = run_retained_session(
-        drawing, controls, activity, &game, solar, &input, &admission,
+        drawing, controls, activity, cx, io, solar, &input, &admission,
     );
-    complete_trip(&admission.telemetry, &observe, &result);
+    complete_trip(&admission.telemetry, io, &result);
     result
 }
 
-struct TripAdmission<'a, 'observer> {
+struct TripAdmission {
     telemetry: std::rc::Rc<std::cell::RefCell<TripTelemetry>>,
     fixture: Option<uqm_engine::observe_port::planet_side::FixtureLayout>,
-    observe: &'a std::cell::RefCell<uqm_engine::observe::Io<'observer>>,
 }
 
-fn admit_trip<'a, 'observer>(
+fn admit_trip(
     cx: &mut uqm_engine::battle::Cx<'_>,
-    observe: &'a std::cell::RefCell<uqm_engine::observe::Io<'observer>>,
-) -> TripAdmission<'a, 'observer> {
+    observe: &mut uqm_engine::observe::Io<'_>,
+) -> TripAdmission {
     let admission = observe
-        .borrow_mut()
         .observer
         .input_admitted(&InputView::PlanetSideBegin, cx)
         .planet_side;
@@ -106,13 +100,12 @@ fn admit_trip<'a, 'observer>(
     TripAdmission {
         telemetry: trip,
         fixture: admission.and_then(|admission| admission.fixture),
-        observe,
     }
 }
 
 fn complete_trip(
     trip: &std::cell::RefCell<TripTelemetry>,
-    observe: &std::cell::RefCell<uqm_engine::observe::Io<'_>>,
+    observe: &mut uqm_engine::observe::Io<'_>,
     result: &TripResult,
 ) {
     {
@@ -133,27 +126,35 @@ fn run_retained_session(
     drawing: SurfaceDrawing<'_>,
     controls: &uqm_engine::input::InputSession,
     activity: uqm_engine::world::activity::ActivityControl,
-    game: &std::cell::RefCell<uqm_engine::battle::Cx<'_>>,
+    game: &mut uqm_engine::battle::Cx<'_>,
+    observe: &mut uqm_engine::observe::Io<'_>,
     solar: &mut SolarSystem,
     context: &TripInput,
-    admission: &TripAdmission<'_, '_>,
+    admission: &TripAdmission,
 ) -> TripResult {
-    let observe = admission.observe;
     let telemetry = &admission.telemetry;
     let fixture = admission.fixture;
     let (assets, mut visuals) = retained_assets(game, context)?;
     let reports = drawing.scan.report_context();
-    let mut generator = CffiSurfaceGenerator::for_planet_side(game, observe, solar, reports);
+    let mut generator = CffiSurfaceGenerator::for_planet_side(solar, reports);
     let persistence = ScanPersistence::from_masks(generator.retrieval_masks());
-    let lander_masks = extract_lander_masks(&assets.graphic(LanderGraphic::Lander))?;
-    let assembly = assemble_surface(&mut generator, persistence, &mut visuals, lander_masks)?;
-    let surface = share_surface(assembly);
-    let (session, ship) = create_trip_session(CffiShipStatus { game }, context)?;
+    let surface = prepare_surface(
+        game,
+        observe,
+        &mut generator,
+        persistence,
+        &assets,
+        &mut visuals,
+    )?;
+    let (session, mut debit) = create_trip_session(game, context)?;
+    let (game, ship) = debit.lend();
     let mut world_visuals = super::visual_adapter::CffiWorldVisuals::new(&assets, &mut visuals);
-    let channels = game.borrow().kernel.channels.clone();
+    let channels = game.kernel.channels.clone();
     install_fixture(fixture, &session, &surface, &mut world_visuals)?;
     let (earthquake_frame_count, lava_frame_count) = hazard_frame_counts(&assets);
-    let publish = |trip: &TripTelemetry| super::adapters::publish_trip(observe, trip);
+    let publish = |io: &mut uqm_engine::observe::Io<'_>, trip: &TripTelemetry| {
+        super::adapters::publish_trip(io, trip)
+    };
     let collision = SurfaceCollisionAdapter {
         telemetry: telemetry.clone(),
         publish,
@@ -169,7 +170,7 @@ fn run_retained_session(
     // navigation sounds for the trip. Restored on every exit path by Drop.
     let _menu_silence = super::menu_sounds::MenuSoundSilence::acquire(controls);
     telemetry.borrow_mut().begin(&session);
-    publish(&telemetry.borrow());
+    publish(observe, &telemetry.borrow());
     let clock = CffiPlanetSideClock(uqm_engine::threading::pacing::GameThreadPacer::new(
         drawing.planet.clone(),
     ));
@@ -178,16 +179,13 @@ fn run_retained_session(
         collision,
         graphics: CffiPlanetSideGraphics {
             drawing,
-            game,
             surface: surface.clone(),
             assets: &assets,
-            last_scan_position: None,
         },
         audio: CffiPlanetSideAudio::new(assets.sounds(), channels, telemetry.clone()),
         clock: ObservedClock {
             clock,
             telemetry: telemetry.clone(),
-            io: observe,
         },
         ship,
     };
@@ -197,8 +195,42 @@ fn run_retained_session(
         context.tick_period.get(),
         context.frame_budget.get(),
     );
+    run_controller(game, observe, telemetry, &mut controller)
+}
+
+fn prepare_surface(
+    game: &mut uqm_engine::battle::Cx<'_>,
+    observe: &mut uqm_engine::observe::Io<'_>,
+    generator: &mut CffiSurfaceGenerator<'_, '_>,
+    persistence: ScanPersistence,
+    assets: &PlanetSideAssets,
+    visuals: &mut CffiSurfaceVisuals,
+) -> Result<super::assembly::SharedSurface, super::runtime::AdapterError> {
+    let lander_masks = extract_lander_masks(&assets.graphic(LanderGraphic::Lander))?;
+    let assembly = assemble_surface(
+        &mut generator.lend(game, observe),
+        persistence,
+        visuals,
+        lander_masks,
+    )?;
+    Ok(share_surface(assembly))
+}
+
+fn run_controller<C, G, A, K, S>(
+    game: &mut uqm_engine::battle::Cx<'_>,
+    observe: &mut uqm_engine::observe::Io<'_>,
+    telemetry: &std::cell::RefCell<TripTelemetry>,
+    controller: &mut PlanetSideController<CffiPlanetSideInput, C, G, A, K, S>,
+) -> TripResult
+where
+    C: super::runtime::PlanetSideCollision,
+    G: super::runtime::PlanetSideGraphics,
+    A: super::runtime::PlanetSideAudio,
+    K: super::runtime::PlanetSideClock,
+    S: super::runtime::ShipStatusPort,
+{
     let outcome = controller.run_with_frame(|session, adapters, tick_period| {
-        publish(&telemetry.borrow());
+        super::adapters::publish_trip(observe, &telemetry.borrow());
         let (deadline, input) = prepare_frame(
             game,
             observe,
@@ -207,7 +239,7 @@ fn run_retained_session(
             &adapters.clock,
             tick_period,
         )?;
-        let step = super::runtime::run_frame_at(game, session, adapters, deadline, input)?;
+        let step = super::runtime::run_frame_at(game, observe, session, adapters, deadline, input)?;
         telemetry.borrow_mut().frame(session);
         Ok(step)
     });
@@ -215,14 +247,14 @@ fn run_retained_session(
 }
 
 fn retained_assets(
-    game: &std::cell::RefCell<uqm_engine::battle::Cx<'_>>,
+    game: &mut uqm_engine::battle::Cx<'_>,
     context: &TripInput,
 ) -> Result<(PlanetSideAssets, CffiSurfaceVisuals), super::runtime::AdapterError> {
-    let assets = PlanetSideAssets::retain(game.borrow().kernel.lander_resources.as_ref().ok_or(
+    let assets = PlanetSideAssets::retain(game.kernel.lander_resources.as_ref().ok_or(
         super::runtime::AdapterError::new("lander_assets_not_loaded"),
     )?);
     let visuals = CffiSurfaceVisuals::new(
-        game.borrow().kernel.content(),
+        game.kernel.content(),
         context.misc_data_frame.clone(),
         context.energy_frame.clone(),
         context.life_frames.clone(),
@@ -238,8 +270,8 @@ fn hazard_frame_counts(assets: &PlanetSideAssets) -> (u16, u16) {
 }
 
 fn prepare_frame(
-    game: &std::cell::RefCell<uqm_engine::battle::Cx<'_>>,
-    observe: &std::cell::RefCell<uqm_engine::observe::Io<'_>>,
+    game: &mut uqm_engine::battle::Cx<'_>,
+    observe: &mut uqm_engine::observe::Io<'_>,
     session: &super::session::PlanetSideSession,
     input: &mut CffiPlanetSideInput,
     clock: &impl PlanetSideClock,
@@ -247,7 +279,7 @@ fn prepare_frame(
 ) -> Result<(Tick, Option<super::simulation::FrameInput>), super::runtime::AdapterError> {
     let deadline = Tick(clock.now().0.wrapping_add(tick_period));
     let input = if session.phase == super::session::SessionPhase::Active {
-        Some(input.poll_observed(&mut game.borrow_mut(), &mut observe.borrow_mut())?)
+        Some(input.poll_observed(game, observe)?)
     } else {
         None
     };
@@ -255,16 +287,16 @@ fn prepare_frame(
 }
 
 fn create_trip_session<'a, 'game>(
-    ship: CffiShipStatus<'a, 'game>,
+    game: &'a mut uqm_engine::battle::Cx<'game>,
     context: &TripInput,
 ) -> Result<
     (
         super::session::PlanetSideSession,
-        super::trip_debit::TripDebit<CffiShipStatus<'a, 'game>>,
+        super::trip_debit::TripDebit<'a, 'game, CffiShipStatus>,
     ),
     super::runtime::AdapterError,
 > {
-    let (mut session, debit) = create_production_session(ship, context.landing, context.facing)?;
+    let (mut session, debit) = create_production_session(game, context.landing, context.facing)?;
     session.set_hazard_chances(super::world::hazard_chances(
         context.tectonics_rating,
         context.weather_rating,
@@ -382,10 +414,10 @@ mod tests {
         for (index, (result, terminal)) in cases.into_iter().enumerate() {
             let trip = std::cell::RefCell::new(TripTelemetry::pending(index as u64 + 1));
             {
-                let io = std::cell::RefCell::new(uqm_engine::observe::Io {
+                let mut io = uqm_engine::observe::Io {
                     observer: &mut observer,
-                });
-                complete_trip(&trip, &io, &result);
+                };
+                complete_trip(&trip, &mut io, &result);
             }
             let copied = observer.0.last().unwrap();
             assert_eq!(copied.observation.generation, index as u64 + 1);

@@ -50,21 +50,26 @@ impl SurfaceGenerator for Generator {
 #[test]
 #[serial_test::serial]
 fn real_population_preserves_category_and_reverse_node_order_and_retrieval() {
+    let mut observer = uqm_engine::observe::Unobserved;
+    let io = &mut uqm_engine::observe::Io {
+        observer: &mut observer,
+    };
     let misc = uqm_engine::graphics::drawable::LoadedDrawable::create(0, 0, 0, 48).unwrap();
     let scene = uqm_engine::graphics::drawable::LoadedDrawable::create(0, 0, 0, 6).unwrap();
     let frames = std::array::from_fn(|index| Frame::retain(scene.lease().frame(index).unwrap()));
     let mut game = uqm_engine::Game::new();
     game.kernel.misc_data_frame = misc.lease().frame(0).unwrap();
     let mut battle = uqm_engine::battle::Battle::new();
-    let cx = std::cell::RefCell::new(Cx::new(
+    let mut cx = Cx::new(
         &mut battle,
         &mut game.world,
         &mut game.kernel,
         uqm_engine::math::random,
-    ));
+    );
     let mut generator = Generator::default();
     generate_planet_side(
-        &cx,
+        &mut cx,
+        io,
         &mut generator,
         &frames,
         ScanPersistence::from_masks([0, 2, 0]),
@@ -82,7 +87,6 @@ fn real_population_preserves_category_and_reverse_node_order_and_retrieval() {
             (ScanType::Mineral, 0),
         ]
     );
-    let cx = cx.borrow();
     let mut handle = cx.elements().head();
     let mut identities = Vec::new();
     while let Some(element) = handle {
@@ -101,22 +105,27 @@ fn real_population_preserves_category_and_reverse_node_order_and_retrieval() {
 #[test]
 #[serial_test::serial]
 fn absent_misc_frame_does_not_call_the_supplied_generator() {
+    let mut observer = uqm_engine::observe::Unobserved;
+    let io = &mut uqm_engine::observe::Io {
+        observer: &mut observer,
+    };
     let mut game = uqm_engine::Game::new();
     let mut battle = uqm_engine::battle::Battle::new();
-    let cx = std::cell::RefCell::new(Cx::new(
+    let mut cx = Cx::new(
         &mut battle,
         &mut game.world,
         &mut game.kernel,
         uqm_engine::math::random,
-    ));
+    );
     let mut generator = Generator::default();
     let frames = std::array::from_fn(|_| Frame::ABSENT);
     generate_planet_side(
-        &cx,
+        &mut cx,
+        io,
         &mut generator,
         &frames,
         ScanPersistence::from_masks([0; 3]),
     );
     assert!(generator.0.is_empty());
-    assert!(cx.borrow().elements().head().is_none());
+    assert!(cx.elements().head().is_none());
 }

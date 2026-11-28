@@ -8,7 +8,7 @@ use super::cargo::CargoPickup;
 use super::collision::{CollisionOutcome, CollisionRolls, LanderCollision};
 use super::creatures::CreatureCatalog;
 use super::entities::{SurfaceEntity, SurfaceEntityId, SurfaceEntityKind};
-use super::generation::{persist_pickup, ScanPersistence, SurfaceGenerator};
+use super::generation::{persist_pickup, GenerationService, ScanPersistence};
 use super::geometry::{masks_intersect, masks_intersect_wrapped, CollisionMask};
 use super::hazards::{HazardKind, SoundCue};
 use super::model::SurfacePoint;
@@ -17,6 +17,7 @@ use super::simulation::{LanderState, Shot};
 use super::special_effects::{PickupContext, SpecialPickupEffects};
 use super::world::{self, HazardChances, WorldStepInputs};
 use std::collections::HashMap;
+use uqm_engine::{battle::Cx, observe::Io};
 
 /// Gameplay RNG boundary. Surface generation uses a separate random context.
 pub trait GameplayRandom {
@@ -135,7 +136,7 @@ fn publish_deposits(
 
 /// Concrete Rust collision adapter. Geometry and classification are both
 /// independent of C `ELEMENT` and `IntersectControl` layouts.
-pub struct SurfaceCollisionAdapter<R, G, V, P = fn(&super::telemetry::TripTelemetry)> {
+pub struct SurfaceCollisionAdapter<R, G, V, P = fn(&mut Io<'_>, &super::telemetry::TripTelemetry)> {
     pub telemetry: std::rc::Rc<std::cell::RefCell<super::telemetry::TripTelemetry>>,
     pub publish: P,
     pub surface: SharedSurface,
@@ -151,9 +152,11 @@ pub struct SurfaceCollisionAdapter<R, G, V, P = fn(&super::telemetry::TripTeleme
     pub lava_frame_count: u16,
 }
 
-impl<R, G: SurfaceGenerator, V, P> SurfaceCollisionAdapter<R, G, V, P> {
+impl<R, G: GenerationService, V, P> SurfaceCollisionAdapter<R, G, V, P> {
     fn commit_retrieved_nodes(
         &mut self,
+        cx: &mut Cx<'_>,
+        io: &mut Io<'_>,
         retrieved: &[SurfaceEntityId],
     ) -> Result<(), AdapterError> {
         // A stun bolt on a value-0 creature skips `shotCreature` and runs the
@@ -169,12 +172,14 @@ impl<R, G: SurfaceGenerator, V, P> SurfaceCollisionAdapter<R, G, V, P> {
                     .copied()
             };
             let should_remove = match mapping {
-                Some(mapping) => persist_pickup(
-                    &mut self.generator,
-                    &mut self.persistence,
-                    mapping,
-                    &mut PickupContext::NoLander,
-                )?,
+                Some(mapping) => self.generator.with_generator(cx, io, |generator| {
+                    persist_pickup(
+                        generator,
+                        &mut self.persistence,
+                        mapping,
+                        &mut PickupContext::NoLander,
+                    )
+                })?,
                 None => true,
             };
             if should_remove {
@@ -185,18 +190,12 @@ impl<R, G: SurfaceGenerator, V, P> SurfaceCollisionAdapter<R, G, V, P> {
     }
 }
 
-impl<R, G: SurfaceGenerator, V: WorldVisualPort, P> SurfaceCollisionAdapter<R, G, V, P> {
-    fn update_creature_visuals(&mut self, result: &WorldStepResult) -> Result<(), AdapterError> {
-        // Apply living animation before the hit's canister transition.
-        for (entity_id, kind, animation_frame) in &result.effects.creature_frames {
-            advance_creature_animation_frame(
-                &mut self.surface.borrow_mut(),
-                *entity_id,
-                *kind,
-                *animation_frame,
-                &mut self.world_visuals,
-            )?;
-        }
+impl<R, G: GenerationService, V: WorldVisualPort, P> SurfaceCollisionAdapter<R, G, V, P> {
+    fn persist_damaged_creatures(
+        &mut self,
+        cx: &mut Cx<'_>,
+        io: &mut Io<'_>,
+    ) -> Result<(), AdapterError> {
         // Persist dead-but-flashing nodes too, so takeoff cannot revive them.
         let pending: Vec<_> = {
             let surface = self.surface.borrow();
@@ -221,8 +220,30 @@ impl<R, G: SurfaceGenerator, V: WorldVisualPort, P> SurfaceCollisionAdapter<R, G
                 .collect()
         };
         for (node, position, value) in pending {
-            self.generator.can_node(node, position, value)?;
+            self.generator.with_generator(cx, io, |generator| {
+                generator.can_node(node, position, value)
+            })?;
         }
+        Ok(())
+    }
+
+    fn update_creature_visuals(
+        &mut self,
+        cx: &mut Cx<'_>,
+        io: &mut Io<'_>,
+        result: &WorldStepResult,
+    ) -> Result<(), AdapterError> {
+        // Apply living animation before the hit's canister transition.
+        for (entity_id, kind, animation_frame) in &result.effects.creature_frames {
+            advance_creature_animation_frame(
+                &mut self.surface.borrow_mut(),
+                *entity_id,
+                *kind,
+                *animation_frame,
+                &mut self.world_visuals,
+            )?;
+        }
+        self.persist_damaged_creatures(cx, io)?;
         for (entity_id, animation_frame) in &result.effects.canister_frames {
             let visual = self
                 .world_visuals
@@ -241,7 +262,9 @@ impl<R, G: SurfaceGenerator, V: WorldVisualPort, P> SurfaceCollisionAdapter<R, G
                     .map(|entry| (entry.node, surface.entity(*entity_id).position))
             };
             if let Some((node, position)) = pending {
-                self.generator.can_node(node, position, *value)?;
+                self.generator.with_generator(cx, io, |generator| {
+                    generator.can_node(node, position, *value)
+                })?;
             }
             let visual = self.world_visuals.canned_creature_visual(0)?;
             transform_creature_to_canned(
@@ -252,7 +275,7 @@ impl<R, G: SurfaceGenerator, V: WorldVisualPort, P> SurfaceCollisionAdapter<R, G
             )?;
         }
 
-        self.commit_retrieved_nodes(&result.effects.retrieved)?;
+        self.commit_retrieved_nodes(cx, io, &result.effects.retrieved)?;
         Ok(())
     }
 }
@@ -260,9 +283,9 @@ impl<R, G: SurfaceGenerator, V: WorldVisualPort, P> SurfaceCollisionAdapter<R, G
 impl<R, G, V, P> PlanetSideCollision for SurfaceCollisionAdapter<R, G, V, P>
 where
     R: GameplayRandom,
-    G: SurfaceGenerator,
+    G: GenerationService,
     V: WorldVisualPort,
-    P: FnMut(&super::telemetry::TripTelemetry),
+    P: FnMut(&mut Io<'_>, &super::telemetry::TripTelemetry),
 {
     fn contacts(&mut self, lander: &LanderState) -> Result<Vec<CollisionContact>, AdapterError> {
         let surface = self.surface.borrow();
@@ -301,6 +324,8 @@ where
 
     fn commit(
         &mut self,
+        cx: &mut Cx<'_>,
+        io: &mut Io<'_>,
         contact: CollisionContact,
         outcome: &CollisionOutcome,
         crew: u8,
@@ -320,7 +345,7 @@ where
                 self.telemetry.borrow_mut().mineral_pickup();
             }
         }
-        (self.publish)(&self.telemetry.borrow());
+        (self.publish)(io, &self.telemetry.borrow());
         let generated = {
             let surface = self.surface.borrow();
             surface
@@ -334,22 +359,16 @@ where
             CollisionOutcome::Cargo {
                 remove_node: true, ..
             } => match generated {
-                Some(mapping) => persist_pickup(
-                    &mut self.generator,
-                    &mut self.persistence,
-                    mapping,
-                    &mut effects,
-                )?,
+                Some(mapping) => self.generator.with_generator(cx, io, |generator| {
+                    persist_pickup(generator, &mut self.persistence, mapping, &mut effects)
+                })?,
                 None => true,
             },
             CollisionOutcome::EnergyPickupRequested { .. } => {
                 let mapping = generated.ok_or(AdapterError::new("energy_generation_mapping"))?;
-                let retrieved = persist_pickup(
-                    &mut self.generator,
-                    &mut self.persistence,
-                    mapping,
-                    &mut effects,
-                )?;
+                let retrieved = self.generator.with_generator(cx, io, |generator| {
+                    persist_pickup(generator, &mut self.persistence, mapping, &mut effects)
+                })?;
                 if retrieved {
                     self.telemetry
                         .borrow_mut()
@@ -438,7 +457,8 @@ where
 
     fn apply_world_step(
         &mut self,
-        cx: &std::cell::RefCell<uqm_engine::battle::Cx<'_>>,
+        cx: &mut Cx<'_>,
+        io: &mut Io<'_>,
         result: &WorldStepResult,
         audio: &mut impl super::runtime::PlanetSideAudio,
     ) -> Result<(), AdapterError> {
@@ -450,14 +470,14 @@ where
         // when two bolts pass in the same frame.  Count each non-full verdict
         // once; the sound is played per cue as the C control does.
         for cue in &result.effects.sounds {
-            audio.play(cx.borrow().world, *cue)?;
+            audio.play(cx.world, *cue)?;
         }
         {
             for _ in &result.effects.landed_shot {
                 self.telemetry.borrow_mut().creature_hit();
             }
 
-            self.update_creature_visuals(result)?;
+            self.update_creature_visuals(cx, io, result)?;
 
             {
                 let mut surface = self.surface.borrow_mut();
@@ -475,9 +495,9 @@ where
                 finite_life: Some(spawn.life_span),
             };
             match spawn.kind {
-                HazardKind::Earthquake => audio.play(cx.borrow().world, SoundCue::Earthquake)?,
-                HazardKind::Lightning => audio.play(cx.borrow().world, SoundCue::Lightning)?,
-                HazardKind::Lava => audio.play(cx.borrow().world, SoundCue::Lava)?,
+                HazardKind::Earthquake => audio.play(cx.world, SoundCue::Earthquake)?,
+                HazardKind::Lightning => audio.play(cx.world, SoundCue::Lightning)?,
+                HazardKind::Lava => audio.play(cx.world, SoundCue::Lava)?,
                 HazardKind::Biological => {}
             }
             insert_surface_entity(&mut self.surface.borrow_mut(), entity, visual);
@@ -556,6 +576,7 @@ fn rolls_for(random: &mut impl GameplayRandom, collision: LanderCollision) -> Co
 
 #[cfg(test)]
 mod tests {
+    use super::super::generation::SurfaceGenerator;
     use super::*;
     use crate::planet_side::assembly::EntityVisual;
     use crate::planet_side::entities::{SurfaceEntity, SurfaceWorld};
@@ -689,7 +710,7 @@ mod tests {
     ) -> SurfaceCollisionAdapter<Random, Generator, TestWorldVisuals> {
         SurfaceCollisionAdapter {
             telemetry: super::super::telemetry::tests::trip(),
-            publish: |_: &super::super::telemetry::TripTelemetry| {},
+            publish: |_: &mut Io<'_>, _: &super::super::telemetry::TripTelemetry| {},
             surface,
             random: Random {
                 values: Default::default(),
@@ -755,14 +776,18 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn stunned_creature_keeps_canister_visual_and_yields_bio_on_pickup() {
+        let mut observer = uqm_engine::observe::Unobserved;
+        let io = &mut uqm_engine::observe::Io {
+            observer: &mut observer,
+        };
         let mut owner = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let cx = &std::cell::RefCell::new(uqm_engine::battle::Cx::new(
+        let cx = &mut uqm_engine::battle::Cx::new(
             &mut battle,
             &mut owner.world,
             &mut owner.kernel,
             uqm_engine::math::random,
-        ));
+        );
 
         let mut creature = brainbox_entity(1);
         if let SurfaceEntityKind::LiveCreature {
@@ -789,7 +814,7 @@ mod tests {
                 .step_world(&lander(), HazardChances::default())
                 .unwrap();
             adapter
-                .apply_world_step(cx, &result, &mut RecordingAudio)
+                .apply_world_step(cx, io, &result, &mut RecordingAudio)
                 .unwrap();
             assert_eq!(
                 surface.borrow().frames.get(id).unwrap().index / 0x100,
@@ -802,7 +827,7 @@ mod tests {
             .step_world(&lander(), HazardChances::default())
             .unwrap();
         adapter
-            .apply_world_step(cx, &result, &mut RecordingAudio)
+            .apply_world_step(cx, io, &result, &mut RecordingAudio)
             .unwrap();
         assert_eq!(surface.borrow().world.get(id).unwrap().position, start);
         let contact = adapter
@@ -828,7 +853,7 @@ mod tests {
             contact.collision,
             contact.rolls,
         );
-        adapter.commit(contact, &outcome, 12).unwrap();
+        adapter.commit(cx, io, contact, &outcome, 12).unwrap();
         assert_eq!(biological.level(), 1);
         assert!(surface.borrow().world.get(id).is_none());
         assert!(surface.borrow().frames.get(id).is_none());
@@ -901,14 +926,18 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn lethal_shot_survives_relanding_save_load_and_collection_retires_node() {
+        let mut observer = uqm_engine::observe::Unobserved;
+        let io = &mut uqm_engine::observe::Io {
+            observer: &mut observer,
+        };
         let mut owner = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let cx = &std::cell::RefCell::new(uqm_engine::battle::Cx::new(
+        let cx = &mut uqm_engine::battle::Cx::new(
             &mut battle,
             &mut owner.world,
             &mut owner.kernel,
             uqm_engine::math::random,
-        ));
+        );
 
         use super::super::generation::*;
         use uqm_engine::world::state_file::StateFileManager;
@@ -930,7 +959,7 @@ mod tests {
         });
         let mut adapter = SurfaceCollisionAdapter {
             telemetry: super::super::telemetry::tests::trip(),
-            publish: |_: &super::super::telemetry::TripTelemetry| {},
+            publish: |_: &mut Io<'_>, _: &super::super::telemetry::TripTelemetry| {},
             surface: surface.clone(),
             generator,
             random: Random {
@@ -955,7 +984,7 @@ mod tests {
             .step_world(&lander(), HazardChances::default())
             .unwrap();
         adapter
-            .apply_world_step(cx, &result, &mut RecordingAudio)
+            .apply_world_step(cx, io, &result, &mut RecordingAudio)
             .unwrap();
         // Departure during the damage flash must already be persistent.
         let canned = files.borrow().canned_node((1, 2, 1, 0)).unwrap();
@@ -994,7 +1023,7 @@ mod tests {
         });
         let mut adapter = SurfaceCollisionAdapter {
             telemetry: super::super::telemetry::tests::trip(),
-            publish: |_: &super::super::telemetry::TripTelemetry| {},
+            publish: |_: &mut Io<'_>, _: &super::super::telemetry::TripTelemetry| {},
             surface: surface.clone(),
             generator,
             random: Random {
@@ -1011,7 +1040,7 @@ mod tests {
                 .step_world(&lander(), HazardChances::default())
                 .unwrap();
             adapter
-                .apply_world_step(cx, &result, &mut RecordingAudio)
+                .apply_world_step(cx, io, &result, &mut RecordingAudio)
                 .unwrap();
             assert_eq!(surface.borrow().world.get(id).unwrap().position, position);
         }
@@ -1029,7 +1058,7 @@ mod tests {
             contact.collision,
             contact.rolls,
         );
-        adapter.commit(contact, &outcome, 12).unwrap();
+        adapter.commit(cx, io, contact, &outcome, 12).unwrap();
         assert_eq!(biological.level(), 1);
         assert!(adapter
             .persistence
@@ -1120,7 +1149,7 @@ mod tests {
             });
         let mut adapter = SurfaceCollisionAdapter {
             telemetry: super::super::telemetry::tests::trip(),
-            publish: |_: &super::super::telemetry::TripTelemetry| {},
+            publish: |_: &mut Io<'_>, _: &super::super::telemetry::TripTelemetry| {},
             surface,
             random: Random {
                 values: [0, 99].into(),
@@ -1218,14 +1247,18 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn first_stun_bolt_retires_a_multi_hit_point_brainbox_node() {
+        let mut observer = uqm_engine::observe::Unobserved;
+        let io = &mut uqm_engine::observe::Io {
+            observer: &mut observer,
+        };
         let mut owner = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let cx = &std::cell::RefCell::new(uqm_engine::battle::Cx::new(
+        let cx = &mut uqm_engine::battle::Cx::new(
             &mut battle,
             &mut owner.world,
             &mut owner.kernel,
             uqm_engine::math::random,
-        ));
+        );
 
         use super::super::generation::{GeneratedEntity, ScanNodeId, ScanType};
 
@@ -1261,7 +1294,7 @@ mod tests {
             .step_world(&lander(), super::super::world::HazardChances::default())
             .unwrap();
         adapter
-            .apply_world_step(cx, &result, &mut RecordingAudio)
+            .apply_world_step(cx, io, &result, &mut RecordingAudio)
             .unwrap();
 
         assert!(
@@ -1312,7 +1345,7 @@ mod tests {
             });
         let mut adapter = SurfaceCollisionAdapter {
             telemetry: super::super::telemetry::tests::trip(),
-            publish: |_: &super::super::telemetry::TripTelemetry| {},
+            publish: |_: &mut Io<'_>, _: &super::super::telemetry::TripTelemetry| {},
             surface,
             random: Random {
                 values: [25, 77].into(),
@@ -1365,7 +1398,7 @@ mod tests {
             });
         let mut adapter = SurfaceCollisionAdapter {
             telemetry: super::super::telemetry::tests::trip(),
-            publish: |_: &super::super::telemetry::TripTelemetry| {},
+            publish: |_: &mut Io<'_>, _: &super::super::telemetry::TripTelemetry| {},
             surface,
             random: Random {
                 values: std::collections::VecDeque::new(),
@@ -1396,7 +1429,7 @@ mod tests {
             });
         let mut adapter = SurfaceCollisionAdapter {
             telemetry: super::super::telemetry::tests::trip(),
-            publish: |_: &super::super::telemetry::TripTelemetry| {},
+            publish: |_: &mut Io<'_>, _: &super::super::telemetry::TripTelemetry| {},
             surface: surface.clone(),
             random: Random {
                 values: std::collections::VecDeque::new(),
@@ -1466,7 +1499,7 @@ mod tests {
             });
         let mut adapter = SurfaceCollisionAdapter {
             telemetry: super::super::telemetry::tests::trip(),
-            publish: |_: &super::super::telemetry::TripTelemetry| {},
+            publish: |_: &mut Io<'_>, _: &super::super::telemetry::TripTelemetry| {},
             surface: surface.clone(),
             random: Random {
                 // Provide random values for hazard gate + creature AI.
@@ -1507,6 +1540,18 @@ mod tests {
 
     #[test]
     fn energy_pickup_reports_the_takeoff_its_callback_requested() {
+        let mut observer = uqm_engine::observe::Unobserved;
+        let io = &mut uqm_engine::observe::Io {
+            observer: &mut observer,
+        };
+        let mut owner = uqm_engine::Game::new();
+        let mut battle = uqm_engine::battle::Battle::new();
+        let cx = &mut uqm_engine::battle::Cx::new(
+            &mut battle,
+            &mut owner.world,
+            &mut owner.kernel,
+            uqm_engine::math::random,
+        );
         // Luna's moon base is an energy node whose selected-system callback
         // calls set_lander_takeoff() before returning "picked up". The adapter
         // must surface that request, otherwise the lander never lifts off.
@@ -1531,7 +1576,7 @@ mod tests {
             });
         let mut adapter = SurfaceCollisionAdapter {
             telemetry: super::super::telemetry::tests::trip(),
-            publish: |_: &super::super::telemetry::TripTelemetry| {},
+            publish: |_: &mut Io<'_>, _: &super::super::telemetry::TripTelemetry| {},
             surface,
             random: Random {
                 values: Default::default(),
@@ -1550,6 +1595,8 @@ mod tests {
         };
         let effects = adapter
             .commit(
+                cx,
+                io,
                 *contact,
                 &CollisionOutcome::EnergyPickupRequested { node: 0 },
                 12,
@@ -1564,6 +1611,18 @@ mod tests {
 
     #[test]
     fn commit_counts_a_collected_mineral_pickup() {
+        let mut observer = uqm_engine::observe::Unobserved;
+        let io = &mut uqm_engine::observe::Io {
+            observer: &mut observer,
+        };
+        let mut owner = uqm_engine::Game::new();
+        let mut battle = uqm_engine::battle::Battle::new();
+        let cx = &mut uqm_engine::battle::Cx::new(
+            &mut battle,
+            &mut owner.world,
+            &mut owner.kernel,
+            uqm_engine::math::random,
+        );
         let surface = shared_surface_with_entity(SurfaceEntity {
             kind: SurfaceEntityKind::MineralNode {
                 category: 0,
@@ -1586,7 +1645,7 @@ mod tests {
             remove_node: false,
         };
         let before = adapter.telemetry.borrow().snapshot().observation;
-        adapter.commit(*contact, &outcome, 12).unwrap();
+        adapter.commit(cx, io, *contact, &outcome, 12).unwrap();
         assert_eq!(
             adapter
                 .telemetry
@@ -1601,6 +1660,18 @@ mod tests {
 
     #[test]
     fn commit_skips_full_or_zero_mineral_pickups() {
+        let mut observer = uqm_engine::observe::Unobserved;
+        let io = &mut uqm_engine::observe::Io {
+            observer: &mut observer,
+        };
+        let mut owner = uqm_engine::Game::new();
+        let mut battle = uqm_engine::battle::Battle::new();
+        let cx = &mut uqm_engine::battle::Cx::new(
+            &mut battle,
+            &mut owner.world,
+            &mut owner.kernel,
+            uqm_engine::math::random,
+        );
         let surface = shared_surface_with_entity(SurfaceEntity {
             kind: SurfaceEntityKind::MineralNode {
                 category: 0,
@@ -1629,7 +1700,7 @@ mod tests {
             },
         ] {
             let before = adapter.telemetry.borrow().snapshot().observation;
-            adapter.commit(*contact, &outcome, 12).unwrap();
+            adapter.commit(cx, io, *contact, &outcome, 12).unwrap();
             assert_eq!(
                 adapter
                     .telemetry
@@ -1645,6 +1716,18 @@ mod tests {
 
     #[test]
     fn commit_does_not_count_canned_biological_cargo() {
+        let mut observer = uqm_engine::observe::Unobserved;
+        let io = &mut uqm_engine::observe::Io {
+            observer: &mut observer,
+        };
+        let mut owner = uqm_engine::Game::new();
+        let mut battle = uqm_engine::battle::Battle::new();
+        let cx = &mut uqm_engine::battle::Cx::new(
+            &mut battle,
+            &mut owner.world,
+            &mut owner.kernel,
+            uqm_engine::math::random,
+        );
         let surface = shared_surface_with_entity(SurfaceEntity {
             kind: SurfaceEntityKind::CannedCreature {
                 value: 7,
@@ -1667,7 +1750,7 @@ mod tests {
             remove_node: false,
         };
         let before = adapter.telemetry.borrow().snapshot().observation;
-        adapter.commit(*contact, &outcome, 12).unwrap();
+        adapter.commit(cx, io, *contact, &outcome, 12).unwrap();
         assert_eq!(
             adapter
                 .telemetry
@@ -1814,7 +1897,7 @@ mod tests {
                 no_lander,
             },
             telemetry: super::super::telemetry::tests::trip(),
-            publish: |_: &super::super::telemetry::TripTelemetry| {},
+            publish: |_: &mut Io<'_>, _: &super::super::telemetry::TripTelemetry| {},
             surface,
             random: Random {
                 values: Default::default(),
@@ -1829,6 +1912,18 @@ mod tests {
 
     #[test]
     fn accepted_and_rejected_pickups_return_effects_but_only_accepted_nodes_disappear() {
+        let mut observer = uqm_engine::observe::Unobserved;
+        let io = &mut uqm_engine::observe::Io {
+            observer: &mut observer,
+        };
+        let mut owner = uqm_engine::Game::new();
+        let mut battle = uqm_engine::battle::Battle::new();
+        let cx = &mut uqm_engine::battle::Cx::new(
+            &mut battle,
+            &mut owner.world,
+            &mut owner.kernel,
+            uqm_engine::math::random,
+        );
         use super::super::generation::{ScanNodeId, ScanType};
         for scan in [ScanType::Energy, ScanType::Biological] {
             for accepted in [false, true] {
@@ -1848,7 +1943,7 @@ mod tests {
                         }
                     };
                     assert_eq!(
-                        adapter.commit(contact, &outcome, 12).unwrap(),
+                        adapter.commit(cx, io, contact, &outcome, 12).unwrap(),
                         SpecialPickupEffects {
                             crew_killed: 8,
                             takeoff_requested: takeoff
@@ -1877,6 +1972,18 @@ mod tests {
 
     #[test]
     fn failed_callback_does_not_leak_effects_into_a_later_pickup() {
+        let mut observer = uqm_engine::observe::Unobserved;
+        let io = &mut uqm_engine::observe::Io {
+            observer: &mut observer,
+        };
+        let mut owner = uqm_engine::Game::new();
+        let mut battle = uqm_engine::battle::Battle::new();
+        let cx = &mut uqm_engine::battle::Cx::new(
+            &mut battle,
+            &mut owner.world,
+            &mut owner.kernel,
+            uqm_engine::math::random,
+        );
         use super::super::generation::ScanType;
         let mut adapter = effect_adapter(
             ScanType::Energy,
@@ -1886,7 +1993,7 @@ mod tests {
         let contact = adapter.contacts(&lander()).unwrap()[0];
         let outcome = CollisionOutcome::EnergyPickupRequested { node: 0 };
         assert_eq!(
-            adapter.commit(contact, &outcome, 12),
+            adapter.commit(cx, io, contact, &outcome, 12),
             Err(AdapterError::new("pickup_failed"))
         );
         assert_eq!(adapter.persistence.to_masks(), [0; 3]);
@@ -1900,7 +2007,7 @@ mod tests {
         adapter.generator.crew_loss = 0;
         adapter.generator.takeoff = false;
         assert_eq!(
-            adapter.commit(contact, &outcome, 12).unwrap(),
+            adapter.commit(cx, io, contact, &outcome, 12).unwrap(),
             SpecialPickupEffects::default()
         );
         assert_eq!(adapter.persistence.to_masks(), [0, 1, 0]);
@@ -1908,11 +2015,23 @@ mod tests {
 
     #[test]
     fn shot_retirement_has_explicit_no_lander_and_accepted_only_removal() {
+        let mut observer = uqm_engine::observe::Unobserved;
+        let io = &mut uqm_engine::observe::Io {
+            observer: &mut observer,
+        };
+        let mut owner = uqm_engine::Game::new();
+        let mut battle = uqm_engine::battle::Battle::new();
+        let cx = &mut uqm_engine::battle::Cx::new(
+            &mut battle,
+            &mut owner.world,
+            &mut owner.kernel,
+            uqm_engine::math::random,
+        );
         use super::super::generation::ScanType;
         for accepted in [false, true] {
             let mut adapter = effect_adapter(ScanType::Biological, Ok(accepted), true);
             let id = adapter.surface.borrow().generated[0].entity;
-            adapter.commit_retrieved_nodes(&[id]).unwrap();
+            adapter.commit_retrieved_nodes(cx, io, &[id]).unwrap();
             assert_eq!(adapter.surface.borrow().world.get(id).is_none(), accepted);
             assert_eq!(adapter.persistence.to_masks(), [0, 0, u32::from(accepted)]);
         }

@@ -88,7 +88,7 @@ pub fn share_surface(assembly: SurfaceAssembly) -> SharedSurface {
 }
 
 pub fn assemble_surface(
-    generator: &mut impl SurfaceGenerator,
+    generator: &mut (impl SurfaceGenerator + ?Sized),
     persistence: ScanPersistence,
     visuals: &mut impl SurfaceVisualPort,
     lander_masks: Vec<CollisionMask>,

@@ -1,6 +1,5 @@
 //! Retained contact capabilities mutate the supplied campaign, without a published owner.
 #![forbid(unsafe_code)]
-use std::cell::RefCell;
 use uqm_engine::species::ship;
 use uqm_engine::{
     battle::{Battle, Cx},

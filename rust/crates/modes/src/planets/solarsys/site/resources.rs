@@ -156,21 +156,16 @@ impl<'a, 'game, 'observer> Site<'a, 'game, 'observer> {
                         )
                     })
                 });
-                let game = std::cell::RefCell::new(game.reborrow());
-                let io = std::cell::RefCell::new(Io {
-                    observer: &mut *io.observer,
-                });
                 let mut generator =
                     crate::planet_side::generation_adapter::CffiSurfaceGenerator::for_orbit_scan(
-                        &game,
-                        &io,
                         system,
                         star,
                         body,
                         Some(report_context),
                     );
                 crate::planet_side::orbit_scan::generate_planet_side(
-                    &game,
+                    game,
+                    io,
                     &mut generator,
                     &frames,
                     persistence,

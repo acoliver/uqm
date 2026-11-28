@@ -51,9 +51,12 @@ where
 
     pub fn run(
         &mut self,
-        cx: &std::cell::RefCell<uqm_engine::battle::Cx<'_>>,
+        cx: &mut uqm_engine::battle::Cx<'_>,
+        io: &mut uqm_engine::observe::Io<'_>,
     ) -> Result<SessionOutcome, ControllerError> {
-        self.run_with_frame(|session, adapters, period| run_frame(cx, session, adapters, period))
+        self.run_with_frame(|session, adapters, period| {
+            run_frame(cx, io, session, adapters, period)
+        })
     }
 
     pub(crate) fn run_with_frame(
@@ -105,7 +108,11 @@ mod tests {
     }
     struct Graphics;
     impl PlanetSideGraphics for Graphics {
-        fn render(&mut self, _snapshot: &RenderSnapshot) -> Result<(), AdapterError> {
+        fn render(
+            &mut self,
+            _cx: &mut uqm_engine::battle::Cx<'_>,
+            _snapshot: &RenderSnapshot,
+        ) -> Result<(), AdapterError> {
             Ok(())
         }
     }
@@ -124,14 +131,22 @@ mod tests {
         fn now(&self) -> Tick {
             Tick(0)
         }
-        fn sleep_until(&mut self, _deadline: Tick) -> Result<(), AdapterError> {
+        fn sleep_until(
+            &mut self,
+            _io: &mut uqm_engine::observe::Io<'_>,
+            _deadline: Tick,
+        ) -> Result<(), AdapterError> {
             Ok(())
         }
     }
     #[derive(Default)]
     struct Ship(Vec<ShipDelta>);
     impl ShipStatusPort for Ship {
-        fn apply(&mut self, delta: &ShipDelta) -> Result<(), AdapterError> {
+        fn apply(
+            &mut self,
+            _cx: &mut uqm_engine::battle::Cx<'_>,
+            delta: &ShipDelta,
+        ) -> Result<(), AdapterError> {
             self.0.push(delta.clone());
             Ok(())
         }
@@ -167,14 +182,18 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn controller_runs_until_one_terminal_outcome() {
+        let mut observer = uqm_engine::observe::Unobserved;
+        let io = &mut uqm_engine::observe::Io {
+            observer: &mut observer,
+        };
         let mut owner = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let cx = &std::cell::RefCell::new(uqm_engine::battle::Cx::new(
+        let cx = &mut uqm_engine::battle::Cx::new(
             &mut battle,
             &mut owner.world,
             &mut owner.kernel,
             uqm_engine::math::random,
-        ));
+        );
 
         // Takeoff now runs through TakingOff + Return animation phases before
         // settling, so the budget must cover those extra frames.
@@ -185,7 +204,7 @@ mod tests {
         input[1].takeoff = true;
         let mut controller = PlanetSideController::new(session(), adapters(input), 1, budget);
         assert!(matches!(
-            controller.run(cx),
+            controller.run(cx, io),
             Ok(SessionOutcome::Returned(_))
         ));
         assert_eq!(controller.adapters.ship.0.len(), 1);
@@ -194,19 +213,23 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn controller_has_a_hard_frame_budget() {
+        let mut observer = uqm_engine::observe::Unobserved;
+        let io = &mut uqm_engine::observe::Io {
+            observer: &mut observer,
+        };
         let mut owner = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let cx = &std::cell::RefCell::new(uqm_engine::battle::Cx::new(
+        let cx = &mut uqm_engine::battle::Cx::new(
             &mut battle,
             &mut owner.world,
             &mut owner.kernel,
             uqm_engine::math::random,
-        ));
+        );
 
         let mut controller =
             PlanetSideController::new(session(), adapters(vec![FrameInput::default()]), 1, 1);
         assert_eq!(
-            controller.run(cx),
+            controller.run(cx, io),
             Err(ControllerError::FrameBudgetExceeded)
         );
     }
@@ -214,20 +237,24 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn prepared_input_preserves_simulation_frames_and_terminal_settlement() {
+        let mut observer = uqm_engine::observe::Unobserved;
+        let io = &mut uqm_engine::observe::Io {
+            observer: &mut observer,
+        };
         let mut owner = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let cx = &std::cell::RefCell::new(uqm_engine::battle::Cx::new(
+        let cx = &mut uqm_engine::battle::Cx::new(
             &mut battle,
             &mut owner.world,
             &mut owner.kernel,
             uqm_engine::math::random,
-        ));
+        );
         let budget = 3 + u32::from(super::super::lifecycle::LifecycleAnimation::takeoff_total());
         let mut input = vec![FrameInput::default(); budget as usize];
         input[1].takeoff = true;
         let mut direct = PlanetSideController::new(session(), adapters(input.clone()), 24, budget);
         let mut prepared = PlanetSideController::new(session(), adapters(input), 24, budget);
-        let expected = direct.run(cx);
+        let expected = direct.run(cx, io);
         let mut active_frames = 0;
         let actual = prepared.run_with_frame(|session, adapters, period| {
             let deadline = Tick(adapters.clock.now().0.wrapping_add(period));
@@ -237,7 +264,7 @@ mod tests {
             } else {
                 None
             };
-            super::super::runtime::run_frame_at(cx, session, adapters, deadline, input)
+            super::super::runtime::run_frame_at(cx, io, session, adapters, deadline, input)
         });
         assert_eq!(actual, expected);
         assert!(matches!(actual, Ok(SessionOutcome::Returned(_))));

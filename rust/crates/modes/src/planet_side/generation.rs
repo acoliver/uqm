@@ -183,6 +183,27 @@ pub trait SurfaceGenerator {
     ) -> Result<(), AdapterError>;
 }
 
+/// Lend the campaign and observer only while a selected-site operation runs.
+pub trait GenerationService {
+    fn with_generator<T>(
+        &mut self,
+        cx: &mut uqm_engine::battle::Cx<'_>,
+        io: &mut uqm_engine::observe::Io<'_>,
+        run: impl FnOnce(&mut dyn SurfaceGenerator) -> T,
+    ) -> T;
+}
+
+impl<G: SurfaceGenerator> GenerationService for G {
+    fn with_generator<T>(
+        &mut self,
+        _cx: &mut uqm_engine::battle::Cx<'_>,
+        _io: &mut uqm_engine::observe::Io<'_>,
+        run: impl FnOnce(&mut dyn SurfaceGenerator) -> T,
+    ) -> T {
+        run(self)
+    }
+}
+
 /// Mapping retained alongside runtime entities for deterministic persistence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GeneratedEntity {
@@ -201,7 +222,7 @@ pub enum GenerationError {
 /// Populate active entities in C parity order: biological, energy, mineral,
 /// with each category's node indices descending.
 pub fn populate_surface(
-    generator: &mut impl SurfaceGenerator,
+    generator: &mut (impl SurfaceGenerator + ?Sized),
     persistence: ScanPersistence,
     world: &mut SurfaceWorld,
 ) -> Result<Vec<GeneratedEntity>, AdapterError> {
@@ -263,7 +284,7 @@ pub fn populate_surface(
 
 /// Invoke special pickup behavior and persist the scan bit only when accepted.
 pub fn persist_pickup(
-    generator: &mut impl SurfaceGenerator,
+    generator: &mut (impl SurfaceGenerator + ?Sized),
     persistence: &mut ScanPersistence,
     generated: GeneratedEntity,
     effects: &mut super::special_effects::PickupContext,

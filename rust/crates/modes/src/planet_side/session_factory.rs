@@ -44,33 +44,34 @@ pub fn create_session(init: SessionInit) -> (PlanetSideSession, super::session::
 /// Capture flagship status and installed lander upgrades, then debit dispatched
 /// crew through the same typed ship-state writeback port used at settlement.
 pub(super) fn create_production_session<'a, 'game>(
-    ship: CffiShipStatus<'a, 'game>,
+    game: &'a mut uqm_engine::battle::Cx<'game>,
     landing: SurfacePoint,
     facing: u8,
 ) -> Result<
     (
         PlanetSideSession,
-        super::trip_debit::TripDebit<CffiShipStatus<'a, 'game>>,
+        super::trip_debit::TripDebit<'a, 'game, CffiShipStatus>,
     ),
     AdapterError,
 > {
-    let status = ship.snapshot();
+    let ship = CffiShipStatus;
+    let status = ship.snapshot(game);
     if status.landers == 0 {
         return Err(AdapterError::new("no_lander_available"));
     }
     let init = SessionInit {
         landing,
         facing,
-        storage_capacity: ship.storage_capacity(),
+        storage_capacity: ship.storage_capacity(game),
         ship_crew: status.crew_enlisted,
         current_ship_mass: status.total_element_mass,
-        upgrades: production_upgrades(ship.game.borrow().world),
+        upgrades: production_upgrades(game.world),
     };
     let (session, debit) = create_session(init);
     if session.lander.crew.get() == 0 {
         return Err(AdapterError::new("no_crew_available"));
     }
-    let debit = super::trip_debit::TripDebit::begin(ship, &debit)?;
+    let debit = super::trip_debit::TripDebit::begin(game, ship, &debit)?;
     Ok((session, debit))
 }
 

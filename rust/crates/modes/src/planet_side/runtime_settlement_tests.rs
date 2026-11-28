@@ -21,7 +21,11 @@ impl PlanetSideCollision for Collision {
 }
 struct Graphics(bool);
 impl PlanetSideGraphics for Graphics {
-    fn render(&mut self, _: &RenderSnapshot) -> Result<(), AdapterError> {
+    fn render(
+        &mut self,
+        _cx: &mut uqm_engine::battle::Cx<'_>,
+        _: &RenderSnapshot,
+    ) -> Result<(), AdapterError> {
         if self.0 {
             Err(AdapterError::new("final_render"))
         } else {
@@ -40,7 +44,11 @@ impl PlanetSideClock for Clock {
     fn now(&self) -> Tick {
         Tick(0)
     }
-    fn sleep_until(&mut self, _: Tick) -> Result<(), AdapterError> {
+    fn sleep_until(
+        &mut self,
+        _io: &mut uqm_engine::observe::Io<'_>,
+        _: Tick,
+    ) -> Result<(), AdapterError> {
         if self.0 {
             Err(AdapterError::new("final_sleep"))
         } else {
@@ -50,7 +58,11 @@ impl PlanetSideClock for Clock {
 }
 struct Ship(Rc<RefCell<Vec<ShipDelta>>>);
 impl ShipStatusPort for Ship {
-    fn apply(&mut self, delta: &ShipDelta) -> Result<(), AdapterError> {
+    fn apply(
+        &mut self,
+        _cx: &mut uqm_engine::battle::Cx<'_>,
+        delta: &ShipDelta,
+    ) -> Result<(), AdapterError> {
         self.0.borrow_mut().push(delta.clone());
         Ok(())
     }
@@ -59,14 +71,18 @@ impl ShipStatusPort for Ship {
 #[test]
 #[serial_test::serial]
 fn final_device_errors_cannot_refund_or_apply_a_terminal_delta_twice() {
+    let mut observer = uqm_engine::observe::Unobserved;
+    let io = &mut uqm_engine::observe::Io {
+        observer: &mut observer,
+    };
     let mut game = uqm_engine::Game::new();
     let mut battle = uqm_engine::battle::Battle::new();
-    let cx = RefCell::new(Cx::new(
+    let mut cx = Cx::new(
         &mut battle,
         &mut game.world,
         &mut game.kernel,
         uqm_engine::math::random,
-    ));
+    );
     for (destroyed, render_fails, sleep_fails, error) in [
         (false, false, true, "final_sleep"),
         (true, true, false, "final_render"),
@@ -77,7 +93,8 @@ fn final_device_errors_cannot_refund_or_apply_a_terminal_delta_twice() {
             crew: -12,
             ..Default::default()
         };
-        let ship = TripDebit::begin(Ship(changes.clone()), &debit).unwrap();
+        let mut debit_guard = TripDebit::begin(&mut cx, Ship(changes.clone()), &debit).unwrap();
+        let (cx, ship) = debit_guard.lend();
         let mut session = PlanetSideSession::new(
             LanderState::new(
                 SurfacePoint::default(),
@@ -102,20 +119,22 @@ fn final_device_errors_cannot_refund_or_apply_a_terminal_delta_twice() {
         for _ in 1..frames {
             session.animation.advance(frames);
         }
-        let mut adapters = RuntimeAdapters {
-            input: Input,
-            collision: Collision,
-            graphics: Graphics(render_fails),
-            audio: Audio,
-            clock: Clock(sleep_fails),
-            ship,
-        };
-        assert_eq!(
-            run_frame(&cx, &mut session, &mut adapters, 24),
-            Err(RuntimeError::Adapter(AdapterError::new(error)))
-        );
-        assert_eq!(session.phase, SessionPhase::Complete);
-        drop(adapters);
+        {
+            let mut adapters = RuntimeAdapters {
+                input: Input,
+                collision: Collision,
+                graphics: Graphics(render_fails),
+                audio: Audio,
+                clock: Clock(sleep_fails),
+                ship,
+            };
+            assert_eq!(
+                run_frame(cx, io, &mut session, &mut adapters, 24),
+                Err(RuntimeError::Adapter(AdapterError::new(error)))
+            );
+            assert_eq!(session.phase, SessionPhase::Complete);
+        }
+        drop(debit_guard);
         let expected = if destroyed {
             ShipDelta {
                 landers: -1,
