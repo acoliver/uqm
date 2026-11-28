@@ -532,9 +532,9 @@ mod tests {
             _scan: ScanType,
             _node: ScanNodeId,
             _effects: &mut crate::planet_side::special_effects::PickupContext,
-        ) -> Result<bool, AdapterError> {
+        ) -> Result<crate::planet_side::generation::PickupDisposition, AdapterError> {
             *self.pickups.borrow_mut() += 1;
-            Ok(true)
+            Ok(crate::planet_side::generation::PickupDisposition::Retrieve)
         }
     }
 

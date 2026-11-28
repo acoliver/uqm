@@ -598,9 +598,9 @@ mod tests {
             _scan: super::super::generation::ScanType,
             _node: super::super::generation::ScanNodeId,
             _effects: &mut crate::planet_side::special_effects::PickupContext,
-        ) -> Result<bool, AdapterError> {
+        ) -> Result<crate::planet_side::generation::PickupDisposition, AdapterError> {
             _effects.request_takeoff();
-            Ok(true)
+            Ok(crate::planet_side::generation::PickupDisposition::Retrieve)
         }
     }
 
@@ -637,8 +637,8 @@ mod tests {
             _scan: super::super::generation::ScanType,
             _node: super::super::generation::ScanNodeId,
             _effects: &mut crate::planet_side::special_effects::PickupContext,
-        ) -> Result<bool, AdapterError> {
-            Ok(true)
+        ) -> Result<crate::planet_side::generation::PickupDisposition, AdapterError> {
+            Ok(crate::planet_side::generation::PickupDisposition::Retrieve)
         }
     }
     struct Random {
@@ -871,11 +871,11 @@ mod tests {
             _: super::super::generation::ScanType,
             node: super::super::generation::ScanNodeId,
             _effects: &mut crate::planet_side::special_effects::PickupContext,
-        ) -> Result<bool, AdapterError> {
+        ) -> Result<crate::planet_side::generation::PickupDisposition, AdapterError> {
             self.files
                 .borrow_mut()
                 .remove_canned_node((1, 2, 1, node.get()));
-            Ok(true)
+            Ok(crate::planet_side::generation::PickupDisposition::Retrieve)
         }
         fn can_node(
             &mut self,
@@ -1769,13 +1769,15 @@ mod tests {
             _: super::super::generation::ScanType,
             _: super::super::generation::ScanNodeId,
             effects: &mut PickupContext,
-        ) -> Result<bool, AdapterError> {
+        ) -> Result<crate::planet_side::generation::PickupDisposition, AdapterError> {
             assert_eq!(matches!(effects, PickupContext::NoLander), self.no_lander);
             effects.kill_crew(self.crew_loss, 42);
             if self.takeoff {
                 effects.request_takeoff();
             }
-            self.result.clone()
+            self.result
+                .clone()
+                .map(crate::planet_side::generation::PickupDisposition::from_retrieved)
         }
     }
 
@@ -1830,42 +1832,45 @@ mod tests {
         use super::super::generation::{ScanNodeId, ScanType};
         for scan in [ScanType::Energy, ScanType::Biological] {
             for accepted in [false, true] {
-                let mut adapter = effect_adapter(scan, Ok(accepted), false);
-                let contact = adapter.contacts(&lander()).unwrap()[0];
-                let outcome = if scan == ScanType::Energy {
-                    CollisionOutcome::EnergyPickupRequested { node: 0 }
-                } else {
-                    CollisionOutcome::Cargo {
-                        pickup: CargoPickup::Collected {
-                            amount: 1,
-                            complete: true,
-                        },
-                        remove_node: true,
-                    }
-                };
-                assert_eq!(
-                    adapter.commit(contact, &outcome, 12).unwrap(),
-                    SpecialPickupEffects {
-                        crew_killed: 8,
-                        takeoff_requested: true
-                    }
-                );
-                assert_eq!(
-                    adapter
-                        .persistence
-                        .is_retrieved(scan, ScanNodeId::new(0).unwrap()),
-                    accepted
-                );
-                let surface = adapter.surface.borrow();
-                assert_eq!(
-                    surface.world.get(contact.entity.unwrap()).is_none(),
-                    accepted
-                );
-                assert_eq!(
-                    surface.masks.entity_mask(contact.entity.unwrap()).is_none(),
-                    accepted
-                );
-                assert_eq!(surface.generated.is_empty(), accepted);
+                for takeoff in [false, true] {
+                    let mut adapter = effect_adapter(scan, Ok(accepted), false);
+                    adapter.generator.takeoff = takeoff;
+                    let contact = adapter.contacts(&lander()).unwrap()[0];
+                    let outcome = if scan == ScanType::Energy {
+                        CollisionOutcome::EnergyPickupRequested { node: 0 }
+                    } else {
+                        CollisionOutcome::Cargo {
+                            pickup: CargoPickup::Collected {
+                                amount: 1,
+                                complete: true,
+                            },
+                            remove_node: true,
+                        }
+                    };
+                    assert_eq!(
+                        adapter.commit(contact, &outcome, 12).unwrap(),
+                        SpecialPickupEffects {
+                            crew_killed: 8,
+                            takeoff_requested: takeoff
+                        }
+                    );
+                    assert_eq!(
+                        adapter
+                            .persistence
+                            .is_retrieved(scan, ScanNodeId::new(0).unwrap()),
+                        accepted
+                    );
+                    let surface = adapter.surface.borrow();
+                    assert_eq!(
+                        surface.world.get(contact.entity.unwrap()).is_none(),
+                        accepted
+                    );
+                    assert_eq!(
+                        surface.masks.entity_mask(contact.entity.unwrap()).is_none(),
+                        accepted
+                    );
+                    assert_eq!(surface.generated.is_empty(), accepted);
+                }
             }
         }
     }

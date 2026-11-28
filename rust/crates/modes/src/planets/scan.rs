@@ -72,13 +72,13 @@ pub fn pickup(
     node: u16,
     scan: u8,
     host: &mut crate::planets::solarsys::site::Site<'_, '_, '_>,
-) -> bool {
-    match scan {
+) -> crate::planet_side::generation::PickupDisposition {
+    crate::planet_side::generation::PickupDisposition::from_retrieved(match scan {
         0 => generator.pickup_minerals(system, body, node, host),
         1 => generator.pickup_energy(system, body, node, host),
         2 => generator.pickup_life(system, body, node, host),
         _ => panic!("invalid scan type {scan}"),
-    }
+    })
 }
 
 pub(crate) fn is_node_retrieved(info: &PlanetInfo, scan: u8, node: u8) -> bool {
@@ -152,14 +152,16 @@ mod tests {
     }
 
     #[test]
-    fn scan_generation_dispatches_sol_body_and_scan_kind_without_gameplay_draws() {
+    fn scan_generation_dispatches_sol_body_and_scan_kind() {
         use crate::planets::generate::testing::{with_empty, NoEffects};
         with_empty(|system| {
             system.sun.num_planets = 9;
             system.planets[2].num_planets = 2;
             let body = Body::Moon { planet: 2, moon: 1 };
             let mut info = NodeInfo::default();
-            let generator = crate::planets::generate::generator(1);
+            let generator = crate::planets::generate::generator(
+                crate::planets::generate::identities::SOL_DEFINED,
+            );
             assert_eq!(
                 generate(generator, system, body, u16::MAX, 1, &mut info, &NoEffects),
                 1

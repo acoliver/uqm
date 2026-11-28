@@ -3,13 +3,13 @@
 use super::Harness;
 use uqm_engine::state::game_state_keys::get_game_state;
 use uqm_modes::battle::gendef::*;
+use uqm_modes::planets::generate::generator;
 use uqm_modes::planets::generate::surface::BIOLOGICAL_SCAN;
 use uqm_modes::planets::generate::Generator::Myc as GENERATE_MYCON_FUNCTIONS;
 use uqm_modes::planets::generate::Generator::Sam as GENERATE_SAMATRA_FUNCTIONS;
 use uqm_modes::planets::generate::Generator::Spa as GENERATE_SPATHI_FUNCTIONS;
 use uqm_modes::planets::generate::Generator::Utw as GENERATE_UTWIG_FUNCTIONS;
 use uqm_modes::planets::generate::Generator::Vux as GENERATE_VUX_FUNCTIONS;
-use uqm_modes::planets::generate::{generator, Generator};
 
 pub fn check() {
     for (indexes, table, _overrides) in [

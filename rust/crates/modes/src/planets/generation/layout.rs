@@ -31,144 +31,32 @@ impl Generator {
     }
 
     fn layout_ordinary(&self, system: &mut SolarSys<'_>) -> bool {
-        match self {
-            Self::Colony => {
-                system.layout(|rng, _table, size, color, planets| {
-                    colony::generate_planets(rng, size, color, planets)
-                });
-                true
-            }
-            Self::Yehat => {
-                system.layout(|rng, table, size, color, planets| {
-                    yehat::generate_planets(rng, table, size, color, planets)
-                });
-                true
-            }
-            Self::Utw => {
-                let star = system.star_index();
-                system.layout(|rng, table, size, color, planets| {
-                    utw::generate_planets(rng, table, size, color, planets, star)
-                });
-                true
-            }
-            Self::Pet => {
-                system.layout(|rng, table, size, color, planets| {
-                    pet::generate_planets(rng, table, size, color, planets)
-                });
-                true
-            }
-            Self::Dru => {
-                system.layout(|rng, table, size, color, planets| {
-                    dru::generate_planets(rng, table, size, color, planets)
-                });
-                true
-            }
-            Self::Syreen => {
-                system.layout(|rng, table, size, color, planets| {
-                    syreen::generate_planets(rng, table, size, color, planets)
-                });
-                true
-            }
-            Self::Andro => {
-                system.layout(|rng, table, size, color, planets| {
-                    andro::generate_planets(rng, table, size, color, planets)
-                });
-                true
-            }
-            Self::Thrad => {
-                let star = system.star_index();
-                system.layout(|rng, table, size, color, planets| {
-                    thrad::generate_planets(rng, table, size, color, planets, star)
-                });
-                true
-            }
-            Self::Orz => {
-                let star = system.star_index();
-                system.layout(|rng, table, size, color, planets| {
-                    orz::generate_planets(rng, table, size, color, planets, star)
-                });
-                true
-            }
-            Self::Myc => {
-                system.layout(|rng, table, size, color, planets| {
-                    myc::generate_planets(rng, table, size, color, planets)
-                });
-                true
-            }
-            Self::Ilw => {
-                system.layout(|rng, table, size, color, planets| {
-                    ilw::generate_planets(rng, table, size, color, planets)
-                });
-                true
-            }
-            Self::Sup => {
-                system.layout(|rng, table, size, color, planets| {
-                    sup::generate_planets(rng, table, size, color, planets)
-                });
-                true
-            }
-            Self::Slylandro => {
-                system.layout(|rng, table, size, color, planets| {
-                    slylandro::generate_planets(rng, table, size, color, planets)
-                });
-                true
-            }
-            Self::Rainbow => {
-                system.layout(|rng, table, size, color, planets| {
-                    rainbow::generate_planets(rng, table, size, color, planets)
-                });
-                true
-            }
-            Self::Pku => {
-                system.layout(|rng, table, size, color, planets| {
-                    pku::generate_planets(rng, table, size, color, planets)
-                });
-                true
-            }
-            Self::Sam => {
-                system.layout(|rng, table, size, color, planets| {
-                    sam::generate_planets(rng, table, size, color, planets)
-                });
-                true
-            }
-            Self::Vux => {
-                let star = system.star_index();
-                system.layout(|rng, table, size, color, planets| {
-                    vux::generate_planets(rng, table, size, color, star, planets)
-                });
-                true
-            }
-            Self::Burv => {
-                system.layout(|rng, table, size, color, planets| {
-                    burv::generate_planets(rng, table, size, color, planets)
-                });
-                true
-            }
-            Self::Shof => {
-                system.layout(|rng, _table, size, color, planets| {
-                    shof::generate_planets(rng, size, color, planets)
-                });
-                true
-            }
-            Self::Zoq => {
-                system.layout(|rng, table, size, color, planets| {
-                    zoq::generate_planets(rng, table, size, color, planets)
-                });
-                true
-            }
-            Self::Trap => {
-                system.layout(|rng, table, size, color, planets| {
-                    trap::generate_planets(rng, table, size, color, planets)
-                });
-                true
-            }
-            _ => {
-                system.layout(|rng, table, size, color, planets| {
-                    default::generate_planets(rng, table, size, color, planets)
-                });
-                true
-            }
-        }
+        let star = system.star_index();
+        system.layout(|rng, table, size, color, planets| match self {
+            Self::Colony => colony::generate_planets(rng, size, color, planets),
+            Self::Yehat => yehat::generate_planets(rng, table, size, color, planets),
+            Self::Utw => utw::generate_planets(rng, table, size, color, planets, star),
+            Self::Pet => pet::generate_planets(rng, table, size, color, planets),
+            Self::Dru => dru::generate_planets(rng, table, size, color, planets),
+            Self::Syreen => syreen::generate_planets(rng, table, size, color, planets),
+            Self::Andro => andro::generate_planets(rng, table, size, color, planets),
+            Self::Thrad => thrad::generate_planets(rng, table, size, color, planets, star),
+            Self::Orz => orz::generate_planets(rng, table, size, color, planets, star),
+            Self::Myc => myc::generate_planets(rng, table, size, color, planets),
+            Self::Ilw => ilw::generate_planets(rng, table, size, color, planets),
+            Self::Sup => sup::generate_planets(rng, table, size, color, planets),
+            Self::Slylandro => slylandro::generate_planets(rng, table, size, color, planets),
+            Self::Rainbow => rainbow::generate_planets(rng, table, size, color, planets),
+            Self::Pku => pku::generate_planets(rng, table, size, color, planets),
+            Self::Sam => sam::generate_planets(rng, table, size, color, planets),
+            Self::Vux => vux::generate_planets(rng, table, size, color, star, planets),
+            Self::Burv => burv::generate_planets(rng, table, size, color, planets),
+            Self::Shof => shof::generate_planets(rng, size, color, planets),
+            Self::Zoq => zoq::generate_planets(rng, table, size, color, planets),
+            Self::Trap => trap::generate_planets(rng, table, size, color, planets),
+            _ => default::generate_planets(rng, table, size, color, planets),
+        });
+        true
     }
 
     pub fn generate_moons(&self, system: &mut SolarSys<'_>, planet: u8, _host: &dyn Story) -> bool {

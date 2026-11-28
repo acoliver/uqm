@@ -39,7 +39,7 @@ impl SurfaceGenerator for Generator {
         _: ScanType,
         _: ScanNodeId,
         _: &mut PickupContext,
-    ) -> Result<bool, AdapterError> {
+    ) -> Result<crate::planet_side::generation::PickupDisposition, AdapterError> {
         panic!("scan display must not pick up nodes")
     }
     fn can_node(&mut self, _: ScanNodeId, _: SurfacePoint, _: u16) -> Result<(), AdapterError> {

@@ -12,7 +12,7 @@ use uqm_engine::{battle::Cx, observe::Io, StoryKey};
 
 use super::creatures::{CreatureCatalog, CreatureKind};
 use super::generation::GeneratedNodeKind;
-use super::generation::{GeneratedNode, SurfaceGenerator};
+use super::generation::{GeneratedNode, PickupDisposition, SurfaceGenerator};
 use super::generation::{ScanNodeId, ScanType};
 use super::model::SurfacePoint;
 use super::runtime::AdapterError;
@@ -145,7 +145,12 @@ impl<'a, 'game, 'observer, 'tables> CffiSurfaceGenerator<'a, 'game, 'observer, '
         })
     }
 
-    fn pickup_node(&mut self, scan_type: ScanType, node: u16, effects: &mut PickupContext) -> bool {
+    fn pickup_node(
+        &mut self,
+        scan_type: ScanType,
+        node: u16,
+        effects: &mut PickupContext,
+    ) -> PickupDisposition {
         let mut game = self.game.borrow_mut();
         let mut io = self.io.borrow_mut();
         let mut site = Site::new(
@@ -171,8 +176,8 @@ impl<'a, 'game, 'observer, 'tables> CffiSurfaceGenerator<'a, 'game, 'observer, '
         &mut self,
         scan: ScanType,
         node: ScanNodeId,
-        callback: impl FnOnce(&mut Self) -> bool,
-    ) -> Result<bool, AdapterError> {
+        callback: impl FnOnce(&mut Self) -> PickupDisposition,
+    ) -> Result<PickupDisposition, AdapterError> {
         {
             // A pickup callback may present a discovery report, and the native
             // report helpers were written for the retired lander loop's ambient
@@ -189,7 +194,7 @@ impl<'a, 'game, 'observer, 'tables> CffiSurfaceGenerator<'a, 'game, 'observer, '
                 "surface_generator_pickup_batch",
                 || callback(self),
             )?;
-            if retrieved {
+            if retrieved.is_retrieved() {
                 crate::planets::scan::set_node_retrieved(
                     &mut self.system.info.planet_info,
                     scan as u8,
@@ -308,7 +313,7 @@ impl SurfaceGenerator for CffiSurfaceGenerator<'_, '_, '_, '_> {
         scan: ScanType,
         node: ScanNodeId,
         effects: &mut PickupContext,
-    ) -> Result<bool, AdapterError> {
+    ) -> Result<PickupDisposition, AdapterError> {
         {
             self.pickup_with(scan, node, |this| {
                 this.pickup_node(scan, u16::from(node.get()), effects)
@@ -431,9 +436,10 @@ mod tests {
                             generator.game.borrow().world.data.flagship.crew_enlisted,
                             23
                         );
-                        true
+                        PickupDisposition::Retrieve
                     })
-                    .unwrap());
+                    .unwrap()
+                    .is_retrieved());
                 assert_eq!(
                     generator.system.info.planet_info.scan_retrieve_mask[scan as usize],
                     1 << index
@@ -447,8 +453,11 @@ mod tests {
                 .world
                 .set_story_state(StoryKey::PLANETARY_CHANGE, 0);
             assert!(!generator
-                .pickup_with(ScanType::Energy, ScanNodeId::new(1).unwrap(), |_| false)
-                .unwrap());
+                .pickup_with(ScanType::Energy, ScanNodeId::new(1).unwrap(), |_| {
+                    PickupDisposition::Retain
+                })
+                .unwrap()
+                .is_retrieved());
             assert_eq!(generator.system.info.planet_info.scan_retrieve_mask[1], 1);
             assert_eq!(
                 game.borrow().world.story_state(StoryKey::PLANETARY_CHANGE),
