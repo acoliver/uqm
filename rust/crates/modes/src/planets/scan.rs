@@ -159,11 +159,12 @@ mod tests {
             system.planets[2].num_planets = 2;
             let body = Body::Moon { planet: 2, moon: 1 };
             let mut info = NodeInfo::default();
+            let story = uqm_engine::world::story::StoryState::new();
             let generator = crate::planets::generate::generator(
                 crate::planets::generate::identities::SOL_DEFINED,
             );
             assert_eq!(
-                generate(generator, system, body, u16::MAX, 1, &mut info, &NoEffects),
+                generate(generator, system, body, u16::MAX, 1, &mut info, &story),
                 1
             );
             assert_eq!(
@@ -183,6 +184,68 @@ mod tests {
                 0
             );
         });
+    }
+
+    #[test]
+    fn sol_energy_scan_borrows_story_without_effects_or_random_draws() {
+        use crate::planets::generate::{
+            consts::{MAP_HEIGHT, MAP_WIDTH},
+            special::Story,
+            testing::{with_empty, NoEffects},
+            Generator,
+        };
+        use uqm_engine::{world::story::StoryState, StoryKey};
+
+        for moonbase_destroyed in [0, 1] {
+            for found_pluto_spathi in [0, 1] {
+                let mut story = StoryState::new();
+                story.set_flag(StoryKey::MOONBASE_DESTROYED, moonbase_destroyed);
+                story.set_flag(StoryKey::FOUND_PLUTO_SPATHI, found_pluto_spathi);
+                let before = *story.as_bytes();
+                with_empty(|system| {
+                    let seed = system.rng.seed();
+                    let story_view: &dyn Story = &story;
+                    for (body, taken, location) in [
+                        (
+                            Body::Moon { planet: 2, moon: 1 },
+                            moonbase_destroyed,
+                            (MAP_WIDTH * 3 / 4, MAP_HEIGHT / 4),
+                        ),
+                        (Body::Planet(8), found_pluto_spathi, (20, MAP_HEIGHT - 8)),
+                    ] {
+                        let mut info = NodeInfo::default();
+                        let count = generate(
+                            &Generator::Sol,
+                            system,
+                            body,
+                            u16::MAX,
+                            1,
+                            &mut info,
+                            story_view,
+                        );
+                        assert_eq!(count, u16::from(taken == 0));
+                        if taken == 0 {
+                            assert_eq!(info.loc_pt.x, location.0 as i16);
+                            assert_eq!(info.loc_pt.y, location.1 as i16);
+                        }
+                    }
+                    assert_eq!(
+                        generate(
+                            &Generator::Sol,
+                            system,
+                            Body::Planet(0),
+                            u16::MAX,
+                            1,
+                            &mut NodeInfo::default(),
+                            &NoEffects
+                        ),
+                        0
+                    );
+                    assert_eq!(system.rng.seed(), seed);
+                });
+                assert_eq!(story.as_bytes(), &before);
+            }
+        }
     }
 
     #[test]
