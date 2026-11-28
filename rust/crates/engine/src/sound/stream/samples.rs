@@ -125,3 +125,18 @@ pub(super) fn check_generation(source: &SoundSource, generation: u64) -> AudioRe
         Err(AudioError::EndOfStream)
     }
 }
+
+pub(super) fn prepare_source(sample: &Arc<Mutex<SoundSample>>, index: usize) -> AudioResult<u64> {
+    let mut source = get_source(index)?;
+    if source
+        .sample
+        .as_ref()
+        .is_some_and(|active| Arc::ptr_eq(active, sample))
+    {
+        // Restarting this cursor must flush its output without retiring its decoder.
+        source.sample = None;
+    }
+    drop(source);
+    stop_stream(index)?;
+    Ok(get_source(index)?.generation)
+}

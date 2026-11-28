@@ -26,8 +26,8 @@ ogg = "0.9"
 xbrz-rs = "0.1.0"
 regex = "1" # @plan PLAN-20260314-FILE-IO.P07 @requirement REQ-FIO-DIRLIST-REGEX
 zip = { version = "9", default-features = false, features = ["deflate"] } # UQM packages use stored/deflate entries.
-crc32fast = "1.4"
-crossbeam-queue = "=0.3.12" # @plan PLAN-20260314-FILE-IO.P09 @requirement REQ-FIO-ARCHIVE-MOUNT
+crc32fast = "1.4" # @plan PLAN-20260314-FILE-IO.P09 @requirement REQ-FIO-ARCHIVE-MOUNT
+crossbeam-queue = "=0.3.12"
 fast_image_resize = { version = "5.0", features = ["only_u8x4"] }
 tempfile = { version = "3", optional = true }
 

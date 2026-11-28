@@ -94,8 +94,7 @@ pub fn play_stream_with_offset_override(
     }
     assert_sample_session(&sample_arc.lock());
     // Stop any existing stream on this source
-    stop_stream(source_index)?;
-    let generation = get_source(source_index)?.generation;
+    let generation = samples::prepare_source(&sample_arc, source_index)?;
 
     samples::start(&sample_arc)?;
 
@@ -307,7 +306,7 @@ pub fn seek_stream(source_index: usize, pos_ms: u32) -> AudioResult<()> {
         decoder.frequency(),
         pcm_pos
     );
-    let _ = decoder.seek(pcm_pos as u32);
+    decoder.seek(pcm_pos as u32)?;
     let looping = sample.looping;
 
     // Phase 2: Drop both locks before calling play_stream

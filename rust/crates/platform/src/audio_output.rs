@@ -126,7 +126,8 @@ fn open(
                 }
                 stats.record(output.len(), start.elapsed());
             },
-            move |_err| {
+            move |error| {
+                eprintln!("[mixer_pump] audio stream error: {error}");
                 device_failed.store(true, Ordering::Release);
             },
             None,

@@ -1088,3 +1088,27 @@ fn a_mixer_test_waits_while_a_stream_test_is_playing_on_the_pool() {
         "the mixer test heard a source it did not play"
     );
 }
+
+#[test]
+fn seeking_a_per_play_cursor_preserves_its_decoder_until_an_explicit_stop() {
+    let _guard = lock_test();
+    let decoder = ScriptedDecoder::new(chunks(100));
+    let seeks = decoder.seeks.clone();
+    let sample = create_stream_cursor(Box::new(decoder), TEST_SOURCE).unwrap();
+    play_stream(sample.clone(), TEST_SOURCE, false, true, true).unwrap();
+    seeks.lock().clear();
+    seek_stream(TEST_SOURCE, 500).unwrap();
+    assert_eq!(*seeks.lock(), [22050]);
+    assert!(sample.lock().decoder.is_some());
+    assert!(sample.lock().release_on_stop);
+    assert!(playing_stream(TEST_SOURCE));
+    stop_stream(TEST_SOURCE).unwrap();
+    assert!(sample.lock().decoder.is_none());
+    assert!(sample.lock().buffers.is_empty());
+    let mut cursor = get_source(TEST_SOURCE)
+        .unwrap()
+        .spare_stream
+        .take()
+        .unwrap();
+    destroy_sound_sample(&mut cursor).unwrap();
+}

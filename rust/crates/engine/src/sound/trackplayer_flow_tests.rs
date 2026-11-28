@@ -1031,3 +1031,16 @@ fn a_page_callback_can_stop_playback_without_the_start_resurrecting_it() {
     assert!(session().track.lock_arc().chunks.is_empty());
     assert!(session().track.lock_arc().pending_tags.is_empty());
 }
+
+#[test]
+fn the_speech_facade_surfaces_a_restart_that_has_no_decoder() {
+    let _engine = engine();
+    splice_two_pages(None);
+    session().track.lock_arc().chunks[0].decoder = None;
+    let failure = std::panic::catch_unwind(crate::sound::heart_ffi::play_track);
+    let panic = failure.expect_err("the facade cannot discard a failed restart");
+    assert!(panic
+        .downcast_ref::<String>()
+        .unwrap()
+        .contains("invalid decoder"));
+}

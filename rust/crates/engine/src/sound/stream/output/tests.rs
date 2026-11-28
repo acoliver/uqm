@@ -109,3 +109,76 @@ fn native_output_does_not_acquire_engine_source_buffer_or_track_locks() {
     );
     cleanup(handle, buffer_handle);
 }
+
+#[test]
+fn canceled_native_pcm_cannot_complete_a_replacement_queue() {
+    let _guard = ENGINE_TEST_LOCK.lock();
+    for consume_old in [false, true] {
+        let (handle, buffer) = setup(0x170102, 44100);
+        let (controls, mut pump) = MixerPump::prepare(&[handle]);
+        MixerPump::attach(&[handle], controls);
+        source::mixer_source_rewind(handle).unwrap();
+        source::mixer_source_play(handle).unwrap();
+        if consume_old {
+            pump.fill(&mut [0.0; 2048]);
+        }
+        source::mixer_source_stop(handle).unwrap();
+        source::mixer_set_buffer(handle, Some(buffer)).unwrap();
+        source::mixer_source_play(handle).unwrap();
+        pump.fill(&mut [0.0; 2]);
+        let status = source::mixer_source_status(handle).unwrap();
+        assert_eq!(
+            status.processed, 0,
+            "old callback acknowledgement must not retire new PCM"
+        );
+        assert_eq!(status.queued, 1);
+        assert_eq!(status.state, mixer::SourceState::Playing);
+        cleanup(handle, buffer);
+    }
+}
+
+#[test]
+fn measure_active_mixer_callback_overruns_without_wall_clock_completion() {
+    use std::time::{Duration, Instant};
+    let _guard = ENGINE_TEST_LOCK.lock();
+    let (handle, buffer) = setup(0x170202, 44100);
+    source::mixer_source_stop(handle).unwrap();
+    buffer::mixer_buffer_data(
+        buffer,
+        0x170202,
+        &vec![17; 44100 * 4],
+        44100,
+        44100,
+        mixer::MixerFormat::Stereo16,
+    )
+    .unwrap();
+    source::mixer_set_buffer(handle, Some(buffer)).unwrap();
+    let (controls, mut pump) = MixerPump::prepare(&[handle]);
+    MixerPump::attach(&[handle], controls);
+    source::mixer_source_rewind(handle).unwrap();
+    source::mixer_source_play(handle).unwrap();
+    let mut elapsed = [Duration::ZERO; 64];
+    let mut output = [0.0; 512];
+    let budget = Duration::from_secs_f64(output.len() as f64 / 88200.0);
+    for elapsed in &mut elapsed {
+        let started = Instant::now();
+        pump.fill(&mut output);
+        *elapsed = started.elapsed();
+        assert!(output.iter().all(|sample| *sample != 0.0));
+    }
+    elapsed.sort();
+    let overruns = elapsed.iter().filter(|cost| **cost > budget).count();
+    eprintln!(
+        "U05 callback samples=512 calls=64 median_ns={} p95_ns={} overruns={} budget_ns={}",
+        elapsed[32].as_nanos(),
+        elapsed[60].as_nanos(),
+        overruns,
+        budget.as_nanos()
+    );
+    assert_eq!(
+        source::mixer_source_status(handle).unwrap().processed,
+        0,
+        "measured wall time must not complete the remaining PCM"
+    );
+    cleanup(handle, buffer);
+}
