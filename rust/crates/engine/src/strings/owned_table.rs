@@ -1,7 +1,10 @@
 //! Owned string tables: text (`STRTAB`) and binary (`BINTAB`) entries shared
 //! by their owners and the entry views they hand out.
 
-use std::{ffi::CStr, rc::Rc};
+use std::{
+    ffi::{CStr, CString},
+    rc::Rc,
+};
 
 /// A table entry a game record names: which table (its identity, never
 /// dereferenced) and which entry is current (C: a `STRING` pointer).
@@ -32,7 +35,7 @@ impl EntryRef {
 }
 
 struct TextData {
-    strings: Vec<Vec<u8>>,
+    strings: Vec<Option<CString>>,
     counts: Vec<u16>,
 }
 
@@ -111,13 +114,8 @@ impl TextEntry {
 }
 
 impl LoadedTextTable {
-    pub fn new(strings: Vec<std::ffi::CString>) -> Self {
-        Self::from_strings(
-            strings
-                .into_iter()
-                .map(|text| text.into_bytes_with_nul())
-                .collect(),
-        )
+    pub fn new(strings: Vec<CString>) -> Self {
+        Self::from_entries(strings.into_iter().map(Some).collect())
     }
 
     pub fn entry(&self, index: u16) -> Option<TextEntry> {
@@ -146,14 +144,29 @@ impl LoadedTextTable {
     }
 
     pub(super) fn from_strings(strings: Vec<Vec<u8>>) -> Self {
+        Self::from_entries(
+            strings
+                .into_iter()
+                .map(|text| {
+                    (!text.is_empty()).then(|| {
+                        CStr::from_bytes_until_nul(&text)
+                            .unwrap_or_else(|error| {
+                                panic!("loaded text is not terminated: {error}")
+                            })
+                            .to_owned()
+                    })
+                })
+                .collect(),
+        )
+    }
+
+    fn from_entries(strings: Vec<Option<CString>>) -> Self {
         let counts = strings
             .iter()
             .map(|text| {
-                if !text.is_empty() {
-                    CStr::from_bytes_until_nul(text)
-                        .unwrap_or_else(|error| panic!("loaded text is not terminated: {error}"));
-                }
-                super::unicode::count_utf8_bytes(text) as u16
+                text.as_ref().map_or(0, |text| {
+                    super::unicode::count_utf8_bytes(text.to_bytes()) as u16
+                })
             })
             .collect();
         Self(Rc::new(TextData { strings, counts }))
@@ -173,11 +186,7 @@ impl LoadedTextTable {
     }
 
     pub fn text(&self, index: usize) -> Option<&CStr> {
-        let text = &self.0.strings[index];
-        (!text.is_empty()).then(|| {
-            CStr::from_bytes_until_nul(text)
-                .unwrap_or_else(|error| panic!("validated text lost its terminator: {error}"))
-        })
+        self.0.strings[index].as_deref()
     }
 
     pub fn label(&self, index: u16) -> (&CStr, u16) {
@@ -197,6 +206,20 @@ impl LoadedTextTable {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn legacy_constructed_byte_labels_keep_their_decoder_contract() {
+        let table = LoadedTextTable::from_strings(vec![
+            vec![0xed, 0xa0, 0x80, 0],
+            vec![0xf7, 0xbf, 0xbf, 0xbf, 0],
+            vec![b'a', 0, 0xff, 0],
+        ]);
+        assert_eq!(table.label(0).1, 1);
+        assert_eq!(table.label(1).1, 1);
+        assert_eq!(table.label(2), (c"a", 1));
+        assert_eq!(table.text(0).unwrap().to_bytes(), [0xed, 0xa0, 0x80]);
+        assert_eq!(table.text(1).unwrap().to_bytes(), [0xf7, 0xbf, 0xbf, 0xbf]);
+    }
 
     #[test]
     fn text_views_use_entry_bounds_and_preserve_embedded_terminators() {
