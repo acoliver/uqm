@@ -1,0 +1,84 @@
+use crate::sound::{
+    decoder::Decoder, mixer::buffer as mixer_buffer, session::state as session, types::*,
+};
+use parking_lot::Mutex;
+use std::sync::Arc;
+
+// =============================================================================
+// Sample Lifecycle (spec §3.1.3)
+// =============================================================================
+
+/// Create a new sound sample with the given decoder and buffer count.
+///
+/// # Arguments
+/// * `decoder` - Optional decoder for the audio data.
+/// * `num_buffers` - Number of mixer buffers to allocate.
+/// * `callbacks` - Optional stream callbacks.
+// @plan PLAN-20260225-AUDIO-HEART.P08
+// @requirement REQ-STREAM-SAMPLE-01..05
+pub fn create_sound_sample(
+    decoder: Option<Box<dyn Decoder>>,
+    num_buffers: u32,
+    callbacks: Option<Box<dyn StreamCallbacks + Send>>,
+) -> AudioResult<SoundSample> {
+    let buffers = mixer_buffer::mixer_gen_buffers(num_buffers)?;
+    let buffer_tags: Vec<Option<SoundTag>> = (0..num_buffers as usize).map(|_| None).collect();
+    Ok(SoundSample {
+        decoder,
+        length: 0.0,
+        buffers,
+        storage: Some(session().mixer_buffers.clone()),
+        num_buffers,
+        buffer_tags,
+        offset: 0,
+        looping: false,
+        data: None,
+        callbacks,
+    })
+}
+
+/// Destroy a sound sample, releasing all mixer buffers.
+pub fn destroy_sound_sample(sample: &mut SoundSample) -> AudioResult<()> {
+    if let Some(storage) = sample.storage.take() {
+        mixer_buffer::delete_buffers_from(&storage, &sample.buffers)?;
+    }
+    sample.buffers.clear();
+    sample.num_buffers = 0;
+    sample.buffer_tags.clear();
+    sample.callbacks = None;
+    Ok(())
+}
+
+pub(in crate::sound) fn assert_sample_session(sample: &SoundSample) {
+    assert!(
+        sample.buffers.is_empty()
+            || sample
+                .storage
+                .as_ref()
+                .is_some_and(|storage| Arc::ptr_eq(storage, &session().mixer_buffers)),
+        "sample belongs to a retired audio session"
+    );
+}
+
+/// Attach opaque user data to a sample.
+pub fn set_sound_sample_data(sample: &mut SoundSample, data: Box<dyn std::any::Any + Send>) {
+    sample.data = Some(data);
+}
+
+/// Get a reference to the sample's opaque user data.
+pub fn get_sound_sample_data(sample: &SoundSample) -> Option<&(dyn std::any::Any + Send)> {
+    sample.data.as_deref()
+}
+
+/// Replace the callbacks on a sample.
+pub fn set_sound_sample_callbacks(
+    sample: &mut SoundSample,
+    callbacks: Option<Box<dyn StreamCallbacks + Send>>,
+) {
+    sample.callbacks = callbacks;
+}
+
+/// Get a reference to the sample's decoder.
+pub fn get_sound_sample_decoder(sample: &SoundSample) -> Option<&dyn Decoder> {
+    sample.decoder.as_deref()
+}
