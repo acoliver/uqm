@@ -137,6 +137,8 @@ fn check_contact(index: u8, body: Body, race: u8, flags: u32, interrupt: u16) {
         let group = groups.get_mut(id);
         group.group_id = 7;
         group.race_id = ship::PKUNK_SHIP;
+        // Group saving removes departed groups before recording the live queue.
+        group.in_system = 1;
         group.sys_loc = 2;
         group.dest_loc = 3;
         groups.put(id);
