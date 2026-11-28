@@ -266,6 +266,11 @@ fn missing_brainbox_dispatch() -> (SisState, SisState, SisState, PlanetSideSnaps
             observer: &mut observer,
         },
     );
+    assert!(
+        runtime.input().callback().is_none(),
+        "orbit callback retired; route={:?}",
+        observer.route
+    );
     let after = cx.world.data.flagship;
     assert_eq!(observer.admissions, 1, "route={:?}", observer.route);
     assert_eq!(

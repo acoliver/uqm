@@ -372,14 +372,15 @@ pub(crate) mod live {
                 }
             }
             1 => {
-                let old = runtime.input().replace_callback(None);
+                let callback =
+                    crate::planets::callback_scope::CallbackScope::suspend(runtime.input());
                 let dimensions = cx.screen_dimensions();
                 crate::ui::sis::repair_sis_border(cx.kernel, dimensions);
                 let autopilot = star_map(cx, io);
                 if cx.world.activity() & CHECK_ABORT != 0 {
                     return 0;
                 }
-                runtime.input().replace_callback(old);
+                drop(callback);
                 if autopilot == 0 {
                     draw_display(cx, planet, scan, FULL);
                 } else {
@@ -435,7 +436,8 @@ pub(crate) mod live {
         crate::ui::menu::draw_menu_state(cx.kernel, cx.world, dimensions, 0, 0);
         crate::ui::sis::set_menu_flash(cx.kernel, dimensions, false);
         input.set_menu_sounds(15, 16);
-        let old = runtime.input().replace_callback(Some(hook));
+        let callback =
+            crate::planets::callback_scope::CallbackScope::install(runtime.input(), hook);
         io.observer.checkpoint(&CheckpointView::PlanetMenu(1));
         solar.run_input(cx, io, true, |cx, io, solar| {
             do_orbit(
@@ -449,7 +451,7 @@ pub(crate) mod live {
             ) != 0
         });
         io.observer.checkpoint(&CheckpointView::PlanetMenu(0));
-        runtime.input().replace_callback(old);
+        drop(callback);
         crate::ui::sis::clear_flash(cx.kernel);
         crate::ui::menu::draw_menu_state(cx.kernel, cx.world, dimensions, 1, -6);
     }

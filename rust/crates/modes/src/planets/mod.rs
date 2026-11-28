@@ -31,3 +31,5 @@ pub mod solar_coords;
 pub mod solarsys;
 
 pub mod pstarmap;
+
+mod callback_scope;

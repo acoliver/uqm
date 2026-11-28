@@ -1634,3 +1634,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "runtime_settlement_tests.rs"]
+mod settlement_tests;

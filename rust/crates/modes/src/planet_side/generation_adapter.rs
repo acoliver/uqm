@@ -1,14 +1,8 @@
-//! Transitional concrete adapter for selected-system generation hooks.
-//!
-//! The gameplay world and persistence are Rust-owned. Until every special
-//! system generator is ported, this adapter calls only the selected generator
-//! hook and immediately converts its output into typed Rust data.
+//! Selected-body generation and pickup dispatch shared by scan and surface sessions.
 
 use crate::planets::solar_system::SolarSystem;
-#[cfg(not(test))]
 use crate::planets::solarsys::site::Site;
 use std::cell::RefCell;
-#[cfg(not(test))]
 use uqm_engine::world::planet::NodeInfo;
 use uqm_engine::world::{
     generation::{Body, SolarSys},
@@ -16,9 +10,7 @@ use uqm_engine::world::{
 };
 use uqm_engine::{battle::Cx, observe::Io, StoryKey};
 
-#[cfg(not(test))]
 use super::creatures::{CreatureCatalog, CreatureKind};
-#[cfg(not(test))]
 use super::generation::GeneratedNodeKind;
 use super::generation::{GeneratedNode, SurfaceGenerator};
 use super::generation::{ScanNodeId, ScanType};
@@ -26,10 +18,8 @@ use super::model::SurfacePoint;
 use super::runtime::AdapterError;
 use super::special_effects::PickupContext;
 
-#[cfg(not(test))]
 const GENERATE_ALL: u16 = u16::MAX;
 
-#[cfg(not(test))]
 use crate::planets::scan;
 
 /// Why a [`CffiSurfaceGenerator`] exists, fixed by its typed constructor.
@@ -58,7 +48,6 @@ enum GeneratorRole {
 /// `SetAbsFrameIndex(life_form, (COUNT)TFB_Random())`.  Orbit-scan
 /// rendering never invokes `draw`, so scanning a map from orbit cannot perturb the
 /// gameplay random stream.
-#[cfg_attr(test, allow(dead_code))]
 fn select_initial_frame(role: GeneratorRole, draw: impl FnOnce() -> u32) -> u8 {
     match role {
         GeneratorRole::PlanetSide => (draw() % 4) as u8,
@@ -68,19 +57,16 @@ fn select_initial_frame(role: GeneratorRole, draw: impl FnOnce() -> u32) -> u8 {
 
 /// Deterministic creature frame the orbit-scan renderer ignores, chosen without a
 /// gameplay random draw.
-#[cfg_attr(test, allow(dead_code))]
 const ORBIT_SCAN_INITIAL_FRAME: u8 = 0;
 
 /// Borrowed current-system pointers supplied only at the temporary ABI edge.
 pub struct CffiSurfaceGenerator<'a, 'game, 'observer, 'tables> {
     game: &'a RefCell<Cx<'game>>,
     io: &'a RefCell<Io<'observer>>,
-    #[cfg_attr(test, allow(dead_code))]
     system: &'a mut SolarSys<'tables>,
     star: StarId,
     body: Body,
     in_orbit: bool,
-    #[cfg_attr(test, allow(dead_code))]
     role: GeneratorRole,
     report_context: Option<crate::planets::report::typography::ReportContext>,
 }
@@ -140,7 +126,6 @@ impl<'a, 'game, 'observer, 'tables> CffiSurfaceGenerator<'a, 'game, 'observer, '
         self.system.info.planet_info.scan_retrieve_mask
     }
 
-    #[cfg(not(test))]
     fn generate_node(&mut self, scan_type: ScanType, node: u16, info: &mut NodeInfo) -> u16 {
         let mut pickup = PickupContext::NoLander;
         let mut site = Site::new(
@@ -158,7 +143,6 @@ impl<'a, 'game, 'observer, 'tables> CffiSurfaceGenerator<'a, 'game, 'observer, '
         })
     }
 
-    #[cfg(not(test))]
     fn pickup_node(&mut self, scan_type: ScanType, node: u16, effects: &mut PickupContext) -> bool {
         let mut site = Site::new(
             self.game,
@@ -230,15 +214,9 @@ impl<'a, 'game, 'observer, 'tables> CffiSurfaceGenerator<'a, 'game, 'observer, '
 
 impl SurfaceGenerator for CffiSurfaceGenerator<'_, '_, '_, '_> {
     fn node_count(&mut self, scan: ScanType) -> Result<u8, AdapterError> {
-        #[cfg(not(test))]
         {
             let count = self.generate_node(scan, GENERATE_ALL, &mut NodeInfo::default());
             u8::try_from(count).map_err(|_| AdapterError::new("surface_node_count"))
-        }
-        #[cfg(test)]
-        {
-            let _ = scan;
-            Err(AdapterError::new("surface_generator_unlinked"))
         }
     }
 
@@ -247,7 +225,6 @@ impl SurfaceGenerator for CffiSurfaceGenerator<'_, '_, '_, '_> {
         scan: ScanType,
         node: ScanNodeId,
     ) -> Result<GeneratedNode, AdapterError> {
-        #[cfg(not(test))]
         {
             if scan == ScanType::Biological {
                 let key = self.node_key(node);
@@ -296,11 +273,6 @@ impl SurfaceGenerator for CffiSurfaceGenerator<'_, '_, '_, '_> {
                 kind,
             })
         }
-        #[cfg(test)]
-        {
-            let _ = (scan, node);
-            Err(AdapterError::new("surface_generator_unlinked"))
-        }
     }
 
     fn can_node(
@@ -333,16 +305,10 @@ impl SurfaceGenerator for CffiSurfaceGenerator<'_, '_, '_, '_> {
         node: ScanNodeId,
         effects: &mut PickupContext,
     ) -> Result<bool, AdapterError> {
-        #[cfg(not(test))]
         {
             self.pickup_with(scan, node, |this| {
                 this.pickup_node(scan, u16::from(node.get()), effects)
             })
-        }
-        #[cfg(test)]
-        {
-            let _ = (scan, node, effects);
-            Err(AdapterError::new("surface_generator_unlinked"))
         }
     }
 }
@@ -385,6 +351,33 @@ mod tests {
             },
         );
     }
+    #[test]
+    #[serial_test::serial]
+    fn unit_build_dispatches_the_same_default_generation_as_production() {
+        with_context(|game, io, report| {
+            let mut solar = SolarSystem::new(game.borrow().world, StarId(0));
+            let mut pickup = PickupContext::NoLander;
+            let mut site = Site::new(
+                game,
+                io,
+                solar.star(),
+                solar.sys.star_index(),
+                false,
+                &mut pickup,
+                None,
+            );
+            site.invoke(&mut solar.sys, |generator, system, host| {
+                generator.generate_planets(system, host)
+            });
+            assert!(solar.sys.sun.num_planets > 0);
+            solar.enter_inner(0);
+            solar.enter_orbit(Body::Planet(0));
+            let mut generator = CffiSurfaceGenerator::for_planet_side(game, io, &mut solar, report);
+            assert_eq!(generator.node_count(ScanType::Energy), Ok(0));
+            assert!(generator.node_count(ScanType::Mineral).is_ok());
+        });
+    }
+
     #[test]
     #[serial_test::serial]
     fn accepted_live_pickups_update_the_planet_mask_and_dirty_flag() {

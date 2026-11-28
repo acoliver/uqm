@@ -44,7 +44,7 @@ const KEY_MENU_SELECT: usize = 9;
 const KEY_MENU_CANCEL: usize = 10;
 const FADE_ALL_TO_COLOR: u32 = 253;
 
-use super::planet_info::{get_planet_info, put_planet_info};
+use super::planet_info::{get_planet_info, persist_dirty};
 use crate::front_end::gameopt::runtime::game_options;
 use crate::navigation::interplanetary::do_missions;
 use crate::planets::cargo::live::cargo_menu;
@@ -149,10 +149,8 @@ pub(super) fn load_solar_sys(
     invoke(cx, io, solar, |generator, system, host| {
         generator.generate_planets(system, host)
     });
-    if cx.world.story_state(StoryKey::PLANETARY_CHANGE) != 0 {
-        put_planet_info(cx.world, solar);
-        cx.world.set_story_state(StoryKey::PLANETARY_CHANGE, 0);
-    }
+    persist_dirty(cx.world, solar)
+        .unwrap_or_else(|error| panic!("persist selected body before system entry: {error}"));
     for i in 0..solar.sys.planets.len() {
         solar.sys.planets[i].image.origin = solar.sys.planets[i].location;
         if i >= usize::from(solar.sys.sun.num_planets) {
@@ -585,10 +583,8 @@ pub fn save_solar_location(world: &mut World, kernel: &Kernel, solar: &SolarSyst
     if !solar.in_orbit() {
         save_non_orbital_location(world, kernel, solar);
     } else {
-        if world.story_state(StoryKey::PLANETARY_CHANGE) != 0 {
-            put_planet_info(world, solar);
-            world.set_story_state(StoryKey::PLANETARY_CHANGE, 0);
-        }
+        persist_dirty(world, solar)
+            .unwrap_or_else(|error| panic!("persist selected orbit body: {error}"));
         assert_ne!(world.data.game.ip_planet, 0);
         world.data.game.in_orbit = solar.require_body().saved_orbit();
     }
