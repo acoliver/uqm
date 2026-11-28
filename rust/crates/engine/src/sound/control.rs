@@ -178,8 +178,8 @@ mod tests {
         channels: std::ops::RangeInclusive<usize>,
         set_volume: fn(i32),
         volume: i32,
-    ) {
-        let handles = mixer_source::mixer_gen_sources(NUM_SOUNDSOURCES as u32).unwrap();
+    ) -> AudioResult<()> {
+        let handles = mixer_source::mixer_gen_sources(NUM_SOUNDSOURCES as u32)?;
         let previous: Vec<_> = handles
             .iter()
             .enumerate()
@@ -187,9 +187,9 @@ mod tests {
                 stream::with_source(channel, |source| {
                     std::mem::replace(&mut source.handle, handle)
                 })
-                .unwrap()
+                .ok_or(AudioError::InvalidSource(channel))
             })
-            .collect();
+            .collect::<AudioResult<_>>()?;
         set_volume(volume);
         for (channel, &handle) in handles.iter().enumerate() {
             let expected = if channels.contains(&channel) {
@@ -197,23 +197,24 @@ mod tests {
             } else {
                 1.0
             };
-            let gain = mixer_source::mixer_get_source_f(handle, SourceProp::Gain).unwrap();
+            let gain = mixer_source::mixer_get_source_f(handle, SourceProp::Gain)?;
             assert!((gain - expected).abs() < f32::EPSILON, "channel={channel}");
             stream::with_source(channel, |source| source.handle = previous[channel]);
         }
-        mixer_source::mixer_delete_sources(&handles).unwrap();
+        mixer_source::mixer_delete_sources(&handles)?;
+        Ok(())
     }
 
     #[test]
-    fn test_set_sfx_volume_all_channels() {
+    fn test_set_sfx_volume_all_channels() -> AudioResult<()> {
         let _serial = ENGINE_TEST_LOCK.lock();
-        assert_category_volume(FIRST_SFX_SOURCE..=LAST_SFX_SOURCE, set_sfx_volume, 128);
+        assert_category_volume(FIRST_SFX_SOURCE..=LAST_SFX_SOURCE, set_sfx_volume, 128)
     }
 
     #[test]
-    fn test_set_speech_volume_speech_source() {
+    fn test_set_speech_volume_speech_source() -> AudioResult<()> {
         let _serial = ENGINE_TEST_LOCK.lock();
-        assert_category_volume(SPEECH_SOURCE..=SPEECH_SOURCE, set_speech_volume, 200);
+        assert_category_volume(SPEECH_SOURCE..=SPEECH_SOURCE, set_speech_volume, 200)
     }
 
     #[test]

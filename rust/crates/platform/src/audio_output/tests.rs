@@ -71,8 +71,12 @@ struct PendingCallback {
 
 impl Drop for PendingCallback {
     fn drop(&mut self) {
-        self.joining.send(()).unwrap();
-        self.worker.take().unwrap().join().unwrap();
+        let notified = self.joining.send(());
+        assert!(notified.is_ok(), "join notification failed: {notified:?}");
+        let Some(worker) = self.worker.take() else {
+            panic!("pending callback has no worker");
+        };
+        assert!(worker.join().is_ok(), "pending callback worker panicked");
     }
 }
 

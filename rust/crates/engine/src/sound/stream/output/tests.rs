@@ -2,16 +2,15 @@ use super::*;
 use crate::sound::mixer::{self, buffer, source};
 use crate::sound::test_support::ENGINE_TEST_LOCK;
 
-pub(super) fn setup(format: u32, rate: u32) -> (usize, usize) {
+pub(super) fn setup(format: u32, rate: u32) -> Result<(usize, usize), mixer::MixerError> {
     mixer::mixer_init(
         44100,
         mixer::MixerFormat::Stereo16,
         mixer::MixerQuality::Medium,
         mixer::MixerFlags::None,
-    )
-    .unwrap();
-    let handle = mixer::mixer_gen_sources(1).unwrap()[0];
-    let buffer = mixer::mixer_gen_buffers(1).unwrap()[0];
+    )?;
+    let handle = mixer::mixer_gen_sources(1)?[0];
+    let buffer = mixer::mixer_gen_buffers(1)?[0];
     let pcm: Vec<u8> = (0..80i16)
         .flat_map(|i| (i * 379 - 14000).to_le_bytes())
         .collect();
@@ -22,19 +21,18 @@ pub(super) fn setup(format: u32, rate: u32) -> (usize, usize) {
         rate,
         44100,
         mixer::MixerFormat::Stereo16,
-    )
-    .unwrap();
-    source::mixer_set_buffer(handle, Some(buffer)).unwrap();
-    source::mixer_source_f(handle, mixer::SourceProp::Gain, 0.5).unwrap();
-    source::mixer_source_play(handle).unwrap();
-    (handle, buffer)
+    )?;
+    source::mixer_set_buffer(handle, Some(buffer))?;
+    source::mixer_source_f(handle, mixer::SourceProp::Gain, 0.5)?;
+    source::mixer_source_play(handle)?;
+    Ok((handle, buffer))
 }
 
-pub(super) fn cleanup(handle: usize, buffer: usize) {
-    source::mixer_source_stop(handle).unwrap();
-    mixer::mixer_delete_sources(&[handle]).unwrap();
-    mixer::mixer_delete_buffers(&[buffer]).unwrap();
-    mixer::mixer_uninit().unwrap();
+pub(super) fn cleanup(handle: usize, buffer: usize) -> Result<(), mixer::MixerError> {
+    source::mixer_source_stop(handle)?;
+    mixer::mixer_delete_sources(&[handle])?;
+    mixer::mixer_delete_buffers(&[buffer])?;
+    mixer::mixer_uninit()
 }
 
 #[test]
@@ -42,7 +40,7 @@ fn native_pcm_matches_replay_resampling_gain_and_completion_with_partitioned_cal
     let _guard = ENGINE_TEST_LOCK.lock();
     for format in [0x170101, 0x170102, 0x170202] {
         for rate in [11025, 22050, 44100, 48000] {
-            let (handle, buffer) = setup(format, rate);
+            let (handle, buffer) = setup(format, rate).unwrap();
             let mut raw = [0; 4096];
             mixer::mixer_mix_channels(&mut raw).unwrap();
             let expected: Vec<f32> = raw
@@ -65,7 +63,7 @@ fn native_pcm_matches_replay_resampling_gain_and_completion_with_partitioned_cal
             let status = source::mixer_source_status(handle).unwrap();
             assert_eq!(status.processed, 1);
             assert_eq!(status.state, mixer::SourceState::Stopped);
-            cleanup(handle, buffer);
+            cleanup(handle, buffer).unwrap();
         }
     }
 }
@@ -75,7 +73,7 @@ fn native_output_does_not_acquire_engine_source_buffer_or_track_locks() {
     use std::sync::mpsc;
     use std::time::Duration;
     let _guard = ENGINE_TEST_LOCK.lock();
-    let (handle, buffer_handle) = setup(0x170102, 44100);
+    let (handle, buffer_handle) = setup(0x170102, 44100).unwrap();
     let (controls, mut pump) = MixerPump::prepare(&[handle]);
     MixerPump::attach(&[handle], controls);
     source::mixer_source_rewind(handle).unwrap();
@@ -107,14 +105,14 @@ fn native_output_does_not_acquire_engine_source_buffer_or_track_locks() {
         0,
         "a short device callback cannot complete the queued PCM"
     );
-    cleanup(handle, buffer_handle);
+    cleanup(handle, buffer_handle).unwrap();
 }
 
 #[test]
 fn canceled_native_pcm_cannot_complete_a_replacement_queue() {
     let _guard = ENGINE_TEST_LOCK.lock();
     for consume_old in [false, true] {
-        let (handle, buffer) = setup(0x170102, 44100);
+        let (handle, buffer) = setup(0x170102, 44100).unwrap();
         let (controls, mut pump) = MixerPump::prepare(&[handle]);
         MixerPump::attach(&[handle], controls);
         source::mixer_source_rewind(handle).unwrap();
@@ -133,7 +131,7 @@ fn canceled_native_pcm_cannot_complete_a_replacement_queue() {
         );
         assert_eq!(status.queued, 1);
         assert_eq!(status.state, mixer::SourceState::Playing);
-        cleanup(handle, buffer);
+        cleanup(handle, buffer).unwrap();
     }
 }
 
@@ -141,7 +139,7 @@ fn canceled_native_pcm_cannot_complete_a_replacement_queue() {
 fn measure_active_mixer_callback_overruns_without_wall_clock_completion() {
     use std::time::{Duration, Instant};
     let _guard = ENGINE_TEST_LOCK.lock();
-    let (handle, buffer) = setup(0x170202, 44100);
+    let (handle, buffer) = setup(0x170202, 44100).unwrap();
     source::mixer_source_stop(handle).unwrap();
     buffer::mixer_buffer_data(
         buffer,
@@ -180,5 +178,5 @@ fn measure_active_mixer_callback_overruns_without_wall_clock_completion() {
         0,
         "measured wall time must not complete the remaining PCM"
     );
-    cleanup(handle, buffer);
+    cleanup(handle, buffer).unwrap();
 }
