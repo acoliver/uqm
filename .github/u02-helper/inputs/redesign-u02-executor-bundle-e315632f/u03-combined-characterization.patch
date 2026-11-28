@@ -1,0 +1,149 @@
+--- a/rust/tests/typed_input_native.rs
++++ b/rust/tests/typed_input_native.rs
+@@ -11,7 +11,7 @@
+ struct Recording {
+     events: Rc<RefCell<Vec<&'static str>>>,
+     activities: Rc<RefCell<Vec<u16>>>,
+-    stop: bool,
++    stop: Option<InputView>,
+ }
+ 
+ impl Observer for Recording {
+@@ -44,7 +44,7 @@
+             _ => panic!("unexpected input boundary {view:?}"),
+         }
+         Injected {
+-            stop: self.stop,
++            stop: self.stop == Some(*view),
+             seed: None,
+             planet_side: None,
+             comm_response: None,
+@@ -89,7 +89,7 @@
+         let mut observer = Recording {
+             events: events.clone(),
+             activities: activities.clone(),
+-            stop: false,
++            stop: None,
+         };
+         let mut io = Io {
+             observer: &mut observer,
+@@ -117,17 +117,29 @@
+             ]
+         );
+         assert_eq!(*activities.borrow(), [0, 1]);
+-        observer.stop = true;
++        observer.stop = Some(InputView::BeforeUpdate);
+         events.borrow_mut().clear();
++        let select = uqm_engine::input::frames::KEY_MENU_SELECT as usize;
++        input.set_menu_key(select, true);
++        assert_eq!(input.immediate().menu[select], 1);
++        assert_eq!(input.current().menu[select], 0);
++        assert_eq!(input.pulsed().menu[select], 0);
++        let mut frame = AdmittedFrame {
++            events: events.clone(),
++            admissions: 0,
++        };
+         let mut io = Io {
+             observer: &mut observer,
+         };
+         crate::battle_context::with(|cx| {
+-            cx.run_input(&mut io, false, |_, _| {
+-                panic!("stopped admission invoked a frame")
+-            })
++            cx.run_input_frame(&mut io, false, &mut frame);
+         });
+-        assert_eq!(*events.borrow(), ["before"]);
++        assert_eq!(*events.borrow(), ["mode-before", "before"]);
++        assert_eq!(frame.admissions, 1);
++        assert_eq!(*activities.borrow(), [0, 1]);
++        assert_eq!(input.immediate().menu[select], 1);
++        assert_eq!(input.current().menu[select], 0);
++        assert_eq!(input.pulsed().menu[select], 0);
+         uqm_rust::mainloop::input_abi::set_input_callback(input, None);
+         uqm_engine::graphics::state::uninit_headless();
+     });
+@@ -170,7 +182,7 @@
+         let mut observer = Recording {
+             events: events.clone(),
+             activities: Default::default(),
+-            stop: false,
++            stop: None,
+         };
+         let mut frame = AdmittedFrame {
+             events: events.clone(),
+@@ -196,6 +208,75 @@
+                 "complete"
+             ]
+         );
++        uqm_engine::graphics::state::uninit_headless();
++    });
++}
++
++#[test]
++fn post_update_stop_keeps_sampled_input_but_skips_hook_frame_and_completion() {
++    battle_context::run(|input| {
++        use uqm_engine::input::frames::KEY_MENU_SELECT;
++
++        uqm_engine::graphics::state::init_headless(Default::default());
++        input.set_default_menu_repeat(uqm_engine::time::counter_abi::get_time_counter());
++        input.set_menu_sounds(32, 64);
++        uqm_rust::mainloop::input_abi::set_input_callback(
++            input,
++            Some(uqm_engine::input::InputFrameHook::new(record_hook)),
++        );
++        struct SampledFrame;
++
++        impl uqm_engine::input::Frame for SampledFrame {
++            fn admit(
++                &mut self,
++                cx: &mut uqm_engine::battle::Cx<'_>,
++                io: &mut Io<'_>,
++                view: InputView,
++            ) -> Injected {
++                let expected = match view {
++                    InputView::BeforeUpdate => 0,
++                    InputView::AfterUpdate(_) => 1,
++                    _ => panic!("unexpected admission {view:?}"),
++                };
++                let controls = cx.kernel.input_controls();
++                let select = KEY_MENU_SELECT as usize;
++                assert_eq!(controls.current().menu[select], expected);
++                assert_eq!(controls.pulsed().menu[select], expected);
++                uqm_engine::input::admit_observer(cx, io, view)
++            }
++
++            fn frame(&mut self, _: &mut uqm_engine::battle::Cx<'_>, _: &mut Io<'_>) -> bool {
++                panic!("post-update stop invoked the mode frame");
++            }
++        }
++
++        let select = KEY_MENU_SELECT as usize;
++        input.set_menu_key(select, true);
++        assert_eq!(input.immediate().menu[select], 1);
++        assert_eq!(input.current().menu[select], 0);
++        assert_eq!(input.pulsed().menu[select], 0);
++        let events = Rc::new(RefCell::new(Vec::new()));
++        let activities = Rc::new(RefCell::new(Vec::new()));
++        let mut observer = Recording {
++            events: events.clone(),
++            activities: activities.clone(),
++            stop: Some(InputView::AfterUpdate(0)),
++        };
++        battle_context::with(|cx| {
++            cx.world.set_activity(0);
++            cx.run_input_frame(
++                &mut Io {
++                    observer: &mut observer,
++                },
++                false,
++                &mut SampledFrame,
++            );
++        });
++        assert_eq!(*events.borrow(), ["before", "after"]);
++        assert_eq!(*activities.borrow(), [0]);
++        assert_eq!(input.current().menu[select], 1);
++        assert_eq!(input.pulsed().menu[select], 1);
++        uqm_rust::mainloop::input_abi::set_input_callback(input, None);
+         uqm_engine::graphics::state::uninit_headless();
+     });
+ }

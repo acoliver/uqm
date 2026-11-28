@@ -1,0 +1,118 @@
+name: U02 parent characterization helper
+
+'on':
+  push:
+    branches: ['ir/u02-hosted-parent-b64f14a8']
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: u02-parent-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  LANDED_U01_SHA: 'b64f14a85620a31fe7549fca9410a1a995837120'
+  HELPER_BRANCH: 'ir/u02-hosted-parent-b64f14a8'
+
+jobs:
+  characterize:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Refuse unbound values and repeated attempts
+        env:
+          EVENT: ${{ github.event_name }}
+          REPOSITORY: ${{ github.repository }}
+          REF: ${{ github.ref }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          mkdir "$GITHUB_WORKSPACE/u02-artifacts"
+          echo "run=$GITHUB_RUN_ID attempt=$ATTEMPT; startup is not result evidence" > "$GITHUB_WORKSPACE/u02-artifacts/bootstrap.txt"
+          [[ "$RUNNER_OS" == Linux && "$(uname -s)" == Linux ]]
+          [[ "$REPOSITORY" == acoliver/uqm && "$EVENT" == push && "$ATTEMPT" == 1 ]]
+          [[ "$LANDED_U01_SHA" =~ ^[0-9a-f]{40}$ && ! "$LANDED_U01_SHA" =~ ^0+$ ]]
+          [[ "$HELPER_BRANCH" =~ ^ir/u02-hosted-parent-[a-z0-9][a-z0-9-]*$ ]]
+          [[ "$REF" == "refs/heads/$HELPER_BRANCH" ]]
+          [[ -z "${PYTHONOPTIMIZE:-}" ]]
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: helper
+          persist-credentials: false
+      - name: Require actual merged PR metadata
+        uses: actions/github-script@v7
+        env:
+          LANDING_OUT: ${{ github.workspace }}/landing.json
+        with:
+          script: |
+            const fs = require('fs');
+            const {data: pr} = await github.rest.pulls.get({...context.repo, pull_number: 1036});
+            if (pr.number !== 1036 || !pr.merged || !pr.merged_at || pr.state !== 'closed' ||
+                pr.base.ref !== 'main' || pr.base.repo.full_name !== 'acoliver/uqm' ||
+                pr.merge_commit_sha !== process.env.LANDED_U01_SHA) {
+              throw new Error('PR 1036 is not the bound, genuinely merged main parent');
+            }
+            fs.writeFileSync(process.env.LANDING_OUT, JSON.stringify({number: pr.number,
+              state: 'MERGED', baseRefName: pr.base.ref, mergedAt: pr.merged_at,
+              mergeCommit: {oid: pr.merge_commit_sha}}, null, 2) + '\n', {flag: 'wx'});
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          path: candidate
+          persist-credentials: false
+      - name: Verify helper base and dedicated exact landed checkout
+        run: |
+          set -euo pipefail
+          helper="$GITHUB_WORKSPACE/helper"
+          repo="$GITHUB_WORKSPACE/candidate"
+          # The helper commit may add only this helper tree and its own workflow.
+          git -C "$repo" cat-file -e "$GITHUB_SHA^{commit}"
+          [[ "$(git -C "$repo" rev-parse "$GITHUB_SHA^")" == "$LANDED_U01_SHA" ]]
+          [[ "$(git -C "$repo" rev-list --count "$LANDED_U01_SHA..$GITHUB_SHA")" == 1 ]]
+          git -C "$repo" diff --name-only "$LANDED_U01_SHA" "$GITHUB_SHA" > "$helper/changed-paths.txt"
+          python3 "$helper/.github/u02-helper/control.py" check-helper "$helper/changed-paths.txt"
+          git -C "$repo" merge-base --is-ancestor "$LANDED_U01_SHA" refs/remotes/origin/main
+          [[ -z "$(git -C "$repo" status --porcelain)" ]]
+          [[ ! -e "$repo/rust/target" && ! -e "$repo/tmp/orch/u02-hosted-parent" ]]
+          [[ ! -e "$repo/tmp/orch/u02-retained-transport" && ! -e "$repo/tmp/u02-parent-characterization" ]]
+          git -C "$repo" switch -c u02-parent-characterization --no-track "$LANDED_U01_SHA"
+          [[ "$(git -C "$repo" rev-parse HEAD)" == "$LANDED_U01_SHA" ]]
+          mkdir -p "$repo/tmp/orch"
+          git -C "$repo" check-ignore "$repo/tmp/orch/inputs"
+          cp -R "$helper/.github/u02-helper/inputs" "$repo/tmp/orch/inputs"
+          cp "$GITHUB_WORKSPACE/landing.json" "$repo/tmp/orch/inputs/landing.json"
+      - name: Install established system SDL dependencies
+        run: sudo apt-get update && sudo apt-get install --yes libasound2-dev libsdl2-dev pkg-config
+      - uses: dtolnay/rust-toolchain@1.98.0
+      - name: Fresh retained-source checks and PIN-only rebind
+        run: bash "$GITHUB_WORKSPACE/helper/.github/u02-helper/hosted.sh" rebind
+      - name: Inspect fresh source receipts, exact PIN diff, probe and printed commands
+        run: python3 "$GITHUB_WORKSPACE/helper/.github/u02-helper/control.py" check-rebind "$GITHUB_WORKSPACE/candidate"
+      - name: One exact system SDL parent and intended-red attempt
+        run: bash "$GITHUB_WORKSPACE/helper/.github/u02-helper/hosted.sh" launch
+      - name: Collect bounded raw diagnostics, including incomplete failures
+        if: always()
+        run: |
+          set -euo pipefail
+          collector="$GITHUB_WORKSPACE/helper/.github/u02-helper/collect.py"
+          if [[ -f "$collector" ]]; then
+            python3 "$collector" "$GITHUB_WORKSPACE"
+          else
+            mkdir -p "$GITHUB_WORKSPACE/u02-artifacts"
+            echo 'Helper checkout unavailable; job incomplete, no parent/red evidence.' > "$GITHUB_WORKSPACE/u02-artifacts/checkout-unavailable.txt"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: u02-parent-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: u02-artifacts
+          if-no-files-found: error
+          retention-days: 3

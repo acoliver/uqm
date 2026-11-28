@@ -1,0 +1,454 @@
+{
+  "applicable_to_projected_head": true,
+  "base_commit": "14457423848a780f89a1384929b8a92e1a2639a5",
+  "commands_not_executed_in_required_order": [
+    "cargo test --manifest-path rust/Cargo.toml -p uqm --lib --features test-support mainloop::launch_probe::tests::parent_error_return_keeps_display_but_retires_mounts -- --exact --nocapture --test-threads=1",
+    "cargo test --manifest-path rust/Cargo.toml -p uqm --lib --features test-support mainloop::launch_probe::tests::failed_launch_retires_only_acquired_services -- --exact --ignored --nocapture --test-threads=1"
+  ],
+  "exact_projected_tree_available": true,
+  "existing_patch_and_handoff_modified": false,
+  "existing_patch_and_handoff_unchanged": true,
+  "input_sha256": {
+    "tmp/orch/redesign-u01-corrected-source-preview/clippy-candidate-composition.json": "b2dbb91a68493c7a2754f49d2666df5ec3e43c807cccefa140e080e0beb4502b",
+    "tmp/orch/redesign-u02-on-u01-prep/README.md": "cc40a114da7848017a0ea7c0201f97800e42c676688d9a463273d46268000401",
+    "tmp/orch/redesign-u02-on-u01-prep/launch_probe.rs": "548b5de8f5241979ec5efa59af768d3616fa35faf791a17618f566ba87f2b1e9",
+    "tmp/orch/redesign-u02-on-u01-prep/parent-characterization.patch": "27bc5b5dc49fe6d62f4c7893c9469f0f005ceba5ccef8d63faaa15b620a770ed",
+    "tmp/orch/redesign-u02-on-u01-prep/prepare.py": "df11c0b2983802d27697ec3e6632cbd0c4fb271ccc9d731c20f20aab238b2ccc"
+  },
+  "input_sha256_after": {
+    "tmp/orch/redesign-u01-corrected-source-preview/clippy-candidate-composition.json": "b2dbb91a68493c7a2754f49d2666df5ec3e43c807cccefa140e080e0beb4502b",
+    "tmp/orch/redesign-u02-on-u01-prep/README.md": "cc40a114da7848017a0ea7c0201f97800e42c676688d9a463273d46268000401",
+    "tmp/orch/redesign-u02-on-u01-prep/launch_probe.rs": "548b5de8f5241979ec5efa59af768d3616fa35faf791a17618f566ba87f2b1e9",
+    "tmp/orch/redesign-u02-on-u01-prep/parent-characterization.patch": "27bc5b5dc49fe6d62f4c7893c9469f0f005ceba5ccef8d63faaa15b620a770ed",
+    "tmp/orch/redesign-u02-on-u01-prep/prepare.py": "df11c0b2983802d27697ec3e6632cbd0c4fb271ccc9d731c20f20aab238b2ccc"
+  },
+  "not_run": [
+    "Cargo",
+    "compilation",
+    "tests",
+    "native",
+    "game",
+    "benchmark",
+    "remote operations",
+    "CI polling",
+    "rebase"
+  ],
+  "parent_before_test_order_preserved": true,
+  "patch": "tmp/orch/redesign-u02-on-u01-prep/parent-characterization.patch",
+  "patch_paths": [
+    "rust/src/mainloop/mod.rs",
+    "rust/src/mainloop/startup.rs",
+    "rust/src/mainloop/teardown.rs",
+    "rust/src/app/runtime.rs",
+    "rust/src/mainloop/launch_probe.rs"
+  ],
+  "patch_sha256": "27bc5b5dc49fe6d62f4c7893c9469f0f005ceba5ccef8d63faaa15b620a770ed",
+  "patch_sha256_unchanged": true,
+  "preimage_comparison": [
+    {
+      "bytes_equal_to_pin": true,
+      "exact_preimage": true,
+      "hunks": [
+        {
+          "exact_bytes_at_declared_position": true,
+          "old_count": 6,
+          "old_start": 30
+        }
+      ],
+      "mode_and_blob_equal_to_pin": true,
+      "new_file": false,
+      "path": "rust/src/mainloop/mod.rs",
+      "pinned_preimage_sha256": "078440ac17c370fa175632e4804faa88ef9d4297f739b429c5cb14b514bc4c5b",
+      "pinned_tree_entry": "100644 blob db1253095471058446d0ab71b08fffc61305878a\trust/src/mainloop/mod.rs",
+      "preimage_sha256": "078440ac17c370fa175632e4804faa88ef9d4297f739b429c5cb14b514bc4c5b",
+      "saved_snapshot_matches_pin": true,
+      "stage": "pinned_base",
+      "tree_entry": "100644 blob db1253095471058446d0ab71b08fffc61305878a\trust/src/mainloop/mod.rs"
+    },
+    {
+      "bytes_equal_to_pin": true,
+      "exact_preimage": true,
+      "hunks": [
+        {
+          "exact_bytes_at_declared_position": true,
+          "old_count": 7,
+          "old_start": 49
+        },
+        {
+          "exact_bytes_at_declared_position": true,
+          "old_count": 6,
+          "old_start": 75
+        },
+        {
+          "exact_bytes_at_declared_position": true,
+          "old_count": 6,
+          "old_start": 120
+        },
+        {
+          "exact_bytes_at_declared_position": true,
+          "old_count": 6,
+          "old_start": 213
+        },
+        {
+          "exact_bytes_at_declared_position": true,
+          "old_count": 6,
+          "old_start": 221
+        }
+      ],
+      "mode_and_blob_equal_to_pin": true,
+      "new_file": false,
+      "path": "rust/src/mainloop/startup.rs",
+      "pinned_preimage_sha256": "af44ead670a6a438367ea4f3f1a75d3d1d53468a7b2163ad2b9d515f5fe05b57",
+      "pinned_tree_entry": "100644 blob 17961d8f8dcc6dea754cbf46a88bee7ad5c9cfe3\trust/src/mainloop/startup.rs",
+      "preimage_sha256": "af44ead670a6a438367ea4f3f1a75d3d1d53468a7b2163ad2b9d515f5fe05b57",
+      "saved_snapshot_matches_pin": true,
+      "stage": "pinned_base",
+      "tree_entry": "100644 blob 17961d8f8dcc6dea754cbf46a88bee7ad5c9cfe3\trust/src/mainloop/startup.rs"
+    },
+    {
+      "bytes_equal_to_pin": true,
+      "exact_preimage": true,
+      "hunks": [
+        {
+          "exact_bytes_at_declared_position": true,
+          "old_count": 9,
+          "old_start": 8
+        }
+      ],
+      "mode_and_blob_equal_to_pin": true,
+      "new_file": false,
+      "path": "rust/src/mainloop/teardown.rs",
+      "pinned_preimage_sha256": "c69ffdd5d947c2db944058efd207009a5ef4fd09a2a9478ad31ba27f227020f0",
+      "pinned_tree_entry": "100644 blob 3024dbebbb63e2ea5a341c075d51aca3efe0b9f1\trust/src/mainloop/teardown.rs",
+      "preimage_sha256": "c69ffdd5d947c2db944058efd207009a5ef4fd09a2a9478ad31ba27f227020f0",
+      "saved_snapshot_matches_pin": true,
+      "stage": "pinned_base",
+      "tree_entry": "100644 blob 3024dbebbb63e2ea5a341c075d51aca3efe0b9f1\trust/src/mainloop/teardown.rs"
+    },
+    {
+      "bytes_equal_to_pin": true,
+      "exact_preimage": true,
+      "hunks": [
+        {
+          "exact_bytes_at_declared_position": true,
+          "old_count": 6,
+          "old_start": 23
+        },
+        {
+          "exact_bytes_at_declared_position": true,
+          "old_count": 7,
+          "old_start": 51
+        }
+      ],
+      "mode_and_blob_equal_to_pin": true,
+      "new_file": false,
+      "path": "rust/src/app/runtime.rs",
+      "pinned_preimage_sha256": "3278eede7bb0ce32de039a1ab50323af4ca30336e0470e504e3ddb1a38baa811",
+      "pinned_tree_entry": "100644 blob 664f819b9e2b8c14763044f79a50deef47a2b199\trust/src/app/runtime.rs",
+      "preimage_sha256": "3278eede7bb0ce32de039a1ab50323af4ca30336e0470e504e3ddb1a38baa811",
+      "saved_snapshot_matches_pin": true,
+      "stage": "pinned_base",
+      "tree_entry": "100644 blob 664f819b9e2b8c14763044f79a50deef47a2b199\trust/src/app/runtime.rs"
+    },
+    {
+      "bytes_equal_to_pin": true,
+      "exact_preimage": true,
+      "hunks": [
+        {
+          "exact_bytes_at_declared_position": true,
+          "old_count": 0,
+          "old_start": 0
+        }
+      ],
+      "mode_and_blob_equal_to_pin": true,
+      "new_file": true,
+      "path": "rust/src/mainloop/launch_probe.rs",
+      "pinned_preimage_sha256": null,
+      "pinned_tree_entry": "",
+      "preimage_sha256": null,
+      "saved_snapshot_matches_pin": null,
+      "stage": "pinned_base",
+      "tree_entry": ""
+    },
+    {
+      "bytes_equal_to_pin": true,
+      "exact_preimage": true,
+      "hunks": [
+        {
+          "exact_bytes_at_declared_position": true,
+          "old_count": 6,
+          "old_start": 30
+        }
+      ],
+      "mode_and_blob_equal_to_pin": true,
+      "new_file": false,
+      "path": "rust/src/mainloop/mod.rs",
+      "pinned_preimage_sha256": "078440ac17c370fa175632e4804faa88ef9d4297f739b429c5cb14b514bc4c5b",
+      "pinned_tree_entry": "100644 blob db1253095471058446d0ab71b08fffc61305878a\trust/src/mainloop/mod.rs",
+      "preimage_sha256": "078440ac17c370fa175632e4804faa88ef9d4297f739b429c5cb14b514bc4c5b",
+      "saved_snapshot_matches_pin": true,
+      "stage": "projected_u01_head",
+      "tree_entry": "100644 blob db1253095471058446d0ab71b08fffc61305878a\trust/src/mainloop/mod.rs"
+    },
+    {
+      "bytes_equal_to_pin": true,
+      "exact_preimage": true,
+      "hunks": [
+        {
+          "exact_bytes_at_declared_position": true,
+          "old_count": 7,
+          "old_start": 49
+        },
+        {
+          "exact_bytes_at_declared_position": true,
+          "old_count": 6,
+          "old_start": 75
+        },
+        {
+          "exact_bytes_at_declared_position": true,
+          "old_count": 6,
+          "old_start": 120
+        },
+        {
+          "exact_bytes_at_declared_position": true,
+          "old_count": 6,
+          "old_start": 213
+        },
+        {
+          "exact_bytes_at_declared_position": true,
+          "old_count": 6,
+          "old_start": 221
+        }
+      ],
+      "mode_and_blob_equal_to_pin": true,
+      "new_file": false,
+      "path": "rust/src/mainloop/startup.rs",
+      "pinned_preimage_sha256": "af44ead670a6a438367ea4f3f1a75d3d1d53468a7b2163ad2b9d515f5fe05b57",
+      "pinned_tree_entry": "100644 blob 17961d8f8dcc6dea754cbf46a88bee7ad5c9cfe3\trust/src/mainloop/startup.rs",
+      "preimage_sha256": "af44ead670a6a438367ea4f3f1a75d3d1d53468a7b2163ad2b9d515f5fe05b57",
+      "saved_snapshot_matches_pin": true,
+      "stage": "projected_u01_head",
+      "tree_entry": "100644 blob 17961d8f8dcc6dea754cbf46a88bee7ad5c9cfe3\trust/src/mainloop/startup.rs"
+    },
+    {
+      "bytes_equal_to_pin": true,
+      "exact_preimage": true,
+      "hunks": [
+        {
+          "exact_bytes_at_declared_position": true,
+          "old_count": 9,
+          "old_start": 8
+        }
+      ],
+      "mode_and_blob_equal_to_pin": true,
+      "new_file": false,
+      "path": "rust/src/mainloop/teardown.rs",
+      "pinned_preimage_sha256": "c69ffdd5d947c2db944058efd207009a5ef4fd09a2a9478ad31ba27f227020f0",
+      "pinned_tree_entry": "100644 blob 3024dbebbb63e2ea5a341c075d51aca3efe0b9f1\trust/src/mainloop/teardown.rs",
+      "preimage_sha256": "c69ffdd5d947c2db944058efd207009a5ef4fd09a2a9478ad31ba27f227020f0",
+      "saved_snapshot_matches_pin": true,
+      "stage": "projected_u01_head",
+      "tree_entry": "100644 blob 3024dbebbb63e2ea5a341c075d51aca3efe0b9f1\trust/src/mainloop/teardown.rs"
+    },
+    {
+      "bytes_equal_to_pin": true,
+      "exact_preimage": true,
+      "hunks": [
+        {
+          "exact_bytes_at_declared_position": true,
+          "old_count": 6,
+          "old_start": 23
+        },
+        {
+          "exact_bytes_at_declared_position": true,
+          "old_count": 7,
+          "old_start": 51
+        }
+      ],
+      "mode_and_blob_equal_to_pin": true,
+      "new_file": false,
+      "path": "rust/src/app/runtime.rs",
+      "pinned_preimage_sha256": "3278eede7bb0ce32de039a1ab50323af4ca30336e0470e504e3ddb1a38baa811",
+      "pinned_tree_entry": "100644 blob 664f819b9e2b8c14763044f79a50deef47a2b199\trust/src/app/runtime.rs",
+      "preimage_sha256": "3278eede7bb0ce32de039a1ab50323af4ca30336e0470e504e3ddb1a38baa811",
+      "saved_snapshot_matches_pin": true,
+      "stage": "projected_u01_head",
+      "tree_entry": "100644 blob 664f819b9e2b8c14763044f79a50deef47a2b199\trust/src/app/runtime.rs"
+    },
+    {
+      "bytes_equal_to_pin": true,
+      "exact_preimage": true,
+      "hunks": [
+        {
+          "exact_bytes_at_declared_position": true,
+          "old_count": 0,
+          "old_start": 0
+        }
+      ],
+      "mode_and_blob_equal_to_pin": true,
+      "new_file": true,
+      "path": "rust/src/mainloop/launch_probe.rs",
+      "pinned_preimage_sha256": null,
+      "pinned_tree_entry": "",
+      "preimage_sha256": null,
+      "saved_snapshot_matches_pin": null,
+      "stage": "projected_u01_head",
+      "tree_entry": ""
+    }
+  ],
+  "private_storage": {
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES": "/Volumes/XS1000/acoliver/projects/uqm/tmp/orch/redesign-u01-corrected-source-preview/clippy-candidate/objects:/Volumes/XS1000/acoliver/projects/uqm/tmp/orch/redesign-u01-corrected-source-preview/published-candidate/objects:/Volumes/XS1000/acoliver/projects/uqm/.git/objects",
+    "GIT_INDEX_FILE": "/Volumes/XS1000/acoliver/projects/uqm/tmp/orch/redesign-u02-on-u01-prep/projected-head-verification/verification.index",
+    "GIT_OBJECT_DIRECTORY": "/Volumes/XS1000/acoliver/projects/uqm/tmp/orch/redesign-u02-on-u01-prep/projected-head-verification/objects"
+  },
+  "projected_root_entries": [
+    "100644 blob 6b752269dc00d2dd9aca53575a10ae983b83ff84\t.clippy.toml",
+    "040000 tree 6f1efa4d318855dce147d176e67505c22e68fa65\t.github",
+    "100644 blob d38cc8229e6560c95105ec7a5737ddce035a2f46\t.gitignore",
+    "040000 tree a398b35a6ec95fdc3eca0e3a7d4b13a307901fc5\t.llxprt",
+    "100644 blob 3936f36f16c6d02f0d00607d5b051825c93e65f3\t.rustfmt.toml",
+    "100644 blob 4d6f12ab74d514afbb4b14b6b1545bdb4803b3cc\tREADME.md",
+    "120000 blob e8057c9289b5b45d8b84737e58af7640b75164f8\tcontent",
+    "040000 tree 1e626c840a242cf9c74ff5dffcd75d049b287ab3\tdev-docs",
+    "040000 tree 9ae9c67d85e06d1c37662db9ba24906d53b6f90e\tdocs",
+    "040000 tree 2c749bc4ec026180dfb72a6072598f149d37200f\tmisc",
+    "100644 blob 3e980c40e36d5a3c493f852bf7e3e20a130f965d\tprimer.txt",
+    "040000 tree 2181ebd01a52d57875a1ae46d652f5b2df00fd97\trast",
+    "040000 tree 1856b2b010cbd1d7f7105c5340224e3888d07332\trust",
+    "040000 tree 40804f8d5682e3c60db603f718d6154ffc156501\tsc2",
+    "040000 tree 534315d1a5d41a079cba924b0ac6065e0320586a\tscripts",
+    "040000 tree 7a0d1f29bbab1b897d4762d905364a4e76074b64\ttools"
+  ],
+  "projected_root_tree_object_available": true,
+  "projected_u01_head_tree": "10073937d49ece4afcf568c571e1a596538fdafa",
+  "real_head_index_refs_tracked_status_and_diff_unchanged": true,
+  "real_refs_written": false,
+  "required_execution_order": [
+    "parent characterization",
+    "ignored intended acquired-prefix regression"
+  ],
+  "rust_or_runtime_commands_executed": false,
+  "scope": "Independent mechanical applicability only. No compilation, test execution, runtime validation, qualification or landing claim.",
+  "source_receipt": "tmp/orch/redesign-u01-corrected-source-preview/clippy-candidate-composition.json",
+  "state_after": {
+    "head": "678f8c11defe28a85cfccac29899410209e9963c",
+    "real_index_sha256": "ac7ec586a0f23c652e3607ea376dcaf05450f7d3f2e0e3dd04aed6cd77654ec0",
+    "refs_sha256": "465d8eb02a9bd811d0d4ef5c4db5fcec8b740ae98938889b78be3c8eda3eb88a",
+    "tracked_diff_sha256": "ae449341d30bdcd6096e2531f9ad06ba8207881f34df3bdc1e8be6adff13fad3",
+    "tracked_status_sha256": "023b313f9aac73f65f58a4e370563bb08c5bed157be8740a16e09d49244c6cb9"
+  },
+  "state_before": {
+    "head": "678f8c11defe28a85cfccac29899410209e9963c",
+    "real_index_sha256": "ac7ec586a0f23c652e3607ea376dcaf05450f7d3f2e0e3dd04aed6cd77654ec0",
+    "refs_sha256": "465d8eb02a9bd811d0d4ef5c4db5fcec8b740ae98938889b78be3c8eda3eb88a",
+    "tracked_diff_sha256": "ae449341d30bdcd6096e2531f9ad06ba8207881f34df3bdc1e8be6adff13fad3",
+    "tracked_status_sha256": "023b313f9aac73f65f58a4e370563bb08c5bed157be8740a16e09d49244c6cb9"
+  },
+  "status": "PASS: exact mechanical applicability only",
+  "strict_apply": [
+    {
+      "changed_paths": [
+        "rust/src/app/runtime.rs",
+        "rust/src/mainloop/launch_probe.rs",
+        "rust/src/mainloop/mod.rs",
+        "rust/src/mainloop/startup.rs",
+        "rust/src/mainloop/teardown.rs"
+      ],
+      "changed_paths_exactly_match_patch": true,
+      "commands": [
+        {
+          "accepted": true,
+          "argv": [
+            "git",
+            "--no-optional-locks",
+            "--no-replace-objects",
+            "apply",
+            "--cached",
+            "--verbose",
+            "--whitespace=error-all",
+            "--check",
+            "/Volumes/XS1000/acoliver/projects/uqm/tmp/orch/redesign-u02-on-u01-prep/parent-characterization.patch"
+          ],
+          "exit_code": 0,
+          "offsets_or_fuzz_reported": false,
+          "output": "Checking patch rust/src/mainloop/mod.rs...\nChecking patch rust/src/mainloop/startup.rs...\nChecking patch rust/src/mainloop/teardown.rs...\nChecking patch rust/src/app/runtime.rs...\nChecking patch rust/src/mainloop/launch_probe.rs...\n",
+          "phase": "check"
+        },
+        {
+          "accepted": true,
+          "argv": [
+            "git",
+            "--no-optional-locks",
+            "--no-replace-objects",
+            "apply",
+            "--cached",
+            "--verbose",
+            "--whitespace=error-all",
+            "/Volumes/XS1000/acoliver/projects/uqm/tmp/orch/redesign-u02-on-u01-prep/parent-characterization.patch"
+          ],
+          "exit_code": 0,
+          "offsets_or_fuzz_reported": false,
+          "output": "Checking patch rust/src/mainloop/mod.rs...\nChecking patch rust/src/mainloop/startup.rs...\nChecking patch rust/src/mainloop/teardown.rs...\nChecking patch rust/src/app/runtime.rs...\nChecking patch rust/src/mainloop/launch_probe.rs...\nApplied patch rust/src/mainloop/mod.rs cleanly.\nApplied patch rust/src/mainloop/startup.rs cleanly.\nApplied patch rust/src/mainloop/teardown.rs cleanly.\nApplied patch rust/src/app/runtime.rs cleanly.\nApplied patch rust/src/mainloop/launch_probe.rs cleanly.\n",
+          "phase": "apply"
+        }
+      ],
+      "exact_hunks_without_offset_or_fuzz": true,
+      "new_probe_matches_existing_module": true,
+      "result_tree": "4f5a9c1a9408b477e1ced2943ebac9b18fbb2a7c",
+      "stage": "pinned_base",
+      "tree": "14457423848a780f89a1384929b8a92e1a2639a5"
+    },
+    {
+      "changed_paths": [
+        "rust/src/app/runtime.rs",
+        "rust/src/mainloop/launch_probe.rs",
+        "rust/src/mainloop/mod.rs",
+        "rust/src/mainloop/startup.rs",
+        "rust/src/mainloop/teardown.rs"
+      ],
+      "changed_paths_exactly_match_patch": true,
+      "commands": [
+        {
+          "accepted": true,
+          "argv": [
+            "git",
+            "--no-optional-locks",
+            "--no-replace-objects",
+            "apply",
+            "--cached",
+            "--verbose",
+            "--whitespace=error-all",
+            "--check",
+            "/Volumes/XS1000/acoliver/projects/uqm/tmp/orch/redesign-u02-on-u01-prep/parent-characterization.patch"
+          ],
+          "exit_code": 0,
+          "offsets_or_fuzz_reported": false,
+          "output": "Checking patch rust/src/mainloop/mod.rs...\nChecking patch rust/src/mainloop/startup.rs...\nChecking patch rust/src/mainloop/teardown.rs...\nChecking patch rust/src/app/runtime.rs...\nChecking patch rust/src/mainloop/launch_probe.rs...\n",
+          "phase": "check"
+        },
+        {
+          "accepted": true,
+          "argv": [
+            "git",
+            "--no-optional-locks",
+            "--no-replace-objects",
+            "apply",
+            "--cached",
+            "--verbose",
+            "--whitespace=error-all",
+            "/Volumes/XS1000/acoliver/projects/uqm/tmp/orch/redesign-u02-on-u01-prep/parent-characterization.patch"
+          ],
+          "exit_code": 0,
+          "offsets_or_fuzz_reported": false,
+          "output": "Checking patch rust/src/mainloop/mod.rs...\nChecking patch rust/src/mainloop/startup.rs...\nChecking patch rust/src/mainloop/teardown.rs...\nChecking patch rust/src/app/runtime.rs...\nChecking patch rust/src/mainloop/launch_probe.rs...\nApplied patch rust/src/mainloop/mod.rs cleanly.\nApplied patch rust/src/mainloop/startup.rs cleanly.\nApplied patch rust/src/mainloop/teardown.rs cleanly.\nApplied patch rust/src/app/runtime.rs cleanly.\nApplied patch rust/src/mainloop/launch_probe.rs cleanly.\n",
+          "phase": "apply"
+        }
+      ],
+      "exact_hunks_without_offset_or_fuzz": true,
+      "new_probe_matches_existing_module": true,
+      "result_tree": "234e785d677febbb5ca4ee4d29e0ef56417dbd8f",
+      "stage": "projected_u01_head",
+      "tree": "10073937d49ece4afcf568c571e1a596538fdafa"
+    }
+  ]
+}

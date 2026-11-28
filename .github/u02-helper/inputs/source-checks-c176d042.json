@@ -1,0 +1,264 @@
+{
+  "status": "PASS: source and strict private-index applicability only",
+  "published_u01_commit": "c176d04247c318464949f9473e4e1ab4da1551a9",
+  "published_u01_tree": "6be766741ee75eda69f2c0aa3827999860f77579",
+  "retained_base_commit": "14457423848a780f89a1384929b8a92e1a2639a5",
+  "retained_projected_tree": "10073937d49ece4afcf568c571e1a596538fdafa",
+  "projected_tree_available_in_main_objects": true,
+  "published_vs_projected_changed_paths": [
+    "rust/crates/engine/src/graphics/canvas/png.rs",
+    "rust/crates/engine/src/io/zip_reader.rs",
+    "rust/crates/engine/src/kernel/lander_resources.rs",
+    "rust/crates/engine/src/sound/heart_ffi.rs",
+    "rust/crates/engine/src/video/files.rs",
+    "rust/crates/modes/src/front_end/fmv.rs",
+    "rust/crates/modes/src/supermelee/native/menu.rs",
+    "rust/crates/modes/src/ui/getchar/editor.rs",
+    "rust/tests/planets_special/mod.rs",
+    "rust/tests/planets_special/sol_resources.rs",
+    "rust/tests/shofixti_native.rs"
+  ],
+  "patch_sha256": "27bc5b5dc49fe6d62f4c7893c9469f0f005ceba5ccef8d63faaa15b620a770ed",
+  "preimages": [
+    {
+      "path": "rust/src/mainloop/mod.rs",
+      "identical_to_retained_pin": true,
+      "blob": "db1253095471058446d0ab71b08fffc61305878a"
+    },
+    {
+      "path": "rust/src/mainloop/startup.rs",
+      "identical_to_retained_pin": true,
+      "blob": "17961d8f8dcc6dea754cbf46a88bee7ad5c9cfe3"
+    },
+    {
+      "path": "rust/src/mainloop/teardown.rs",
+      "identical_to_retained_pin": true,
+      "blob": "3024dbebbb63e2ea5a341c075d51aca3efe0b9f1"
+    },
+    {
+      "path": "rust/src/app/runtime.rs",
+      "identical_to_retained_pin": true,
+      "blob": "664f819b9e2b8c14763044f79a50deef47a2b199"
+    }
+  ],
+  "exact_hunks": [
+    {
+      "path": "rust/src/mainloop/mod.rs",
+      "old_start": 30,
+      "old_count": 6,
+      "new_count": 8,
+      "exact_declared_preimage": true
+    },
+    {
+      "path": "rust/src/mainloop/startup.rs",
+      "old_start": 49,
+      "old_count": 7,
+      "new_count": 12,
+      "exact_declared_preimage": true
+    },
+    {
+      "path": "rust/src/mainloop/startup.rs",
+      "old_start": 75,
+      "old_count": 6,
+      "new_count": 8,
+      "exact_declared_preimage": true
+    },
+    {
+      "path": "rust/src/mainloop/startup.rs",
+      "old_start": 120,
+      "old_count": 6,
+      "new_count": 8,
+      "exact_declared_preimage": true
+    },
+    {
+      "path": "rust/src/mainloop/startup.rs",
+      "old_start": 213,
+      "old_count": 6,
+      "new_count": 10,
+      "exact_declared_preimage": true
+    },
+    {
+      "path": "rust/src/mainloop/startup.rs",
+      "old_start": 221,
+      "old_count": 6,
+      "new_count": 8,
+      "exact_declared_preimage": true
+    },
+    {
+      "path": "rust/src/mainloop/teardown.rs",
+      "old_start": 8,
+      "old_count": 9,
+      "new_count": 21,
+      "exact_declared_preimage": true
+    },
+    {
+      "path": "rust/src/app/runtime.rs",
+      "old_start": 23,
+      "old_count": 6,
+      "new_count": 8,
+      "exact_declared_preimage": true
+    },
+    {
+      "path": "rust/src/app/runtime.rs",
+      "old_start": 51,
+      "old_count": 7,
+      "new_count": 11,
+      "exact_declared_preimage": true
+    },
+    {
+      "path": "rust/src/mainloop/launch_probe.rs",
+      "old_start": 0,
+      "old_count": 0,
+      "new_count": 290,
+      "exact_declared_preimage": true
+    }
+  ],
+  "ownership_sources_unchanged_from_retained_pin": {
+    "rust/crates/engine/src/io/vfs.rs": true,
+    "rust/crates/engine/src/resource/settings.rs": true,
+    "rust/src/game_init/kernel_abi.rs": true
+  },
+  "MountSession_absent": true,
+  "apply": [
+    {
+      "argv": [
+        "apply",
+        "--cached",
+        "--verbose",
+        "--whitespace=error-all",
+        "--check",
+        "/Volumes/XS1000/acoliver/projects/uqm/tmp/orch/redesign-u02-source-fit-c176d042.wQjl06sB/parent-characterization.patch"
+      ],
+      "exit_code": 0,
+      "output": "Checking patch rust/src/mainloop/mod.rs...\nChecking patch rust/src/mainloop/startup.rs...\nChecking patch rust/src/mainloop/teardown.rs...\nChecking patch rust/src/app/runtime.rs...\nChecking patch rust/src/mainloop/launch_probe.rs...\n"
+    },
+    {
+      "argv": [
+        "apply",
+        "--cached",
+        "--verbose",
+        "--whitespace=error-all",
+        "/Volumes/XS1000/acoliver/projects/uqm/tmp/orch/redesign-u02-source-fit-c176d042.wQjl06sB/parent-characterization.patch"
+      ],
+      "exit_code": 0,
+      "output": "Checking patch rust/src/mainloop/mod.rs...\nChecking patch rust/src/mainloop/startup.rs...\nChecking patch rust/src/mainloop/teardown.rs...\nChecking patch rust/src/app/runtime.rs...\nChecking patch rust/src/mainloop/launch_probe.rs...\nApplied patch rust/src/mainloop/mod.rs cleanly.\nApplied patch rust/src/mainloop/startup.rs cleanly.\nApplied patch rust/src/mainloop/teardown.rs cleanly.\nApplied patch rust/src/app/runtime.rs cleanly.\nApplied patch rust/src/mainloop/launch_probe.rs cleanly.\n"
+    }
+  ],
+  "changed_paths": [
+    "rust/src/app/runtime.rs",
+    "rust/src/mainloop/launch_probe.rs",
+    "rust/src/mainloop/mod.rs",
+    "rust/src/mainloop/startup.rs",
+    "rust/src/mainloop/teardown.rs"
+  ],
+  "u03_characterization_source_only": {
+    "path": "rust/tests/typed_input_native.rs",
+    "preimage_unchanged_from_retained_pin": true,
+    "patch_sha256": "fccb788c1a06342d48adff5894f00fed9f9e798de1dd61866d999745a20be73a",
+    "strict_check_on_u02_private_index": "Checking patch rust/tests/typed_input_native.rs...\n",
+    "applied": false,
+    "compiled": false,
+    "executed": false
+  },
+  "private_result_tree": "0e8d8d72ab1d2ff17c134c4e959d2b9b99452de2",
+  "private_storage": {
+    "GIT_INDEX_FILE": "/Volumes/XS1000/acoliver/projects/uqm/tmp/orch/redesign-u02-source-fit-c176d042.wQjl06sB/private/index",
+    "GIT_OBJECT_DIRECTORY": "/Volumes/XS1000/acoliver/projects/uqm/tmp/orch/redesign-u02-source-fit-c176d042.wQjl06sB/private/objects",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES": "/Volumes/XS1000/acoliver/projects/uqm/.git/objects"
+  },
+  "source_checks": [
+    {
+      "label": "startup-local VFS and writable settings/bindings",
+      "path": "rust/src/mainloop/startup.rs",
+      "line": 52,
+      "exact_text_found": true
+    },
+    {
+      "label": "failure returns before Prepared publication",
+      "path": "rust/src/mainloop/startup.rs",
+      "line": 78,
+      "exact_text_found": true
+    },
+    {
+      "label": "app startup error bypasses later teardown",
+      "path": "rust/src/app/runtime.rs",
+      "line": 21,
+      "exact_text_found": true
+    },
+    {
+      "label": "Vfs retains table and dirs without a reverse dirs link",
+      "path": "rust/crates/engine/src/io/vfs.rs",
+      "line": 90,
+      "exact_text_found": true
+    },
+    {
+      "label": "snapshots retain a mount table",
+      "path": "rust/crates/engine/src/io/vfs.rs",
+      "line": 315,
+      "exact_text_found": true
+    },
+    {
+      "label": "catalog created after startup succeeds",
+      "path": "rust/src/game_init/kernel_abi.rs",
+      "line": 21,
+      "exact_text_found": true
+    },
+    {
+      "label": "production platform installation",
+      "path": "rust/crates/platform/src/lib.rs",
+      "line": 27,
+      "exact_text_found": true
+    },
+    {
+      "label": "production SDL software renderer",
+      "path": "rust/crates/platform/src/sdl/display.rs",
+      "line": 92,
+      "exact_text_found": true
+    },
+    {
+      "label": "base SDL has process-exit lifetime on parent",
+      "path": "rust/crates/platform/src/os/sdl.rs",
+      "line": 13,
+      "exact_text_found": true
+    },
+    {
+      "label": "old shutdown calls input and audio unconditionally",
+      "path": "rust/src/mainloop/teardown.rs",
+      "line": 10,
+      "exact_text_found": true
+    }
+  ],
+  "retained_input_sha256": {
+    "parent-characterization.patch": "27bc5b5dc49fe6d62f4c7893c9469f0f005ceba5ccef8d63faaa15b620a770ed",
+    "launch_probe.rs": "548b5de8f5241979ec5efa59af768d3616fa35faf791a17618f566ba87f2b1e9",
+    "README.md": "cc40a114da7848017a0ea7c0201f97800e42c676688d9a463273d46268000401",
+    "prepare.py": "df11c0b2983802d27697ec3e6632cbd0c4fb271ccc9d731c20f20aab238b2ccc",
+    "projected-head-check.json": "137d882af760b91a28caaba4ef9f3dfc6b5bc2b86af3144cc0678afe23a2523b"
+  },
+  "real_state_before": {
+    "head": "678f8c11defe28a85cfccac29899410209e9963c",
+    "index_sha256": "ac7ec586a0f23c652e3607ea376dcaf05450f7d3f2e0e3dd04aed6cd77654ec0",
+    "refs_sha256": "67885ff966b56e81ac288238fa1ee7ab189ad17f070ae886a52b5d25c88c730e",
+    "tracked_status": " M .llxprt/LLXPRT.md\n",
+    "tracked_diff_sha256": "ae449341d30bdcd6096e2531f9ad06ba8207881f34df3bdc1e8be6adff13fad3"
+  },
+  "real_state_after": {
+    "head": "678f8c11defe28a85cfccac29899410209e9963c",
+    "index_sha256": "ac7ec586a0f23c652e3607ea376dcaf05450f7d3f2e0e3dd04aed6cd77654ec0",
+    "refs_sha256": "67885ff966b56e81ac288238fa1ee7ab189ad17f070ae886a52b5d25c88c730e",
+    "tracked_status": " M .llxprt/LLXPRT.md\n",
+    "tracked_diff_sha256": "ae449341d30bdcd6096e2531f9ad06ba8207881f34df3bdc1e8be6adff13fad3"
+  },
+  "real_state_unchanged": true,
+  "not_executed": [
+    "Cargo",
+    "compilation",
+    "tests",
+    "game",
+    "native",
+    "parity",
+    "remote qualification",
+    "U02 correction",
+    "U03 admission"
+  ]
+}

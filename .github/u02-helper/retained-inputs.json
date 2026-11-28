@@ -1,0 +1,19 @@
+[
+  "inputs/redesign-u02-executor-bundle-e315632f/PLAN-U02-U03.md",
+  "inputs/redesign-u02-executor-bundle-e315632f/RESULT-ADMISSION.md",
+  "inputs/redesign-u02-executor-bundle-e315632f/check_source.py",
+  "inputs/redesign-u02-executor-bundle-e315632f/launch_probe.rs",
+  "inputs/redesign-u02-executor-bundle-e315632f/parent-characterization.patch",
+  "inputs/redesign-u02-executor-bundle-e315632f/retained-projected-receipt.json",
+  "inputs/redesign-u02-executor-bundle-e315632f/run_parent_offhost.py",
+  "inputs/redesign-u02-executor-bundle-e315632f/u03-combined-characterization.patch",
+  "inputs/redesign-u02-hosted-parent-plan/HANDOFF.md",
+  "inputs/redesign-u02-hosted-parent-plan/launch-hosted.sh",
+  "inputs/redesign-u02-hosted-parent-plan/rebind-hosted.sh",
+  "inputs/redesign-u02-hosted-transport-integration/HANDOFF.md",
+  "inputs/redesign-u02-hosted-transport-integration/with-retained-source.sh",
+  "inputs/redesign-u02-retained-source-transport/install-and-check.py",
+  "inputs/redesign-u02-retained-source-transport/manifest.json",
+  "inputs/redesign-u02-retained-source-transport/retained-source.pack",
+  "inputs/source-checks-c176d042.json"
+]
