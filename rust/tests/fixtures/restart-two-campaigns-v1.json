@@ -51,6 +51,13 @@
       "settle": 15
     },
     {
+      "action": "tap_menu_key",
+      "key": "cancel",
+      "value": 1,
+      "hold": 3,
+      "settle": 1
+    },
+    {
       "action": "wait_for_state",
       "max_ticks": 12000,
       "predicate": {
