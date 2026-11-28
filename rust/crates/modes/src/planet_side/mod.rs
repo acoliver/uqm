@@ -36,6 +36,7 @@ pub mod session_factory;
 pub mod simulation;
 pub mod special_effects;
 pub mod telemetry;
+mod trip_debit;
 pub mod visual_adapter;
 pub mod world;
 

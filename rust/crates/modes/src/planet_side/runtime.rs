@@ -155,6 +155,8 @@ pub trait PlanetSideClock {
 /// Orbit ship-state adapter. A trip is committed with one typed delta.
 pub trait ShipStatusPort {
     fn apply(&mut self, delta: &ShipDelta) -> Result<(), AdapterError>;
+
+    fn abort(&mut self) {}
 }
 
 /// Failure from one synchronous runtime frame.
@@ -372,6 +374,7 @@ where
     G: PlanetSideGraphics,
     A: PlanetSideAudio,
     K: PlanetSideClock,
+    S: ShipStatusPort,
 {
     let input = adapters.input.poll()?;
     apply_lander_input(cx, session, adapters, deadline, input)
@@ -389,10 +392,12 @@ where
     G: PlanetSideGraphics,
     A: PlanetSideAudio,
     K: PlanetSideClock,
+    S: ShipStatusPort,
 {
     match simulation::tick(&mut session.lander, input) {
         TickResult::Aborted => {
             session.abort();
+            adapters.ship.abort();
             Ok(Some(RuntimeStep::Complete(SessionOutcome::Aborted)))
         }
         TickResult::Takeoff => {

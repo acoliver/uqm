@@ -148,8 +148,7 @@ fn run_retained_session(
     let lander_masks = extract_lander_masks(&assets.graphic(LanderGraphic::Lander))?;
     let assembly = assemble_surface(&mut generator, persistence, &mut visuals, lander_masks)?;
     let surface = share_surface(assembly);
-    let mut ship = CffiShipStatus { game };
-    let session = create_trip_session(&mut ship, context)?;
+    let (session, ship) = create_trip_session(CffiShipStatus { game }, context)?;
     let mut world_visuals = super::visual_adapter::CffiWorldVisuals::new(&assets, &mut visuals);
     let channels = game.borrow().kernel.channels.clone();
     install_fixture(fixture, &session, &surface, &mut world_visuals)?;
@@ -212,11 +211,6 @@ fn run_retained_session(
         telemetry.borrow_mut().frame(session);
         Ok(step)
     });
-    settle_session(
-        &controller.session,
-        &mut controller.adapters.ship,
-        outcome.is_ok(),
-    )?;
     outcome.map_err(TripError::from)
 }
 
@@ -260,17 +254,23 @@ fn prepare_frame(
     Ok((deadline, input))
 }
 
-fn create_trip_session(
-    ship: &mut CffiShipStatus<'_, '_>,
+fn create_trip_session<'a, 'game>(
+    ship: CffiShipStatus<'a, 'game>,
     context: &TripInput,
-) -> Result<super::session::PlanetSideSession, super::runtime::AdapterError> {
-    let mut session = create_production_session(ship, context.landing, context.facing)?;
+) -> Result<
+    (
+        super::session::PlanetSideSession,
+        super::trip_debit::TripDebit<CffiShipStatus<'a, 'game>>,
+    ),
+    super::runtime::AdapterError,
+> {
+    let (mut session, debit) = create_production_session(ship, context.landing, context.facing)?;
     session.set_hazard_chances(super::world::hazard_chances(
         context.tectonics_rating,
         context.weather_rating,
         context.temperature,
     ));
-    Ok(session)
+    Ok((session, debit))
 }
 
 fn install_fixture(
@@ -290,22 +290,6 @@ fn install_fixture(
             surface,
             world_visuals,
         )?;
-    }
-    Ok(())
-}
-
-fn settle_session(
-    session: &super::session::PlanetSideSession,
-    ship: &mut impl super::runtime::ShipStatusPort,
-    succeeded: bool,
-) -> Result<(), super::runtime::AdapterError> {
-    if !succeeded {
-        let crew = session.lander.crew.get();
-        ship.apply(&super::session::ShipDelta {
-            crew: i16::from(crew),
-            landers: if crew == 0 { -1 } else { 0 },
-            ..super::session::ShipDelta::default()
-        })?;
     }
     Ok(())
 }

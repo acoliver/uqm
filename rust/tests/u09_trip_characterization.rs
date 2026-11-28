@@ -16,18 +16,18 @@ use uqm_rust::app::Application;
 const GENERATION: u64 = 9;
 const CHILD: &str = "UQM_U09_TRIP_CHILD";
 
-fn isolate(test: &str, ignored: bool) -> bool {
+fn isolate(test: &str) -> bool {
     if std::env::var(CHILD).as_deref() == Ok(test) {
         return false;
     }
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../tmp");
-    std::fs::create_dir_all(&root).unwrap();
-    let directory = tempfile::tempdir_in(root).unwrap();
-    let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+    std::fs::create_dir_all(&root).unwrap_or_else(|error| panic!("fixture directory: {error}"));
+    let directory =
+        tempfile::tempdir_in(root).unwrap_or_else(|error| panic!("fixture tempdir: {error}"));
+    let mut child = std::process::Command::new(
+        std::env::current_exe().unwrap_or_else(|error| panic!("test executable: {error}")),
+    );
     child.args(["--exact", test, "--nocapture", "--test-threads=1"]);
-    if ignored {
-        child.arg("--ignored");
-    }
     let output = child
         .current_dir(directory.path())
         .env(CHILD, test)
@@ -38,7 +38,7 @@ fn isolate(test: &str, ignored: bool) -> bool {
         .env_remove("UQM_SAVE_DIR")
         .env_remove("UQM_MELEE_DIR")
         .output()
-        .unwrap();
+        .unwrap_or_else(|error| panic!("U09 fixture setup: {error:?}"));
     eprint!("{}", String::from_utf8_lossy(&output.stdout));
     eprint!("{}", String::from_utf8_lossy(&output.stderr));
     assert!(output.status.success(), "U09 child {}", output.status);
@@ -66,7 +66,10 @@ impl Observer for DispatchObserver {
                 self.admissions, 1,
                 "dispatch must invoke the trip exactly once"
             );
-            let solar = cx.solar_frame.as_ref().unwrap();
+            let solar = cx
+                .solar_frame
+                .as_ref()
+                .unwrap_or_else(|| panic!("missing orbit; route={:?}", self.route));
             assert_eq!(solar.generator_index, 1, "Sol generator");
             assert!(solar.in_orbit);
             assert_eq!(solar.selected, Some(Body::Planet(0)));
@@ -78,10 +81,6 @@ impl Observer for DispatchObserver {
                 element = cx.elements().succ(id);
             }
             self.before_debit = Some(cx.world.data.flagship);
-            eprintln!(
-                "U09 PlanetSideBegin after input #{}: admitting trip",
-                self.inputs
-            );
             return Injected {
                 planet_side: Some(TripAdmission {
                     generation: GENERATION,
@@ -106,16 +105,16 @@ impl Observer for DispatchObserver {
                     // The outer exploration loop admits input before do_ip_flight
                     // enters the resumed orbit and publishes PlanetMenu(1).
                     assert_eq!(self.inputs, 1, "only the initial frame has no menu");
-                    let solar = cx.solar_frame.as_ref().unwrap();
+                    let solar = cx
+                        .solar_frame
+                        .as_ref()
+                        .unwrap_or_else(|| panic!("missing orbit; route={:?}", self.route));
                     assert_eq!(solar.generator_index, 1, "Sol generator");
                     assert!(solar.in_orbit);
                     assert_eq!(solar.selected, Some(Body::Planet(0)));
                     assert_eq!(
                         cx.kernel.last_activity,
                         uqm_engine::world::activity::activity_flags::CHECK_LOAD
-                    );
-                    eprintln!(
-                        "U09 initial resumed Mercury orbit frame: no active menu, neutral input"
                     );
                     None
                 }
@@ -160,7 +159,6 @@ impl Observer for DispatchObserver {
                 controls.pulsed().menu,
                 std::mem::take(&mut self.checkpoints),
             );
-            eprintln!("U09 {entry}");
             self.route.push(entry);
             assert_eq!(controls.current().menu, state.menu, "admitted menu state");
             assert_eq!(
@@ -182,7 +180,6 @@ impl Observer for DispatchObserver {
             CheckpointView::Solar(solar) => format!("Solar(present={})", solar.is_some()),
             _ => format!("{view:?}"),
         };
-        eprintln!("U09 checkpoint after input #{}: {checkpoint}", self.inputs);
         self.checkpoints.push(checkpoint);
         match view {
             CheckpointView::PlanetMenu(menu) => self.menu = *menu,
@@ -203,7 +200,7 @@ fn missing_brainbox_dispatch() -> (SisState, SisState, SisState, PlanetSideSnaps
     let content_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../sc2/content")
         .canonicalize()
-        .unwrap();
+        .unwrap_or_else(|error| panic!("U09 fixture setup: {error:?}"));
     let mount = ContentMount::new(&content_root);
     game.kernel.admit_content(mount.load_index("uqm.rmp"));
     remove_resource(&mut game.kernel, "graphics.life.24");
@@ -215,7 +212,9 @@ fn missing_brainbox_dispatch() -> (SisState, SisState, SisState, PlanetSideSnaps
         None,
     );
     assert!(game.kernel.open_screen());
-    game.kernel.load_main_colormap().unwrap();
+    game.kernel
+        .load_main_colormap()
+        .unwrap_or_else(|error| panic!("U09 fixture setup: {error:?}"));
     assert_eq!(
         uqm_rust::game_init::kernel_abi::init_game_kernel(&mut game.kernel, 4),
         1
@@ -229,7 +228,7 @@ fn missing_brainbox_dispatch() -> (SisState, SisState, SisState, PlanetSideSnaps
                 height: 60,
             },
         })
-        .unwrap();
+        .unwrap_or_else(|error| panic!("U09 fixture setup: {error:?}"));
     game.world.reset_game_data();
     uqm_engine::world::new_game::equipment(&mut game.world.data.flagship);
     game.world.data.flagship.crew_enlisted = 20;
@@ -244,7 +243,7 @@ fn missing_brainbox_dispatch() -> (SisState, SisState, SisState, PlanetSideSnaps
             .catalog()
             .iter()
             .position(|star| star.index == 1)
-            .unwrap(),
+            .unwrap_or_else(|| panic!("Sol missing from catalog")),
     ));
     // Resume an ordinary Mercury orbit. Exploration still generates Sol,
     // enters the inner system, and loads the real orbit/scan presentation.
@@ -268,15 +267,23 @@ fn missing_brainbox_dispatch() -> (SisState, SisState, SisState, PlanetSideSnaps
         },
     );
     let after = cx.world.data.flagship;
-    assert_eq!(observer.admissions, 1);
+    assert_eq!(observer.admissions, 1, "route={:?}", observer.route);
     assert_eq!(
         observer.snapshots.len(),
         1,
-        "one terminal, no active controller"
+        "one terminal, no active controller; route={:?}",
+        observer.route
     );
-    let snapshot = observer.snapshots.pop().unwrap();
-    let before = observer.before_confirmation.unwrap();
-    let admitted = observer.before_debit.unwrap();
+    let snapshot = observer
+        .snapshots
+        .pop()
+        .unwrap_or_else(|| panic!("missing terminal; route={:?}", observer.route));
+    let before = observer
+        .before_confirmation
+        .unwrap_or_else(|| panic!("missing confirmation; route={:?}", observer.route));
+    let admitted = observer
+        .before_debit
+        .unwrap_or_else(|| panic!("missing admission; route={:?}", observer.route));
     uqm_rust::game_init::cleanup::uninit_game_kernel(&mut cx);
     uqm_rust::game_init::cleanup::free_kernel(cx.kernel);
     (before, admitted, after, snapshot)
@@ -291,13 +298,6 @@ fn observe_failure() -> SisState {
         .fold(2_166_136_261_u32, |hash, byte| {
             (hash ^ u32::from(*byte)).wrapping_mul(16_777_619)
         });
-    eprintln!(
-        "U09 observed crew={}->{}->{} landers={}->{} fuel={}->{}->{} terminal={} operation_code={} active={} frames={}",
-        before.crew_enlisted, admitted.crew_enlisted, after.crew_enlisted,
-        before.num_landers, after.num_landers,
-        before.fuel_on_board, admitted.fuel_on_board, after.fuel_on_board,
-        observation.terminal, observation.last_sound, observation.active, observation.frames,
-    );
     assert_eq!(before.crew_enlisted, 20);
     assert_eq!(admitted.crew_enlisted, 20);
     assert_eq!(observation.generation, GENERATION);
@@ -323,24 +323,8 @@ fn observe_failure() -> SisState {
 }
 
 #[test]
-fn parent_fixture_failure_loses_debited_crew() {
-    if isolate("parent_fixture_failure_loses_debited_crew", false) {
-        return;
-    }
-    let after = observe_failure();
-    assert_eq!(
-        after.crew_enlisted, 8,
-        "parent lost-debit baseline differs from prediction"
-    );
-    eprintln!(
-        "U09 parent ADAPTER_FAILURE life_frame_missing crew=8 landers=2; lost debit reproduced"
-    );
-}
-
-#[test]
-#[ignore = "U09 intended refund on post-debit fixture failure; characterize parent first"]
 fn fixture_failure_refunds_debited_crew() {
-    if isolate("fixture_failure_refunds_debited_crew", true) {
+    if isolate("fixture_failure_refunds_debited_crew") {
         return;
     }
     let after = observe_failure();
