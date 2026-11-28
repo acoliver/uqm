@@ -57,7 +57,7 @@ fn replay_alarms_follow_game_time_while_host_time_passes() {
 fn paced_wakes_complete_streamed_audio_at_the_exact_pcm_boundary() {
     use parking_lot::Mutex;
     use std::sync::Arc;
-    use uqm_engine::sound::{audio_init, music, stream, types::MusicRef, Decoder, NullDecoder};
+    use uqm_engine::sound::{audio_init, music, stream, types::MusicRef, NullDecoder};
     use uqm_engine::threading::pacing::linked::sleep_thread_until;
 
     audio_init::init_audio(source::platform()).unwrap();
