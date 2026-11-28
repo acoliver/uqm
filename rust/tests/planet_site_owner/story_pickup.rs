@@ -35,11 +35,11 @@ fn pickup(
         if cx.world.files.contents(STARINFO_FILE).is_empty() {
             PlanetInfoManager::new(&mut cx.world.files)
                 .init_planet_info(1)
-                .unwrap();
+                .unwrap_or_else(|error| panic!("initialize pickup masks: {error}"));
         }
         solar.sys.info.planet_info.scan_retrieve_mask = PlanetInfoManager::new(&mut cx.world.files)
             .get_planet_info(key.0, key.1, key.2, &moons)
-            .unwrap()
+            .unwrap_or_else(|error| panic!("reload pickup masks: {error}"))
             .to_array();
         let mut effects = PickupContext::lander(12);
         let disposition = {
@@ -52,33 +52,52 @@ fn pickup(
             );
             provider
                 .lend(cx, io)
-                .pickup(scan, ScanNodeId::new(0).unwrap(), &mut effects)
-                .unwrap()
+                .pickup(
+                    scan,
+                    ScanNodeId::new(0).unwrap_or_else(|error| panic!("pickup node: {error:?}")),
+                    &mut effects,
+                )
+                .unwrap_or_else(|error| panic!("registered pickup: {error:?}"))
         };
         let masks = solar.sys.info.planet_info.scan_retrieve_mask;
         assert_eq!(masks[scan as usize] & 1 != 0, disposition.is_retrieved());
-        let mut files = PlanetInfoManager::new(&mut cx.world.files);
-        files
-            .put_planet_info(
-                key.0,
-                key.1,
-                key.2,
-                &ScanRetrieveMask::from_array(&masks),
-                &moons,
-            )
-            .unwrap();
-        solar.sys.info.planet_info.scan_retrieve_mask = files
-            .get_planet_info(key.0, key.1, key.2, &moons)
-            .unwrap()
-            .to_array();
+        solar.sys.info.planet_info.scan_retrieve_mask =
+            roundtrip_masks(&mut cx.world.files, key, &moons, masks);
         assert_eq!(solar.sys.info.planet_info.scan_retrieve_mask, masks);
         result = Some((disposition, effects.effects()));
     });
-    let bytes = *game.world.story.as_ref().unwrap().as_bytes();
+    let bytes = *game
+        .world
+        .story
+        .as_ref()
+        .unwrap_or_else(|| panic!("pickup story"))
+        .as_bytes();
     game.world.story = Some(uqm_engine::state::game_state::StoryState::from_bytes(
         &bytes,
     ));
-    result.unwrap()
+    result.unwrap_or_else(|| panic!("pickup dispatch was not invoked"))
+}
+
+fn roundtrip_masks(
+    files: &mut uqm_engine::world::state_file::StateFileManager,
+    key: (usize, usize, usize),
+    moons: &[u8],
+    masks: [u32; 3],
+) -> [u32; 3] {
+    let mut files = PlanetInfoManager::new(files);
+    files
+        .put_planet_info(
+            key.0,
+            key.1,
+            key.2,
+            &ScanRetrieveMask::from_array(&masks),
+            moons,
+        )
+        .unwrap_or_else(|error| panic!("persist pickup masks: {error}"));
+    files
+        .get_planet_info(key.0, key.1, key.2, moons)
+        .unwrap_or_else(|error| panic!("reload pickup masks: {error}"))
+        .to_array()
 }
 
 #[test]

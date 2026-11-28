@@ -133,7 +133,7 @@ fn check_contact(index: u8, body: Body, race: u8, flags: u32, interrupt: u16) {
     let _quiet = game.kernel.diagnostics.suppress_interaction();
     {
         let mut groups = game.world.ip_groups();
-        let id = groups.alloc().unwrap();
+        let id = groups.alloc().unwrap_or_else(|| panic!("contact IP group"));
         let group = groups.get_mut(id);
         group.group_id = 7;
         group.race_id = ship::PKUNK_SHIP;
@@ -156,7 +156,7 @@ fn check_contact(index: u8, body: Body, race: u8, flags: u32, interrupt: u16) {
         assert_eq!(game.world.npc_built_ships_ref().count(), 0);
         let groups = game.world.ip_groups_ref();
         assert_eq!(groups.count(), 1);
-        let group = groups.get(groups.head().unwrap());
+        let group = groups.get(groups.head().unwrap_or_else(|| panic!("restored IP group")));
         assert_eq!((group.group_id, group.sys_loc, group.dest_loc), (7, 2, 3));
     } else {
         assert_eq!(game.world.activity(), 4 | interrupt | START_INTERPLANETARY);

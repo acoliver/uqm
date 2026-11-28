@@ -277,7 +277,7 @@ fn missing_brainbox_dispatch() -> (SisState, SisState, SisState, PlanetSideSnaps
     runtime
         .input()
         .callback()
-        .expect("resident input owner restored after trip failure")
+        .unwrap_or_else(|| panic!("resident input owner restored after trip failure"))
         .call(&mut |_| {}, runtime.input().controls());
     assert_eq!(parent_calls.get(), before + 1, "route={:?}", observer.route);
     runtime.input().replace_callback(None);
