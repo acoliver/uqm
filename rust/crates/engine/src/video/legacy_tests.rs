@@ -6,6 +6,10 @@ use std::sync::Arc;
 /// Run `test` in a child process: each owns the process platform, the
 /// content mount, the screen and the one movie slot.
 fn in_child(test: &str, body: impl FnOnce()) {
+    in_child_with_graphics(test, false, body);
+}
+
+fn in_child_with_graphics(test: &str, display: bool, body: impl FnOnce()) {
     const CHILD: &str = "UQM_ENGINE_VIDEO_PLAYBACK_CHILD";
     if std::env::var_os(CHILD).is_none() {
         let status = std::process::Command::new(std::env::current_exe().unwrap())
@@ -17,11 +21,27 @@ fn in_child(test: &str, body: impl FnOnce()) {
         return;
     }
     crate::host::install_test(true);
-    crate::graphics::state::init_headless(crate::graphics::state::VideoMode::default());
+    if display {
+        crate::graphics::present::init_graphics(
+            crate::host::platform(),
+            1,
+            0,
+            crate::graphics::present::GraphicsOptions::default(),
+            320,
+            240,
+        )
+        .unwrap();
+    } else {
+        crate::graphics::state::init_headless(crate::graphics::state::VideoMode::default());
+    }
     body();
     stop_player();
     crate::sound::audio_device::shutdown().unwrap();
-    crate::graphics::state::uninit_headless();
+    if display {
+        crate::graphics::present::uninit_graphics();
+    } else {
+        crate::graphics::state::uninit_headless();
+    }
 }
 
 fn addon(path: &str) -> Vec<u8> {
@@ -174,22 +194,14 @@ fn dropping_a_replaced_movie_keeps_the_replacement_playing() {
 #[test]
 #[cfg(feature = "audio_heart")]
 fn reconfigure_screen_close_and_session_shutdown_stop_embedded_audio() {
-    in_child(
+    in_child_with_graphics(
         "video::legacy::tests::reconfigure_screen_close_and_session_shutdown_stop_embedded_audio",
+        true,
         || {
             use crate::configuration::runtime::{DisplaySettings, RuntimeSettings};
-            use crate::graphics::{context::ContextLease, present};
+            use crate::graphics::context::ContextLease;
 
             let mut audio = crate::sound::audio_init::init_audio(crate::host::platform()).unwrap();
-            present::init_graphics(
-                crate::host::platform(),
-                1,
-                0,
-                present::GraphicsOptions::default(),
-                320,
-                240,
-            )
-            .unwrap();
             let mut kernel = crate::kernel::Kernel::new();
             assert!(kernel.open_screen());
             let (_mount, content) = logo_content();
