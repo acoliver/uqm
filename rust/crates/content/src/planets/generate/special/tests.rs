@@ -336,7 +336,7 @@ fn story_words_are_stored_least_significant_byte_first() {
     let key = StoryKey::new(40, 47);
     let mut state = uqm_engine::state::game_state::StoryState::new();
     state.set_word(key.word(), 0x1234_ABCD);
-    assert_eq!(&state.packed().iter().filter(|&&byte| byte != 0).count(), 4);
+    assert_eq!(state.packed().iter().filter(|&&byte| byte != 0).count(), 4);
     assert_eq!(state.get(uqm_engine::StoryKey::new(40, 47)), 0xCD);
     assert_eq!(state.get(uqm_engine::StoryKey::new(48, 55)), 0xAB);
     assert_eq!(state.get(uqm_engine::StoryKey::new(56, 63)), 0x34);
