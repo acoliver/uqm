@@ -25,12 +25,12 @@ pub fn prepare_solar_location(
         return Err(LocationError::OrbitOutsideInnerSystem);
     }
     let body = state.selected.ok_or(SolarError::OrbitalWorldMissing)?;
-    let location = BodyLocation::new(state.star, body);
+    let (star, planet, moon) = BodyLocation::new(state.star, body).persistence_key();
     Ok(SolarLocation::Orbit(OrbitLocation {
         in_orbit: body.saved_orbit(),
-        star_index: usize::from(location.star),
-        planet: usize::from(location.planet),
-        moon: usize::from(location.moon),
+        star_index: usize::from(star),
+        planet: usize::from(planet),
+        moon: usize::from(moon),
         scan: ScanRetrieveMask::from_array(&state.retrieval_masks),
         planet_count: state.planet_count,
         moon_counts: state.planets.map(|planet| planet.satellites),

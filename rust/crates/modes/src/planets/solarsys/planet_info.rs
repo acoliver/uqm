@@ -5,7 +5,7 @@ use uqm_engine::world::planet_info::{PlanetInfoManager, ScanRetrieveMask};
 use uqm_engine::World;
 
 pub fn get_planet_info(world: &mut World, solar: &mut SolarSystem) {
-    let location = solar.selected_location();
+    let (star, planet, moon) = solar.selected_location().persistence_key();
     let moons = solar
         .sys
         .planets
@@ -15,9 +15,9 @@ pub fn get_planet_info(world: &mut World, solar: &mut SolarSystem) {
     // Preserve the empty-mask policy for absent or unreadable external planet data.
     solar.sys.info.planet_info.scan_retrieve_mask = manager
         .get_planet_info(
-            usize::from(location.star),
-            usize::from(location.planet),
-            usize::from(location.moon),
+            usize::from(star),
+            usize::from(planet),
+            usize::from(moon),
             &moons[..usize::from(solar.sys.sun.num_planets)],
         )
         .unwrap_or_default()
@@ -28,7 +28,7 @@ pub fn put_planet_info(
     world: &mut World,
     solar: &SolarSystem,
 ) -> Result<(), uqm_engine::world::state_file::StateFileError> {
-    let location = solar.selected_location();
+    let (star, planet, moon) = solar.selected_location().persistence_key();
     let moons = solar
         .sys
         .planets
@@ -37,9 +37,9 @@ pub fn put_planet_info(
     let mut manager = PlanetInfoManager::new(&mut world.files);
     let mask = ScanRetrieveMask::from_array(&solar.sys.info.planet_info.scan_retrieve_mask);
     manager.put_planet_info(
-        usize::from(location.star),
-        usize::from(location.planet),
-        usize::from(location.moon),
+        usize::from(star),
+        usize::from(planet),
+        usize::from(moon),
         &mask,
         &moons[..usize::from(solar.sys.sun.num_planets)],
     )

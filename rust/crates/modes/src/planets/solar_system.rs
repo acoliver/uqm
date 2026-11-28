@@ -24,25 +24,27 @@ pub enum SystemLocation {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BodyLocation {
-    pub star: u16,
-    pub planet: u8,
-    pub moon: u8,
+    pub star: StarId,
+    pub body: Body,
 }
 
 impl BodyLocation {
     pub fn new(star: StarId, body: Body) -> Self {
-        let Ok(star) = u16::try_from(star.0) else {
-            panic!("star exceeds planet persistence encoding");
+        Self { star, body }
+    }
+
+    pub fn persistence_key(self) -> (u16, u8, u8) {
+        let star = u16::try_from(self.star.0)
+            .unwrap_or_else(|_| panic!("star exceeds planet persistence encoding"));
+        let planet = match self.body {
+            Body::Planet(planet) | Body::Moon { planet, .. } => planet,
         };
-        Self {
-            star,
-            planet: body.planet() as u8,
-            moon: body.persistence_moon(),
-        }
+        (star, planet, self.body.persistence_moon())
     }
 
     pub fn node_key(self, node: u8) -> (u16, u8, u8, u8) {
-        (self.star, self.planet, self.moon, node)
+        let (star, planet, moon) = self.persistence_key();
+        (star, planet, moon, node)
     }
 }
 

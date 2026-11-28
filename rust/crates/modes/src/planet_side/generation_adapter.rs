@@ -127,22 +127,16 @@ impl<'a, 'game, 'observer, 'tables> CffiSurfaceGenerator<'a, 'game, 'observer, '
     }
 
     fn generate_node(&mut self, scan_type: ScanType, node: u16, info: &mut NodeInfo) -> u16 {
-        let mut pickup = PickupContext::NoLander;
-        let mut game = self.game.borrow_mut();
-        let mut io = self.io.borrow_mut();
-        let mut site = Site::new(
-            &mut game,
-            &mut io,
-            self.star,
-            self.system.star_index(),
-            self.in_orbit,
-            &mut pickup,
-            self.report_context.clone(),
-        );
-        let target = self.body;
-        site.invoke(self.system, |generator, system, host| {
-            scan::generate(generator, system, target, node, scan_type as u8, info, host)
-        })
+        let game = self.game.borrow();
+        scan::generate(
+            crate::planets::generate::generator(self.system.star_index()),
+            self.system,
+            self.body,
+            node,
+            scan_type as u8,
+            info,
+            &*game.world,
+        )
     }
 
     fn pickup_node(
