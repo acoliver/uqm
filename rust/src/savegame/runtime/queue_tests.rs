@@ -515,6 +515,45 @@ fn the_drone_clone_draws_no_captain_name_and_every_other_race_one() {
 }
 
 #[test]
+fn restore_retries_a_captain_collision_with_an_installed_saved_escort() {
+    let mut game = LiveGame::new();
+    let sections = QueueSections {
+        ship_queue: vec![
+            human_entry(6, 18),
+            ShipFragmentEntry {
+                index: 1,
+                ..human_entry(9, 7)
+            },
+        ],
+        ..empty_sections()
+    };
+    let mut random = uqm_engine::math::RandomContext::with_seed(1);
+    let mut draws = Vec::new();
+    restore_queues_with(&mut game, &sections, &mut || {
+        let value = random.next_random();
+        draws.push(value);
+        ((value as u16 & 15) + 5) as u8
+    })
+    .unwrap();
+
+    // Seed 1 yields candidates 12, 6, 14. The first saved captain replaces
+    // 12 with 6, so the second clone must reject 6 before accepting 14.
+    assert_eq!(draws, [16_807, 282_475_249, 1_622_650_073]);
+    assert_eq!(random.next_random(), 984_943_658);
+    assert_eq!(
+        capture_queues(&game).unwrap().ship_queue,
+        sections.ship_queue
+    );
+    assert_eq!(
+        game.built_fragments()
+            .iter()
+            .map(|ship| (ship.species_id, ship.captains_name_index))
+            .collect::<Vec<_>>(),
+        [(3, 6), (3, 9)]
+    );
+}
+
+#[test]
 fn loading_twice_gives_the_same_queues_and_leaks_no_slots() {
     let mut game = LiveGame::new();
     let sections = seed_sections();
