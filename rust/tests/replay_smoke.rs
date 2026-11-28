@@ -4,6 +4,9 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+#[path = "replay_smoke/reentry.rs"]
+mod reentry;
+
 fn install_content(root: &Path) -> Result<(), Box<dyn Error>> {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../sc2/content");
     let archive = std::fs::File::open(source.join("packages/uqm-0.8.0-content.uqm"))?;

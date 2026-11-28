@@ -108,3 +108,84 @@ fn scheduling_dispatches_immediate_events_even_when_the_pool_is_full() {
         uqm_engine::clock::NUM_EVENTS
     );
 }
+
+#[test]
+#[serial_test::serial]
+fn partial_day_rate_change_preserves_dispatch_phase_between_independent_worlds() {
+    if !uqm_engine::test_support::native_process::own_graphics_process(concat!(
+        module_path!(),
+        "::partial_day_rate_change_preserves_dispatch_phase_between_independent_worlds"
+    )) {
+        return;
+    }
+    let mut game = Game::new();
+    let display =
+        uqm_engine::test_support::campaign_display::CampaignDisplay::install(&mut game).unwrap();
+    game.world = world();
+    let mut other = world();
+    let mut battle = Battle::new();
+    for world in [&mut game.world, &mut other] {
+        let mut cx = Cx::new(&mut battle, world, &mut game.kernel, || panic!("clock RNG"));
+        uqm_engine::time::clock_bridge::rust_clock_set_rate(cx.world, 2);
+        add_event(&mut cx, 1, 0, 1, 0, ARILOU_UMGAH_CHECK as u8).unwrap();
+        for _ in 0..12 {
+            game_clock_tick(&mut cx);
+        }
+        assert_eq!(cx.world.data.calendar_date(), (2, 28, 2156));
+        assert_eq!(cx.world.data.game.game_clock.tick_count, 36);
+        assert_eq!(cx.world.story_state(StoryKey::ARILOU_CHECKED_UMGAH), 0);
+        assert_eq!(cx.world.clock.events_ref().count(), 1);
+    }
+    {
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || {
+            panic!("clock RNG")
+        });
+        uqm_engine::time::clock_bridge::rust_clock_set_rate(cx.world, 1);
+        assert_eq!(cx.world.data.game.game_clock.day_in_ticks, 24);
+        assert_eq!(cx.world.data.game.game_clock.tick_count, 18);
+        assert_eq!(cx.world.data.calendar_date(), (2, 28, 2156));
+        assert_eq!(cx.world.story_state(StoryKey::ARILOU_CHECKED_UMGAH), 0);
+        assert_eq!(cx.world.clock.events_ref().count(), 1);
+        for _ in 0..17 {
+            game_clock_tick(&mut cx);
+        }
+        assert_eq!(cx.world.data.game.game_clock.tick_count, 1);
+        assert_eq!(cx.world.data.calendar_date(), (2, 28, 2156));
+        assert_eq!(cx.world.story_state(StoryKey::ARILOU_CHECKED_UMGAH), 0);
+        assert_eq!(cx.world.clock.events_ref().count(), 1);
+        game_clock_tick(&mut cx);
+        assert_eq!(cx.world.data.calendar_date(), (2, 29, 2156));
+        assert_eq!(cx.world.data.game.game_clock.tick_count, 24);
+        assert_eq!(cx.world.story_state(StoryKey::ARILOU_CHECKED_UMGAH), 2);
+        assert_eq!(cx.world.clock.events_ref().count(), 0);
+    }
+    assert_eq!(other.data.game.game_clock.day_in_ticks, 48);
+    assert_eq!(other.data.game.game_clock.tick_count, 36);
+    assert_eq!(other.data.calendar_date(), (2, 28, 2156));
+    assert_eq!(other.story_state(StoryKey::ARILOU_CHECKED_UMGAH), 0);
+    assert_eq!(other.clock.events_ref().count(), 1);
+    {
+        let mut cx = Cx::new(&mut battle, &mut other, &mut game.kernel, || {
+            panic!("clock RNG")
+        });
+        for _ in 0..35 {
+            game_clock_tick(&mut cx);
+        }
+        assert_eq!(cx.world.data.game.game_clock.tick_count, 1);
+        assert_eq!(cx.world.data.calendar_date(), (2, 28, 2156));
+        assert_eq!(cx.world.story_state(StoryKey::ARILOU_CHECKED_UMGAH), 0);
+        assert_eq!(cx.world.clock.events_ref().count(), 1);
+        game_clock_tick(&mut cx);
+        assert_eq!(cx.world.data.calendar_date(), (2, 29, 2156));
+        assert_eq!(cx.world.data.game.game_clock.tick_count, 48);
+        assert_eq!(cx.world.story_state(StoryKey::ARILOU_CHECKED_UMGAH), 2);
+        assert_eq!(cx.world.clock.events_ref().count(), 0);
+    }
+    assert_eq!(game.world.data.calendar_date(), (2, 29, 2156));
+    assert_eq!(game.world.data.game.game_clock.day_in_ticks, 24);
+    assert_eq!(game.world.data.game.game_clock.tick_count, 24);
+    assert_eq!(game.world.story_state(StoryKey::ARILOU_CHECKED_UMGAH), 2);
+    assert_eq!(game.world.clock.events_ref().count(), 0);
+    drop(other);
+    display.finish(game);
+}

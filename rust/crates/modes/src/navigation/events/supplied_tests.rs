@@ -95,6 +95,36 @@ fn real_dispatch_updates_only_the_supplied_owner_and_schedules_portal_transition
 }
 
 #[test]
+fn same_date_portal_events_drain_in_scheduling_order() {
+    use uqm_engine::time::clock_abi::{dispatch_day_events, schedule_event};
+
+    let mut world = world();
+    let mut random = || panic!("portal event RNG");
+    let mut dispatch = dispatcher((320, 240), &mut random);
+    for selector in [ARILOU_EXIT_EVENT, ARILOU_ENTRANCE_EVENT] {
+        schedule_event(
+            &mut world,
+            &mut dispatch,
+            ABSOLUTE_EVENT,
+            2,
+            17,
+            2155,
+            selector as u8,
+        )
+        .unwrap();
+    }
+    dispatch_day_events(&mut world, (2155, 2, 17), &mut dispatch);
+    assert_eq!(world.story_state(StoryKey::ARILOU_SPACE), 1);
+    assert_eq!(
+        scheduled(&world),
+        [
+            (2155, 2, 20, ARILOU_EXIT_EVENT as u8),
+            (2155, 3, 17, ARILOU_ENTRANCE_EVENT as u8),
+        ]
+    );
+}
+
+#[test]
 fn fleet_arrival_dispatches_recursively_before_daily_encounter_work() {
     let mut world = world();
     populate_fleets(&mut world);
