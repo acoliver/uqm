@@ -244,13 +244,16 @@ pub fn supports_hardware_scaling() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::host::PresentFrame;
+    use crate::graphics::geometry::Color;
+    use crate::host::{Layer, PresentFrame};
     use std::cell::RefCell;
     use std::rc::Rc;
 
     #[derive(Default)]
     struct Shown {
         frames: Vec<(i32, i32, i32, usize)>,
+        pixels: Vec<Color>,
+        reconfigurations: Vec<(i32, i32, i32)>,
     }
 
     struct Recorder(Rc<RefCell<Shown>>);
@@ -267,6 +270,10 @@ mod tests {
                 frame.fade,
                 frame.layers.len(),
             ));
+            let Layer::Screen { canvas, .. } = &frame.layers[0] else {
+                panic!("first layer is the main screen");
+            };
+            self.0.borrow_mut().pixels.push(canvas.color_at(3, 4));
             None
         }
 
@@ -277,7 +284,14 @@ mod tests {
             (0, (0, 0, 0, 0))
         }
 
-        fn reconfigure(&mut self, _: i32, _: i32, _: i32) -> Result<(), String> {
+        fn reconfigure(&mut self, flags: i32, width: i32, height: i32) -> Result<(), String> {
+            self.0
+                .borrow_mut()
+                .reconfigurations
+                .push((flags, width, height));
+            if width == 800 {
+                return Err("requested mode unavailable".into());
+            }
             Ok(())
         }
     }
@@ -299,6 +313,54 @@ mod tests {
         swap_buffers(Redraw::Yes);
         assert_eq!(shown.borrow().frames, [(2, 255, 255, 1), (3, 255, 255, 2)]);
         set_system_rect(None);
+        drop(state::uninit());
+    }
+
+    #[test]
+    fn reconfigure_is_an_ordered_barrier_and_callback_appends_drain_without_a_final_swap() {
+        use crate::graphics::{context::LoadedContext, drawable::LoadedDrawable, geometry::Point};
+
+        let shown = Rc::new(RefCell::new(Shown::default()));
+        let previous = VideoMode {
+            driver: 1,
+            flags: 0,
+            width: 640,
+            height: 480,
+        };
+        state::init(
+            previous,
+            Some(Presentation {
+                display: Box::new(Recorder(shown.clone())),
+                observer: None,
+            }),
+        );
+        let display = LoadedDrawable::display(0);
+        let owner = LoadedContext::create(c"ordered reconfigure");
+        let context = owner.lease();
+        context.set_frame(display.lease().context_frame(0));
+        let first = Color::rgb(31, 67, 99);
+        let second = Color::rgb(113, 151, 193);
+        let pending = context.batch();
+        context.draw_point(first, Point::new(3, 4));
+        state::reinit_video(VideoMode {
+            width: 800,
+            height: 600,
+            flags: GFXFLAGS_FULLSCREEN,
+            ..previous
+        });
+        let appended = context.clone();
+        state::callback(move || appended.draw_point(second, Point::new(3, 4)));
+        drop(pending);
+        state::flush_ex(true);
+        assert_eq!(state::video_mode(), previous);
+        assert_eq!(
+            shown.borrow().reconfigurations,
+            [(GFXFLAGS_FULLSCREEN, 800, 600), (0, 640, 480)]
+        );
+        assert_eq!(shown.borrow().pixels, [first]);
+        assert_eq!(context.batch_depth(), 0);
+        swap_buffers(Redraw::No);
+        assert_eq!(shown.borrow().pixels, [first, second]);
         drop(state::uninit());
     }
 
