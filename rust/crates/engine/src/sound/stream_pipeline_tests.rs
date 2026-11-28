@@ -1001,6 +1001,7 @@ fn a_fade_whose_interval_has_elapsed_is_retired() {
 
     process_music_fade();
 
+    assert_eq!(music::current_music_volume(), 40, "the target is applied");
     assert_eq!(
         session().stream.fade.lock_arc().interval,
         0,

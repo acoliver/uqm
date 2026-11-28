@@ -43,6 +43,7 @@ struct SfxState {
 }
 
 impl SfxState {
+    #[cfg(any(feature = "audio_heart", test, feature = "test-support"))]
     pub(super) fn new() -> Self {
         SfxState {
             opt_stereo_sfx: false,
@@ -57,6 +58,7 @@ pub struct Effects {
 }
 
 impl Effects {
+    #[cfg(any(feature = "audio_heart", test, feature = "test-support"))]
     pub(super) fn new() -> Self {
         Self {
             settings: Mutex::new(SfxState::new()),

@@ -118,6 +118,7 @@ pub(crate) struct TrackPlayerState {
 }
 
 impl TrackPlayerState {
+    #[cfg(any(feature = "audio_heart", test, feature = "test-support"))]
     pub(super) fn new() -> Self {
         TrackPlayerState {
             pending_tags: std::collections::VecDeque::new(),

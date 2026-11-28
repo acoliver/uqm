@@ -20,6 +20,7 @@ pub(crate) struct StreamEngine {
 }
 
 impl StreamEngine {
+    #[cfg(any(feature = "audio_heart", test, feature = "test-support"))]
     pub(crate) fn new() -> Self {
         StreamEngine {
             fade: Arc::new(Mutex::new(FadeState::new())),

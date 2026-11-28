@@ -376,6 +376,7 @@ const AGC_PAGE_COUNT: usize = 16;
 /// AGC frame count per page.
 const AGC_FRAME_COUNT: usize = 8;
 /// Default page max for AGC initialization.
+#[cfg(any(feature = "audio_heart", test, feature = "test-support"))]
 const DEF_PAGE_MAX: i32 = 28000;
 /// VAD minimum energy threshold.
 const VAD_MIN_ENERGY: i32 = 100;
@@ -392,6 +393,7 @@ pub(super) struct AgcState {
 }
 
 impl AgcState {
+    #[cfg(any(feature = "audio_heart", test, feature = "test-support"))]
     pub(super) fn new() -> Self {
         AgcState {
             page_sum: DEF_PAGE_MAX * AGC_PAGE_COUNT as i32,
@@ -1186,7 +1188,7 @@ fn compute_fade_volume(fade: &FadeState, now: u32) -> i32 {
     if fade.interval == 0 {
         return fade.start_volume;
     }
-    let elapsed = now.saturating_sub(fade.start_time);
+    let elapsed = now.wrapping_sub(fade.start_time);
     let progress = elapsed.min(fade.interval);
     fade.start_volume + (fade.delta as i64 * progress as i64 / fade.interval as i64) as i32
 }
@@ -1445,6 +1447,22 @@ mod tests {
         };
         let vol = compute_fade_volume(&fade, 110);
         assert_eq!(vol, 150);
+    }
+
+    #[test]
+    fn test_fade_interpolation_across_clock_wrap() {
+        for (start_volume, delta) in [(64, 191), (255, -191)] {
+            let fade = FadeState {
+                start_time: u32::MAX - 1,
+                interval: 4,
+                start_volume,
+                delta,
+            };
+            assert_eq!(compute_fade_volume(&fade, u32::MAX - 1), start_volume);
+            assert_eq!(compute_fade_volume(&fade, 0), start_volume + delta / 2);
+            assert_eq!(compute_fade_volume(&fade, 2), start_volume + delta);
+            assert_eq!(compute_fade_volume(&fade, 3), start_volume + delta);
+        }
     }
 
     #[test]

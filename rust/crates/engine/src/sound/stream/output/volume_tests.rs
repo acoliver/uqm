@@ -87,7 +87,7 @@ fn music_volume_and_dialogue_fades_change_live_native_and_replay_pcm() {
         crate::sound::session::state().stream.fade.lock().start_time =
             stream::get_time_counter().wrapping_sub(1);
         stream::process_music_fade();
-        assert_eq!(music::current_music_volume(), MAX_VOLUME);
+        assert_eq!(music::current_music_volume(), MAX_VOLUME, "native={native}");
         voice.assert_gain(1.0);
     }
     music::set_music_volume(previous);

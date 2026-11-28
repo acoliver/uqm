@@ -3,7 +3,7 @@ use parking_lot::{Mutex, RwLock};
 use std::sync::{atomic::AtomicBool, Arc, Weak};
 
 use super::mixer::{mix::MixerState, source::MixerSource};
-use super::types::{SoundSource, NUM_SOUNDSOURCES};
+use super::types::SoundSource;
 
 type Entry<T> = Option<Arc<Mutex<T>>>;
 type Pool<T> = Arc<Mutex<Vec<Entry<T>>>>;
@@ -22,12 +22,13 @@ pub(super) struct Playback {
 }
 
 impl Playback {
+    #[cfg(any(feature = "audio_heart", test, feature = "test-support"))]
     pub(super) fn new() -> Self {
         Self {
             mixer: Arc::new(Mutex::new(None)),
             mixer_buffers: Arc::default(),
             mixer_sources: Arc::default(),
-            sources: (0..NUM_SOUNDSOURCES)
+            sources: (0..super::types::NUM_SOUNDSOURCES)
                 .map(|_| Arc::new(Mutex::new(SoundSource::new())))
                 .collect(),
             stream: super::stream::StreamEngine::new(),
@@ -42,6 +43,7 @@ impl Playback {
 
 static INSTALLED: RwLock<Weak<Playback>> = RwLock::new(Weak::new());
 
+#[cfg(feature = "audio_heart")]
 pub(super) fn install(playback: &Arc<Playback>) {
     let mut installed = INSTALLED.write();
     assert!(

@@ -31,6 +31,7 @@ pub(crate) struct MusicState {
 }
 
 impl MusicState {
+    #[cfg(any(feature = "audio_heart", test, feature = "test-support"))]
     pub(super) fn new() -> Self {
         MusicState {
             cur_music_ref: None,
