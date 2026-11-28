@@ -398,7 +398,7 @@ pub(super) fn scale_system(cx: &mut Cx<'_>, solar: &mut SolarSystem, new_radius:
     draw_outer_system(cx, solar);
     solar.refresh_frame(cx);
     redraw_queue(cx, false);
-    context.transition(Some(rect));
+    context.transition(cx.kernel.input_runtime().input(), Some(rect));
     drop(batch);
 }
 

@@ -50,6 +50,9 @@ impl Platform for OsPlatform {
     fn init_joysticks(&self) -> Result<Vec<String>, String> {
         input::init_joysticks()
     }
+    fn open_joystick(&self, index: u32) -> Result<Box<dyn uqm_engine::host::JoystickDevice>, String> {
+        crate::sdl::joystick::open(index)
+    }
     fn system(&self) -> &dyn System {
         &self.system
     }
@@ -98,6 +101,9 @@ impl Platform for ReplayPlatform {
     }
     fn init_joysticks(&self) -> Result<Vec<String>, String> {
         input::init_joysticks()
+    }
+    fn open_joystick(&self, index: u32) -> Result<Box<dyn uqm_engine::host::JoystickDevice>, String> {
+        crate::sdl::joystick::open(index)
     }
     fn system(&self) -> &dyn System {
         &self.system

@@ -40,9 +40,6 @@ pub fn uninit_game_thread() {
 /// C: `TaskSwitch`: let pending window events run on the game thread, then
 /// yield. It does not flush: the draw queue's own waits yield here.
 pub fn yield_task() {
-    if on_game_thread() {
-        crate::graphics::events::process_events();
-    }
     task_switch();
 }
 

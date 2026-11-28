@@ -161,51 +161,49 @@ pub fn sleep_for(env: &mut impl PacingEnv, duration: u32) {
 /// Game-thread pacing admitted by a retained graphics context.
 pub struct GameThreadPacer {
     _context: crate::graphics::context::ContextLease,
+    input: crate::input::InputSession,
 }
 impl GameThreadPacer {
-    pub fn new(context: crate::graphics::context::ContextLease) -> Self {
-        Self { _context: context }
+    pub fn new(
+        context: crate::graphics::context::ContextLease,
+        input: crate::input::InputSession,
+    ) -> Self {
+        Self {
+            _context: context,
+            input,
+        }
     }
     pub fn now(&self) -> u32 {
         crate::time::counter_abi::get_time_counter()
     }
     pub fn sleep_for(&mut self, duration: u32) {
         crate::graphics::state::require_initialized("pacing");
-        linked::sleep_thread(duration);
+        linked::sleep_thread(&self.input, duration);
     }
 
     pub fn sleep_until(&mut self, deadline: u32) {
         crate::graphics::state::require_initialized("pacing");
-        linked::sleep_thread_until(deadline);
+        linked::sleep_thread_until(&self.input, deadline);
     }
 }
 
 pub mod linked {
-    use super::{sleep_for, sleep_until, PacingEnv, PacingStats};
-    use std::cell::RefCell;
+    use super::{sleep_for, sleep_until, PacingEnv};
     use std::time::Duration;
-
-    thread_local! {
-        static STATS: RefCell<PacingStats> = const { RefCell::new(PacingStats::new()) };
-    }
 
     use crate::time::counter_abi::get_time_counter;
 
-    struct GameThread;
-
-    impl GameThread {
-        fn enter() -> Self {
-            Self
-        }
+    struct GameThread<'a> {
+        input: &'a crate::input::InputSession,
     }
 
-    impl PacingEnv for GameThread {
+    impl PacingEnv for GameThread<'_> {
         fn process_async(&mut self) {
             crate::host::process_async();
         }
 
         fn pump_and_flush(&mut self) {
-            crate::graphics::events::process_events();
+            crate::graphics::events::process_events(self.input);
             crate::graphics::state::flush();
         }
 
@@ -226,11 +224,17 @@ pub mod linked {
         }
 
         fn record_flush(&mut self, elapsed_us: u64) {
-            STATS.with_borrow_mut(|stats| stats.record_flush(elapsed_us));
+            self.input
+                .pacing_stats
+                .borrow_mut()
+                .record_flush(elapsed_us);
         }
 
         fn record_sleep(&mut self, requested_us: u64, actual_us: u64) -> Option<String> {
-            STATS.with_borrow_mut(|stats| stats.record_sleep(requested_us, actual_us))
+            self.input
+                .pacing_stats
+                .borrow_mut()
+                .record_sleep(requested_us, actual_us)
         }
 
         fn report(&mut self, line: &str) {
@@ -239,9 +243,8 @@ pub mod linked {
     }
 
     fn replay_sleep(wake: u32) {
-        let mut env = GameThread::enter();
-        env.process_async();
-        env.pump_and_flush();
+        crate::host::process_async();
+        crate::graphics::state::flush();
         crate::host::advance_to(wake);
         crate::sound::stream::advance_replay();
     }
@@ -251,20 +254,20 @@ pub mod linked {
     }
 
     /// Sleep for `sleep_time` game time units after servicing the display.
-    pub fn sleep_thread(sleep_time: u32) {
+    pub fn sleep_thread(input: &crate::input::InputSession, sleep_time: u32) {
         if crate::host::is_replay() {
             replay_sleep_for(sleep_time);
         } else {
-            sleep_for(&mut GameThread::enter(), sleep_time);
+            sleep_for(&mut GameThread { input }, sleep_time);
         }
     }
 
     /// Sleep until the game clock reaches `wake_time`.
-    pub fn sleep_thread_until(wake_time: u32) {
+    pub fn sleep_thread_until(input: &crate::input::InputSession, wake_time: u32) {
         if crate::host::is_replay() {
             replay_sleep(wake_time);
         } else {
-            sleep_until(&mut GameThread::enter(), wake_time);
+            sleep_until(&mut GameThread { input }, wake_time);
         }
     }
 }

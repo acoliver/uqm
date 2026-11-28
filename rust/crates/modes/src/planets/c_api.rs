@@ -123,12 +123,12 @@ pub fn begin_urquan_encounter(world: &mut uqm_engine::World, loc: (i16, i16)) ->
 }
 
 /// Fade to black while the supplied graphics owner admits presentation and pacing.
-pub fn fade_to_black_for_two_seconds(context: uqm_engine::graphics::context::ContextLease) {
+pub fn fade_to_black_for_two_seconds(input: &uqm_engine::input::InputSession, context: uqm_engine::graphics::context::ContextLease) {
     let interval = i16::try_from(ONE_SECOND * 2)
         .unwrap_or_else(|_| panic!("two seconds must fit the fade interval"));
     let deadline = context.fade_screen(
         uqm_engine::graphics::menu::ScreenFade::Black as u32,
         interval,
     );
-    uqm_engine::threading::pacing::GameThreadPacer::new(context).sleep_until(deadline);
+    uqm_engine::threading::pacing::GameThreadPacer::new(context, input.clone()).sleep_until(deadline);
 }

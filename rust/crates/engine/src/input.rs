@@ -1,6 +1,7 @@
 //! The input driver supplied by the application and owned by the kernel.
 
 use super::{battle::input::InputContext, battle::Cx, observe::Io};
+pub use crate::input_port::hooks::CallbackScope;
 pub use crate::input_port::session::InputFrameHook;
 pub use crate::input_port::*;
 pub use crate::input_port::{controls::InputControls, session::InputSession};

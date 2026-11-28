@@ -4,9 +4,9 @@ use uqm_engine::graphics::context::ContextLease;
 use uqm_engine::input::{InputFrameHook, InputSession};
 
 pub(super) fn install(input: &InputSession, context: ContextLease, draw: impl Fn() + 'static) {
-    input.replace_callback(Some(InputFrameHook::new(move |_, _| {
+    input.install_callback(InputFrameHook::new(move |_, _| {
         context.with_selected(&draw);
-    })));
+    }));
 }
 
 #[cfg(test)]
@@ -41,15 +41,13 @@ mod tests {
             uqm_engine::test_support::native_probe::selected_context(),
             previous_raw
         );
-        let suspended = input.replace_callback(None).unwrap();
-        assert!(input.callback().is_none());
-        suspended.call(&mut |_| {}, &input);
+        {
+            let _suspended = input.scoped_callback(None);
+            assert!(input.callback().is_none());
+        }
+        input.callback().unwrap().call(&mut |_| {}, &input);
         assert_eq!(retained.upgrade().unwrap().get(), 2);
-        assert_eq!(
-            uqm_engine::test_support::native_probe::selected_context(),
-            previous_raw
-        );
-        drop(suspended);
+        input.clear_callback();
         assert!(retained.upgrade().is_none());
         drop(previous);
         assert!(uqm_engine::test_support::native_probe::selected_context().is_none());

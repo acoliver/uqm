@@ -373,7 +373,7 @@ fn start_solar_sys(cx: &mut Cx<'_>, io: &mut Io<'_>, solar: &mut SolarSystem) {
         }
         SolarSystemStart::Transition(batch) => {
             crate::battle::process_native::engine::redraw_queue(cx, false);
-            context.transition(None);
+            context.transition(cx.kernel.input_runtime().input(), None);
             drop(batch);
             cx.world.last_activity &= !CHECK_LOAD;
         }

@@ -82,7 +82,7 @@ impl Fixture {
             settings,
             bindings,
             directory: self._mount_config(),
-            names: templates::input_templates(),
+            names: templates::input_templates(&self.input),
         }
     }
 }
@@ -136,7 +136,7 @@ impl uqm_engine::input::InputRuntime for Driver {
         self.sleeps.set(self.sleeps.get() + 1)
     }
     fn yield_poll(&self, _: &mut Cx<'_>) {
-        uqm_engine::test_support::native_session::key_down(b'w');
+        uqm_engine::test_support::native_session::key_down(&self.input, b'w');
     }
     fn flush(&self) {
         self.input.clear_menu_state()
@@ -167,7 +167,7 @@ impl uqm_engine::input::InputRuntime for Driver {
             self.input.clear_menu_state();
             let mut pulse = uqm_engine::input::frames::InputState::default();
             if key == usize::MAX {
-                uqm_engine::test_support::native_session::text_input("é");
+                uqm_engine::test_support::native_session::text_input(&self.input, "é");
             } else {
                 pulse.menu[key] = 1;
             }
@@ -297,7 +297,7 @@ fn template_editor_accepts_utf8_preserves_cancel_and_bounds_the_native_name() {
         *driver.keys.borrow_mut() = [usize::MAX, KEY_MENU_EDIT_CANCEL as usize].into();
         session.edit(cx, &mut io);
         assert_eq!(session.entry.text, c"oneé");
-        assert_eq!(templates::input_templates()[0], c"oneé");
+        assert_eq!(templates::input_templates(&fixture.input)[0], c"oneé");
         session.entry.text = CString::new("a".repeat(28)).unwrap();
         *driver.keys.borrow_mut() = [usize::MAX, KEY_MENU_SELECT as usize].into();
         session.edit(cx, &mut io);

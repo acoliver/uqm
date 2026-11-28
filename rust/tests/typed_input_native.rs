@@ -80,10 +80,7 @@ fn nested_callbacks_complete_before_the_outer_frame_and_stopped_admission_does_n
         uqm_engine::graphics::state::init_headless(Default::default());
         input.set_default_menu_repeat(uqm_engine::time::counter_abi::get_time_counter());
         input.set_menu_sounds(32, 64);
-        uqm_rust::mainloop::input_abi::set_input_callback(
-            input,
-            Some(uqm_engine::input::InputFrameHook::new(record_hook)),
-        );
+        input.install_callback(uqm_engine::input::InputFrameHook::new(record_hook));
         let events = Rc::new(RefCell::new(Vec::new()));
         let activities = Rc::new(RefCell::new(Vec::new()));
         let mut observer = Recording {
@@ -140,7 +137,7 @@ fn nested_callbacks_complete_before_the_outer_frame_and_stopped_admission_does_n
         assert_eq!(input.immediate().menu[select], 1);
         assert_eq!(input.current().menu[select], 0);
         assert_eq!(input.pulsed().menu[select], 0);
-        uqm_rust::mainloop::input_abi::set_input_callback(input, None);
+        input.clear_callback();
         uqm_engine::graphics::state::uninit_headless();
     });
 }
@@ -220,10 +217,7 @@ fn post_update_stop_keeps_sampled_input_but_skips_hook_frame_and_completion() {
         uqm_engine::graphics::state::init_headless(Default::default());
         input.set_default_menu_repeat(uqm_engine::time::counter_abi::get_time_counter());
         input.set_menu_sounds(32, 64);
-        uqm_rust::mainloop::input_abi::set_input_callback(
-            input,
-            Some(uqm_engine::input::InputFrameHook::new(record_hook)),
-        );
+        input.install_callback(uqm_engine::input::InputFrameHook::new(record_hook));
         struct SampledFrame;
 
         impl uqm_engine::input::Frame for SampledFrame {
@@ -276,7 +270,7 @@ fn post_update_stop_keeps_sampled_input_but_skips_hook_frame_and_completion() {
         assert_eq!(*activities.borrow(), [0]);
         assert_eq!(input.current().menu[select], 1);
         assert_eq!(input.pulsed().menu[select], 1);
-        uqm_rust::mainloop::input_abi::set_input_callback(input, None);
+        input.clear_callback();
         uqm_engine::graphics::state::uninit_headless();
     });
 }

@@ -36,7 +36,7 @@ pub(crate) mod live {
             confirm_exit(cx, input);
         }
         let before_frame = input.immediate();
-        uqm_engine::input_port::sdl_input::begin_input_frame();
+        input.begin_input_frame();
         let after_frame = input.immediate();
         let now = crate::time::counter_abi::get_time_counter();
         input.advance(before_frame, after_frame, now);
@@ -51,13 +51,6 @@ pub(crate) mod live {
         if input.pulsed().menu[KEY_DEBUG as usize] != 0 {
             debug_key_pressed_synchronous(cx, delta_crew, delta_energy);
         }
-    }
-
-    pub fn set_input_callback(
-        input: &InputSession,
-        callback: Option<uqm_engine::input::InputFrameHook>,
-    ) -> Option<uqm_engine::input::InputFrameHook> {
-        input.replace_callback(callback)
     }
 
     pub fn set_menu_repeat_delay(
@@ -76,8 +69,8 @@ pub(crate) mod live {
         );
     }
 
-    pub fn flush_input(input: &InputControls) {
-        uqm_engine::input_port::sdl_input::reset_controls();
+    pub fn flush_input(input: &InputSession) {
+        input.reset_controls();
         input.clear_menu_state();
     }
 

@@ -44,6 +44,8 @@ pub fn translate(event: &Event) -> Option<HostEvent> {
         Event::TextInput { text, .. } => HostEvent::TextInput(text.clone()),
         Event::MouseButtonDown { .. } => HostEvent::MouseButton { down: true },
         Event::MouseButtonUp { .. } => HostEvent::MouseButton { down: false },
+        Event::JoyDeviceAdded { which, .. } => HostEvent::JoyAdded { index: *which },
+        Event::JoyDeviceRemoved { which, .. } => HostEvent::JoyRemoved { instance: *which },
         Event::JoyAxisMotion {
             which,
             axis_idx,
@@ -114,9 +116,7 @@ pub fn init_joysticks() -> Result<Vec<String>, String> {
                     .into_owned()
             })
             .collect::<Vec<_>>();
-        if !names.is_empty() {
-            sys::SDL_JoystickEventState(sys::SDL_ENABLE as i32);
-        }
+        sys::SDL_JoystickEventState(sys::SDL_ENABLE as i32);
         Ok(names)
     }
 }

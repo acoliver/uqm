@@ -206,7 +206,8 @@ pub(crate) mod live {
                 },
             };
             if mode != UPDATE {
-                scan.context().transition(Some(region));
+                scan.context()
+                    .transition(cx.kernel.input_runtime().input(), Some(region));
             }
             g.unbatch();
             scan.context().save_screen_region(region);
@@ -286,7 +287,8 @@ pub(crate) mod live {
         populate(game, system, presentation.scan().report_context());
         play_planet_music(game, planet_type);
         if wait {
-            zoom_in_planet_sphere(&context, &sphere, game.random());
+            let corner = game.random();
+            zoom_in_planet_sphere(game.kernel.input_runtime().input(), &context, &sphere, corner);
         };
         draw_display(
             game,
@@ -373,15 +375,14 @@ pub(crate) mod live {
                 }
             }
             1 => {
-                let callback =
-                    crate::planets::callback_scope::CallbackScope::suspend(runtime.input());
+                let old = runtime.input().scoped_callback(None);
                 let dimensions = cx.screen_dimensions();
                 crate::ui::sis::repair_sis_border(cx.kernel, dimensions);
                 let autopilot = star_map(cx, io);
                 if cx.world.activity() & CHECK_ABORT != 0 {
                     return 0;
                 }
-                drop(callback);
+                drop(old);
                 if autopilot == 0 {
                     draw_display(cx, planet, scan, FULL);
                 } else {
@@ -437,8 +438,7 @@ pub(crate) mod live {
         crate::ui::menu::draw_menu_state(cx.kernel, cx.world, dimensions, 0, 0);
         crate::ui::sis::set_menu_flash(cx.kernel, dimensions, false);
         input.set_menu_sounds(15, 16);
-        let callback =
-            crate::planets::callback_scope::CallbackScope::install(runtime.input(), hook);
+        let old = runtime.input().scoped_callback(Some(hook));
         io.observer.checkpoint(&CheckpointView::PlanetMenu(1));
         solar.run_input(cx, io, true, |cx, io, solar| {
             do_orbit(
@@ -452,7 +452,7 @@ pub(crate) mod live {
             ) != 0
         });
         io.observer.checkpoint(&CheckpointView::PlanetMenu(0));
-        drop(callback);
+        drop(old);
         crate::ui::sis::clear_flash(cx.kernel);
         crate::ui::menu::draw_menu_state(cx.kernel, cx.world, dimensions, 1, -6);
     }

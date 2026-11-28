@@ -325,7 +325,7 @@ impl uqm_engine::input::InputRuntime for Driver {
             self.input.clear_menu_state();
             let mut pulse = uqm_engine::input::frames::InputState::default();
             if key == usize::MAX {
-                uqm_engine::test_support::native_session::text_input("é");
+                uqm_engine::test_support::native_session::text_input(&self.input, "é");
             } else {
                 pulse.menu[key] = 1;
             }

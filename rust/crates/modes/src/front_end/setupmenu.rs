@@ -116,8 +116,12 @@ impl<'a> SetupSession<'a> {
         self.entry.text = self.names[template].clone();
         self.controls = std::array::from_fn(|control| {
             std::array::from_fn(|alternate| {
-                let name =
-                    sdl_input::control_name(template as i32, control as i32, alternate as i32);
+                let name = sdl_input::control_name(
+                    &self.configuration.input,
+                    template as i32,
+                    control as i32,
+                    alternate as i32,
+                );
                 CString::new(name).unwrap_or_else(|_| panic!("binding description contains NUL"))
             })
         });
@@ -151,17 +155,23 @@ impl<'a> SetupSession<'a> {
                 runtime.flush();
                 self.resources.binding_prompt();
                 sdl_input::rebind_input_state(
+                    &self.configuration.input,
                     self.configuration.bindings,
                     self.menu.choices[20] as i32,
                     control as i32,
                     self.menu.binding_column as i32,
-                    || runtime.yield_poll(cx),
+                    || {
+                        runtime.yield_poll(cx);
+                        !uqm_engine::graphics::state::quit_posted()
+                            && cx.world.activity() & 0x4000 == 0
+                    },
                 );
                 self.populate_keys();
                 runtime.flush();
             }
             Action::Clear(control) => {
                 sdl_input::remove_input_state(
+                    &self.configuration.input,
                     self.configuration.bindings,
                     self.menu.choices[20] as i32,
                     control as i32,
@@ -195,7 +205,7 @@ impl<'a> SetupSession<'a> {
                 .unwrap_or_else(|_| panic!("edited template not terminated"))
                 .to_owned();
             let template = self.menu.choices[20];
-            self.names[template] = templates::rename_template(template, &self.entry.text);
+            self.names[template] = templates::rename_template(&input, template, &self.entry.text);
         }
         input.set_menu_sounds(15, 1 << 4);
         self.draw();
@@ -294,7 +304,7 @@ fn do_setup_menu(state: &mut SetupSession<'_>, cx: &mut Cx<'_>, io: &mut Io<'_>)
     context.draw_batch(|| {
         state.draw();
         if state.transition {
-            context.transition(None);
+            context.transition(&state.configuration.input, None);
         }
     });
     state.transition = false;

@@ -188,7 +188,7 @@ impl RestartMenuOps for Operations<'_, '_, '_> {
             down: menu[KEY_MENU_DOWN as usize] != 0,
             left: menu[KEY_MENU_LEFT as usize] != 0,
             right: menu[KEY_MENU_RIGHT as usize] != 0,
-            mouse_down: uqm_engine::input_port::sdl_input::mouse_button_down(),
+            mouse_down: self.cx.kernel.input_runtime().input().mouse_button_down(),
         }
     }
     fn get_time_counter(&mut self) -> u32 {
@@ -253,7 +253,7 @@ impl RestartMenuOps for Operations<'_, '_, '_> {
     }
     fn screen_transition(&mut self, kind: i32) {
         assert_eq!(kind, 3);
-        self.menu.context().transition(None);
+        self.menu.context().transition(self.cx.kernel.input_runtime().input(), None);
     }
     fn set_bg_color(&mut self, color: Color) {
         self.menu.context().set_background(color);

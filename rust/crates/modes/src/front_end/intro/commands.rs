@@ -213,11 +213,11 @@ fn text_command(cx: &mut Cx<'_>, state: &mut PresentationState, opcode: &[u8], s
                 state.context.screen_dimensions().0,
             );
             render::text_lines(state, state.text_fade_color, state.text_fade_color);
-            render::text_transition(state, state.text_color, state.text_back_color);
+            render::text_transition(cx.kernel.input_runtime().input(), state, state.text_color, state.text_back_color);
         }
         b"TFO" => {
             state.unbatch(cx, true);
-            render::text_transition(state, state.text_fade_color, state.text_fade_color);
+            render::text_transition(cx.kernel.input_runtime().input(), state, state.text_fade_color, state.text_fade_color);
         }
         _ => unreachable!(),
     }

@@ -658,7 +658,7 @@ fn draw_blue_print(
 }
 
 fn exit_shipyard(input: &InputSession, menu: &mut ShipyardSession) -> u32 {
-    input.replace_callback(None);
+    input.clear_callback();
     menu.assets.modules = None;
     menu.power = None;
     0
@@ -792,6 +792,6 @@ pub fn run(
         ShipyardPage::Main => do_shipyard(cx, &mut menu, input, io, services) != 0,
         ShipyardPage::Modify => do_modify_ships(cx, &mut menu, input, io, services) != 0,
     });
-    input.replace_callback(None);
+    input.clear_callback();
     menu.assets.music.take()
 }

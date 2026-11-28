@@ -448,30 +448,21 @@ impl Session {
     }
 }
 
-pub(super) struct HookRestore<'a> {
-    input: &'a InputSession,
-    previous: Option<InputFrameHook>,
+pub(super) struct HookRestore {
+    _scope: uqm_engine::input::CallbackScope,
 }
-impl<'a> HookRestore<'a> {
+impl HookRestore {
     pub fn install(
-        input: &'a InputSession,
+        input: &InputSession,
         session: Rc<RefCell<Session>>,
         window: Rc<Cell<CRect>>,
     ) -> Self {
-        let previous = input.replace_callback(None);
-        input.replace_callback(Some(InputFrameHook::new(move |checkpoint, _| {
+        let scope = input.scoped_callback(Some(InputFrameHook::new(move |checkpoint, _| {
             session.borrow_mut().process_frame(&window, checkpoint);
         })));
-        Self { input, previous }
+        Self { _scope: scope }
     }
 }
-impl Drop for HookRestore<'_> {
-    fn drop(&mut self) {
-        self.input.replace_callback(None);
-        self.input.replace_callback(self.previous.take());
-    }
-}
-
 #[cfg(test)]
 #[path = "render_tests.rs"]
 mod tests;

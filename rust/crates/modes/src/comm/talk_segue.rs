@@ -525,7 +525,11 @@ pub fn do_talk_segue(
     // Matches C DoTalkSegue: SleepThreadUntil(NextTime) with ONE_SECOND/60 rate.
     #[cfg(not(test))]
     {
-        uqm_engine::threading::pacing::GameThreadPacer::new(comm.animation_context()).sleep_for(14);
+        uqm_engine::threading::pacing::GameThreadPacer::new(
+            comm.animation_context(),
+            input.clone(),
+        )
+        .sleep_for(14);
         // ONE_SECOND / 60
     }
 
@@ -623,7 +627,7 @@ pub fn alien_talk_segue(input: &InputSession, cx: &mut Cx<'_>, comm: &mut Comm, 
             set_colormap(comm);
             draw_alien_frame(comm);
             update_speech_graphics(comm);
-            comm_intro_transition(comm);
+            comm_intro_transition(comm, input);
 
             play_alien_music(comm, music_enabled);
             set_music_background_vol(comm);
@@ -764,7 +768,7 @@ pub fn alien_talk_first_call_init(comm: &mut Comm, cx: &mut Cx<'_>) {
         c_bridge::set_color_map_from_comm_data(comm);
         c_bridge::draw_alien_frame(comm, 0, 1);
         rust_update_speech_graphics(comm);
-        comm_intro_transition(comm);
+        comm_intro_transition(comm, cx.kernel.input_runtime().input());
         c_bridge::play_alien_music(comm, enabled);
         c_bridge::FadeMusic((c_bridge::music_volume::BACKGROUND) as u8, 0i16);
         c_bridge::init_comm_animations(comm, &mut cx.world.random);
@@ -1171,7 +1175,7 @@ fn do_update_animations(comm: &mut Comm, input: &InputSession, seeking: bool, rn
 ///
 fn do_run_comm_anim_frame(comm: &mut Comm, input: &InputSession, rng: &mut Stream) {
     do_update_animations(comm, input, false, rng);
-    uqm_engine::threading::pacing::GameThreadPacer::new(comm.animation_context())
+    uqm_engine::threading::pacing::GameThreadPacer::new(comm.animation_context(), input.clone())
         .sleep_for(840 / 40);
 }
 
@@ -1345,7 +1349,7 @@ fn sis_space_rect() -> uqm_engine::graphics::geometry::Rect {
     )
 }
 
-fn comm_intro_transition(_comm: &mut Comm) {
+fn comm_intro_transition(_comm: &mut Comm, _input: &InputSession) {
     #[cfg(not(test))]
     {
         use std::ffi::c_uint;
@@ -1369,22 +1373,25 @@ fn comm_intro_transition(_comm: &mut Comm) {
             .unwrap_or_else(|| panic!("conversation intro batch not started"));
         match intro_transition(mode, fade_time) {
             IntroTransition::CrossfadeScreen => {
-                context.transition(None);
+                context.transition(_input, None);
                 drop(intro_batch);
             }
             IntroTransition::CrossfadeSpace => {
-                context.transition(Some(sis_space_rect()));
+                context.transition(_input, Some(sis_space_rect()));
                 drop(intro_batch);
             }
             IntroTransition::CrossfadeWindow => {
                 let window = _comm.display.window;
-                context.transition(Some(uqm_engine::graphics::geometry::Rect {
-                    corner: window.corner,
-                    extent: uqm_engine::graphics::geometry::Extent {
-                        width: window.width,
-                        height: window.height,
-                    },
-                }));
+                context.transition(
+                    _input,
+                    Some(uqm_engine::graphics::geometry::Rect {
+                        corner: window.corner,
+                        extent: uqm_engine::graphics::geometry::Extent {
+                            width: window.width,
+                            height: window.height,
+                        },
+                    }),
+                );
                 drop(intro_batch);
             }
             IntroTransition::FadeInScreen { fade_time } => {

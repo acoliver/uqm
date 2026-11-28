@@ -10,7 +10,7 @@ fn run_loop(reset: bool, step: &mut InputLoop<'_, '_, '_, '_>) {
     crate::mainloop::input_frame::rust_begin_input_loop();
     loop {
         uqm_engine::host::process_async();
-        uqm_engine::graphics::events::process_events();
+        uqm_engine::graphics::events::process_events(controls);
         if process_utility_keys(controls) {
             step.cx
                 .world
@@ -18,7 +18,10 @@ fn run_loop(reset: bool, step: &mut InputLoop<'_, '_, '_, '_>) {
                 .raise_flags(crate::mainloop::types::activity_flags::CHECK_ABORT);
             break;
         }
-        super::yield_input_loop(uqm_engine::threading::yield_task);
+        super::yield_input_loop(|| {
+            uqm_engine::graphics::events::process_events(controls);
+            uqm_engine::threading::yield_task();
+        });
         if step
             .input(uqm_engine::observe::InputView::BeforeUpdate)
             .stop
@@ -145,15 +148,21 @@ impl uqm_engine::input::InputRuntime for NativeInputRuntime {
 
     fn yield_poll(&self, _cx: &mut uqm_engine::battle::Cx<'_>) {
         uqm_engine::host::process_async();
+        uqm_engine::graphics::events::process_events(&self.input);
+        uqm_engine::threading::yield_task();
+    }
+
+    fn yield_task(&self, _cx: &mut uqm_engine::battle::Cx<'_>) {
+        uqm_engine::graphics::events::process_events(&self.input);
         uqm_engine::threading::yield_task();
     }
 
     fn sleep(&self, _cx: &mut uqm_engine::battle::Cx<'_>, ticks: u32) {
-        uqm_engine::threading::pacing::linked::sleep_thread(ticks);
+        uqm_engine::threading::pacing::linked::sleep_thread(&self.input, ticks);
     }
 
     fn sleep_until(&self, _cx: &mut uqm_engine::battle::Cx<'_>, deadline: u32) {
-        uqm_engine::threading::pacing::linked::sleep_thread_until(deadline);
+        uqm_engine::threading::pacing::linked::sleep_thread_until(&self.input, deadline);
     }
 
     fn flush(&self) {

@@ -8,7 +8,7 @@ use crate::host::HostEvent;
 /// Dispatch pending platform events: input to the input port, window and
 /// display events to the presentation diagnostics; a quit request is
 /// remembered and an exposed window is redrawn.
-pub fn process_events() {
+pub fn process_events(input: &crate::input::InputSession) {
     if crate::host::is_replay() {
         return;
     }
@@ -18,7 +18,7 @@ pub fn process_events() {
                 event: detail.clone(),
             });
         }
-        crate::input_port::process_input_event(&event);
+        crate::input_port::process_input_event(input, &event);
         match event {
             HostEvent::Quit => state::with(|g| g.quit_posted = true),
             HostEvent::Window { exposed: true, .. } => present::swap_buffers(Redraw::Expose),
@@ -42,10 +42,10 @@ mod tests {
             },
             HostEvent::Quit,
         ]);
-        process_events();
+        process_events(&crate::input::InputSession::default());
         assert!(state::quit_posted());
         state::with(|g| g.quit_posted = false);
-        process_events();
+        process_events(&crate::input::InputSession::default());
         assert!(!state::quit_posted(), "each event is handled once");
     }
 }

@@ -33,39 +33,62 @@ pub struct MenuBindingResult {
     pub num_alternates: u32,
 }
 
-/// Query the `menu.<name>.N` binding for a specific menu control.
-///
-/// Iterates `menu.<name>.1`, `menu.<name>.2`, ... exactly as
-/// `register_menu_controls`, stops at the first missing resource string,
-/// parses each existing string with the production gesture parser, counts
-/// every existing alternate, and selects the first keyboard gesture.
-///
-/// MUST be called from an initialized child after the resource system is
-/// initialized and the `menu.*` index is loaded.
-pub fn query_menu_binding(
-    bindings: &crate::resource::settings::Bindings,
-    menu_name: &str,
-) -> MenuBindingResult {
-    let mut result = MenuBindingResult::default();
-    let mut index: u32 = 1;
-    loop {
-        let full_key = format!("menu.{menu_name}.{index}");
-        let Some(spec) = bindings.string(truncate_resource_key(&full_key)) else {
-            break;
-        };
-        let gesture = Gesture::parse(&spec);
+/// The ordered, parsed menu alternates used for both dispatch and interrogation.
+#[derive(Default)]
+pub(super) struct MenuBindings(Vec<(String, Vec<Option<Gesture>>)>);
 
-        result.num_alternates += 1;
-
-        if let (false, Some(Gesture::Key(key_code))) = (result.found, gesture) {
-            result.found = true;
-            result.binding_id = index;
-            result.key_code = key_code;
-        }
-
-        index += 1;
+impl MenuBindings {
+    pub fn load(bindings: &crate::resource::settings::Bindings, names: &[&str]) -> Self {
+        Self(
+            names
+                .iter()
+                .map(|name| {
+                    let mut alternates = Vec::new();
+                    for index in 1.. {
+                        let key = format!("menu.{name}.{index}");
+                        let Some(spec) = bindings.string(truncate_resource_key(&key)) else {
+                            break;
+                        };
+                        alternates.push(Gesture::parse(&spec));
+                    }
+                    ((*name).to_owned(), alternates)
+                })
+                .collect(),
+        )
     }
-    result
+
+    pub fn register(&self, controls: &super::controls::InputControls) {
+        controls.vcontrol(|vc| {
+            for (index, (_, alternates)) in self.0.iter().enumerate() {
+                for gesture in alternates.iter().flatten() {
+                    vc.bind(*gesture, super::frames::Target::Menu(index));
+                }
+            }
+        });
+    }
+
+    pub fn query(&self, name: &str) -> MenuBindingResult {
+        let Some((_, alternates)) = self.0.iter().find(|(key, _)| key == name) else {
+            return MenuBindingResult::default();
+        };
+        let mut result = MenuBindingResult {
+            num_alternates: alternates.len() as u32,
+            ..Default::default()
+        };
+        for (index, gesture) in alternates.iter().enumerate() {
+            if let Some(Gesture::Key(key)) = gesture {
+                result.found = true;
+                result.key_code = *key;
+                result.binding_id = index as u32 + 1;
+                break;
+            }
+        }
+        result
+    }
+}
+
+pub fn query_menu_binding(input: &super::session::InputSession, name: &str) -> MenuBindingResult {
+    input.driver.borrow().menu.query(name)
 }
 
 /// Truncate a resource key to the byte budget the historical accessor used,
@@ -104,7 +127,7 @@ mod tests {
         bindings.put_string("menu.zqk.1", "key Down");
         bindings.put_string("menu.zqk.2", "joystick 0 button 0");
 
-        let result = query_menu_binding(&bindings, "zqk");
+        let result = MenuBindings::load(&bindings, &["zqk"]).query("zqk");
         assert!(result.found);
         assert_eq!(result.key_code, 0x4000_0051); // SDLK_DOWN
         assert_eq!(result.binding_id, 1);
@@ -117,7 +140,7 @@ mod tests {
         bindings.put_string("menu.zqj.1", "joystick 0 axis 1 positive");
         bindings.put_string("menu.zqj.2", "key Down");
 
-        let result = query_menu_binding(&bindings, "zqj");
+        let result = MenuBindings::load(&bindings, &["zqj"]).query("zqj");
         assert!(result.found);
         assert_eq!(result.key_code, 0x4000_0051);
         assert_eq!(result.binding_id, 2);
@@ -127,7 +150,7 @@ mod tests {
     #[test]
     fn test_missing_binding_returns_default() {
         let bindings = crate::resource::settings::Bindings::default();
-        let result = query_menu_binding(&bindings, "nosuchcontrol");
+        let result = MenuBindings::load(&bindings, &["nosuchcontrol"]).query("nosuchcontrol");
         assert_eq!(result, MenuBindingResult::default());
     }
 
@@ -138,7 +161,7 @@ mod tests {
         // menu.zqg.2 is absent; menu.zqg.3 must not be consulted.
         bindings.put_string("menu.zqg.3", "key Down");
 
-        let result = query_menu_binding(&bindings, "zqg");
+        let result = MenuBindings::load(&bindings, &["zqg"]).query("zqg");
         assert!(result.found);
         assert_eq!(result.binding_id, 1);
         assert_eq!(result.num_alternates, 1);
@@ -150,7 +173,7 @@ mod tests {
         bindings.put_string("menu.zqu.1", "banana pudding");
         bindings.put_string("menu.zqu.2", "key Down");
 
-        let result = query_menu_binding(&bindings, "zqu");
+        let result = MenuBindings::load(&bindings, &["zqu"]).query("zqu");
         assert!(result.found);
         assert_eq!(result.key_code, 0x4000_0051);
         assert_eq!(result.binding_id, 2);

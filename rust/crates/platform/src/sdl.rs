@@ -5,3 +5,5 @@ pub mod input;
 mod macos;
 
 pub use display::SdlDisplay;
+
+pub(crate) mod joystick;

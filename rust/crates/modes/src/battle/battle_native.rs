@@ -357,7 +357,7 @@ pub(crate) mod engine {
             redraw_queue(cx, true);
             if session.first_time {
                 session.first_time = false;
-                context.transition(Some(rect));
+                context.transition(cx.kernel.input_runtime().input(), Some(rect));
             }
         });
         if cx.world.activity() & IN_BATTLE == 0

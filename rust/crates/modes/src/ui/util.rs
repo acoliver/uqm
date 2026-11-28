@@ -142,8 +142,8 @@ pub fn pause_game(cx: &mut Cx<'_>, input: &InputSession) -> u32 {
                     while (input.immediate().menu[KEY_PAUSE as usize] != 0) == pressed
                         && input.paused()
                     {
-                        uqm_engine::input_port::sdl_input::begin_input_frame();
-                        uqm_engine::threading::yield_game_thread();
+                        input.begin_input_frame();
+                        runtime.yield_task(cx);
                     }
                 }
                 input.set_paused(false);
@@ -160,7 +160,7 @@ pub fn pause_game(cx: &mut Cx<'_>, input: &InputSession) -> u32 {
     if playing_track() != 0 {
         resume_track();
     }
-    uqm_engine::threading::yield_game_thread();
+    runtime.yield_task(cx);
     cx.world.set_activity(cx.world.activity() & !0x100);
     1
 }
@@ -254,7 +254,7 @@ pub fn sleep_game(cx: &mut Cx<'_>) {
     if playing_track() != 0 {
         resume_track();
     }
-    uqm_engine::threading::yield_game_thread();
+    runtime.yield_task(cx);
 }
 
 #[cfg(test)]

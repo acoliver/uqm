@@ -2,8 +2,8 @@ use super::*;
 
 #[test]
 fn linked_sleep_entry_points_use_rust_signatures_and_unsigned_ticks() {
-    let _: fn(u32) = super::linked::sleep_thread;
-    let _: fn(u32) = super::linked::sleep_thread_until;
+    let _: fn(&crate::input::InputSession, u32) = super::linked::sleep_thread;
+    let _: fn(&crate::input::InputSession, u32) = super::linked::sleep_thread_until;
 }
 
 /// Scripted clock. Flushes cost the scripted number of ticks (zero once
@@ -272,11 +272,11 @@ fn a_due_callback_can_reenter_the_linked_pacer() {
     let (tx, rx) = std::sync::mpsc::channel();
     crate::host::dispatch().add_callback(
         move |()| {
-            super::linked::sleep_thread_until(0);
+            super::linked::sleep_thread_until(&crate::input::InputSession::default(), 0);
             tx.send(()).unwrap();
         },
         (),
     );
-    super::linked::sleep_thread_until(0);
+    super::linked::sleep_thread_until(&crate::input::InputSession::default(), 0);
     rx.recv_timeout(std::time::Duration::from_secs(1)).unwrap();
 }

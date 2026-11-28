@@ -169,6 +169,7 @@ fn run_retained_session(
     publish(observe, &telemetry.borrow());
     let clock = CffiPlanetSideClock(uqm_engine::threading::pacing::GameThreadPacer::new(
         drawing.planet.clone(),
+        controls.clone(),
     ));
     let adapters = RuntimeAdapters {
         input: CffiPlanetSideInput::new(controls.controls().clone(), game.world.activity_control()),

@@ -41,6 +41,9 @@ pub trait Platform: Send + Sync {
     fn set_text_input(&self, on: bool);
     /// Start the joystick subsystem and name the joysticks found.
     fn init_joysticks(&self) -> Result<Vec<String>, String>;
+    fn open_joystick(&self, index: u32) -> Result<Box<dyn super::JoystickDevice>, String> {
+        Err(format!("joystick device {index} unavailable"))
+    }
     /// Real time, sleeping, threads and process exit.
     fn system(&self) -> &dyn System;
     /// A new network endpoint.

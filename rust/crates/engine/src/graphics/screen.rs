@@ -57,7 +57,7 @@ pub fn set_transition_source(rect: Option<Rect>) {
 
 /// C: `ScreenTransition`: cross-fade from the transition screen over half a
 /// second, presenting as it goes.
-pub fn screen_transition(rect: Option<Rect>) {
+pub fn screen_transition(input: &crate::input::InputSession, rect: Option<Rect>) {
     const DURATION: u32 = 840 * 31 / 60;
     state::with(|g| {
         g.transition_clip =
@@ -68,7 +68,7 @@ pub fn screen_transition(rect: Option<Rect>) {
     let start = get_time_counter();
     while state::with(|g| g.transition_amount) < 255 {
         // SAFETY: transitions run on the game thread with graphics and input up.
-        crate::threading::pacing::linked::sleep_thread(840 / 100);
+        crate::threading::pacing::linked::sleep_thread(input, 840 / 100);
         let delta = get_time_counter().wrapping_sub(start);
         let amount = ((delta.wrapping_mul(255) / DURATION) as i32).min(255);
         state::with(|g| g.transition_amount = amount);

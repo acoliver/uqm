@@ -20,9 +20,9 @@ fn remove(bindings: &mut Bindings, target: Target) -> bool {
     bindings.len() != before
 }
 
-fn set_all(bindings: &Bindings, state: &mut InputState, value: i32) {
+fn adjust_all(bindings: &Bindings, state: &mut InputState, delta: i32) {
     for &target in bindings {
-        *state.slot(target) = value;
+        *state.slot(target) += delta;
     }
 }
 
@@ -38,31 +38,31 @@ pub struct JoystickAxis {
 impl JoystickAxis {
     pub fn handle_value(&mut self, value: i16, threshold: i32, state: &mut InputState) {
         let threshold = threshold as i16;
-        if value < -threshold {
-            if self.polarity >= 0 {
-                set_all(&self.pos, state, 0);
-                set_all(&self.neg, state, 1);
-            }
-            self.polarity = -1;
+        let next = if value < -threshold {
+            -1
         } else if value > threshold {
-            if self.polarity <= 0 {
-                set_all(&self.neg, state, 0);
-                set_all(&self.pos, state, 1);
-            }
-            self.polarity = 1;
+            1
         } else {
-            if self.polarity != 0 {
-                set_all(&self.neg, state, 0);
-                set_all(&self.pos, state, 0);
-            }
-            self.polarity = 0;
+            0
+        };
+        if self.polarity == next {
+            return;
         }
+        match self.polarity {
+            -1 => adjust_all(&self.neg, state, -1),
+            1 => adjust_all(&self.pos, state, -1),
+            _ => (),
+        }
+        match next {
+            -1 => adjust_all(&self.neg, state, 1),
+            1 => adjust_all(&self.pos, state, 1),
+            _ => (),
+        }
+        self.polarity = next;
     }
 
     fn reset(&mut self, state: &mut InputState) {
-        set_all(&self.neg, state, 0);
-        set_all(&self.pos, state, 0);
-        self.polarity = 0;
+        self.handle_value(0, 10000, state);
     }
 }
 
@@ -101,17 +101,14 @@ impl JoystickHat {
         for (bit, bindings) in self.directions() {
             let now = value & bit != 0;
             if now != (self.last & bit != 0) {
-                set_all(bindings, state, i32::from(now));
+                adjust_all(bindings, state, if now { 1 } else { -1 });
             }
         }
         self.last = value;
     }
 
     fn reset(&mut self, state: &mut InputState) {
-        for (_, bindings) in self.directions() {
-            set_all(bindings, state, 0);
-        }
-        self.last = 0;
+        self.handle_value(0, state);
     }
 }
 
@@ -123,6 +120,7 @@ pub struct Joystick {
     threshold: i32,
     axes: Vec<JoystickAxis>,
     buttons: Vec<Bindings>,
+    buttons_down: Vec<bool>,
     hats: Vec<JoystickHat>,
 }
 
@@ -134,6 +132,7 @@ impl Joystick {
             threshold: 10000,
             axes: vec![JoystickAxis::default(); count(num_axes)],
             buttons: vec![Bindings::new(); count(num_buttons)],
+            buttons_down: vec![false; count(num_buttons)],
             hats: vec![JoystickHat::default(); count(num_hats)],
         }
     }
@@ -213,8 +212,14 @@ impl Joystick {
     }
 
     pub fn handle_button(&mut self, button: i32, pressed: bool, state: &mut InputState) {
-        if let Some(bindings) = self.button_mut(button) {
-            set_all(bindings, state, i32::from(pressed));
+        let Ok(index) = usize::try_from(button) else {
+            return;
+        };
+        if let Some(down) = self.buttons_down.get_mut(index) {
+            if *down != pressed {
+                adjust_all(&self.buttons[index], state, if pressed { 1 } else { -1 });
+                *down = pressed;
+            }
         }
     }
 
@@ -233,8 +238,11 @@ impl Joystick {
 
     /// Release every bound control and centre every axis and hat.
     pub fn reset_all(&mut self, state: &mut InputState) {
-        for bindings in &self.buttons {
-            set_all(bindings, state, 0);
+        for (index, down) in self.buttons_down.iter_mut().enumerate() {
+            if *down {
+                adjust_all(&self.buttons[index], state, -1);
+                *down = false;
+            }
         }
         for axis in &mut self.axes {
             axis.reset(state);

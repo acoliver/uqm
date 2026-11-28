@@ -1,38 +1,7 @@
-//! Callback loans cannot outlive the synchronous exploration scope that owns them.
-
-use uqm_engine::input::{InputFrameHook, InputSession};
-
-pub(super) struct CallbackScope<'a> {
-    input: &'a InputSession,
-    previous: Option<InputFrameHook>,
-}
-
-impl<'a> CallbackScope<'a> {
-    pub fn suspend(input: &'a InputSession) -> Self {
-        Self {
-            input,
-            previous: input.replace_callback(None),
-        }
-    }
-
-    pub fn install(input: &'a InputSession, callback: InputFrameHook) -> Self {
-        let scope = Self::suspend(input);
-        input.replace_callback(Some(callback));
-        scope
-    }
-}
-
-impl Drop for CallbackScope<'_> {
-    fn drop(&mut self) {
-        self.input.replace_callback(None);
-        self.input.replace_callback(self.previous.take());
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::*;
     use std::{cell::Cell, rc::Rc};
+    use uqm_engine::input::{InputFrameHook, InputSession};
 
     #[test]
     fn interrupted_nested_trip_restores_only_its_resident_input_owner() {
@@ -40,14 +9,13 @@ mod tests {
         let independent = InputSession::default();
         let calls = Rc::new(Cell::new(0));
         let invoked = calls.clone();
-        let orbit = CallbackScope::install(
-            &parent,
-            InputFrameHook::new(move |_, _| invoked.set(invoked.get() + 1)),
-        );
+        let orbit = parent.scoped_callback(Some(InputFrameHook::new(move |_, _| {
+            invoked.set(invoked.get() + 1)
+        })));
         assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let _trip = CallbackScope::suspend(&parent);
+            let _trip = parent.scoped_callback(None);
             assert!(parent.callback().is_none());
-            let _nested = CallbackScope::suspend(&parent);
+            let _nested = parent.scoped_callback(None);
             panic!("interrupted nested report");
         }))
         .is_err());
@@ -70,15 +38,15 @@ mod tests {
                 let calls = calls.clone();
                 InputFrameHook::new(move |_, _| calls.set(calls.get() + amount))
             };
-            input.replace_callback(Some(hook(100)));
+            input.install_callback(hook(100));
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                let _orbit = CallbackScope::install(&input, hook(10));
+                let _orbit = input.scoped_callback(Some(hook(10)));
                 input.callback().unwrap().call(&mut |_| {}, &input);
                 {
-                    let _trip = CallbackScope::suspend(&input);
+                    let _trip = input.scoped_callback(None);
                     assert!(input.callback().is_none());
                     {
-                        let _report = CallbackScope::install(&input, hook(1));
+                        let _report = input.scoped_callback(Some(hook(1)));
                         input.callback().unwrap().call(&mut |_| {}, &input);
                     }
                     assert!(input.callback().is_none());
@@ -98,7 +66,7 @@ mod tests {
             }
             input.callback().unwrap().call(&mut |_| {}, &input);
             assert_eq!(calls.get(), 121);
-            drop(input.replace_callback(None));
+            input.clear_callback();
             assert!(input.callback().is_none());
         }
     }
@@ -109,11 +77,11 @@ mod tests {
             let input = InputSession::default();
             let calls = Rc::new(Cell::new(0));
             let invoked = calls.clone();
-            input.replace_callback(Some(InputFrameHook::new(move |_, _| {
+            input.install_callback(InputFrameHook::new(move |_, _| {
                 invoked.set(invoked.get() + 1)
-            })));
+            }));
             let run = || {
-                let _trip = CallbackScope::suspend(&input);
+                let _trip = input.scoped_callback(None);
                 assert!(input.callback().is_none());
                 outcome
             };

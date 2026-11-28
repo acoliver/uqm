@@ -154,9 +154,9 @@ fn renderer_draws_pixels_and_releases_hook_state_on_unwind() {
     let input = InputSession::default();
     let calls = Rc::new(Cell::new(0));
     let previous = calls.clone();
-    input.replace_callback(Some(InputFrameHook::new(move |_, _| {
+    input.install_callback(InputFrameHook::new(move |_, _| {
         previous.set(previous.get() + 1)
-    })));
+    }));
     let retained = Rc::downgrade(&session);
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let _hook = HookRestore::install(&input, session.clone(), window.clone());
@@ -172,7 +172,7 @@ fn renderer_draws_pixels_and_releases_hook_state_on_unwind() {
         .unwrap()
         .call(&mut |_| {}, input.controls());
     assert_eq!(calls.get(), 1);
-    drop(input.replace_callback(None));
+    input.clear_callback();
     drop(frame);
     drop(text);
     drop(composed);

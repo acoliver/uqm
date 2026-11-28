@@ -466,7 +466,7 @@ pub(crate) mod engine {
             draw_encounter_fleet(cx.world, &context, dimensions);
         });
         drop(segue);
-        context.transition(None);
+        context.transition(cx.kernel.input_runtime().input(), None);
     }
 
     pub fn init_encounter(

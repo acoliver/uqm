@@ -90,11 +90,11 @@ impl VControl {
 
     /// Zero every bound control word and centre every joystick.
     pub fn reset_states(&mut self) {
-        for target in self.keyboard.targets() {
-            *self.state.slot(target) = 0;
-        }
         for joystick in self.joysticks.iter_mut().flatten() {
             joystick.reset_all(&mut self.state);
+        }
+        for target in self.keyboard.targets() {
+            *self.state.slot(target) = 0;
         }
     }
 
@@ -160,7 +160,11 @@ impl VControl {
             .joysticks
             .get_mut(index as usize)
             .ok_or(VControlError::JoystickNotFound(index))?;
+        if let Some(joystick) = slot {
+            joystick.reset_all(&mut self.state);
+        }
         *slot = None;
+        self.last_gesture = None;
         Ok(())
     }
 
