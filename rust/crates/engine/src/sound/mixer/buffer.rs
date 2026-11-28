@@ -33,8 +33,6 @@ pub struct MixerBuffer {
     pub low: u32,
 
     // Original buffer values for OpenAL compatibility
-    /// Original data pointer (for FFI compatibility)
-    pub org_data: Option<Arc<[u8]>>,
     /// Original frequency
     pub org_freq: u32,
     /// Original size
@@ -65,7 +63,6 @@ impl MixerBuffer {
             sampsize: 0,
             high: 0,
             low: 0,
-            org_data: None,
             org_freq: 0,
             org_size: 0,
             org_channels: 0,
@@ -242,7 +239,6 @@ pub fn mixer_buffer_data(
 
     // Store original buffer values for OpenAL compatibility, once the
     // upload is known to be acceptable.
-    buf.org_data = Some(data.into());
     buf.org_freq = freq;
     buf.org_size = data.len() as u32;
     buf.org_channels = src_chans;
@@ -747,7 +743,8 @@ mod tests {
             Ok(8)
         );
         let buffer = mixer_get_buffer(handle).unwrap();
-        assert_eq!(buffer.lock().org_data.as_deref(), Some(&source[..]));
+        drop(source);
+        assert_eq!(buffer.lock().bytes(), le16(&[5, 6, 7, 8]));
 
         buffer.lock().locked = true;
         assert_eq!(

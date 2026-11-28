@@ -2,7 +2,7 @@ use super::*;
 use crate::sound::mixer::{self, buffer, source};
 use crate::sound::test_support::ENGINE_TEST_LOCK;
 
-fn setup(format: u32, rate: u32) -> (usize, usize) {
+pub(super) fn setup(format: u32, rate: u32) -> (usize, usize) {
     mixer::mixer_init(
         44100,
         mixer::MixerFormat::Stereo16,
@@ -30,7 +30,7 @@ fn setup(format: u32, rate: u32) -> (usize, usize) {
     (handle, buffer)
 }
 
-fn cleanup(handle: usize, buffer: usize) {
+pub(super) fn cleanup(handle: usize, buffer: usize) {
     source::mixer_source_stop(handle).unwrap();
     mixer::mixer_delete_sources(&[handle]).unwrap();
     mixer::mixer_delete_buffers(&[buffer]).unwrap();

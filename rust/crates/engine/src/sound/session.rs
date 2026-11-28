@@ -17,7 +17,6 @@ pub(super) struct Playback {
     pub(super) track: Arc<Mutex<super::trackplayer::TrackPlayerState>>,
     pub(super) music: Arc<Mutex<super::music::MusicState>>,
     pub(super) sfx: super::sfx::Effects,
-    pub(super) volume: Arc<Mutex<super::control::VolumeState>>,
     pub(super) tags_dispatching: AtomicBool,
     pub(super) agc: Arc<Mutex<super::stream::AgcState>>,
 }
@@ -35,7 +34,6 @@ impl Playback {
             track: Arc::new(Mutex::new(super::trackplayer::TrackPlayerState::new())),
             music: Arc::new(Mutex::new(super::music::MusicState::new())),
             sfx: super::sfx::Effects::new(),
-            volume: Arc::new(Mutex::new(super::control::VolumeState::new())),
             tags_dispatching: AtomicBool::new(false),
             agc: Arc::new(Mutex::new(super::stream::AgcState::new())),
         }

@@ -115,8 +115,6 @@ pub(crate) struct TrackPlayerState {
     pub no_page_break: bool,
     /// Total track length in game ticks.
     pub tracks_length: AtomicU32,
-    /// Last track resource name.
-    pub last_track_name: String,
 }
 
 impl TrackPlayerState {
@@ -133,7 +131,6 @@ impl TrackPlayerState {
             dec_offset: 0.0,
             no_page_break: false,
             tracks_length: AtomicU32::new(0),
-            last_track_name: String::new(),
         }
     }
 }
@@ -290,7 +287,7 @@ pub fn splice_track(
     };
 
     // Subtitle-only append (no track_name)
-    let Some(track_name) = track_name else {
+    let Some(_) = track_name else {
         if state.track_count == 0 {
             return Ok(());
         }
@@ -408,7 +405,6 @@ pub fn splice_track(
     if !appending_without_page_break {
         state.track_count += 1;
     }
-    state.last_track_name = track_name.to_string();
     let sample_arc = state.sound_sample.clone();
     drop(state);
     if let Some(sample_arc) = sample_arc {

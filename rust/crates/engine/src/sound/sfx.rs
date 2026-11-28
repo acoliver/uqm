@@ -38,8 +38,6 @@ pub const MAX_FX: usize = NUM_SFX_CHANNELS;
 struct SfxState {
     /// Whether stereo SFX positioning is enabled.
     opt_stereo_sfx: bool,
-    /// SFX master volume (0..MAX_VOLUME).
-    sfx_volume: i32,
     /// SFX volume scale factor (0.0..1.0).
     sfx_volume_scale: f32,
 }
@@ -48,7 +46,6 @@ impl SfxState {
     pub(super) fn new() -> Self {
         SfxState {
             opt_stereo_sfx: false,
-            sfx_volume: MAX_VOLUME,
             sfx_volume_scale: 1.0,
         }
     }
@@ -141,7 +138,6 @@ impl Effects {
     /// Set the SFX master volume (0..MAX_VOLUME).
     pub fn set_volume(&self, volume: i32) {
         let mut state = self.settings.lock();
-        state.sfx_volume = volume;
         state.sfx_volume_scale = volume as f32 / MAX_VOLUME as f32;
     }
 }
@@ -360,7 +356,6 @@ mod tests {
     fn test_sfx_state_new() {
         let state = SfxState::new();
         assert!(!state.opt_stereo_sfx);
-        assert_eq!(state.sfx_volume, MAX_VOLUME);
         assert!((state.sfx_volume_scale - 1.0).abs() < f32::EPSILON);
     }
 

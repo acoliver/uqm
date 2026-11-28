@@ -315,7 +315,6 @@ fn splicing_a_track_builds_one_tagged_chunk_per_subtitle_page() {
     assert_eq!(state.track_count, 1);
     assert_eq!(state.dec_offset, 2000.0);
     assert_eq!(state.last_sub, Some(1));
-    assert_eq!(state.last_track_name, "conversation");
     let sample = state.sound_sample.as_ref().unwrap().lock();
     assert_eq!(sample.length, 2.0);
     assert_eq!(sample.num_buffers, 8);
