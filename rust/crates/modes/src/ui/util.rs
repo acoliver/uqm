@@ -5,7 +5,7 @@ use uqm_engine::graphics::{
 };
 use uqm_engine::graphics::{state::game_active, state::quit_posted};
 use uqm_engine::sound::heart_ffi::{pause_track, playing_track, resume_track};
-use uqm_engine::time::counter_abi::{get_time_counter, ONE_SECOND};
+use uqm_engine::time::counter_abi::ONE_SECOND;
 use uqm_engine::{
     battle::Cx,
     input::{frames::KEY_PAUSE, InputSession},
@@ -171,7 +171,10 @@ fn wait_until(cx: &mut Cx<'_>, io: &mut Io<'_>, released: bool, timeout: u32, re
     runtime.update(cx);
     let mut pressed = input.current().any_button_pressed();
     while pressed == released
-        && (timeout == u32::MAX || get_time_counter() < timeout)
+        && (timeout == u32::MAX
+            || uqm_engine::time::units::GameTickDeadline(timeout)
+                .remaining(input.now())
+                .is_some())
         && cx.world.activity() & 0x4000 == 0
         && !quit_posted()
     {
@@ -213,7 +216,7 @@ pub fn wait_for_any_button(
     let timeout = if duration == u32::MAX {
         duration
     } else {
-        duration.wrapping_add(get_time_counter())
+        duration.wrapping_add(cx.kernel.input_runtime().input().now().0)
     };
     wait_for_any_button_until(cx, io, new_button, timeout, reset)
 }
@@ -226,7 +229,7 @@ pub fn wait_for_no_input(cx: &mut Cx<'_>, io: &mut Io<'_>, duration: u32, reset:
     let timeout = if duration == u32::MAX {
         duration
     } else {
-        duration.wrapping_add(get_time_counter())
+        duration.wrapping_add(cx.kernel.input_runtime().input().now().0)
     };
     wait_for_no_input_until(cx, io, timeout, reset)
 }

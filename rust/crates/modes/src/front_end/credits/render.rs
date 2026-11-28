@@ -17,7 +17,6 @@ use uqm_engine::input::InputFrameHook;
 use uqm_engine::input::InputSession;
 use uqm_engine::observe::CheckpointView;
 use uqm_engine::strings::owned_table::LoadedTextTable;
-use uqm_engine::time::counter_abi::get_time_counter;
 
 const TRANS_COLOR: Color = crate::ui::rgb15(0, 0, 31);
 const TEXT_COLOR: Color = crate::ui::rgb15(31, 31, 31);
@@ -355,14 +354,15 @@ impl Session {
 
     pub fn process_frame(
         &mut self,
+        now: u32,
         window: &Cell<CRect>,
         checkpoint: &mut dyn FnMut(CheckpointView<'_>),
     ) {
-        if get_time_counter() < self.next_time {
+        if now < self.next_time {
             return;
         }
         let (direction, step, delay) = scroll_step(self.controls.rate);
-        self.next_time = get_time_counter().wrapping_add(delay);
+        self.next_time = now.wrapping_add(delay);
         self.draw
             .lease()
             .draw_stamp(&self.frame.lease().context_frame(0), Point { x: 0, y: 0 });
@@ -457,8 +457,11 @@ impl HookRestore {
         session: Rc<RefCell<Session>>,
         window: Rc<Cell<CRect>>,
     ) -> Self {
+        let clock = input.clone();
         let scope = input.scoped_callback(Some(InputFrameHook::new(move |checkpoint, _| {
-            session.borrow_mut().process_frame(&window, checkpoint);
+            session
+                .borrow_mut()
+                .process_frame(clock.now().0, &window, checkpoint);
         })));
         Self { _scope: scope }
     }

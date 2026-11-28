@@ -184,6 +184,10 @@ pub fn init_input(
     content: Option<&Dir>,
     config: Option<&Dir>,
 ) -> Result<(), InputInitError> {
+    assert!(
+        !input.driver.borrow().initialized,
+        "input session already initialized"
+    );
     let devices = platform.joysticks().map_err(InputInitError)?;
     let names = devices.names().map_err(InputInitError)?;
     install_controls(input, bindings, content, config);
@@ -454,6 +458,8 @@ pub fn rebind_input_state(
         if !controls.vcontrol(|vc| vc.bind(gesture, flight_target(template, control))) {
             return false;
         }
+        // Release the prompt gesture and any held old binding before forgetting it.
+        input.reset_controls();
         if let Some(previous) = previous {
             controls.vcontrol(|vc| vc.unbind(previous, flight_target(template, control)));
         }

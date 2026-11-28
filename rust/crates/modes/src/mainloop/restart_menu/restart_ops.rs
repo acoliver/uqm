@@ -268,7 +268,7 @@ impl RestartMenuOps for Operations<'_, '_, '_> {
             })
             .seed
             .unwrap_or(0);
-        let seed = new_campaign_seed(seed, get_time_counter);
+        let seed = new_campaign_seed(seed, || self.cx.kernel.input_runtime().input().now().0);
         self.cx.world.random.reseed(seed);
     }
     fn load_menu_graphic(&mut self) {

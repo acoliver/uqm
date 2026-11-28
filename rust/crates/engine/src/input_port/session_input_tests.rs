@@ -124,3 +124,31 @@ fn instance_reuse_starts_neutral_and_detach_preserves_other_sources() {
     );
     assert_eq!(input.immediate().key[0][0], 1);
 }
+
+#[test]
+fn accepted_rebinding_releases_the_old_held_gesture_before_removing_it() {
+    let input = InputSession::default();
+    let mut bindings = Bindings::default();
+    bindings.put_string("keys.1.up.1", "key Up");
+    install_controls(&input, &mut bindings, None, None);
+    let deliver = |key, down| {
+        process_input_event(
+            &input,
+            crate::host::platform(),
+            &key_event(down, key, false, false),
+        )
+    };
+    deliver(sdl2_keys::SDLK_UP, true);
+    assert_eq!(input.immediate().key[0][0] & 0xff, 1);
+    assert!(rebind_input_state(&input, &mut bindings, 0, 0, 0, || {
+        deliver(32, true);
+        true
+    }));
+    deliver(sdl2_keys::SDLK_UP, false);
+    deliver(32, false);
+    input.begin_input_frame();
+    assert_eq!(input.immediate().key[0][0], 0);
+    deliver(32, true);
+    assert_eq!(input.immediate().key[0][0] & 0xff, 1);
+    assert_eq!(bindings.string("keys.1.up.1").as_deref(), Some("key Space"));
+}

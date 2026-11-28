@@ -77,6 +77,16 @@ fn read_player_one_input(input: &InputControls, activity: &ActivityControl) -> F
 
 /// Main-thread clock adapter preserving the established pump-and-flush sleep path.
 pub struct CffiPlanetSideClock(pub uqm_engine::threading::pacing::GameThreadPacer);
+impl CffiPlanetSideClock {
+    pub fn new(
+        context: uqm_engine::graphics::context::ContextLease,
+        input: uqm_engine::input::InputSession,
+    ) -> Self {
+        Self(uqm_engine::threading::pacing::GameThreadPacer::new(
+            context, input,
+        ))
+    }
+}
 impl PlanetSideClock for CffiPlanetSideClock {
     fn now(&self) -> Tick {
         Tick(self.0.now())

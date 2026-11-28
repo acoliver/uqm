@@ -11,7 +11,6 @@ use uqm_engine::input_port::frames::{
     KEY_MENU_CANCEL, KEY_MENU_DELETE, KEY_MENU_DOWN, KEY_MENU_LEFT, KEY_MENU_RIGHT,
     KEY_MENU_SELECT, KEY_MENU_UP,
 };
-use uqm_engine::time::counter_abi::get_time_counter;
 use uqm_engine::{battle::Cx, input::InputSession, observe::Io, Kernel};
 
 const MCD_WIDTH: i16 = 260;
@@ -420,7 +419,7 @@ impl<'a> ConnectDialogState<'a> {
             values: &mut self.values,
             graphics: &self.graphics,
             index,
-            next_time: get_time_counter().wrapping_add(MENU_FRAME_RATE),
+            next_time: input.now().0.wrapping_add(MENU_FRAME_RATE),
         };
         let accepted = edit_text(
             cx,
@@ -468,7 +467,7 @@ impl TextEntryCallbacks for EditCallbacks<'_> {
     ) -> bool {
         self.graphics.draw(self.values);
         cx.kernel.input_runtime().sleep_until(cx, self.next_time);
-        self.next_time = get_time_counter().wrapping_add(MENU_FRAME_RATE);
+        self.next_time = _input.now().0.wrapping_add(MENU_FRAME_RATE);
         true
     }
 }
@@ -482,8 +481,8 @@ fn do_melee_connect_dialog(
     input.set_paused(false);
     if !state.initialized {
         state.initialized = true;
-        input.configure_repeat(840 / 12, 840 / 2, 840 / 12, false, get_time_counter());
-        state.next_time = get_time_counter();
+        input.configure_repeat(840 / 12, 840 / 2, 840 / 12, false, input.now().0);
+        state.next_time = input.now().0;
         state.graphics.draw(&state.values);
     }
     if let Some(event) = Event::from_input(input) {
@@ -505,7 +504,7 @@ fn do_melee_connect_dialog(
     cx.kernel
         .input_runtime()
         .sleep_until(cx, state.next_time.wrapping_add(MENU_FRAME_RATE));
-    state.next_time = get_time_counter();
+    state.next_time = input.now().0;
     cx.world.activity() & 0x4000 == 0 && !state.done
 }
 

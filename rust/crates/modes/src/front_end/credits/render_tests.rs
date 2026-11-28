@@ -102,11 +102,11 @@ fn renderer_draws_pixels_and_releases_hook_state_on_unwind() {
     let independent = Session::new(&context, resources.clone(), false, window.get());
     {
         let mut scroll = session.borrow_mut();
-        scroll.process_frame(&window, &mut |_| {});
+        scroll.process_frame(0, &window, &mut |_| {});
         assert_eq!((scroll.first, scroll.last, scroll.offset), (0, 2, 1));
         scroll.controls.rate = -36;
         scroll.next_time = 0;
-        scroll.process_frame(&window, &mut |_| {});
+        scroll.process_frame(0, &window, &mut |_| {});
         assert_eq!(
             (
                 scroll.first,

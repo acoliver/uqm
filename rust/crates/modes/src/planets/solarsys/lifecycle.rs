@@ -52,7 +52,6 @@ use crate::planets::orbit::live::{free_planet, planet_orbit_menu};
 use crate::planets::pstarmap::star_map;
 use crate::planets::roster::live::roster_menu;
 use crate::ui::settings::stop_music;
-use uqm_engine::time::counter_abi::get_time_counter;
 
 #[inline]
 const fn rgb15(r: u8, g: u8, b: u8) -> uqm_engine::graphics::geometry::Color {
@@ -722,8 +721,7 @@ fn do_ip_flight(cx: &mut Cx<'_>, io: &mut Io<'_>, solar: &mut SolarSystem) -> u3
         ip_frame(cx, io, solar);
         let deadline = cx.kernel.solar_presentation.frame_deadline;
         runtime.sleep_until(cx, deadline);
-        cx.kernel.solar_presentation.frame_deadline =
-            get_time_counter().wrapping_add(IP_FRAME_RATE);
+        cx.kernel.solar_presentation.frame_deadline = input.now().0.wrapping_add(IP_FRAME_RATE);
     }
     (cx.world.activity() & (START_ENCOUNTER | END_INTERPLANETARY | CHECK_ABORT | CHECK_LOAD) == 0
         && cx.world.data.flagship.crew_enlisted != u16::MAX) as u32

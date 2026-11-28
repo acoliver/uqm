@@ -271,16 +271,23 @@ fn a_tick_deadline_across_wrap_waits_and_flushes_at_wake() {
 fn a_due_alarm_can_reenter_the_linked_pacer() {
     const CHILD: &str = "UQM_PACING_REENTRANT_CHILD";
     if std::env::var_os(CHILD).is_none() {
-        let status = std::process::Command::new(std::env::current_exe().unwrap())
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
                 "threading::pacing::tests::a_due_alarm_can_reenter_the_linked_pacer",
                 "--nocapture",
             ])
             .env(CHILD, "1")
-            .status()
+            .output()
             .unwrap();
-        assert!(status.success(), "reentrant pacer child failed: {status}");
+        assert!(
+            output.status.success(),
+            "reentrant pacer child failed: {output:?}"
+        );
+        assert!(
+            String::from_utf8_lossy(&output.stdout).contains("1 passed; 0 failed"),
+            "child must run the reentrant test: {output:?}"
+        );
         return;
     }
     let (done, watchdog) = std::sync::mpsc::channel();

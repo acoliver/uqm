@@ -15,7 +15,6 @@ use uqm_engine::graphics::{
 #[cfg(test)]
 use uqm_engine::observe_port::starmap::signed_div_with_error;
 use uqm_engine::observe_port::starmap::Projection;
-use uqm_engine::time::counter_abi::get_time_counter;
 use uqm_engine::world::{CStarDesc, NUM_SOLAR_SYSTEMS};
 use uqm_engine::{
     battle::{link_queue::LinkId, Cx},
@@ -97,7 +96,7 @@ impl StarMap {
             )));
     }
     fn flash(&self, kernel: &mut Kernel) {
-        if let Some(color) = kernel.star_map_flash.advance(get_time_counter) {
+        if let Some(color) = kernel.star_map_flash.advance(|| self.display.input.now().0) {
             let point = self.state.screen(self.universe);
             self.display.context.with_selected(|| {
                 self.display.context.draw_filled_stamp_preserving_color(
@@ -214,7 +213,7 @@ pub fn star_map(cx: &mut Cx<'_>, io: &mut Io<'_>) -> u32 {
         map.draw_cursor(map.state.screen_cursor());
     });
     input.set_menu_sounds(0, 0);
-    input.configure_repeat(14, 105, 7, true, get_time_counter());
+    input.configure_repeat(14, 105, 7, true, input.now().0);
     let previous = map.display.context.selected_context();
     runtime.run(cx, io, false, &mut map);
     io.observer.checkpoint(&CheckpointView::StarMap(None));
@@ -224,7 +223,7 @@ pub fn star_map(cx: &mut Cx<'_>, io: &mut Io<'_>) -> u32 {
         ONE_SECOND / 2,
         ONE_SECOND / 12,
         false,
-        get_time_counter(),
+        input.now().0,
     );
     let dimensions = map.dimensions();
     crate::ui::sis::draw_hyper_coords(cx.kernel, dimensions.0, map.universe);

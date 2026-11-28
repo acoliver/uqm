@@ -4,7 +4,6 @@ use crate::ui::settings::{pause_music, resume_music};
 use uqm_engine::graphics::{geometry::Extent, geometry::Point, geometry::Rect};
 use uqm_engine::save::slots::SlotPreview;
 use uqm_engine::sound::heart_ffi::{fade_music, stop_sound};
-use uqm_engine::time::counter_abi::get_time_counter;
 
 struct RestoreInput {
     _scope: uqm_engine::input::CallbackScope,
@@ -60,7 +59,7 @@ fn picker_frame(
     state: &mut PickerState,
 ) -> bool {
     let activity = cx.world.activity();
-    let time_in = get_time_counter();
+    let time_in = input.now().0;
     let action = state.action(
         activity & CHECK_ABORT != 0,
         key(input, KEY_MENU_CANCEL),

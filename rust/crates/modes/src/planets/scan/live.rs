@@ -45,7 +45,6 @@ use crate::ui::settings::play_menu_sound;
 use crate::ui::util::wait_for_any_button_until;
 use uqm_engine::graphics::drawable::LoadedDrawable;
 use uqm_engine::graphics::font::FontLease;
-use uqm_engine::time::counter_abi::get_time_counter;
 
 impl ScanState {
     pub(crate) fn draw_surface(&self, tint_y: i32, color: CColor) {
@@ -170,8 +169,8 @@ fn set_location(scan: &ScanState, point: CPoint, restore_old: bool) {
 fn flash_location(
     scan: &ScanState,
     animation: &uqm_engine::kernel::planet_animation::PlanetAnimation,
+    now: u32,
 ) {
-    let now = get_time_counter();
     let position = scan.cursor.borrow().rect.corner;
     let Some(shade) = animation.cursor_shade((position.x, position.y), now) else {
         return;
@@ -334,7 +333,7 @@ fn pick_input(
     animation: &uqm_engine::kernel::planet_animation::PlanetAnimation,
     state: &mut PickState,
 ) -> u32 {
-    let time_in = get_time_counter();
+    let time_in = input.now().0;
     let pulse = input.pulsed();
     if cx.world.activity() & CHECK_ABORT != 0 || pulse.menu[KEY_MENU_CANCEL as usize] != 0 {
         state.success = false;
@@ -371,7 +370,7 @@ fn pick_input(
             true,
         );
     }
-    flash_location(scan, animation);
+    flash_location(scan, animation, input.now().0);
     drawing::unbatch();
     cx.kernel
         .input_runtime()
@@ -561,7 +560,10 @@ fn scan_planet(
             drawing::batch();
             scan_state.draw_surface(0, black());
             drawing::unbatch();
-            (get_time_counter(), color(TINT_COLORS[usize::from(scan)]))
+            (
+                cx.kernel.input_runtime().input().now().0,
+                color(TINT_COLORS[usize::from(scan)]),
+            )
         };
         let mut line = 0;
         while line < 84 {

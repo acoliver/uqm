@@ -115,7 +115,6 @@ pub(crate) mod live {
     use crate::ui::sis::capacity::crew_capacity;
     use std::ffi::CString;
     use uqm_engine::input_port::frames::*;
-    use uqm_engine::time::counter_abi::get_time_counter;
     use uqm_engine::{battle::Cx, observe::Io};
 
     struct Menu {
@@ -173,8 +172,12 @@ pub(crate) mod live {
         delta_crew(cx, menu, 0);
     }
 
-    fn flash_ship(flash: &mut uqm_engine::kernel::roster_flash::RosterFlash, menu: &Menu) {
-        if let Some(color) = flash.advance(get_time_counter) {
+    fn flash_ship(
+        flash: &mut uqm_engine::kernel::roster_flash::RosterFlash,
+        menu: &Menu,
+        now: u32,
+    ) {
+        if let Some(color) = flash.advance(|| now) {
             menu.context.set_foreground(color);
             draw(menu, true);
         }
@@ -188,7 +191,8 @@ pub(crate) mod live {
                 select(cx, menu, next);
                 menu.selected = next;
             }
-            flash_ship(&mut cx.kernel.roster_flash, menu);
+            let now = cx.kernel.input_runtime().input().now().0;
+            flash_ship(&mut cx.kernel.roster_flash, menu, now);
         });
     }
 

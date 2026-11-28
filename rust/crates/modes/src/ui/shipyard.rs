@@ -38,7 +38,8 @@ use uqm_engine::world::queues::Fragment;
 use uqm_engine::{input::InputSession, World};
 
 use uqm_engine::time::counter_abi::ONE_SECOND;
-const HANGAR_ANIM_RATE: u32 = 15;
+mod animation;
+use animation::PowerLines;
 const SHIPYARD: u32 = 2;
 const SHIPYARD_CREW: u8 = 0;
 const SHIPYARD_SAVELOAD: u8 = 1;
@@ -49,23 +50,6 @@ use crate::starbase::shipyard::SHIP_COST;
 
 const BLACK: Color = rgb15(0, 0, 0);
 
-struct PowerLines {
-    frame: ContextFrame,
-    palette: PaletteCycle,
-    next_time: u32,
-    input: InputSession,
-}
-impl PowerLines {
-    fn draw(&mut self, force: bool) {
-        let now = self.input.now().0;
-        if now >= self.next_time || force {
-            self.next_time = now.wrapping_add(ONE_SECOND / HANGAR_ANIM_RATE);
-            self.palette.apply();
-            draw::stamp(self.frame.frame(), Point { x: 0, y: 0 });
-            self.palette.advance();
-        }
-    }
-}
 fn animate_power_lines(menu: &ShipyardSession, force: bool) {
     menu.power
         .as_ref()
