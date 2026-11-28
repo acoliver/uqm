@@ -2,7 +2,7 @@ use std::sync::atomic::Ordering;
 
 use super::{destroy_sound_sample, ENGINE, MIXER_OUTPUT, SOURCES};
 use crate::sound::mixer::source as mixer_source;
-use crate::sound::types::{AudioError, AudioResult, FadeState, SoundSource};
+use crate::sound::types::{AudioError, AudioResult, FadeState};
 use crate::sound::{music, trackplayer};
 
 /// Shut down the streaming decoder subsystem.
@@ -45,7 +45,7 @@ fn retire_decoder_sources() -> AudioResult<()> {
     music::plr_stop_current()?;
     trackplayer::stop_track()?;
     for source in SOURCES.iter() {
-        let mut retired = std::mem::replace(&mut *source.lock(), SoundSource::new());
+        let mut retired = std::mem::take(&mut *source.lock());
         if let Some(sample) = retired.sample.take() {
             destroy_sound_sample(&mut sample.lock())?;
         }
