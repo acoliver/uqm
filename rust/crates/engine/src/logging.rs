@@ -1,4 +1,3 @@
-
 /// Game log levels, most severe first. A message is shown when its level is
 /// at or below the output threshold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

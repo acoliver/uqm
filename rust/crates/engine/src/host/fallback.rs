@@ -145,7 +145,9 @@ impl AudioPort for NoDevice {
     fn send(&self, _command: AudioCommand) -> bool {
         false
     }
-    fn shutdown(&self) -> Result<(), String> { Ok(()) }
+    fn shutdown(&self) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 struct TestSystem(Instant);

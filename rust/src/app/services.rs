@@ -3,6 +3,7 @@ use crate::mainloop::startup::Prepared;
 use uqm_engine::battle::{Battle, Cx};
 
 pub(crate) struct Services<'a> {
+    pub platform: &'static dyn uqm_engine::host::Platform,
     pub game: &'a mut uqm_engine::Game,
     pub prepared: Option<Prepared>,
     pub thread: bool,
@@ -15,6 +16,7 @@ pub(crate) struct Services<'a> {
 impl<'a> Services<'a> {
     pub fn new(game: &'a mut uqm_engine::Game) -> Self {
         Self {
+            platform: uqm_engine::host::platform(),
             game,
             prepared: None,
             thread: false,
@@ -25,12 +27,7 @@ impl<'a> Services<'a> {
         }
     }
 
-    pub fn finish(&mut self) -> Result<(), String> {
-        if !self.thread {
-            return Ok(());
-        }
-        #[cfg(test)]
-        crate::mainloop::launch_probe::record(crate::mainloop::launch_probe::Event::TeardownStarted);
+    fn retire_kernel(&mut self) {
         if std::mem::take(&mut self.kernel) {
             let mut battle = Battle::new();
             let mut cx = Cx::new(
@@ -44,12 +41,27 @@ impl<'a> Services<'a> {
             crate::game_init::cleanup::free_kernel(cx.kernel);
             cx.kernel.retire_run_content();
             #[cfg(test)]
-            crate::mainloop::launch_probe::record(crate::mainloop::launch_probe::Event::KernelRetired);
+            crate::mainloop::launch_probe::record(
+                crate::mainloop::launch_probe::Event::KernelRetired,
+            );
         }
+    }
+
+    pub fn finish(&mut self) -> Result<(), String> {
+        if !self.thread {
+            return Ok(());
+        }
+        #[cfg(test)]
+        crate::mainloop::launch_probe::record(
+            crate::mainloop::launch_probe::Event::TeardownStarted,
+        );
+        self.retire_kernel();
         let audio_result = if std::mem::take(&mut self.audio) {
             let result = uqm_engine::sound::audio_init::uninit_audio().map_err(|e| e.to_string());
             #[cfg(test)]
-            crate::mainloop::launch_probe::record(crate::mainloop::launch_probe::Event::AudioUninitReturned);
+            crate::mainloop::launch_probe::record(
+                crate::mainloop::launch_probe::Event::AudioUninitReturned,
+            );
             result
         } else {
             Ok(())
@@ -57,24 +69,32 @@ impl<'a> Services<'a> {
         if std::mem::take(&mut self.input) {
             uqm_engine::input_port::sdl_input::uninit_input();
             #[cfg(test)]
-            crate::mainloop::launch_probe::record(crate::mainloop::launch_probe::Event::InputUninitReturned);
+            crate::mainloop::launch_probe::record(
+                crate::mainloop::launch_probe::Event::InputUninitReturned,
+            );
         }
+        self.game.kernel.clear_save_slots();
         // Movie audio can be started lazily. Join it before releasing any device.
-        let device_result = uqm_engine::host::platform().audio().shutdown();
+        let device_result = self.platform.audio().shutdown();
         if std::mem::take(&mut self.display) {
             uqm_engine::graphics::present::uninit_graphics();
             #[cfg(test)]
-            crate::mainloop::launch_probe::record(crate::mainloop::launch_probe::Event::GraphicsUninitReturned);
+            crate::mainloop::launch_probe::record(
+                crate::mainloop::launch_probe::Event::GraphicsUninitReturned,
+            );
         }
-        uqm_engine::host::dispatch().clear();
+        self.platform.dispatch().clear();
         #[cfg(test)]
-        crate::mainloop::launch_probe::record(crate::mainloop::launch_probe::Event::DispatchClearReturned);
-        self.game.kernel.clear_save_slots();
+        crate::mainloop::launch_probe::record(
+            crate::mainloop::launch_probe::Event::DispatchClearReturned,
+        );
         self.prepared.take();
         uqm_engine::threading::uninit_game_thread();
         self.thread = false;
         #[cfg(test)]
-        crate::mainloop::launch_probe::record(crate::mainloop::launch_probe::Event::ThreadRetirementReturned);
+        crate::mainloop::launch_probe::record(
+            crate::mainloop::launch_probe::Event::ThreadRetirementReturned,
+        );
         audio_result.and(device_result)
     }
 }

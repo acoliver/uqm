@@ -5,8 +5,8 @@ use super::{
     scaler::{LanczosVideoScaler, VideoScaler},
     VideoFrame, DUCK_FPS,
 };
-use crate::logging::diagnostic;
 use crate::graphics::canvas::Canvas;
+use crate::logging::diagnostic;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use xbrz::scale_rgba;
 
@@ -245,9 +245,7 @@ impl VideoPlayer {
             }
 
             if !crate::graphics::present::present_video(&frame.data, frame.width, frame.height) {
-                diagnostic(
-                    "RUST_VIDEO: Direct window presentation failed; stopping playback",
-                );
+                diagnostic("RUST_VIDEO: Direct window presentation failed; stopping playback");
                 self.state = PlaybackState::Finished;
                 return false;
             }

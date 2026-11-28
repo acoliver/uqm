@@ -44,6 +44,6 @@ pub use platform::{
     process_async, steps, AudioOutput, AudioPort, FillAudio, Platform,
 };
 pub use system::{
-    elapsed, sleep, sleep_precise, spawn, thread_number, unix_millis, yield_now,
-    Deadline, System, Worker,
+    elapsed, sleep, sleep_precise, spawn, thread_number, unix_millis, yield_now, Deadline, System,
+    Worker,
 };

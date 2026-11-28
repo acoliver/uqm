@@ -2,7 +2,6 @@
 //! renderer, with the optional 2x and xBRZ filters and scanlines.
 use sdl2::pixels::PixelFormatEnum;
 use sdl2::render::BlendMode;
-use uqm_engine::logging::diagnostic;
 use uqm_engine::graphics::canvas::Canvas;
 use uqm_engine::graphics::presentation_diagnostics::{screen_result, PresentationSample};
 use uqm_engine::graphics::presented_frame::PresentedFrame;
@@ -11,6 +10,7 @@ use uqm_engine::graphics::state::{
     GFXFLAGS_FULLSCREEN, GFXFLAGS_SCANLINES, SCREEN_HEIGHT, SCREEN_WIDTH,
 };
 use uqm_engine::host::{Display, Layer, PresentFrame};
+use uqm_engine::logging::diagnostic;
 
 #[cfg(all(feature = "debug-process", target_os = "macos"))]
 use super::macos;
@@ -68,7 +68,9 @@ impl SdlDisplay {
         ));
         log_scaler_flags(flags);
         let sdl = sdl2::init().map_err(|e| format!("SDL2 init failed: {e}"))?;
-        let joysticks = sdl.joystick().map_err(|e| format!("joystick subsystem: {e}"))?;
+        let joysticks = sdl
+            .joystick()
+            .map_err(|e| format!("joystick subsystem: {e}"))?;
         let video = sdl.video().map_err(|e| format!("video subsystem: {e}"))?;
         diagnostic(&format!(
             "RUST_GFX_INIT: SDL2 video driver: {}",

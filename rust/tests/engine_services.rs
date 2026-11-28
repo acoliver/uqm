@@ -89,7 +89,7 @@ fixture.broken = 3DOVID:broken.duk
         let dir = mount.content_directory();
         retained_string_table_loads_owned_text(dir);
         let options = GraphicsOptions::default();
-        uqm_engine::graphics::present::init_graphics(1, 0, options, 320, 240).unwrap();
+        uqm_engine::graphics::present::init_graphics(uqm_engine::host::platform(), 1, 0, options, 320, 240).unwrap();
         mount.load_index("video.rmp");
         retained_playback_keeps_its_clip_after_descriptor_drop(&mount.content());
         assert!(uqm_engine::graphics::present::present_video(

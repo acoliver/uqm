@@ -5,9 +5,9 @@
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 
-use crate::logging::diagnostic;
 use crate::host::clock::{Clock, ReplayClock};
 use crate::host::AudioPort;
+use crate::logging::diagnostic;
 
 /// Interleaved 16-bit PCM and how to play it.
 #[derive(Debug, Clone, PartialEq, Eq)]

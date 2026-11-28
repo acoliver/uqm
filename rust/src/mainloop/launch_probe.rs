@@ -31,6 +31,7 @@ pub(crate) enum Event {
 struct Probe {
     fail_once: bool,
     fail_at: Event,
+    panic_at_checkpoint: bool,
     mount_disk: Option<Weak<ObservedDisk>>,
     events: Vec<(Event, ThreadId)>,
 }
@@ -98,30 +99,44 @@ pub(crate) fn directories_prepared(content: &Dir, config: &Dir, saves: &Dir, tea
             }
         }
     });
-
 }
 
 pub(crate) fn checkpoint(event: Event) -> bool {
     ACTIVE.with(|active| {
         let mut active = active.borrow_mut();
-        let Some(probe) = active.as_mut() else { return false; };
+        let Some(probe) = active.as_mut() else {
+            return false;
+        };
         if event == Event::DisplayAcquired {
             assert!(uqm_engine::graphics::present::has_display());
             assert!(probe.mount_disk.as_ref().unwrap().upgrade().is_some());
         }
         probe.events.push((event, thread::current().id()));
-        if probe.fail_at == event { std::mem::take(&mut probe.fail_once) } else { false }
+        if probe.fail_at == event {
+            let fail = std::mem::take(&mut probe.fail_once);
+            assert!(!(fail && probe.panic_at_checkpoint), "injected launch panic at {event:?}");
+            fail
+        } else {
+            false
+        }
     })
 }
 
 pub(crate) fn stop_after_kernel() -> bool {
-    ACTIVE.with(|active| active.borrow().as_ref().is_some_and(|probe| !probe.fail_once))
+    ACTIVE.with(|active| {
+        active
+            .borrow()
+            .as_ref()
+            .is_some_and(|probe| !probe.fail_once)
+    })
 }
 
 struct Scope;
 
 impl Scope {
-    fn arm() -> Self { Self::at(Event::DisplayAcquired, true) }
+    fn arm() -> Self {
+        Self::at(Event::DisplayAcquired, true)
+    }
 
     fn at(fail_at: Event, fail_once: bool) -> Self {
         ACTIVE.with(|active| {
@@ -129,6 +144,7 @@ impl Scope {
             assert!(active.is_none(), "launch probe already armed");
             *active = Some(Probe {
                 fail_once,
+                panic_at_checkpoint: false,
                 fail_at,
                 mount_disk: None,
                 events: Vec::new(),
@@ -240,7 +256,10 @@ mod tests {
         for directory in ["content", "config", "config/save", "config/teams"] {
             assert!(root.join(directory).is_dir());
         }
-        assert_eq!(std::fs::read(root.join("content/version")).unwrap(), b"0.8.0\n");
+        assert_eq!(
+            std::fs::read(root.join("content/version")).unwrap(),
+            b"0.8.0\n"
+        );
     }
 
     #[test]
@@ -273,12 +292,20 @@ mod tests {
     #[test]
     fn every_acquired_prefix_retires_and_the_same_application_retries() {
         let test = "mainloop::launch_probe::tests::every_acquired_prefix_retires_and_the_same_application_retries";
-        if isolate(test, false) { return; }
+        if isolate(test, false) {
+            return;
+        }
         uqm_platform::install(false);
         let root = std::env::current_dir().unwrap();
         let options = ParsedOptions {
             config_dir: Some(root.join("config").to_str().unwrap().into()),
-            content_dir: Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("../sc2/content").to_str().unwrap().into()),
+            content_dir: Some(
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../sc2/content")
+                    .to_str()
+                    .unwrap()
+                    .into(),
+            ),
             resolution_width: 320,
             resolution_height: 240,
             scaler: 0,
@@ -287,30 +314,93 @@ mod tests {
         };
         let mut application = Application::new(Game::new(), None);
         application.install_input(uqm_engine::input::InputControls::default());
-        let acquisitions = [Event::DirectoriesPrepared, Event::DisplayAcquired, Event::InputAcquired, Event::AudioAcquired, Event::KernelAcquired];
+        let acquisitions = [
+            Event::DirectoriesPrepared,
+            Event::DisplayAcquired,
+            Event::InputAcquired,
+            Event::AudioAcquired,
+            Event::KernelAcquired,
+        ];
         for (index, stage) in acquisitions.into_iter().enumerate() {
             let scope = Scope::at(stage, true);
-            assert_eq!(run(&mut application, &["uqm".into()], &options), 1, "{stage:?}");
+            assert_eq!(
+                run(&mut application, &["uqm".into()], &options),
+                1,
+                "{stage:?}"
+            );
             let events = scope.events();
-            let release = &events[events.iter().position(|event| *event == Event::TeardownStarted).unwrap()..];
+            let release = &events[events
+                .iter()
+                .position(|event| *event == Event::TeardownStarted)
+                .unwrap()..];
             let mut expected = vec![Event::TeardownStarted];
-            if index >= 4 { expected.push(Event::KernelRetired); }
-            if index >= 3 { expected.push(Event::AudioUninitReturned); }
-            if index >= 2 { expected.push(Event::InputUninitReturned); }
-            if index >= 1 { expected.push(Event::GraphicsUninitReturned); }
-            expected.extend([Event::DispatchClearReturned, Event::MountOwnersRetired, Event::ThreadRetirementReturned]);
+            if index >= 4 {
+                expected.push(Event::KernelRetired);
+            }
+            if index >= 3 {
+                expected.push(Event::AudioUninitReturned);
+            }
+            if index >= 2 {
+                expected.push(Event::InputUninitReturned);
+            }
+            if index >= 1 {
+                expected.push(Event::GraphicsUninitReturned);
+            }
+            expected.extend([
+                Event::DispatchClearReturned,
+                Event::MountOwnersRetired,
+                Event::ThreadRetirementReturned,
+            ]);
             assert_eq!(release, expected, "{stage:?}");
             assert!(!present::has_display());
             assert!(application.game.kernel.admitted_content().is_none());
             scope.assert_mounts_retired();
             drop(scope);
             let retry = Scope::at(stage, false);
-            assert_eq!(run(&mut application, &["uqm".into()], &options), 0, "retry after {stage:?}");
+            assert_eq!(
+                run(&mut application, &["uqm".into()], &options),
+                0,
+                "retry after {stage:?}"
+            );
             assert!(retry.events().contains(&Event::KernelAcquired));
             assert!(!present::has_display());
             retry.assert_mounts_retired();
-            for directory in ["config", "config/save", "config/teams"] { assert!(root.join(directory).is_dir()); }
+            for directory in ["config", "config/save", "config/teams"] {
+                assert!(root.join(directory).is_dir());
+            }
         }
+    }
+    #[test]
+    fn panic_during_admission_retires_services_before_the_application_is_dropped() {
+        let name = "mainloop::launch_probe::tests::panic_during_admission_retires_services_before_the_application_is_dropped";
+        if isolate(name, false) { return; }
+        uqm_platform::install(false);
+        let root = std::env::current_dir().unwrap();
+        let options = ParsedOptions {
+            config_dir: Some(root.join("config").to_str().unwrap().into()),
+            content_dir: Some(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../sc2/content").to_str().unwrap().into()),
+            resolution_width: 320,
+            resolution_height: 240,
+            scaler: 0,
+            ..Default::default()
+        };
+        let mut application = Application::new(Game::new(), None);
+        application.install_input(uqm_engine::input::InputControls::default());
+        let scope = Scope::at(Event::KernelAcquired, true);
+        ACTIVE.with(|active| active.borrow_mut().as_mut().unwrap().panic_at_checkpoint = true);
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&mut application, &["uqm".into()], &options)));
+        assert!(result.is_err());
+        let events = scope.events();
+        let kernel = events.iter().position(|event| *event == Event::KernelAcquired).unwrap();
+        assert_eq!(&events[kernel..], &[
+            Event::KernelAcquired, Event::TeardownStarted, Event::KernelRetired,
+            Event::AudioUninitReturned, Event::InputUninitReturned,
+            Event::GraphicsUninitReturned, Event::DispatchClearReturned,
+            Event::MountOwnersRetired, Event::ThreadRetirementReturned,
+        ]);
+        assert!(!present::has_display());
+        assert!(application.game.kernel.admitted_content().is_none());
+        scope.assert_mounts_retired();
     }
 
 }

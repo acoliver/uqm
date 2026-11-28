@@ -11,7 +11,6 @@ pub mod mainloop;
 pub mod savegame;
 pub mod time;
 
-
 pub mod app;
 
 #[cfg(test)]

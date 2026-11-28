@@ -50,10 +50,10 @@ pub(crate) fn initialize(
     start_services(parsed, args);
     services.thread = true;
     #[cfg(not(test))]
-    let vfs = uqm_engine::io::Vfs::with_disk(uqm_engine::host::platform().disk());
+    let vfs = uqm_engine::io::Vfs::with_disk(services.platform.disk());
     #[cfg(test)]
     let vfs = uqm_engine::io::Vfs::with_disk(super::launch_probe::observe_disk(
-        uqm_engine::host::platform().disk(),
+        services.platform.disk(),
     ));
     let settings = Settings::default();
     let bindings = Bindings::default();
@@ -89,16 +89,27 @@ pub(crate) fn initialize(
         teams,
         addons,
     });
-    let prepared = services.prepared.as_mut().unwrap_or_else(|| panic!("launch directories not prepared"));
+    let prepared = services
+        .prepared
+        .as_mut()
+        .unwrap_or_else(|| panic!("launch directories not prepared"));
     #[cfg(test)]
     {
-        super::launch_probe::directories_prepared(&prepared.content, &prepared.config, &prepared.saves, &prepared.teams);
-        if super::launch_probe::checkpoint(super::launch_probe::Event::DirectoriesPrepared) { return Err(1); }
+        super::launch_probe::directories_prepared(
+            &prepared.content,
+            &prepared.config,
+            &prepared.saves,
+            &prepared.teams,
+        );
+        if super::launch_probe::checkpoint(super::launch_probe::Event::DirectoriesPrepared) {
+            return Err(1);
+        }
     }
-    start_media(input, parsed, observer, prepared, &mut services.display)?;
-    services.input = true;
+    start_media(services, input, parsed, observer)?;
     #[cfg(test)]
-    if super::launch_probe::checkpoint(super::launch_probe::Event::InputAcquired) { return Err(1); }
+    if super::launch_probe::checkpoint(super::launch_probe::Event::InputAcquired) {
+        return Err(1);
+    }
     Ok(())
 }
 
@@ -187,21 +198,25 @@ fn apply_options(input: &uqm_engine::input::InputSession, parsed: &options::Pars
 
 /// Graphics, colour maps and input.
 fn start_media(
+    services: &mut crate::app::services::Services<'_>,
     input: &uqm_engine::input::InputSession,
     parsed: &options::ParsedOptions,
     observer: Option<std::sync::Arc<crate::automation::AutomationObserver>>,
-    prepared: &mut Prepared,
-    display: &mut bool,
 ) -> Result<(), i32> {
     let (driver, flags) = graphics_config(parsed);
     uqm_engine::graphics::present::init_graphics(
+        services.platform,
         driver,
         flags,
         graphics_options(observer),
         parsed.resolution_width,
         parsed.resolution_height,
-    ).map_err(|error| { log::error!("{error}"); 1 })?;
-    *display = true;
+    )
+    .map_err(|error| {
+        log::error!("{error}");
+        1
+    })?;
+    services.display = true;
     #[cfg(test)]
     if super::launch_probe::checkpoint(super::launch_probe::Event::DisplayAcquired) {
         return Err(1);
@@ -216,7 +231,10 @@ fn start_media(
         .update_preferences(|preferences| preferences.gamma = gamma);
     #[cfg(test)]
     super::launch_probe::record(super::launch_probe::Event::InputAcquireStarted);
+    services.input = true;
+    let prepared = services.prepared.as_mut().unwrap_or_else(|| panic!("launch directories not prepared"));
     if let Err(error) = uqm_engine::input_port::sdl_input::init_input(
+        services.platform,
         input.controls(),
         &mut prepared.bindings,
         Some(&prepared.content),

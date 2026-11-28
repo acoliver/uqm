@@ -35,8 +35,14 @@ fn run() -> i32 {
         options::RunMode::CheckContent => {
             uqm_platform::install(false);
             return match uqm_rust::mainloop::content::check(parsed.content_dir.as_deref()) {
-                Ok(path) => { println!("Content OK: {}", path.display()); 0 }
-                Err(error) => { eprintln!("Content check failed: {error:#}"); 1 }
+                Ok(path) => {
+                    println!("Content OK: {}", path.display());
+                    0
+                }
+                Err(error) => {
+                    eprintln!("Content check failed: {error:#}");
+                    1
+                }
             };
         }
         options::RunMode::Normal => {}
@@ -98,14 +104,18 @@ fn launch(args: &[String], parsed: &options::ParsedOptions) -> i32 {
         game.kernel.configuration.clone(),
     ) {
         Ok(observer) => observer,
-        Err(error) => { eprintln!("Automation setup failed: {error}"); return 1; }
+        Err(error) => {
+            eprintln!("Automation setup failed: {error}");
+            return 1;
+        }
     };
     let mut application = uqm_rust::app::Application::new(game, observer);
 
     application.install_input(input);
     let exit_code = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         uqm_rust::app::run(&mut application, args, parsed)
-    })).unwrap_or(1);
+    }))
+    .unwrap_or(1);
     let observer = application.observer().cloned();
     let exit_code = finish_automation(
         observer.as_deref(),

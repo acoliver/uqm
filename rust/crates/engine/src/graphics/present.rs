@@ -214,8 +214,16 @@ pub struct GraphicsOptions {
 }
 
 /// Open the window and create the screens, leaving no display on failure.
-pub fn init_graphics(driver: i32, flags: i32, options: GraphicsOptions, width: i32, height: i32) -> Result<(), String> {
-    let display = crate::host::platform().open_display(flags, options.native_position, width, height)?;
+pub fn init_graphics(
+    platform: &dyn crate::host::Platform,
+    driver: i32,
+    flags: i32,
+    options: GraphicsOptions,
+    width: i32,
+    height: i32,
+) -> Result<(), String> {
+    let display =
+        platform.open_display(flags, options.native_position, width, height)?;
     state::init(
         VideoMode {
             driver,
@@ -355,7 +363,7 @@ mod tests {
     #[test]
     fn reconfiguration_keeps_the_screen_canvases_and_records_the_mode() {
         use super::super::dcq::Screen;
-        init_graphics(1, 0, GraphicsOptions::default(), 640, 480).unwrap();
+        init_graphics(crate::host::platform(), 1, 0, GraphicsOptions::default(), 640, 480).unwrap();
         state::draw_on_screen(Screen::Main, |canvas| canvas.set_pixel(3, 4, 0x1234_5600));
         state::reinit_video(VideoMode {
             driver: 1,

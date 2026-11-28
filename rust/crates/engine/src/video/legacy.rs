@@ -2,8 +2,8 @@
 
 use super::descriptor::Descriptor;
 use super::player::VideoPlayer;
-use crate::logging::diagnostic;
 use crate::io::Dir;
+use crate::logging::diagnostic;
 use crate::resource::{AssetContext, AssetLoadError, FileError};
 use crate::sound::audio_device::{self, PcmClip};
 use crate::sound::decoder::Decoder;

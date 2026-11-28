@@ -706,7 +706,7 @@ pub fn stop_source(source_index: usize) -> AudioResult<()> {
 /// This allocates mixer sources for each sound source slot, initializes
 /// the mixer, starts a mixer-pump thread (feeding mixer output into rodio),
 /// and spawns the stream decoder thread.
-pub fn init_stream_decoder() -> AudioResult<()> {
+pub fn init_stream_decoder(platform: &dyn crate::host::Platform) -> AudioResult<()> {
     let mut guard = ENGINE.decoder_thread.lock();
     if guard.is_some() {
         return Err(AudioError::AlreadyInitialized);
@@ -723,7 +723,7 @@ pub fn init_stream_decoder() -> AudioResult<()> {
         }
     }
 
-    if crate::host::is_replay() {
+    if platform.clock().is_replay() {
         let previous = ENGINE
             .replay_mixer
             .lock()
@@ -740,12 +740,12 @@ pub fn init_stream_decoder() -> AudioResult<()> {
     // The output device pulls 44.1 kHz stereo from the mixer.
     let mut pump = MixerPump::default();
     *MIXER_OUTPUT.lock() =
-        crate::host::platform().audio_output(Box::new(move |output| pump.fill(output)));
+        platform.audio_output(Box::new(move |output| pump.fill(output)));
 
     ENGINE.shutdown.store(false, Ordering::Release);
-    *guard = Some(crate::host::spawn(
+    *guard = Some(platform.system().spawn(
         "audio stream decoder",
-        stream_decoder_task,
+        Box::new(stream_decoder_task),
     ));
     Ok(())
 }
@@ -1673,7 +1673,7 @@ mod tests {
     #[test]
     fn test_init_decoder_spawns_thread() {
         let _serial = ENGINE_TEST_LOCK.lock();
-        init_stream_decoder().unwrap();
+        init_stream_decoder(crate::host::platform()).unwrap();
         let guard = ENGINE.decoder_thread.lock();
         assert!(guard.is_some());
         drop(guard);
@@ -1683,7 +1683,7 @@ mod tests {
     #[test]
     fn test_uninit_decoder_joins_thread() {
         let _serial = ENGINE_TEST_LOCK.lock();
-        init_stream_decoder().unwrap();
+        init_stream_decoder(crate::host::platform()).unwrap();
         uninit_stream_decoder().unwrap();
         let guard = ENGINE.decoder_thread.lock();
         assert!(guard.is_none());

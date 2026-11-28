@@ -177,6 +177,7 @@ impl Kernel {
         self.content = Some(content);
     }
     pub fn retire_run_content(&mut self) {
+        self.assets = KernelAssets::default();
         self.content = None;
     }
     pub fn admitted_content(&self) -> Option<crate::resource::Content> {

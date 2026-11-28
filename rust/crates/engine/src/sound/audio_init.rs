@@ -3,9 +3,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::sound::heart_ffi::{
-    set_music_volume, set_sfx_volume, set_speech_volume,
-};
+use crate::sound::heart_ffi::{set_music_volume, set_sfx_volume, set_speech_volume};
 use crate::sound::mixer::{mixer_init, mixer_uninit, MixerFlags, MixerFormat, MixerQuality};
 use crate::sound::volume_globals::sound_options;
 
@@ -42,10 +40,10 @@ fn start_mixer() -> bool {
 static AUDIO_INITED: AtomicBool = AtomicBool::new(false);
 
 /// Starts the mixer and the stream decoder thread.
-/// Returns 0 on success and -1 when the stream decoder fails to start. A mixer that cannot start is fatal.
+/// Returns the mixer or stream-decoder admission error without exiting.
 ///
 /// Must be called once from the main thread before any audio call.
-pub fn init_audio() -> Result<(), super::types::AudioError> {
+pub fn init_audio(platform: &dyn crate::host::Platform) -> Result<(), super::types::AudioError> {
     log::info!("initAudio: Using Rust mixer backend");
 
     if !start_mixer() {
@@ -53,7 +51,7 @@ pub fn init_audio() -> Result<(), super::types::AudioError> {
         return Err(super::types::AudioError::NotInitialized);
     }
 
-    if let Err(error) = super::stream::init_stream_decoder() {
+    if let Err(error) = super::stream::init_stream_decoder(platform) {
         let _ = mixer_uninit();
         return Err(error);
     }

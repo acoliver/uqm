@@ -24,7 +24,6 @@ pub trait System: Send + Sync {
     fn unix_millis(&self) -> Option<u64>;
     /// Start a named thread running `body`.
     fn spawn(&self, name: &str, body: Box<dyn FnOnce() + Send>) -> Box<dyn Worker>;
-
 }
 
 fn system() -> &'static dyn System {

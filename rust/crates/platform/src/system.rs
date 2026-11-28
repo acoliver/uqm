@@ -79,7 +79,6 @@ impl System for OsSystem {
             .unwrap_or_else(|error| panic!("could not start thread {name}: {error}"));
         Box::new(OsWorker(handle))
     }
-
 }
 
 /// Host paths opened directly.

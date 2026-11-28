@@ -7,8 +7,8 @@ use std::thread::JoinHandle;
 
 use rodio::{OutputStream, Sink};
 
-use uqm_engine::logging::diagnostic;
 use uqm_engine::host::AudioPort;
+use uqm_engine::logging::diagnostic;
 use uqm_engine::sound::audio_device::{AudioCommand, PcmClip};
 
 pub struct RodioDevice {
@@ -64,7 +64,9 @@ impl AudioPort for RodioDevice {
         // Dropping the sender also ends a thread that is waiting for commands.
         *locked(&self.sender) = None;
         if let Some(handle) = locked(&self.thread).take() {
-            handle.join().map_err(|_| "movie audio worker panicked".to_owned())?;
+            handle
+                .join()
+                .map_err(|_| "movie audio worker panicked".to_owned())?;
         }
         Ok(())
     }

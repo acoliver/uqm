@@ -81,7 +81,8 @@ fn native_menu_navigates_empty_devices_and_restores_the_retained_display() {
     std::env::set_var("SDL_VIDEODRIVER", "dummy");
     std::env::set_var("SDL_AUDIODRIVER", "dummy");
     {
-        uqm_engine::graphics::present::init_graphics(1, 0, GraphicsOptions::default(), 320, 240).unwrap();
+        uqm_engine::graphics::present::init_graphics(uqm_engine::host::platform(), 1, 0, GraphicsOptions::default(), 320, 240)
+            .unwrap();
         let contexts: [_; 3] = std::array::from_fn(|_| {
             Some(LoadedContext::create(c"hyperspace menu fixture").into_id())
         });

@@ -59,7 +59,8 @@ impl Graphics {
     pub fn start() -> Self {
         std::env::set_var("SDL_VIDEODRIVER", "dummy");
         std::env::set_var("SDL_AUDIODRIVER", "dummy");
-        init_graphics(1, 0, GraphicsOptions::default(), 320, 240).unwrap_or_else(|error| panic!("fixture display: {error}"));
+        init_graphics(crate::host::platform(), 1, 0, GraphicsOptions::default(), 320, 240)
+            .unwrap_or_else(|error| panic!("fixture display: {error}"));
         Self(())
     }
 }
@@ -147,7 +148,7 @@ impl NativeInput {
         content: Option<&Dir>,
         config: Option<&Dir>,
     ) -> Self {
-        if let Err(error) = sdl_input::init_input(input.controls(), bindings, content, config) {
+        if let Err(error) = sdl_input::init_input(crate::host::platform(), input.controls(), bindings, content, config) {
             panic!("native input did not start: {error}");
         }
         Self(input.clone())

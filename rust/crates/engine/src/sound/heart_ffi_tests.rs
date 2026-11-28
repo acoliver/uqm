@@ -26,8 +26,8 @@ impl Engine {
     fn start() -> Self {
         let guard = ENGINE_TEST_LOCK.lock();
 
-        uninit_stream_decoder();
-        assert_eq!(init_stream_decoder(), 0);
+        stream::uninit_stream_decoder().unwrap();
+        stream::init_stream_decoder(crate::host::platform()).unwrap();
 
         Engine { _guard: guard }
     }
@@ -36,7 +36,7 @@ impl Engine {
     /// else would ever complete once the decoder thread is gone.
     fn shut_down(&self) {
         stop_stream(SOURCE);
-        uninit_stream_decoder();
+        stream::uninit_stream_decoder().unwrap();
 
         stream::clear_music_fade();
     }
@@ -108,12 +108,12 @@ fn observer(refuse_start: bool) -> (Arc<Counters>, Box<dyn StreamCallbacks + Sen
 fn the_stream_engine_starts_once_and_can_be_restarted() {
     let _guard = ENGINE_TEST_LOCK.lock();
 
-    uninit_stream_decoder();
-    assert_eq!(init_stream_decoder(), 0);
-    assert_eq!(init_stream_decoder(), -1, "already running");
-    uninit_stream_decoder();
-    assert_eq!(init_stream_decoder(), 0, "a stopped engine starts again");
-    uninit_stream_decoder();
+    stream::uninit_stream_decoder().unwrap();
+    stream::init_stream_decoder(crate::host::platform()).unwrap();
+    assert!(matches!(stream::init_stream_decoder(crate::host::platform()), Err(super::types::AudioError::AlreadyInitialized)));
+    stream::uninit_stream_decoder().unwrap();
+    stream::init_stream_decoder(crate::host::platform()).expect("a stopped engine starts again");
+    stream::uninit_stream_decoder().unwrap();
 }
 
 #[test]

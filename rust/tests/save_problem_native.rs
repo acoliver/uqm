@@ -123,7 +123,7 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
     std::fs::write(directory.path().join("font/0041.png"), png).unwrap();
     {
         let options = GraphicsOptions::default();
-        uqm_engine::graphics::present::init_graphics(1, 0, options, 640, 480).unwrap();
+        uqm_engine::graphics::present::init_graphics(uqm_engine::host::platform(), 1, 0, options, 640, 480).unwrap();
         let context_id = LoadedContext::create(c"save-error fixture").into_id();
         let context = Some(context_id);
         let previous = Some(LoadedContext::create(c"previous context").into_id());

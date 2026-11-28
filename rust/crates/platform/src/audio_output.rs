@@ -16,7 +16,9 @@ struct CpalOutput {
 impl AudioOutput for CpalOutput {
     fn stop(self: Box<Self>) -> Result<(), String> {
         self.shutdown.store(true, Ordering::Release);
-        self.thread.join().map_err(|_| "mixer output worker panicked".to_owned())?;
+        self.thread
+            .join()
+            .map_err(|_| "mixer output worker panicked".to_owned())?;
         if self.failed.load(Ordering::Acquire) {
             return Err("mixer output callback panicked".into());
         }
@@ -35,7 +37,11 @@ pub fn start(fill: FillAudio) -> Option<Box<dyn AudioOutput>> {
         .name("mixer pump".into())
         .spawn(move || run(fill, &stop, callback_failed))
         .ok()?;
-    Some(Box::new(CpalOutput { shutdown, thread, failed }))
+    Some(Box::new(CpalOutput {
+        shutdown,
+        thread,
+        failed,
+    }))
 }
 
 /// Keep the stream alive until stopped. Without a device the pump idles the

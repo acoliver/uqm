@@ -35,3 +35,6 @@ jobs:
           SDL_AUDIODRIVER: dummy
       - run: cargo test --locked -p uqm-platform --lib -- --test-threads=1
       - run: cargo test --locked -p uqm --lib mainloop::options
+      - run: cargo test --locked -p uqm --test launch_modes
+      - run: cargo test --locked -p uqm-engine --lib sound::heart_ffi -- --test-threads=1
+      - run: cargo test --locked -p uqm-engine --lib sound::stream::tests::test_init -- --test-threads=1

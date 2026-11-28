@@ -12,7 +12,10 @@ fn run_loop(reset: bool, step: &mut InputLoop<'_, '_, '_, '_>) {
         uqm_engine::host::process_async();
         uqm_engine::graphics::events::process_events();
         if process_utility_keys(controls) {
-            step.cx.world.activity_control().raise_flags(crate::mainloop::types::activity_flags::CHECK_ABORT);
+            step.cx
+                .world
+                .activity_control()
+                .raise_flags(crate::mainloop::types::activity_flags::CHECK_ABORT);
             break;
         }
         super::yield_input_loop(uqm_engine::threading::yield_task);
