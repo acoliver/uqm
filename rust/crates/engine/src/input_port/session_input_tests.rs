@@ -50,9 +50,30 @@ fn sessions_keep_bindings_text_and_repeat_edges_independent() {
     first
         .controls
         .configure_repeat(1, 2, 1, false, u32::MAX - 2);
+    second
+        .controls
+        .configure_repeat(1, 2, 1, false, u32::MAX - 2);
     let keys = second.controls.immediate();
     second.controls.advance(keys, keys, u32::MAX - 2);
-    assert_eq!(second.controls.pulsed().menu[0], 1);
+    assert_eq!(second.controls.pulsed().menu[0] & 0xff, 1);
+    assert_eq!(second.controls.pulsed().menu[0], 0x101);
+    assert_eq!(first.controls.pulsed().menu[0], 0);
+    second.controls.begin_input_frame();
+    assert_eq!(second.menu(0), 1);
+    for (now, expected) in [(u32::MAX - 1, 0), (u32::MAX, 1), (0, 1)] {
+        let keys = second.controls.immediate();
+        second.controls.advance(keys, keys, now);
+        assert_eq!(second.controls.pulsed().menu[0], expected, "tick {now}");
+        assert_eq!(first.controls.pulsed().menu[0], 0);
+    }
+    process_input_event(
+        &second.controls,
+        crate::host::platform(),
+        &key_event(false, 97, false, false),
+    );
+    let keys = second.controls.immediate();
+    second.controls.advance(keys, keys, 1);
+    assert_eq!(second.controls.pulsed().menu[0], 0);
     assert_eq!(first.controls.pulsed().menu[0], 0);
 }
 
