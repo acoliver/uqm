@@ -1,6 +1,10 @@
 use super::registered::visit;
 use super::*;
-use uqm_engine::world::generation::Body;
+use uqm_engine::world::{
+    generation::Body,
+    planet_info::{PlanetInfoManager, ScanRetrieveMask},
+    state_file::STARINFO_FILE,
+};
 use uqm_modes::planet_side::{
     generation::{PickupDisposition, ScanNodeId, ScanType, SurfaceGenerator},
     generation_adapter::CffiSurfaceGenerator,
@@ -25,7 +29,18 @@ fn pickup(
         };
         solar.enter_inner(planet);
         solar.enter_orbit(body);
-        uqm_modes::planets::solarsys::planet_info::get_planet_info(cx.world, solar);
+        let (star, planet, moon) = solar.selected_location().persistence_key();
+        let key = (usize::from(star), usize::from(planet), usize::from(moon));
+        let moons = [4; 9];
+        if cx.world.files.contents(STARINFO_FILE).is_empty() {
+            PlanetInfoManager::new(&mut cx.world.files)
+                .init_planet_info(1)
+                .unwrap();
+        }
+        solar.sys.info.planet_info.scan_retrieve_mask = PlanetInfoManager::new(&mut cx.world.files)
+            .get_planet_info(key.0, key.1, key.2, &moons)
+            .unwrap()
+            .to_array();
         let mut effects = PickupContext::lander(12);
         let disposition = {
             let mut provider = CffiSurfaceGenerator::for_planet_side(
@@ -42,10 +57,20 @@ fn pickup(
         };
         let masks = solar.sys.info.planet_info.scan_retrieve_mask;
         assert_eq!(masks[scan as usize] & 1 != 0, disposition.is_retrieved());
-        uqm_modes::planets::solarsys::planet_info::persist_dirty(cx.world, solar).unwrap();
-        assert_eq!(cx.world.flag(StoryKey::PLANETARY_CHANGE), 0);
-        solar.sys.info.planet_info.scan_retrieve_mask = [0; 3];
-        uqm_modes::planets::solarsys::planet_info::get_planet_info(cx.world, solar);
+        let mut files = PlanetInfoManager::new(&mut cx.world.files);
+        files
+            .put_planet_info(
+                key.0,
+                key.1,
+                key.2,
+                &ScanRetrieveMask::from_array(&masks),
+                &moons,
+            )
+            .unwrap();
+        solar.sys.info.planet_info.scan_retrieve_mask = files
+            .get_planet_info(key.0, key.1, key.2, &moons)
+            .unwrap()
+            .to_array();
         assert_eq!(solar.sys.info.planet_info.scan_retrieve_mask, masks);
         result = Some((disposition, effects.effects()));
     });

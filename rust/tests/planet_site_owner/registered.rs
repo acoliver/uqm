@@ -29,6 +29,16 @@ pub(super) fn visit(
     );
 }
 
+fn group_campaign() -> Game {
+    let mut game = campaign();
+    let clock = &mut game.world.data.game.game_clock;
+    clock.year_index = 2155;
+    clock.month_index = 2;
+    clock.day_index = 17;
+    uqm_modes::navigation::groups::init_group_info(&mut game.world, 1);
+    game
+}
+
 #[test]
 #[serial_test::serial]
 fn every_registered_identity_dispatches_layout_moons_and_all_scans_without_story_effects() {
@@ -87,41 +97,71 @@ fn every_registered_identity_dispatches_layout_moons_and_all_scans_without_story
 #[test]
 #[serial_test::serial]
 fn home_contact_restores_groups_only_without_abort_or_load() {
-    use uqm_engine::world::activity::activity_flags::{
-        CHECK_ABORT, CHECK_LOAD, START_INTERPLANETARY,
-    };
-    for interrupt in [0, CHECK_ABORT, CHECK_LOAD] {
-        let mut game = campaign();
-        game.world.set_activity(4 | interrupt);
-        let _quiet = game.kernel.diagnostics.suppress_interaction();
-        {
-            let mut groups = game.world.ip_groups();
-            let id = groups.alloc().unwrap();
-            let group = groups.get_mut(id);
-            group.group_id = 7;
-            group.race_id = ship::PKUNK_SHIP;
-            group.sys_loc = 2;
-            group.dest_loc = 3;
-            groups.put(id);
+    use uqm_engine::world::activity::activity_flags::{CHECK_ABORT, CHECK_LOAD};
+    use Body::{Moon, Planet};
+    let cases = [
+        (PKUNK_DEFINED, Planet(0), ship::PKUNK_SHIP, 128),
+        (SUPOX_DEFINED, Planet(0), ship::SUPOX_SHIP, 128),
+        (DRUUGE_DEFINED, Planet(0), ship::DRUUGE_SHIP, 128),
+        (ILWRATH_DEFINED, Planet(0), ship::ILWRATH_SHIP, 128),
+        (UTWIG_DEFINED, Planet(0), ship::UTWIG_SHIP, 128),
+        (
+            BOMB_DEFINED,
+            Moon { planet: 5, moon: 1 },
+            ship::UTWIG_SHIP,
+            64,
+        ),
+        (MYCON_DEFINED, Planet(0), ship::MYCON_SHIP, 128),
+        (SUN_DEVICE_DEFINED, Planet(0), ship::MYCON_SHIP, 64),
+        (YEHAT_DEFINED, Planet(0), ship::YEHAT_SHIP, 128),
+        (VUX_DEFINED, Planet(0), ship::VUX_SHIP, 128),
+        (MAIDENS_DEFINED, Planet(0), ship::VUX_SHIP, 64),
+        (ZOQFOT_DEFINED, Planet(0), ship::ZOQFOTPIK_SHIP, 128),
+    ];
+    for (index, body, race, flags) in cases {
+        for interrupt in [0, CHECK_ABORT, CHECK_LOAD] {
+            check_contact(index, body, race, flags, interrupt);
         }
-        visit(&mut game, PKUNK_DEFINED, |cx, io, solar| {
-            dispatch::invoke(cx, io, solar, |generator, system, site| {
-                assert!(generator.generate_orbital(system, Body::Planet(0), site));
-            });
+    }
+}
+
+#[cfg(feature = "debug-process")]
+fn check_contact(index: u8, body: Body, race: u8, flags: u32, interrupt: u16) {
+    use uqm_engine::world::activity::activity_flags::START_INTERPLANETARY;
+    let mut game = group_campaign();
+    game.world.set_activity(4 | interrupt);
+    let _quiet = game.kernel.diagnostics.suppress_interaction();
+    {
+        let mut groups = game.world.ip_groups();
+        let id = groups.alloc().unwrap();
+        let group = groups.get_mut(id);
+        group.group_id = 7;
+        group.race_id = ship::PKUNK_SHIP;
+        group.sys_loc = 2;
+        group.dest_loc = 3;
+        groups.put(id);
+    }
+    visit(&mut game, index, |cx, io, solar| {
+        dispatch::invoke(cx, io, solar, |generator, system, site| {
+            assert!(generator.generate_orbital(system, body, site));
         });
-        assert_eq!(game.world.flag(StoryKey::GLOBAL_FLAGS_AND_DATA), 128);
-        if interrupt == 0 {
-            assert_eq!(game.world.activity(), 4);
-            assert_eq!(game.world.npc_built_ships_ref().count(), 0);
-            let groups = game.world.ip_groups_ref();
-            assert_eq!(groups.count(), 1);
-            let group = groups.get(groups.head().unwrap());
-            assert_eq!((group.group_id, group.sys_loc, group.dest_loc), (7, 2, 3));
-        } else {
-            assert_eq!(game.world.activity(), 4 | interrupt | START_INTERPLANETARY);
-            assert_eq!(game.world.ip_groups_ref().count(), 0);
-            assert_eq!(race_of_first_npc(&game), ship::PKUNK_SHIP);
-        }
+    });
+    assert_eq!(
+        game.world.flag(StoryKey::GLOBAL_FLAGS_AND_DATA),
+        flags,
+        "identity {index}"
+    );
+    if interrupt == 0 {
+        assert_eq!(game.world.activity(), 4);
+        assert_eq!(game.world.npc_built_ships_ref().count(), 0);
+        let groups = game.world.ip_groups_ref();
+        assert_eq!(groups.count(), 1);
+        let group = groups.get(groups.head().unwrap());
+        assert_eq!((group.group_id, group.sys_loc, group.dest_loc), (7, 2, 3));
+    } else {
+        assert_eq!(game.world.activity(), 4 | interrupt | START_INTERPLANETARY);
+        assert_eq!(game.world.ip_groups_ref().count(), 0);
+        assert_eq!(race_of_first_npc(&game), race, "identity {index}");
     }
 }
 
@@ -129,7 +169,7 @@ fn home_contact_restores_groups_only_without_abort_or_load() {
 #[serial_test::serial]
 fn samatra_dispatch_keeps_guard_group_and_race_order() {
     for frenzy in [0, 1] {
-        let mut game = campaign();
+        let mut game = group_campaign();
         game.world.set_flag(StoryKey::KOHR_AH_FRENZY, frenzy);
         visit(&mut game, SAMATRA_DEFINED, |cx, io, solar| {
             dispatch::invoke(cx, io, solar, |generator, system, site| {
