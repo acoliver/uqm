@@ -1,6 +1,7 @@
 //! Resolve transient platform instance IDs to persisted binding slots.
 use super::{
     frames::{Target, FLIGHT_KEYS},
+    sdl_input::ALTERNATES,
     session::InputSession,
     vcontrol::VControl,
 };
@@ -76,8 +77,8 @@ impl InputSession {
                     vc.bind(
                         *gesture,
                         Target::Flight {
-                            template: index / (FLIGHT_KEYS * 2),
-                            key: index / 2 % FLIGHT_KEYS,
+                            template: index / (FLIGHT_KEYS * ALTERNATES),
+                            key: index / ALTERNATES % FLIGHT_KEYS,
                         },
                     );
                 }

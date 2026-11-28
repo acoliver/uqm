@@ -41,6 +41,10 @@ pub fn admit_observer(
 pub trait InputRuntime {
     fn input(&self) -> &InputSession;
     fn observer(&self) -> Box<dyn crate::observe::Observer>;
+    fn process_async(&self) {
+        self.input().assert_live();
+        crate::host::process_async();
+    }
     fn yield_poll(&self, cx: &mut Cx<'_>);
     fn yield_task(&self, _cx: &mut Cx<'_>) {
         crate::threading::yield_task();

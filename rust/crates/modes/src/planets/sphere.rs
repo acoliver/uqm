@@ -223,7 +223,6 @@ pub(crate) mod live {
     use uqm_engine::graphics::{
         geometry::Color, geometry::DrawMode, geometry::Point, menu as draw,
     };
-    use uqm_engine::time::counter_abi::get_time_counter;
 
     fn draw_planet_sphere(state: &SphereState, x: i32, y: i32) {
         let images = state.images();
@@ -356,7 +355,7 @@ pub(crate) mod live {
         };
         let mut repair = frame_rect;
         for i in 0..=frame_count {
-            let next_time = get_time_counter().wrapping_add(840 / 24);
+            let next_time = input.now().0.wrapping_add(840 / 24);
             let scale = zoom_scale(i, frame_count);
             let x = width / 2
                 + (f64::from(dx) * (1.0 - scale) * f64::from(width * 6 / 10) + 0.5) as i32;
@@ -379,16 +378,13 @@ pub(crate) mod live {
     }
 
     pub fn rotate_planet_sphere(
+        input: &uqm_engine::input::InputSession,
         planet: &ContextLease,
         state: &RefCell<SphereState>,
         animation: &uqm_engine::kernel::planet_animation::PlanetAnimation,
         keep_rate: bool,
     ) {
-        if !animation.rotation_due(
-            get_time_counter(),
-            keep_rate,
-            planet.screen_dimensions().0 - 78,
-        ) {
+        if !animation.rotation_due(input.now().0, keep_rate, planet.screen_dimensions().0 - 78) {
             return;
         }
         draw_default_planet_sphere(planet, &state.borrow());

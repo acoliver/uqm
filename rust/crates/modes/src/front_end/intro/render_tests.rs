@@ -105,6 +105,7 @@ fn commands_draw_retained_frames_and_preserve_wait_call_skip_and_restore_order()
         ]),
         context.clone(),
         false,
+        0,
     );
     assert!(matches!(
         commands::advance(&mut cx, &mut io, &mut state),
@@ -260,6 +261,7 @@ fn command_matrix_renders_text_transitions_and_retains_generated_sis_frames() {
                 ]),
                 context.clone(),
                 false,
+                0,
             );
             state.fonts[0] =
                 uqm_engine::graphics::font::LoadedFont::load(&cx.kernel.content(), c"fixture.tiny")

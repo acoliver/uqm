@@ -90,7 +90,7 @@ fn draw_fade_text(
     };
     let runtime = cx.kernel.input_runtime();
     runtime.flush();
-    let mut time = get_time_counter();
+    let mut time = input.now().0;
     if fade_in != 0 {
         let mut i = 0usize;
         while i < TEXT_FADE.len() {
@@ -101,7 +101,7 @@ fn draw_fade_text(
             let v = TEXT_FADE[i];
             render(rgb15(v, v, v));
             runtime.sleep_until(cx, time.wrapping_add(ONE_SECOND / 20));
-            time = get_time_counter();
+            time = input.now().0;
             i += 1;
         }
     } else {
@@ -114,7 +114,7 @@ fn draw_fade_text(
             let v = TEXT_FADE[i as usize];
             render(rgb15(v, v, v));
             runtime.sleep_until(cx, time.wrapping_add(ONE_SECOND / 20));
-            time = get_time_counter();
+            time = input.now().0;
             i -= 1;
         }
         render(rgb15(10, 10, 10));
@@ -267,7 +267,7 @@ impl Salvage {
     fn animate(&mut self, cx: &mut Cx<'_>, input: &uqm_engine::input::InputSession) {
         let runtime = cx.kernel.input_runtime();
         if self.sleepy {
-            let mut time = get_time_counter();
+            let mut time = input.now().0;
             for (r, g, b) in SHIP_FADE {
                 runtime.update(cx);
                 self.sleepy =
@@ -281,7 +281,7 @@ impl Salvage {
                     rgb15(r, g, b),
                 );
                 runtime.sleep_until(cx, time.wrapping_add(ONE_SECOND / 15));
-                time = get_time_counter();
+                time = input.now().0;
             }
         }
         self.context

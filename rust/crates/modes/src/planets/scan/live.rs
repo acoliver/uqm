@@ -514,6 +514,7 @@ fn scanned_stuff(solar: &SolarSystem, cx: &mut uqm_engine::battle::Cx<'_>, y: u1
 }
 
 fn scan_planet(
+    input: &uqm_engine::input::InputSession,
     solar: &mut SolarSystem,
     scan_state: &ScanState,
     planet: &ContextLease,
@@ -560,10 +561,7 @@ fn scan_planet(
             drawing::batch();
             scan_state.draw_surface(0, black());
             drawing::unbatch();
-            (
-                cx.kernel.input_runtime().input().now().0,
-                color(TINT_COLORS[usize::from(scan)]),
-            )
+            (input.now().0, color(TINT_COLORS[usize::from(scan)]))
         };
         let mut line = 0;
         while line < 84 {
@@ -657,7 +655,7 @@ fn scan_input(
             play_menu_sound(cx.kernel, cx.world, 2);
             return 1;
         }
-        scan_planet(solar, scan, planet, cx, io, u16::from(*menu));
+        scan_planet(input, solar, scan, planet, cx, io, u16::from(*menu));
         if *menu == 4 {
             *menu = 5;
             io.observer.checkpoint(&CheckpointView::PlanetMenu(3));

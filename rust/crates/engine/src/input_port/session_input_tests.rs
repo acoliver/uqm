@@ -152,3 +152,50 @@ fn accepted_rebinding_releases_the_old_held_gesture_before_removing_it() {
     assert_eq!(input.immediate().key[0][0] & 0xff, 1);
     assert_eq!(bindings.string("keys.1.up.1").as_deref(), Some("key Space"));
 }
+
+#[test]
+fn retirement_resets_transients_and_old_text_scopes_do_not_disable_a_new_session() {
+    let input = InputSession::default();
+    let mut bindings = Bindings::default();
+    install_controls(&input, &mut bindings, None, None);
+    input.set_player_control(0, 4);
+    input.set_paused(true);
+    input.set_exit_requested(true);
+    input.set_menu_sounds(15, 16);
+    input.set_menu_key(5, true);
+    input.advance(input.immediate(), input.immediate(), 0);
+    let mode = input.character_mode();
+    let capture = std::rc::Rc::new(());
+    let weak = std::rc::Rc::downgrade(&capture);
+    input.install_callback(super::super::session::InputFrameHook::new(move |_, _| {
+        let _ = &capture;
+    }));
+    let scope = input.scoped_callback(None);
+    process_input_event(
+        &input,
+        crate::host::platform(),
+        &HostEvent::MouseButton { down: true },
+    );
+    assert!(input.driver.borrow().applied_character_mode);
+    uninit_input(&input, crate::host::platform());
+    assert!(weak.upgrade().is_none());
+    assert_eq!(
+        input.immediate(),
+        super::super::frames::InputState::default()
+    );
+    assert_eq!(input.current(), super::super::frames::InputState::default());
+    assert_eq!(input.pulsed(), super::super::frames::InputState::default());
+    assert!(!input.paused());
+    assert!(!input.exit_requested());
+    assert!(!input.mouse_button_down());
+    assert_eq!(input.player_controls()[0], 4);
+    assert_eq!(input.menu_sounds(), (0, 0));
+    assert!(!input.driver.borrow().applied_character_mode);
+    install_controls(&input, &mut bindings, None, None);
+    let new_mode = input.character_mode();
+    drop(mode);
+    drop(scope);
+    assert!(input.driver.borrow().character_mode);
+    drop(new_mode);
+    assert!(!input.driver.borrow().character_mode);
+}

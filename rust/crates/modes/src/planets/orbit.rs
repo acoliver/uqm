@@ -410,12 +410,13 @@ pub(crate) mod live {
     }
 
     fn orbit_frame_hook(
+        input: uqm_engine::input::InputSession,
         planet: ContextLease,
         sphere: std::rc::Rc<std::cell::RefCell<crate::planets::sphere::SphereState>>,
         animation: std::rc::Rc<uqm_engine::kernel::planet_animation::PlanetAnimation>,
     ) -> uqm_engine::input::InputFrameHook {
         uqm_engine::input::InputFrameHook::new(move |_, _| {
-            rotate_planet_sphere(&planet, &sphere, &animation, true);
+            rotate_planet_sphere(&input, &planet, &sphere, &animation, true);
         })
     }
 
@@ -431,6 +432,7 @@ pub(crate) mod live {
         let mut menu = 0;
         let planet = presentation.context();
         let hook = orbit_frame_hook(
+            input.clone(),
             planet.clone(),
             presentation.sphere(),
             cx.kernel.planet_animation.clone(),

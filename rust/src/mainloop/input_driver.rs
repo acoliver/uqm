@@ -5,6 +5,7 @@ use crate::mainloop::input_frame::{notify_present, PresentationBoundary};
 
 fn run_loop(reset: bool, step: &mut InputLoop<'_, '_, '_, '_>) {
     let controls = step.input;
+    controls.assert_live();
     if reset {
         flush_input(controls);
     }
@@ -160,7 +161,7 @@ impl uqm_engine::input::InputRuntime for NativeInputRuntime {
     }
 
     fn yield_poll(&self, _cx: &mut uqm_engine::battle::Cx<'_>) {
-        uqm_engine::host::process_async();
+        uqm_engine::input::InputRuntime::process_async(self);
         uqm_engine::graphics::events::process_events(&self.input);
         uqm_engine::threading::yield_task();
     }

@@ -45,7 +45,6 @@ pub(crate) mod live {
         KEY_MENU_CANCEL, KEY_MENU_DOWN, KEY_MENU_LEFT, KEY_MENU_RIGHT, KEY_MENU_SELECT,
         KEY_MENU_SPECIAL, KEY_MENU_UP,
     };
-    use uqm_engine::time::counter_abi::get_time_counter;
     use uqm_engine::world::activity::activity_flags::CHECK_ABORT;
 
     pub(crate) struct BuildPicker {
@@ -154,7 +153,7 @@ pub(crate) mod live {
         io: &mut uqm_engine::observe::Io<'_>,
         input: &uqm_engine::input::InputSession,
     ) -> u32 {
-        let time = get_time_counter();
+        let time = input.now().0;
         input.set_paused(false);
         if cx.world.activity() & CHECK_ABORT != 0 {
             state.build_pick_confirmed = 0;

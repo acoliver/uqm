@@ -637,7 +637,11 @@ pub fn alien_talk_segue(input: &InputSession, cx: &mut Cx<'_>, comm: &mut Comm, 
             play_alien_music(comm, music_enabled);
             set_music_background_vol(comm);
 
-            super::commanim_abi::runtime::init_comm_animations(comm, &mut cx.world.random);
+            super::commanim_abi::runtime::init_comm_animations(
+                comm,
+                input.now().0,
+                &mut cx.world.random,
+            );
         };
         cx.world.last_activity &= !0x1000;
     }
@@ -776,7 +780,11 @@ pub fn alien_talk_first_call_init(comm: &mut Comm, cx: &mut Cx<'_>) {
         comm_intro_transition(comm, cx.kernel.input_runtime().input());
         c_bridge::play_alien_music(comm, enabled);
         c_bridge::FadeMusic((c_bridge::music_volume::BACKGROUND) as u8, 0i16);
-        c_bridge::init_comm_animations(comm, &mut cx.world.random);
+        c_bridge::init_comm_animations(
+            comm,
+            cx.kernel.input_runtime().input().now().0,
+            &mut cx.world.random,
+        );
     };
     cx.world.last_activity &= !0x1000;
 }
@@ -1167,7 +1175,13 @@ fn do_update_animations(comm: &mut Comm, input: &InputSession, seeking: bool, rn
     let context = comm.animation_context();
     context.with_selected(|| {
         context.with_batch(|| {
-            let change = c_bridge::process_comm_animations(comm, do_clear, i32::from(seeking), rng);
+            let change = c_bridge::process_comm_animations(
+                comm,
+                do_clear,
+                i32::from(seeking),
+                input.now().0,
+                rng,
+            );
             if change != 0 || do_clear != 0 {
                 c_bridge::comm_redraw_subtitles(comm, input.preferences().subtitles != 0);
             }

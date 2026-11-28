@@ -443,11 +443,13 @@ pub(super) fn ip_frame(
         let batch = context.batch();
         restore_system_view(&context, solar);
         redraw_queue(cx, false);
+        let runtime = cx.kernel.input_runtime();
+        let input = runtime.input();
         crate::ui::sis::draw_autopilot_message(
             cx.kernel,
             cx.world,
             cx.screen_dimensions().0,
-            uqm_engine::time::counter_abi::get_time_counter,
+            || input.now().0,
         );
         drop(batch);
     }

@@ -1,5 +1,5 @@
-//! The game thread: it owns SDL dispatch and the draw queue, and its
-//! cooperative yield pumps window events (rust_thrcommon.c).
+//! Game-thread registration and cooperative task switching.
+//! The retained input driver owns event pumping.
 use super::task_switch;
 use crate::host::thread_number;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -31,22 +31,32 @@ pub fn init_game_thread() {
 /// Retire the thread system once every worker has stopped
 /// (C: `UnInitThreadSystem`).
 pub fn uninit_game_thread() {
+    assert!(
+        on_game_thread(),
+        "thread retirement requires the owner thread"
+    );
     INITIALIZED.store(false, Ordering::SeqCst);
     *GAME_THREAD
         .lock()
         .unwrap_or_else(|error| panic!("thread owner lock: {error}")) = None;
 }
 
-/// C: `TaskSwitch`: let pending window events run on the game thread, then
-/// yield. It does not flush: the draw queue's own waits yield here.
+/// Yield without dispatching input; the frame driver pumps its retained session.
 pub fn yield_task() {
     task_switch();
 }
 
-pub fn yield_game_thread() {
-    assert!(
-        on_game_thread(),
-        "event polling requires the initialized game thread"
-    );
-    yield_task();
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[serial_test::serial]
+    fn only_the_registered_owner_can_retire_the_game_thread() {
+        init_game_thread();
+        assert!(std::thread::spawn(uninit_game_thread).join().is_err());
+        assert!(on_game_thread());
+        uninit_game_thread();
+        assert!(!on_game_thread());
+    }
 }

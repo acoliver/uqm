@@ -80,7 +80,7 @@ fn prepare_confirmation(
             continue;
         }
         if conn.unwrap_or_else(|| panic!("connection")).discriminant {
-            let seed = get_time_counter();
+            let seed = input.now().0;
             cx.world.random.reseed(seed);
             netplay_notify_seed_random(state, conn, seed);
         }
@@ -208,7 +208,7 @@ pub(super) fn connecting(
     // SAFETY: the function contract requires live, game-thread-owned records
     // and callback arguments for all legacy accesses in this operation.
     {
-        let time = get_time_counter();
+        let time = input.now().0;
         let side = usize::from(state.melee_option == 0);
         input.set_paused(false);
         if cx.world.activity() & CHECK_ABORT != 0 {
@@ -232,7 +232,7 @@ pub(super) fn connecting(
             }
             redraw(cx, state);
             state.phase = crate::supermelee::session::MenuPhase::Menu;
-            state.last_input_time = get_time_counter();
+            state.last_input_time = input.now().0;
             flush_menu(state, cx, io);
             return 1;
         }
@@ -243,7 +243,7 @@ pub(super) fn connecting(
                 redraw(cx, state);
                 status_player(cx, state, side as isize);
                 state.phase = crate::supermelee::session::MenuPhase::Menu;
-                state.last_input_time = get_time_counter();
+                state.last_input_time = input.now().0;
                 highlight(cx, state, state.melee_option, false);
                 state.melee_option = 4;
             }

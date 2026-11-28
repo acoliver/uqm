@@ -5,7 +5,7 @@ use uqm_engine::graphics::{
     font::FontLease, geometry::Color, geometry::Point, geometry::TextAlign, highlight::Overlay,
 };
 use uqm_engine::sound::resource_types::LoadedMusic;
-use uqm_engine::time::counter_abi::{get_time_counter, ONE_SECOND};
+use uqm_engine::time::counter_abi::ONE_SECOND;
 use uqm_engine::{
     battle::Cx,
     input::{self, frames::*},
@@ -192,7 +192,7 @@ impl RestartMenuOps for Operations<'_, '_, '_> {
         }
     }
     fn get_time_counter(&mut self) -> u32 {
-        get_time_counter()
+        self.cx.kernel.input_runtime().input().now().0
     }
     fn get_utwig_bomb_on_ship(&mut self) -> u8 {
         self.cx.world.story_state(StoryKey::UTWIG_BOMB_ON_SHIP) as u8
@@ -346,7 +346,7 @@ impl RestartMenuOps for Operations<'_, '_, '_> {
             ONE_SECOND / 2,
             ONE_SECOND / 12,
             false,
-            get_time_counter(),
+            self.cx.kernel.input_runtime().input().now().0,
         );
     }
     fn set_transition_source_null(&mut self) {

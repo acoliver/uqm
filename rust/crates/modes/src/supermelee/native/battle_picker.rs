@@ -61,7 +61,6 @@ pub mod live {
     use uqm_engine::graphics::geometry::Color;
     use uqm_engine::input_port::frames::{KEY_MENU_CANCEL, KEY_MENU_SELECT};
     use uqm_engine::sound::heart_ffi::wait_for_sound_end;
-    use uqm_engine::time::counter_abi::get_time_counter;
     use uqm_engine::world::activity::activity_flags::{CHECK_ABORT, IN_BATTLE};
     fn by_index(
         cx: &mut uqm_engine::battle::Cx<'_>,
@@ -161,7 +160,7 @@ pub mod live {
                 input.pulsed_battle_input(player),
             ),
             InputSource::Computer => {
-                if get_time_counter()
+                if input.now().0
                     < state.player[usize::from(player)]
                         .entered_at
                         .wrapping_add(840 >> 1)
@@ -512,7 +511,7 @@ pub mod live {
         {
             let net = cx.b.network();
             cx.negotiate_battle(net.as_ref(), NetState::InSetup);
-            let timeout = get_time_counter().wrapping_add(840 * 4);
+            let timeout = input.now().0.wrapping_add(840 * 4);
             let mut pressed = input.pulsed().menu[KEY_MENU_SELECT as usize] != 0
                 || input.pulsed().menu[KEY_MENU_CANCEL as usize] != 0;
             loop {
@@ -528,13 +527,13 @@ pub mod live {
                     pressed = button;
                     button = false;
                 }
-                uqm_engine::host::process_async();
+                cx.kernel.input_runtime().process_async();
                 cx.kernel.input_runtime().sleep(cx, 840 / 40);
                 if cx.world.activity() & CHECK_ABORT != 0
                     || button
                     || (cx.kernel.player_control[0] & cx.kernel.player_control[1] & PSYTRON_CONTROL
                         != 0
-                        && get_time_counter() >= timeout)
+                        && input.now().0 >= timeout)
                 {
                     break;
                 }
@@ -550,7 +549,7 @@ pub mod live {
         controls: [u8; 2],
         order: [u16; 2],
     ) {
-        let now = get_time_counter();
+        let now = cx.kernel.input_runtime().input().now().0;
         for player in order.map(usize::from) {
             let p = &mut state.player[player];
             p.selecting = mask & (1 << player) != 0;
@@ -618,7 +617,7 @@ pub mod live {
             }
             let mut ok = cx.negotiate_battle(net.as_ref(), NetState::SelectShip);
             {
-                input.set_default_menu_repeat(get_time_counter());
+                input.set_default_menu_repeat(input.now().0);
             };
             let runtime = cx.kernel.input_runtime();
             let mut observer = runtime.observer();

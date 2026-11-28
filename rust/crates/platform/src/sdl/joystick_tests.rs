@@ -23,6 +23,7 @@ impl VirtualPad {
             )
         };
         assert!(index >= 0, "virtual joystick: {}", sdl2::get_error());
+        // SAFETY: attachment returned an available index on the SDL owner thread.
         let handle = unsafe { sys::SDL_JoystickOpen(index) };
         assert!(
             !handle.is_null(),
@@ -37,21 +38,25 @@ impl VirtualPad {
     }
     fn axis(&self, value: i16) {
         assert_eq!(
+            // SAFETY: the fixture owns this open virtual joystick on its SDL thread.
             unsafe { sys::SDL_JoystickSetVirtualAxis(self.handle, 0, value) },
             0
         );
     }
     fn up_and_fire(&self) {
         assert_eq!(
+            // SAFETY: the fixture owns this open virtual joystick on its SDL thread.
             unsafe { sys::SDL_JoystickSetVirtualHat(self.handle, 0, 1) },
             0
         );
         assert_eq!(
+            // SAFETY: the fixture owns this open virtual joystick on its SDL thread.
             unsafe { sys::SDL_JoystickSetVirtualButton(self.handle, 0, 1) },
             0
         );
     }
     fn detach(&mut self) {
+        // SAFETY: this index is still attached and the fixture holds SDL_TEST_LOCK.
         assert_eq!(unsafe { sys::SDL_JoystickDetachVirtual(self.index) }, 0);
         self.detached = true;
     }
@@ -61,6 +66,7 @@ impl Drop for VirtualPad {
         if !self.detached {
             self.detach();
         }
+        // SAFETY: close the fixture's one open reference, including after detach.
         unsafe { sys::SDL_JoystickClose(self.handle) };
     }
 }
@@ -103,6 +109,7 @@ fn native_virtual_devices_route_shipped_axes_hats_buttons_and_release_on_detach(
     )
     .unwrap();
     let mut pad = VirtualPad::attach();
+    // SAFETY: pad owns a live open joystick and SDL_TEST_LOCK is held.
     let instance = unsafe { sys::SDL_JoystickInstanceID(pad.handle) };
     assert!(instance > 0);
     sample(platform.as_ref(), &input, 0);

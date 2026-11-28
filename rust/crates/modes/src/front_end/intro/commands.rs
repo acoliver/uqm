@@ -44,7 +44,7 @@ fn command(
             return timed(cx, state, opcode, source)
         }
         b"RESYNC" => {
-            state.start_time = get_time_counter();
+            state.start_time = cx.kernel.input_runtime().input().now().0;
             state.last_sync_time = state.start_time;
         }
         b"FONT" | b"TEXT" | b"TFI" | b"TFO" => text_command(cx, state, opcode, source),
@@ -124,7 +124,7 @@ fn timed(
                 state.movie_frame = from;
                 state.movie_end_frame = to;
                 state.interframe_delay = ONE_SECOND as i32 / fps;
-                state.time_out = get_time_counter();
+                state.time_out = cx.kernel.input_runtime().input().now().0;
                 state.time_out_on_skip = true;
                 return Some(Step::Input(true));
             }
@@ -150,8 +150,10 @@ fn timed(
         return Some(Step::Input(true));
     }
     let ticks = (value? * ONE_SECOND as i32 / 1000) as u32;
+    let runtime = cx.kernel.input_runtime();
+    let input = runtime.input();
     state.time_out = match opcode {
-        b"WAIT" => get_time_counter().wrapping_add(ticks),
+        b"WAIT" => input.now().0.wrapping_add(ticks),
         b"SYNC" => {
             state.last_sync_time = state.start_time.wrapping_add(ticks);
             state.last_sync_time

@@ -17,7 +17,7 @@ use super::keynames::{key_name, sdl2_keys};
 use super::templates::bounded_template_name;
 use crate::{io::Dir, resource::settings::Bindings};
 
-const ALTERNATES: usize = 2;
+pub(super) const ALTERNATES: usize = 2;
 const MENU_NAMES: &[&str] = &[
     "pause",
     "exit",

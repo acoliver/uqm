@@ -220,7 +220,6 @@ fn frame_index(d: &AnimationDescriptor, from: u16, random: &mut impl FnMut() -> 
 pub(crate) mod runtime {
     use super::*;
     use uqm_engine::graphics::{geometry::Point, palette_cycle::PaletteCycle};
-    use uqm_engine::time::counter_abi::get_time_counter;
 
     const EMPTY_DESC: AnimationDescriptor = AnimationDescriptor {
         start_index: 0,
@@ -253,8 +252,12 @@ pub(crate) mod runtime {
             }
         }
     }
-    pub fn init_comm_animations(comm: &mut Comm, random: &mut uqm_engine::math::RandomContext) {
-        initialize_at(comm, get_time_counter(), &mut || random.next_random());
+    pub fn init_comm_animations(
+        comm: &mut Comm,
+        now: u32,
+        random: &mut uqm_engine::math::RandomContext,
+    ) {
+        initialize_at(comm, now, &mut || random.next_random());
     }
 
     pub(crate) fn initialize_at(comm: &mut Comm, now: u32, random: &mut impl FnMut() -> u32) {
@@ -277,13 +280,14 @@ pub(crate) mod runtime {
         comm: &mut Comm,
         mut full: i32,
         paused: i32,
+        now: u32,
         random: &mut uqm_engine::math::RandomContext,
     ) -> i32 {
         if paused != 0 {
             PaletteCycle::step_transforms();
             return 0;
         }
-        let next_mask = advance_at(comm, get_time_counter(), &mut || random.next_random());
+        let next_mask = advance_at(comm, now, &mut || random.next_random());
         let context = comm.animation_context();
         context.with_batch(|| {
             if PaletteCycle::step_transforms() {
@@ -619,14 +623,14 @@ mod owner_tests {
         first.data.definition.alien_ambient_array[0].num_frames = 1;
         first.data.definition.alien_ambient_array[0].anim_flags = CIRCULAR;
         let mut random = uqm_engine::math::RandomContext::with_seed(1);
-        runtime::init_comm_animations(&mut first, &mut random);
+        runtime::init_comm_animations(&mut first, 0, &mut random);
         first.animation_runtime.last_time = 17;
         let mut moved = Box::new(first);
         assert_eq!(moved.animation_runtime.total, 3);
         assert_eq!(second.animation_runtime.total, 0);
         let paused_before = random.seed();
         assert_eq!(
-            runtime::process_comm_animations(&mut moved, 0, 1, &mut random),
+            runtime::process_comm_animations(&mut moved, 0, 1, 0, &mut random),
             0
         );
         assert_eq!(random.seed(), paused_before, "a paused frame draws nothing");
