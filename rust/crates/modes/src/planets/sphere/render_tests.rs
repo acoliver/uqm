@@ -135,7 +135,7 @@ fn generated_shield_and_rotating_frames_use_the_supplied_owners() {
         live::draw_default_planet_sphere(&context, &sphere);
         let sphere = std::cell::RefCell::new(sphere);
         live::rotate_planet_sphere(
-            game.kernel.input_runtime().input(),
+            &uqm_engine::input::InputSession::default(),
             &context,
             &sphere,
             &game.kernel.planet_animation,

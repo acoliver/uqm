@@ -347,7 +347,7 @@ mod tests {
             uqm_engine::graphics::context::ContextLease::require(game.kernel.status_context);
         let mut clock = CffiPlanetSideClock(uqm_engine::threading::pacing::GameThreadPacer::new(
             context,
-            game.kernel.input_runtime().input().clone(),
+            uqm_engine::input::InputSession::default(),
         ));
         let before = uqm_engine::time::counter_abi::get_time_counter();
         assert!(clock.now().0 >= before);
