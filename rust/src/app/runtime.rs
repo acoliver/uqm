@@ -164,7 +164,9 @@ impl crate::mainloop::restart_menu::restart_ops::RestartHost for RestartServices
             settings: &mut self.prepared.settings,
             bindings: &mut self.prepared.bindings,
             directory: self.prepared.config.clone(),
-            names: uqm_engine::input_port::templates::input_templates(cx.kernel.input_runtime().input()),
+            names: uqm_engine::input_port::templates::input_templates(
+                cx.kernel.input_runtime().input(),
+            ),
         };
         setup_menu(cx, io, configuration, resources);
     }

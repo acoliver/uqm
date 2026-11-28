@@ -18,8 +18,12 @@ pub enum HostEvent {
     MouseButton {
         down: bool,
     },
-    JoyAdded { index: u32 },
-    JoyRemoved { instance: u32 },
+    JoyAdded {
+        index: u32,
+    },
+    JoyRemoved {
+        instance: u32,
+    },
     JoyAxis {
         port: u32,
         axis: i32,

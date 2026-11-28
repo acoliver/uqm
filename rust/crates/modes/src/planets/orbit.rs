@@ -288,7 +288,8 @@ pub(crate) mod live {
         play_planet_music(game, planet_type);
         if wait {
             let corner = game.random();
-            zoom_in_planet_sphere(game.kernel.input_runtime().input(), &context, &sphere, corner);
+            let input = game.kernel.input_runtime().input().clone();
+            zoom_in_planet_sphere(&input, &context, &sphere, corner);
         };
         draw_display(
             game,

@@ -29,7 +29,7 @@ pub mod clock;
 mod display;
 mod event;
 mod joystick;
-pub use joystick::{JoystickDevice, JoystickInfo};
+pub use joystick::{JoystickDevice, JoystickInfo, Joysticks};
 #[cfg(any(test, feature = "test-support"))]
 mod fallback;
 #[cfg(any(test, feature = "test-support"))]

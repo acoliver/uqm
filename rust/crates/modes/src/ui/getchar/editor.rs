@@ -367,11 +367,10 @@ pub fn edit_text(
         .kernel
         .admitted_content()
         .map_or_else(Alphabet::default, |content| Alphabet::load(&content));
-    input.enter_character_mode();
+    let _text_mode = input.character_mode();
     cx.run_input(io, true, |cx, io| {
         editor.frame(cx, io, input, &alphabet, callbacks)
     });
-    input.exit_character_mode();
     editor.success()
 }
 

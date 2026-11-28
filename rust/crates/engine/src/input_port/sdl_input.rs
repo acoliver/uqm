@@ -106,7 +106,7 @@ fn resource_gesture(bindings: &Bindings, key: &CStr) -> Option<Option<Gesture>> 
 }
 
 impl DriverState {
-    const fn new() -> Self {
+    fn new() -> Self {
         Self {
             initialized: false,
             configured: Vec::new(),
@@ -184,10 +184,15 @@ pub fn init_input(
     content: Option<&Dir>,
     config: Option<&Dir>,
 ) -> Result<(), InputInitError> {
-    let names = init_joysticks(platform)?;
+    let devices = platform.joysticks().map_err(InputInitError)?;
+    let names = devices.names().map_err(InputInitError)?;
     install_controls(input, bindings, content, config);
+    input.driver.borrow_mut().devices.subsystem = Some(devices);
     for index in 0..names.len() {
-        input.attach_device(platform, index as u32)?;
+        if let Err(error) = input.attach_device(index as u32) {
+            uninit_input(input, platform);
+            return Err(error);
+        }
     }
     Ok(())
 }
@@ -217,26 +222,6 @@ fn install_controls(
     state.initialized = true;
 }
 
-fn init_joysticks(platform: &dyn crate::host::Platform) -> Result<Vec<String>, InputInitError> {
-    let names = platform.init_joysticks().map_err(|error| {
-        InputInitError(format!("Couldn't initialize joystick subsystem: {error}"))
-    })?;
-    crate::log_abi::log_message(
-        crate::logging::LogLevel::Info,
-        &format!("{} joysticks were found.", names.len()),
-    );
-    if !names.is_empty() {
-        crate::log_abi::log_message(
-            crate::logging::LogLevel::Info,
-            "The names of the joysticks are:",
-        );
-        for name in &names {
-            crate::log_abi::log_message(crate::logging::LogLevel::Info, &format!("    {name}"));
-        }
-    }
-    Ok(names)
-}
-
 /// Load a resource index from `dir`; an absent directory loads nothing.
 fn load_index(bindings: &mut Bindings, dir: Option<&Dir>, file: &CStr, prefix: &CStr) {
     if let Some(dir) = dir {
@@ -244,13 +229,14 @@ fn load_index(bindings: &mut Bindings, dir: Option<&Dir>, file: &CStr, prefix: &
     }
 }
 
-pub fn uninit_input(input: &InputSession) {
+pub fn uninit_input(input: &InputSession, platform: &dyn crate::host::Platform) {
     input.retire_callbacks();
     if input.driver.borrow().applied_character_mode {
-        crate::host::platform().set_text_input(false);
+        platform.set_text_input(false);
     }
     input.reset_controls();
-    input.vcontrol(|vc| vc.uninit());
+    input.controls().retire();
+    *input.pacing_stats.borrow_mut() = Default::default();
     *input.driver.borrow_mut() = DriverState::new();
 }
 
@@ -302,32 +288,36 @@ fn is_numpad_character(event: &HostEvent, character_mode: bool) -> bool {
     }
 }
 
-fn sync_text_input(state: &mut DriverState) {
+fn sync_text_input(state: &mut DriverState, platform: &dyn crate::host::Platform) {
     if state.character_mode && !state.applied_character_mode {
         state.applied_character_mode = true;
-        crate::host::platform().set_text_input(true);
+        platform.set_text_input(true);
     }
     if !state.character_mode && state.applied_character_mode {
         state.applied_character_mode = false;
-        crate::host::platform().set_text_input(false);
+        platform.set_text_input(false);
     }
 }
 
 /// Deliver one platform event to the registered controls.
-pub fn process_input_event(input: &InputSession, event: &HostEvent) {
+pub fn process_input_event(
+    input: &InputSession,
+    platform: &dyn crate::host::Platform,
+    event: &HostEvent,
+) {
+    if !input.driver.borrow().initialized {
+        return;
+    }
     let Some(event) = input.route_device_event(event) else {
         return;
     };
     let event = &event;
     let mut state = input.driver.borrow_mut();
-    if !state.initialized {
-        return;
-    }
     let controls = input.controls();
     if let HostEvent::MouseButton { down } = *event {
         state.mouse_button_down = down;
     }
-    sync_text_input(&mut state);
+    sync_text_input(&mut state, platform);
     if !is_numpad_character(event, state.character_mode) {
         controls.vcontrol(|vc| apply_event(vc, event));
     }
@@ -477,3 +467,7 @@ pub fn rebind_input_state(
 #[cfg(test)]
 #[path = "sdl_input_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "session_input_tests.rs"]
+mod session_input_tests;

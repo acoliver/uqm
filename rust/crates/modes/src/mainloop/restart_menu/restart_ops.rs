@@ -253,7 +253,9 @@ impl RestartMenuOps for Operations<'_, '_, '_> {
     }
     fn screen_transition(&mut self, kind: i32) {
         assert_eq!(kind, 3);
-        self.menu.context().transition(self.cx.kernel.input_runtime().input(), None);
+        self.menu
+            .context()
+            .transition(self.cx.kernel.input_runtime().input(), None);
     }
     fn set_bg_color(&mut self, color: Color) {
         self.menu.context().set_background(color);

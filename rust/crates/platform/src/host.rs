@@ -47,11 +47,8 @@ impl Platform for OsPlatform {
     fn audio_output(&self, fill: FillAudio) -> Option<Box<dyn AudioOutput>> {
         super::audio_output::start(fill)
     }
-    fn init_joysticks(&self) -> Result<Vec<String>, String> {
-        input::init_joysticks()
-    }
-    fn open_joystick(&self, index: u32) -> Result<Box<dyn uqm_engine::host::JoystickDevice>, String> {
-        crate::sdl::joystick::open(index)
+    fn joysticks(&self) -> Result<Box<dyn uqm_engine::host::Joysticks>, String> {
+        crate::sdl::joystick::start()
     }
     fn system(&self) -> &dyn System {
         &self.system
@@ -98,12 +95,6 @@ impl Platform for ReplayPlatform {
     /// The replay mixes for its trace; nothing plays.
     fn audio_output(&self, _fill: FillAudio) -> Option<Box<dyn AudioOutput>> {
         None
-    }
-    fn init_joysticks(&self) -> Result<Vec<String>, String> {
-        input::init_joysticks()
-    }
-    fn open_joystick(&self, index: u32) -> Result<Box<dyn uqm_engine::host::JoystickDevice>, String> {
-        crate::sdl::joystick::open(index)
     }
     fn system(&self) -> &dyn System {
         &self.system

@@ -546,7 +546,7 @@ fn initialize_outfit(cx: &mut Cx<'_>, menu: &mut OutfitSession, input: &InputSes
         draw_flagship_stats(cx.kernel, cx.world, size);
     }
     {
-        draw::transition();
+        draw::transition(input);
         crate::ui::settings::play_loaded_music(cx.world, menu.assets.music.as_ref(), 1, 1);
         draw::unbatch();
         set_menu_flash(cx.kernel, size, false);

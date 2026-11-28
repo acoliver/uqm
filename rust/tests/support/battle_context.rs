@@ -31,7 +31,7 @@ impl Drop for Installed {
     }
 }
 
-fn game() -> Game {
+fn game(present: fn(uqm_rust::mainloop::input_frame::PresentationBoundary)) -> Game {
     let mut game = Game::new();
     uqm_modes::battle::services::install(&mut game.kernel);
     game.world.set_catalog(std::borrow::Cow::Borrowed(
@@ -43,17 +43,25 @@ fn game() -> Game {
             None,
             Default::default(),
             configuration,
-        ),
+        )
+        .with_presentation(present),
     ));
     game
 }
 
 /// Run a test body against a fresh fixture game, serialized with every other body.
 pub fn run<R>(body: impl FnOnce(&uqm_engine::input::InputSession) -> R) -> R {
+    run_with_presentation(uqm_rust::mainloop::input_frame::notify_present, body)
+}
+
+pub fn run_with_presentation<R>(
+    present: fn(uqm_rust::mainloop::input_frame::PresentationBoundary),
+    body: impl FnOnce(&uqm_engine::input::InputSession) -> R,
+) -> R {
     let _guard = SERIAL
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let game = game();
+    let game = game(present);
     let runtime = game.kernel.input_runtime();
     let previous = fixture().replace(Some(Box::new((game, Battle::new()))));
     assert!(previous.is_none(), "battle fixtures do not nest");

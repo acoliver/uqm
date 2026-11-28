@@ -191,7 +191,10 @@ mod tests {
             return;
         }
         let owner = uqm_engine::graphics::context::LoadedContext::create(c"uninitialized pacing");
-        let mut pacer = uqm_engine::threading::pacing::GameThreadPacer::new(owner.lease(), uqm_engine::input::InputSession::default());
+        let mut pacer = uqm_engine::threading::pacing::GameThreadPacer::new(
+            owner.lease(),
+            uqm_engine::input::InputSession::default(),
+        );
         assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             pacer.sleep_until(0);
         }))
@@ -332,8 +335,10 @@ mod tests {
                 .unwrap();
         let context =
             uqm_engine::graphics::context::ContextLease::require(game.kernel.status_context);
-        let mut clock =
-            CffiPlanetSideClock(uqm_engine::threading::pacing::GameThreadPacer::new(context, game.kernel.input_runtime().input().clone()));
+        let mut clock = CffiPlanetSideClock(uqm_engine::threading::pacing::GameThreadPacer::new(
+            context,
+            game.kernel.input_runtime().input().clone(),
+        ));
         let before = uqm_engine::time::counter_abi::get_time_counter();
         assert!(clock.now().0 >= before);
         clock.sleep_until(io, Tick(before)).unwrap();

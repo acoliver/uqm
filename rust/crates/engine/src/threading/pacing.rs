@@ -174,7 +174,7 @@ impl GameThreadPacer {
         }
     }
     pub fn now(&self) -> u32 {
-        crate::time::counter_abi::get_time_counter()
+        self.input.now().0
     }
     pub fn sleep_for(&mut self, duration: u32) {
         crate::graphics::state::require_initialized("pacing");
@@ -255,6 +255,7 @@ pub mod linked {
 
     /// Sleep for `sleep_time` game time units after servicing the display.
     pub fn sleep_thread(input: &crate::input::InputSession, sleep_time: u32) {
+        input.assert_live();
         if crate::host::is_replay() {
             replay_sleep_for(sleep_time);
         } else {
@@ -264,6 +265,7 @@ pub mod linked {
 
     /// Sleep until the game clock reaches `wake_time`.
     pub fn sleep_thread_until(input: &crate::input::InputSession, wake_time: u32) {
+        input.assert_live();
         if crate::host::is_replay() {
             replay_sleep(wake_time);
         } else {

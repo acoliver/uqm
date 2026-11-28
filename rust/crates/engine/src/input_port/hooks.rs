@@ -18,6 +18,12 @@ impl Default for Hooks {
     }
 }
 impl Hooks {
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+    pub fn is_live(&self, generation: u64) -> bool {
+        self.generation == generation && !self.frames.is_empty()
+    }
     pub fn current(&self) -> Option<InputFrameHook> {
         self.frames.last().and_then(Clone::clone)
     }

@@ -66,12 +66,44 @@ impl InputSession {
         self.callback.borrow_mut().retire();
     }
 
+    pub fn assert_live(&self) {
+        let state = self.callback.borrow();
+        assert!(state.is_live(state.generation()), "input session retired");
+    }
+
+    pub fn now(&self) -> crate::time::units::GameTickDeadline {
+        self.assert_live();
+        crate::time::units::GameTickDeadline(crate::host::now_ticks())
+    }
+
+    pub fn character_mode(&self) -> CharacterMode {
+        self.assert_live();
+        self.enter_character_mode();
+        CharacterMode {
+            input: self.clone(),
+            generation: self.callback.borrow().generation(),
+        }
+    }
+
     pub fn controls(&self) -> &InputControls {
         &self.controls
     }
 
     pub fn preferences(&self) -> Preferences {
         self.configuration.preferences()
+    }
+}
+
+#[must_use]
+pub struct CharacterMode {
+    input: InputSession,
+    generation: u64,
+}
+impl Drop for CharacterMode {
+    fn drop(&mut self) {
+        if self.input.callback.borrow().is_live(self.generation) {
+            self.input.exit_character_mode();
+        }
     }
 }
 

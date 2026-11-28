@@ -9,6 +9,7 @@ use crate::host::HostEvent;
 /// display events to the presentation diagnostics; a quit request is
 /// remembered and an exposed window is redrawn.
 pub fn process_events(input: &crate::input::InputSession) {
+    input.assert_live();
     if crate::host::is_replay() {
         return;
     }
@@ -18,7 +19,7 @@ pub fn process_events(input: &crate::input::InputSession) {
                 event: detail.clone(),
             });
         }
-        crate::input_port::process_input_event(input, &event);
+        crate::input_port::process_input_event(input, crate::host::platform(), &event);
         match event {
             HostEvent::Quit => state::with(|g| g.quit_posted = true),
             HostEvent::Window { exposed: true, .. } => present::swap_buffers(Redraw::Expose),

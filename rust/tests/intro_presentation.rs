@@ -8,7 +8,7 @@ use uqm_engine::graphics::state::{draw_on_screen, fade_screen};
 use uqm_engine::graphics::{dcq::Screen, geometry::Extent, geometry::Point, geometry::Rect};
 use uqm_engine::test_support::native_probe::register_rect;
 use uqm_engine::video::{decoder::DukVideoDecoder, legacy::LoadedVideo, DUCK_FPS};
-use uqm_rust::mainloop::input_frame::rust_complete_input_frame;
+use uqm_rust::mainloop::input_frame::{notify_present, PresentationBoundary};
 
 /// The last frame the window presented, read back by the display.
 #[derive(Clone, Default)]
@@ -104,12 +104,7 @@ fn movie_frames_never_alternate_with_the_cleared_game_screen() {
             let movie = window.shown();
             assert!(movie.as_chunks::<4>().0.iter().any(|p| p[..3] != [0, 0, 0]));
             for _ in 0..3 {
-                let mut observer = uqm_engine::observe::Unobserved;
-                let mut io = uqm_engine::observe::Io {
-                    observer: &mut observer,
-                };
-                uqm_engine::Game::new()
-                    .with_context(|cx| rust_complete_input_frame(cx, 1, &mut io));
+                notify_present(PresentationBoundary::CallbackComplete);
                 assert!(window.shown() == movie, "input boundary erased the movie");
                 uqm_engine::graphics::state::flush();
                 assert!(window.shown() == movie, "pacing flush erased the movie");

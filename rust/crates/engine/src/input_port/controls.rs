@@ -69,6 +69,15 @@ impl InputControls {
         f(&mut self.state().vcontrol)
     }
 
+    pub(super) fn retire(&self) {
+        let mut state = self.state();
+        let player_controls = state.player_controls;
+        *state = ControllerState {
+            player_controls,
+            ..Default::default()
+        };
+    }
+
     pub fn immediate(&self) -> InputState {
         *self.state().vcontrol.state()
     }

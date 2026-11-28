@@ -154,6 +154,7 @@ impl<'a> SetupSession<'a> {
                 let runtime = cx.kernel.input_runtime();
                 runtime.flush();
                 self.resources.binding_prompt();
+                let input = self.configuration.input.clone();
                 sdl_input::rebind_input_state(
                     &self.configuration.input,
                     self.configuration.bindings,
@@ -164,6 +165,9 @@ impl<'a> SetupSession<'a> {
                         runtime.yield_poll(cx);
                         !uqm_engine::graphics::state::quit_posted()
                             && cx.world.activity() & 0x4000 == 0
+                            && input.immediate().menu
+                                [uqm_engine::input::frames::KEY_MENU_CANCEL as usize]
+                                == 0
                     },
                 );
                 self.populate_keys();

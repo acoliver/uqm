@@ -139,9 +139,10 @@ pub(super) fn pick_game(
                 display.redraw(cx.kernel, cx.world, cx.screen_dimensions(), &state);
                 display.header(state.saving);
                 if from_main_menu == 0 {
-                    display
-                        .context
-                        .transition(cx.kernel.input_runtime().input(), Some(display.context.clip_rect()));
+                    display.context.transition(
+                        cx.kernel.input_runtime().input(),
+                        Some(display.context.clip_rect()),
+                    );
                 }
             });
             if from_main_menu != 0 {
@@ -163,7 +164,9 @@ pub(super) fn pick_game(
                 display.context.transition_source(Some(rect));
                 display.context.with_batch(|| {
                     saved.restore();
-                    display.context.transition(cx.kernel.input_runtime().input(), Some(rect));
+                    display
+                        .context
+                        .transition(cx.kernel.input_runtime().input(), Some(rect));
                 });
             }
         })

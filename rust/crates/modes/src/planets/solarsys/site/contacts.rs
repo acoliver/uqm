@@ -119,7 +119,8 @@ impl UrquanEncounterSite for Site<'_, '_, '_> {
     fn fade_to_black(&mut self) {
         let context =
             uqm_engine::graphics::context::ContextLease::require(self.game.kernel.screen_context);
-        fade_to_black_for_two_seconds(self.game.kernel.input_runtime().input(), context)
+        let input = self.game.kernel.input_runtime().input().clone();
+        fade_to_black_for_two_seconds(&input, context)
     }
     fn move_game_clock_days(&mut self, days: u16) {
         crate::navigation::events::advance_days(self.game, i32::from(days));

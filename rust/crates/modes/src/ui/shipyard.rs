@@ -53,10 +53,11 @@ struct PowerLines {
     frame: ContextFrame,
     palette: PaletteCycle,
     next_time: u32,
+    input: InputSession,
 }
 impl PowerLines {
     fn draw(&mut self, force: bool) {
-        let now = uqm_engine::host::now_ticks();
+        let now = self.input.now().0;
         if now >= self.next_time || force {
             self.next_time = now.wrapping_add(ONE_SECOND / HANGAR_ANIM_RATE);
             self.palette.apply();
@@ -154,13 +155,13 @@ fn show_combat_ship(
             },
         };
         cx.kernel.input_runtime().flush();
-        let mut time_in = uqm_engine::host::now_ticks();
+        let mut time_in = input.now().0;
         let mut j = 0;
         while j < SHIP_WIN_FRAMES && !all_finished {
             cx.kernel
                 .input_runtime()
                 .sleep_until(cx, time_in.wrapping_add(ONE_SECOND / 24));
-            time_in = uqm_engine::host::now_ticks();
+            time_in = input.now().0;
             cx.kernel.input_runtime().update(cx);
             if input.current().any_button_pressed() {
                 if yanked.is_some() {
@@ -692,6 +693,7 @@ fn do_shipyard(
                 palette: PaletteCycle::load(&cx.kernel.content(), c"colortable.hangar")
                     .unwrap_or_else(|error| panic!("hangar palette missing: {error}")),
                 next_time: 0,
+                input: input.clone(),
             })));
             menu.assets.music = uqm_engine::sound::resource_types::LoadedMusic::load(
                 &cx.kernel.content(),
@@ -716,7 +718,7 @@ fn do_shipyard(
                 animate_power_lines(menu, true);
             }
             draw::font(cx.kernel.tiny_font);
-            draw::transition();
+            draw::transition(input);
             draw::unbatch();
             crate::ui::settings::play_loaded_music(cx.world, menu.assets.music.as_ref(), 1, 1);
         };
@@ -780,6 +782,7 @@ pub fn run(
 ) -> Option<uqm_engine::sound::resource_types::LoadedMusic> {
     let runtime = cx.kernel.input_runtime();
     let input = runtime.input();
+    let _hook_scope = input.scoped_callback(None);
     let mut menu = ShipyardSession {
         initialized: false,
         state: 0,

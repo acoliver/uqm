@@ -4,19 +4,25 @@ use super::{
     session::InputSession,
     vcontrol::VControl,
 };
-use crate::host::{HostEvent, JoystickDevice, Platform};
+use crate::host::{HostEvent, JoystickDevice, Joysticks};
 
-pub(super) struct Devices(Vec<Option<Box<dyn JoystickDevice>>>);
+pub(super) struct Devices {
+    slots: Vec<Option<Box<dyn JoystickDevice>>>,
+    pub(super) subsystem: Option<Box<dyn Joysticks>>,
+}
 
 impl Default for Devices {
     fn default() -> Self {
-        Self((0..VControl::MAX_JOYSTICKS).map(|_| None).collect())
+        Self {
+            slots: (0..VControl::MAX_JOYSTICKS).map(|_| None).collect(),
+            subsystem: None,
+        }
     }
 }
 
 impl Devices {
     fn slot(&self, instance: u32) -> Option<u32> {
-        self.0
+        self.slots
             .iter()
             .position(|device| {
                 device
@@ -28,13 +34,15 @@ impl Devices {
 }
 
 impl InputSession {
-    pub(super) fn attach_device(
-        &self,
-        platform: &dyn Platform,
-        index: u32,
-    ) -> Result<(), super::sdl_input::InputInitError> {
-        let device = platform
-            .open_joystick(index)
+    pub(super) fn attach_device(&self, index: u32) -> Result<(), super::sdl_input::InputInitError> {
+        let device = self
+            .driver
+            .borrow()
+            .devices
+            .subsystem
+            .as_ref()
+            .unwrap_or_else(|| panic!("joystick subsystem not acquired"))
+            .open(index)
             .map_err(super::sdl_input::InputInitError)?;
         self.register_device(device);
         Ok(())
@@ -46,7 +54,7 @@ impl InputSession {
         if state.devices.slot(info.instance).is_some() {
             return;
         }
-        let Some(slot) = state.devices.0.iter().position(Option::is_none) else {
+        let Some(slot) = state.devices.slots.iter().position(Option::is_none) else {
             return;
         };
         self.vcontrol(|vc| {
@@ -59,7 +67,7 @@ impl InputSession {
             )
         })
         .unwrap_or_else(|error| panic!("registered joystick: {error}"));
-        state.devices.0[slot] = Some(device);
+        state.devices.slots[slot] = Some(device);
         // Configured gestures remain parsed even when their device is unplugged.
         state.menu.register(self.controls());
         self.vcontrol(|vc| {
@@ -80,7 +88,7 @@ impl InputSession {
     pub(super) fn route_device_event(&self, event: &HostEvent) -> Option<HostEvent> {
         match *event {
             HostEvent::JoyAdded { index } => {
-                if let Err(error) = self.attach_device(crate::host::platform(), index) {
+                if let Err(error) = self.attach_device(index) {
                     crate::log_abi::log_message(
                         crate::logging::LogLevel::Warning,
                         &format!("Joystick attach: {error}"),
@@ -93,7 +101,7 @@ impl InputSession {
                 if let Some(slot) = state.devices.slot(instance) {
                     self.vcontrol(|vc| vc.uninit_joystick(slot))
                         .unwrap_or_else(|error| panic!("registered joystick removal: {error}"));
-                    state.devices.0[slot as usize] = None;
+                    state.devices.slots[slot as usize] = None;
                 }
                 None
             }

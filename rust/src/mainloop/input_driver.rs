@@ -1,13 +1,14 @@
 //! The application implementation of the kernel's typed input port.
 
 use super::live::*;
+use crate::mainloop::input_frame::{notify_present, PresentationBoundary};
 
 fn run_loop(reset: bool, step: &mut InputLoop<'_, '_, '_, '_>) {
     let controls = step.input;
     if reset {
         flush_input(controls);
     }
-    crate::mainloop::input_frame::rust_begin_input_loop();
+    (step.present)(PresentationBoundary::LoopEntry);
     loop {
         uqm_engine::host::process_async();
         uqm_engine::graphics::events::process_events(controls);
@@ -68,6 +69,7 @@ struct InputLoop<'a, 'b, 'c, 'd> {
     frame: &'a mut (dyn uqm_engine::input::Frame + 'd),
     input: &'a uqm_engine::input::InputSession,
     automation: Option<&'a crate::automation::AutomationObserver>,
+    present: fn(PresentationBoundary),
 }
 
 impl InputLoop<'_, '_, '_, '_> {
@@ -111,14 +113,16 @@ impl InputLoop<'_, '_, '_, '_> {
     }
 
     fn complete(&mut self, keep: bool) -> bool {
-        crate::mainloop::input_frame::rust_complete_input_frame(self.cx, i32::from(keep), self.io)
-            != 0
+        (self.present)(PresentationBoundary::CallbackComplete);
+        self.io.observer.simulation(self.cx, "input-loop");
+        keep
     }
 }
 
 pub struct NativeInputRuntime {
     observer: Option<std::sync::Arc<crate::automation::AutomationObserver>>,
     input: uqm_engine::input::InputSession,
+    present: fn(PresentationBoundary),
 }
 
 impl NativeInputRuntime {
@@ -130,7 +134,16 @@ impl NativeInputRuntime {
         Self {
             observer,
             input: uqm_engine::input::InputSession::new(controls, configuration),
+            present: notify_present,
         }
+    }
+}
+
+impl NativeInputRuntime {
+    /// Supply the host's publication boundary without replacing frame admission.
+    pub fn with_presentation(mut self, present: fn(PresentationBoundary)) -> Self {
+        self.present = present;
+        self
     }
 }
 
@@ -192,6 +205,7 @@ impl uqm_engine::input::InputRuntime for NativeInputRuntime {
                 frame,
                 input: &self.input,
                 automation: self.observer.as_deref(),
+                present: self.present,
             },
         );
     }

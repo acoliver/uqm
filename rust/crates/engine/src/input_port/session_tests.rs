@@ -65,3 +65,35 @@ fn installing_over_a_live_hook_fails() {
     input.install_callback(InputFrameHook::new(|_, _| {}));
     input.install_callback(InputFrameHook::new(|_, _| {}));
 }
+
+#[test]
+fn expired_scope_cannot_restore_over_a_restarted_session() {
+    let input = InputSession::default();
+    input.install_callback(InputFrameHook::new(|_, _| panic!("expired callback")));
+    let old = input.scoped_callback(None);
+    input.retire_callbacks();
+    input.start_callbacks();
+    let calls = Rc::new(Cell::new(0));
+    let counter = calls.clone();
+    input.install_callback(InputFrameHook::new(move |_, _| {
+        counter.set(counter.get() + 1)
+    }));
+    drop(old);
+    input.callback().unwrap().call(&mut |_| {}, &input);
+    assert_eq!(calls.get(), 1);
+    input.clear_callback();
+}
+
+#[test]
+fn a_hook_can_remove_itself_before_nested_dispatch() {
+    let input = InputSession::default();
+    let owner = input.clone();
+    input.install_callback(InputFrameHook::new(move |_, controls| {
+        owner.clear_callback();
+        assert!(owner.callback().is_none());
+        controls.set_paused(true);
+    }));
+    input.callback().unwrap().call(&mut |_| {}, &input);
+    assert!(input.callback().is_none());
+    assert!(input.paused());
+}

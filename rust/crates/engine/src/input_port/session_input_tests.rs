@@ -1,0 +1,126 @@
+use super::tests::{key_event, text, Driver, TestPad};
+use super::*;
+#[test]
+fn cancelled_or_invalid_rebinding_leaves_live_and_saved_alternates_unchanged() {
+    let input = InputSession::default();
+    let mut bindings = Bindings::default();
+    bindings.put_string("keys.1.up.1", "key Up");
+    install_controls(&input, &mut bindings, None, None);
+    assert!(!rebind_input_state(&input, &mut bindings, 0, 0, 0, || {
+        false
+    }));
+    assert_eq!(control_name(&input, 0, 0, 0), "Up");
+    assert_eq!(bindings.string("keys.1.up.1").as_deref(), Some("key Up"));
+    assert!(!rebind_input_state(&input, &mut bindings, 0, 0, 0, || {
+        input.vcontrol(|vc| {
+            vc.set_last_gesture(Gesture::JoyButton {
+                port: 7,
+                button: 99,
+            })
+        });
+        true
+    }));
+    assert_eq!(control_name(&input, 0, 0, 0), "Up");
+    assert_eq!(bindings.string("keys.1.up.1").as_deref(), Some("key Up"));
+    process_input_event(
+        &input,
+        crate::host::platform(),
+        &key_event(true, sdl2_keys::SDLK_UP, false, false),
+    );
+    assert_eq!(input.immediate().key[0][0] & 0xff, 1);
+}
+
+#[test]
+fn sessions_keep_bindings_text_and_repeat_edges_independent() {
+    let first = Driver::new();
+    let second = Driver::new();
+    first.bind_menu(32, 0);
+    second.bind_menu(97, 0);
+    first.controls.enter_character_mode();
+    process_input_event(&first.controls, crate::host::platform(), &text("é"));
+    process_input_event(
+        &second.controls,
+        crate::host::platform(),
+        &key_event(true, 97, false, false),
+    );
+    assert_eq!(first.controls.next_character(), u32::from('é'));
+    assert_eq!(second.controls.next_character(), 0);
+    assert_eq!(first.menu(0), 0);
+    assert_eq!(second.menu(0) & 0xff, 1);
+    first
+        .controls
+        .configure_repeat(1, 2, 1, false, u32::MAX - 2);
+    let keys = second.controls.immediate();
+    second.controls.advance(keys, keys, u32::MAX - 2);
+    assert_eq!(second.controls.pulsed().menu[0], 1);
+    assert_eq!(first.controls.pulsed().menu[0], 0);
+}
+
+#[test]
+fn instance_reuse_starts_neutral_and_detach_preserves_other_sources() {
+    let input = InputSession::default();
+    let mut bindings = Bindings::default();
+    bindings.put_string("keys.1.up.1", "joystick 0 button 0");
+    bindings.put_string("keys.1.up.2", "key Space");
+    install_controls(&input, &mut bindings, None, None);
+    let pad = || {
+        Box::new(TestPad(crate::host::JoystickInfo {
+            instance: 45,
+            name: "Pad".into(),
+            axes: 1,
+            buttons: 1,
+            hats: 1,
+        }))
+    };
+    input.register_device(pad());
+    process_input_event(
+        &input,
+        crate::host::platform(),
+        &key_event(true, 32, false, false),
+    );
+    process_input_event(
+        &input,
+        crate::host::platform(),
+        &HostEvent::JoyButton {
+            port: 45,
+            button: 0,
+            down: true,
+        },
+    );
+    assert_eq!(input.immediate().key[0][0] & 0xff, 2);
+    process_input_event(
+        &input,
+        crate::host::platform(),
+        &HostEvent::JoyRemoved { instance: 45 },
+    );
+    assert_eq!(input.immediate().key[0][0] & 0xff, 1);
+    process_input_event(
+        &input,
+        crate::host::platform(),
+        &key_event(false, 32, false, false),
+    );
+    input.begin_input_frame();
+    assert_eq!(input.immediate().key[0][0], 0);
+    process_input_event(
+        &input,
+        crate::host::platform(),
+        &HostEvent::JoyButton {
+            port: 45,
+            button: 0,
+            down: true,
+        },
+    );
+    assert_eq!(input.immediate().key[0][0], 0);
+    input.register_device(pad());
+    assert_eq!(input.immediate().key[0][0], 0);
+    process_input_event(
+        &input,
+        crate::host::platform(),
+        &HostEvent::JoyButton {
+            port: 45,
+            button: 0,
+            down: true,
+        },
+    );
+    assert_eq!(input.immediate().key[0][0], 1);
+}

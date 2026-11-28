@@ -13,3 +13,18 @@ pub struct JoystickInfo {
 pub trait JoystickDevice {
     fn info(&self) -> &JoystickInfo;
 }
+
+/// The game-thread subsystem that owns enumeration and opens registrations.
+pub trait Joysticks {
+    fn names(&self) -> Result<Vec<String>, String>;
+    fn open(&self, index: u32) -> Result<Box<dyn JoystickDevice>, String>;
+}
+pub(super) struct NoJoysticks;
+impl Joysticks for NoJoysticks {
+    fn names(&self) -> Result<Vec<String>, String> {
+        Ok(Vec::new())
+    }
+    fn open(&self, index: u32) -> Result<Box<dyn JoystickDevice>, String> {
+        Err(format!("joystick {index} is unavailable"))
+    }
+}

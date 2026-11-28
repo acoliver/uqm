@@ -268,15 +268,43 @@ fn a_tick_deadline_across_wrap_waits_and_flushes_at_wake() {
 
 #[test]
 #[serial_test::serial]
-fn a_due_callback_can_reenter_the_linked_pacer() {
+fn a_due_alarm_can_reenter_the_linked_pacer() {
+    const CHILD: &str = "UQM_PACING_REENTRANT_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "threading::pacing::tests::a_due_alarm_can_reenter_the_linked_pacer",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .status()
+            .unwrap();
+        assert!(status.success(), "reentrant pacer child failed: {status}");
+        return;
+    }
+    let (done, watchdog) = std::sync::mpsc::channel();
+    let watcher = std::thread::spawn(move || {
+        if watchdog
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .is_err()
+        {
+            eprintln!("reentrant paced wait failed to return");
+            std::process::abort();
+        }
+    });
+    thread_local! { static INPUT: crate::input::InputSession = crate::input::InputSession::default(); }
     let (tx, rx) = std::sync::mpsc::channel();
-    crate::host::dispatch().add_callback(
+    crate::host::dispatch().add_alarm_absolute_ms(
+        crate::host::now_ms(),
         move |()| {
-            super::linked::sleep_thread_until(&crate::input::InputSession::default(), 0);
-            tx.send(()).unwrap();
+            INPUT.with(|input| super::linked::sleep_thread_until(input, 0));
+            tx.send("nested returned").unwrap();
         },
         (),
     );
-    super::linked::sleep_thread_until(&crate::input::InputSession::default(), 0);
-    rx.recv_timeout(std::time::Duration::from_secs(1)).unwrap();
+    INPUT.with(|input| super::linked::sleep_thread_until(input, 0));
+    assert_eq!(rx.try_recv().unwrap(), "nested returned");
+    done.send(()).unwrap();
+    watcher.join().unwrap();
 }

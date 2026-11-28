@@ -42,11 +42,12 @@ fn on_battle_frame(cx: &mut uqm_engine::battle::Cx<'_>, _io: &mut uqm_engine::ob
 }
 
 fn background_init_kernel(cx: &mut uqm_engine::battle::Cx<'_>, timeout: u32) {
+    let runtime = cx.kernel.input_runtime();
     for species in SPECIES_ID_ARILOU_ID..=SPECIES_ID_LAST_MELEE_ID {
-        uqm_engine::threading::yield_task();
+        runtime.yield_task(cx);
         uqm_content::ships::master_native::engine::load_entry(cx.world, cx.kernel, species);
     }
-    uqm_engine::threading::yield_task();
+    runtime.yield_task(cx);
     crate::game_init::kernel_abi::init_game_kernel(cx.kernel, cx.world.activity());
     let input = cx.kernel.input_runtime();
     while crate::time::counter_abi::get_time_counter() <= timeout
@@ -54,9 +55,12 @@ fn background_init_kernel(cx: &mut uqm_engine::battle::Cx<'_>, timeout: u32) {
     {
         input.update(cx);
         if uqm_engine::host::is_replay() {
-            uqm_engine::threading::pacing::linked::sleep_thread_until(timeout.saturating_add(1));
+            uqm_engine::threading::pacing::linked::sleep_thread_until(
+                input.input(),
+                timeout.saturating_add(1),
+            );
         } else {
-            uqm_engine::threading::yield_task();
+            runtime.yield_task(cx);
         };
     }
 }
