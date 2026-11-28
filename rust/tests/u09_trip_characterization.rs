@@ -54,6 +54,8 @@ struct DispatchObserver {
     before_confirmation: Option<SisState>,
     before_debit: Option<SisState>,
     snapshots: Vec<PlanetSideSnapshot>,
+    checkpoints: Vec<String>,
+    route: Vec<String>,
 }
 
 impl Observer for DispatchObserver {
@@ -76,6 +78,10 @@ impl Observer for DispatchObserver {
                 element = cx.elements().succ(id);
             }
             self.before_debit = Some(cx.world.data.flagship);
+            eprintln!(
+                "U09 PlanetSideBegin after input #{}: admitting trip",
+                self.inputs
+            );
             return Injected {
                 planet_side: Some(TripAdmission {
                     generation: GENERATION,
@@ -95,10 +101,6 @@ impl Observer for DispatchObserver {
         }
         if matches!(view, InputView::AfterUpdate(_)) {
             self.inputs += 1;
-            assert!(
-                self.inputs <= 16,
-                "landing menu route did not reach the trip"
-            );
             let key = match self.menu {
                 0 => {
                     // The outer exploration loop admits input before do_ip_flight
@@ -112,39 +114,76 @@ impl Observer for DispatchObserver {
                         cx.kernel.last_activity,
                         uqm_engine::world::activity::activity_flags::CHECK_LOAD
                     );
-                    cx.kernel.input_controls().clear_menu_state();
                     eprintln!(
                         "U09 initial resumed Mercury orbit frame: no active menu, neutral input"
                     );
-                    return Injected::default();
+                    None
                 }
-                1 => KEY_MENU_SELECT,
+                1 => Some(KEY_MENU_SELECT),
                 2 => {
                     self.scan_inputs += 1;
-                    if self.scan_inputs == 1 {
+                    Some(if self.scan_inputs == 1 {
                         KEY_MENU_RIGHT
                     } else {
                         KEY_MENU_SELECT
-                    }
+                    })
                 }
                 4 => {
                     self.before_confirmation = Some(cx.world.data.flagship);
-                    KEY_MENU_SELECT
+                    Some(KEY_MENU_SELECT)
                 }
-                other => panic!("unexpected input menu {other}"),
+                other => panic!("unexpected input menu {other}; route={:#?}", self.route),
             };
             // Admit menu input through the real runtime's retained controls,
             // after its native update and before its production frame callback.
             let mut state = uqm_engine::input::frames::InputState::default();
-            state.menu[key as usize] = 1;
+            let key_name = match key {
+                Some(KEY_MENU_SELECT) => "Select",
+                Some(KEY_MENU_RIGHT) => "Right",
+                None => "neutral",
+                _ => unreachable!(),
+            };
+            if let Some(key) = key {
+                state.menu[key as usize] = 1;
+            }
             let controls = cx.kernel.input_controls();
             controls.clear_menu_state();
-            controls.advance(Default::default(), state, uqm_engine::host::now_ticks());
+            // Both samples must carry the key: advance caches the first sample
+            // and computes its pulse, including when gestalt repeat is enabled.
+            controls.advance(state, state, uqm_engine::host::now_ticks());
+            let entry = format!(
+                "AfterUpdate #{} menu={} key={} current={:?} pulsed={:?} checkpoints={:?}",
+                self.inputs,
+                self.menu,
+                key_name,
+                controls.current().menu,
+                controls.pulsed().menu,
+                std::mem::take(&mut self.checkpoints),
+            );
+            eprintln!("U09 {entry}");
+            self.route.push(entry);
+            assert_eq!(controls.current().menu, state.menu, "admitted menu state");
+            assert_eq!(
+                controls.pulsed().menu,
+                state.menu,
+                "fresh admitted menu pulse"
+            );
+            assert!(
+                self.inputs <= 16,
+                "landing menu route did not reach the trip; route={:#?}",
+                self.route,
+            );
         }
         Injected::default()
     }
 
     fn checkpoint(&mut self, view: &CheckpointView<'_>) {
+        let checkpoint = match view {
+            CheckpointView::Solar(solar) => format!("Solar(present={})", solar.is_some()),
+            _ => format!("{view:?}"),
+        };
+        eprintln!("U09 checkpoint after input #{}: {checkpoint}", self.inputs);
+        self.checkpoints.push(checkpoint);
         match view {
             CheckpointView::PlanetMenu(menu) => self.menu = *menu,
             CheckpointView::PlanetSide(snapshot) => self.snapshots.push((*snapshot).clone()),
