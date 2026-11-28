@@ -70,7 +70,7 @@ fn generated_story_keys_cover_the_existing_table_without_changing_bits() {
         let expected = (1u32 << width) - 1;
         game.world.set_story_state(key, expected);
         assert_eq!(game.world.story_state(key), expected, "{name}");
-        assert_eq!(game.world.story.as_ref().unwrap().get(key) as u32, expected);
+        assert_eq!(game.world.story.as_ref().unwrap().get(key), expected);
     }
     assert!(StoryKey::from_name("NOT_A_STORY_KEY").is_none());
     assert!(StoryKey::from_name("").is_none());
