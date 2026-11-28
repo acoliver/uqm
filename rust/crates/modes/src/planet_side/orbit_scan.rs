@@ -46,22 +46,25 @@ pub(crate) fn synced_node_position(
 }
 
 mod production {
-    use super::super::generation::{ScanNodeId, ScanPersistence, ScanType, SurfaceGenerator};
+    use super::super::generation::{GenerationService, ScanNodeId, ScanPersistence, ScanType};
     use super::{initialize_element, Frame};
     use uqm_engine::battle::Cx;
 
     pub fn generate(
-        game: &std::cell::RefCell<Cx<'_>>,
-        generator: &mut dyn SurfaceGenerator,
+        game: &mut Cx<'_>,
+        io: &mut uqm_engine::observe::Io<'_>,
+        generator: &mut impl GenerationService,
         frames: &[Frame; 6],
         persistence: ScanPersistence,
     ) {
-        let misc = Frame::retain(game.borrow().kernel.misc_data_frame);
+        let misc = Frame::retain(game.kernel.misc_data_frame);
         if misc.is_absent() {
             return;
         }
         for scan in [ScanType::Biological, ScanType::Energy, ScanType::Mineral] {
-            let Ok(count) = generator.node_count(scan) else {
+            let Ok(count) =
+                generator.with_generator(game, io, |generator| generator.node_count(scan))
+            else {
                 continue;
             };
             for raw_node in (0..count).rev() {
@@ -71,18 +74,18 @@ mod production {
                 if persistence.is_retrieved(scan, node) {
                     continue;
                 }
-                let Ok(generated) = generator.generate(scan, node) else {
+                let Ok(generated) =
+                    generator.with_generator(game, io, |generator| generator.generate(scan, node))
+                else {
                     continue;
                 };
                 {
-                    let mut cx = game.borrow_mut();
+                    let cx = &mut *game;
                     let Some(element) = cx.alloc_element() else {
                         continue;
                     };
-                    if initialize_element(
-                        &mut cx, element, &misc, frames, scan, raw_node, generated,
-                    )
-                    .is_err()
+                    if initialize_element(cx, element, &misc, frames, scan, raw_node, generated)
+                        .is_err()
                     {
                         cx.dispose(element);
                     } else {
@@ -219,12 +222,13 @@ fn initialize_element(
 
 /// Populate the scan display list through the supplied generation service.
 pub fn generate_planet_side(
-    game: &std::cell::RefCell<uqm_engine::battle::Cx<'_>>,
-    generator: &mut dyn super::generation::SurfaceGenerator,
+    game: &mut uqm_engine::battle::Cx<'_>,
+    io: &mut uqm_engine::observe::Io<'_>,
+    generator: &mut impl super::generation::GenerationService,
     frames: &[Frame; 6],
     persistence: super::generation::ScanPersistence,
 ) {
-    production::generate(game, generator, frames, persistence);
+    production::generate(game, io, generator, frames, persistence);
 }
 
 pub(crate) fn sync_positions(

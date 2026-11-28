@@ -1,6 +1,5 @@
 //! Retained contact capabilities mutate the supplied campaign, without a published owner.
 #![forbid(unsafe_code)]
-use std::cell::RefCell;
 use uqm_engine::species::ship;
 use uqm_engine::{
     battle::{Battle, Cx},
@@ -59,16 +58,16 @@ fn with_pickup_site(
     run: impl FnOnce(&mut Site<'_, '_, '_>, &mut SolarSys<'_>),
 ) {
     let mut battle = Battle::new();
-    let owner = RefCell::new(Cx::new(
+    let mut owner = Cx::new(
         &mut battle,
         &mut game.world,
         &mut game.kernel,
         uqm_engine::math::random,
-    ));
+    );
     let mut observer = Unobserved;
-    let io = RefCell::new(Io {
+    let mut io = Io {
         observer: &mut observer,
-    });
+    };
     let mut system = SolarSys::new(
         &[],
         0,
@@ -76,8 +75,8 @@ fn with_pickup_site(
         uqm_engine::math::RandomContext::with_seed(123),
     );
     let mut host = Site::new(
-        &owner,
-        &io,
+        &mut owner,
+        &mut io,
         uqm_engine::StarId(0),
         index,
         false,
@@ -293,3 +292,7 @@ mod scenes;
 
 #[path = "planet_site_owner/pickup.rs"]
 mod pickup;
+#[path = "planet_site_owner/registered.rs"]
+mod registered;
+#[path = "planet_site_owner/story_pickup.rs"]
+mod story_pickup;

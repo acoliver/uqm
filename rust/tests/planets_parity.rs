@@ -557,7 +557,7 @@ fn invoke_generation<R>(
     solar: &mut SolarSystem,
     run: impl FnOnce(
         &mut uqm_engine::world::generation::SolarSys<'_>,
-        &mut dyn uqm_modes::planets::generate::SiteHost,
+        &mut uqm_modes::planets::solarsys::site::Site<'_, '_, '_>,
     ) -> R,
 ) -> R {
     {

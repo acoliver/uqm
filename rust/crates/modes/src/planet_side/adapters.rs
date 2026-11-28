@@ -3,7 +3,6 @@
 use super::runtime::{AdapterError, PlanetSideClock, PlanetSideInput, ShipStatusPort, Tick};
 use super::session::{ShipDelta, ShipStatus};
 use super::simulation::FrameInput;
-use std::cell::RefCell;
 use uqm_engine::battle::Cx;
 use uqm_engine::{input::InputControls, world::activity::ActivityControl};
 
@@ -82,51 +81,53 @@ impl PlanetSideClock for CffiPlanetSideClock {
     fn now(&self) -> Tick {
         Tick(self.0.now())
     }
-    fn sleep_until(&mut self, deadline: Tick) -> Result<(), AdapterError> {
+    fn sleep_until(
+        &mut self,
+        _io: &mut uqm_engine::observe::Io<'_>,
+        deadline: Tick,
+    ) -> Result<(), AdapterError> {
         self.0.sleep_until(deadline.0);
         Ok(())
     }
 }
 
 pub(super) fn publish_trip(
-    io: &RefCell<uqm_engine::observe::Io<'_>>,
+    io: &mut uqm_engine::observe::Io<'_>,
     trip: &super::telemetry::TripTelemetry,
 ) {
-    io.borrow_mut()
-        .observer
+    io.observer
         .checkpoint(&uqm_engine::observe::CheckpointView::PlanetSide(
             trip.snapshot(),
         ));
 }
 
 /// Publish copied values before the clock pumps native presentation callbacks.
-pub struct ObservedClock<'a, 'observer, K> {
+pub struct ObservedClock<K> {
     pub clock: K,
-    pub telemetry: std::rc::Rc<RefCell<super::telemetry::TripTelemetry>>,
-    pub io: &'a RefCell<uqm_engine::observe::Io<'observer>>,
+    pub telemetry: std::rc::Rc<std::cell::RefCell<super::telemetry::TripTelemetry>>,
 }
 
-impl<K: PlanetSideClock> PlanetSideClock for ObservedClock<'_, '_, K> {
+impl<K: PlanetSideClock> PlanetSideClock for ObservedClock<K> {
     fn now(&self) -> Tick {
         self.clock.now()
     }
 
-    fn sleep_until(&mut self, deadline: Tick) -> Result<(), AdapterError> {
-        publish_trip(self.io, &self.telemetry.borrow());
-        self.clock.sleep_until(deadline)
+    fn sleep_until(
+        &mut self,
+        io: &mut uqm_engine::observe::Io<'_>,
+        deadline: Tick,
+    ) -> Result<(), AdapterError> {
+        publish_trip(io, &self.telemetry.borrow());
+        self.clock.sleep_until(io, deadline)
     }
 }
 
 /// Production ship-state adapter over the current flagship status owner.
-pub struct CffiShipStatus<'a, 'game> {
-    pub game: &'a RefCell<Cx<'game>>,
-}
+pub struct CffiShipStatus;
 
-impl CffiShipStatus<'_, '_> {
-    /// Capture the ship values needed to initialize and settle one trip.
+impl CffiShipStatus {
     #[must_use]
-    pub fn snapshot(&self) -> ShipStatus {
-        let game = self.game.borrow();
+    pub fn snapshot(&self, game: &Cx<'_>) -> ShipStatus {
         let sis = &game.world.data.flagship;
         ShipStatus {
             crew_enlisted: sis.crew_enlisted,
@@ -137,22 +138,19 @@ impl CffiShipStatus<'_, '_> {
         }
     }
 
-    /// Return the current flagship mineral storage capacity.
     #[must_use]
-    pub fn storage_capacity(&self) -> u16 {
-        crate::ui::sis::capacity::storage_capacity(&self.game.borrow().world.data.flagship)
+    pub fn storage_capacity(&self, game: &Cx<'_>) -> u16 {
+        crate::ui::sis::capacity::storage_capacity(&game.world.data.flagship)
     }
 }
 
-impl ShipStatusPort for CffiShipStatus<'_, '_> {
-    fn apply(&mut self, delta: &ShipDelta) -> Result<(), AdapterError> {
+impl ShipStatusPort for CffiShipStatus {
+    fn apply(&mut self, game: &mut Cx<'_>, delta: &ShipDelta) -> Result<(), AdapterError> {
         if delta.crew != 0 {
-            let mut game = self.game.borrow_mut();
-            let Cx { kernel, world, .. } = &mut *game;
+            let Cx { kernel, world, .. } = game;
             crate::ui::sis::gauges::delta_sis_gauges(kernel, world, delta.crew, 0, 0);
         }
         {
-            let mut game = self.game.borrow_mut();
             let sis = &mut game.world.data.flagship;
             if delta.landers < 0 {
                 sis.num_landers = sis.num_landers.saturating_sub(delta.landers.unsigned_abs());
@@ -161,11 +159,9 @@ impl ShipStatusPort for CffiShipStatus<'_, '_> {
             }
         }
         if delta.landers != 0 {
-            let game = self.game.borrow();
             crate::ui::sis::gauges::draw_landers(game.kernel, game.world);
         }
         {
-            let mut game = self.game.borrow_mut();
             let sis = &mut game.world.data.flagship;
             for (current, added) in sis.element_amounts.iter_mut().zip(delta.element_amounts) {
                 *current = current.saturating_add(added);
@@ -174,7 +170,6 @@ impl ShipStatusPort for CffiShipStatus<'_, '_> {
             sis.total_bio_mass = sis.total_bio_mass.saturating_add(delta.biological_mass);
         }
         if delta.element_mass != 0 {
-            let game = self.game.borrow();
             crate::ui::sis::gauges::draw_storage_bays(game.kernel, game.world, false);
         }
         Ok(())
@@ -184,6 +179,7 @@ impl ShipStatusPort for CffiShipStatus<'_, '_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::RefCell;
 
     #[test]
     #[serial_test::serial]
@@ -226,14 +222,14 @@ mod tests {
             let untouched = uqm_engine::Game::new();
             let mut battle = uqm_engine::battle::Battle::new();
             {
-                let game = RefCell::new(Cx::new(
+                let mut game = Cx::new(
                     &mut battle,
                     &mut owners.world,
                     &mut owners.kernel,
                     uqm_engine::math::random,
-                ));
-                let mut ship = CffiShipStatus { game: &game };
-                assert_eq!(ship.storage_capacity(), 500);
+                );
+                let mut ship = CffiShipStatus;
+                assert_eq!(ship.storage_capacity(&game), 500);
                 let mut delta = ShipDelta {
                     crew: -3,
                     landers: -1,
@@ -242,8 +238,8 @@ mod tests {
                     ..Default::default()
                 };
                 delta.element_amounts[2] = 25;
-                ship.apply(&delta).unwrap();
-                let status = ship.snapshot();
+                ship.apply(&mut game, &delta).unwrap();
+                let status = ship.snapshot(&game);
                 assert_eq!(
                     (
                         status.crew_enlisted,
@@ -288,7 +284,11 @@ mod tests {
             fn now(&self) -> Tick {
                 Tick(17)
             }
-            fn sleep_until(&mut self, deadline: Tick) -> Result<(), AdapterError> {
+            fn sleep_until(
+                &mut self,
+                _io: &mut uqm_engine::observe::Io<'_>,
+                deadline: Tick,
+            ) -> Result<(), AdapterError> {
                 assert_eq!(deadline, Tick(41));
                 let copied = self.0.borrow();
                 assert_eq!(copied.len(), 1);
@@ -299,18 +299,17 @@ mod tests {
         }
         let copies = Rc::new(RefCell::new(Vec::new()));
         let mut observer = Recording(copies.clone());
-        let io = RefCell::new(Io {
+        let io = &mut Io {
             observer: &mut observer,
-        });
+        };
         let trip = super::super::telemetry::tests::trip();
         trip.borrow_mut().mineral_pickup();
         let mut clock = ObservedClock {
             clock: Pump(copies.clone()),
             telemetry: trip.clone(),
-            io: &io,
         };
         assert_eq!(clock.now(), Tick(17));
-        clock.sleep_until(Tick(41)).unwrap();
+        clock.sleep_until(io, Tick(41)).unwrap();
         trip.borrow_mut().mineral_pickup();
         assert_eq!(copies.borrow()[0].observation.mineral_pickups, 1);
     }
@@ -328,6 +327,10 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn clock_uses_the_actual_counter_and_pumps_an_elapsed_deadline() {
+        let mut observer = uqm_engine::observe::Unobserved;
+        let io = &mut uqm_engine::observe::Io {
+            observer: &mut observer,
+        };
         let mut game = uqm_engine::Game::new();
         let display =
             uqm_engine::test_support::campaign_display::CampaignDisplay::install(&mut game)
@@ -338,10 +341,10 @@ mod tests {
             CffiPlanetSideClock(uqm_engine::threading::pacing::GameThreadPacer::new(context));
         let before = uqm_engine::time::counter_abi::get_time_counter();
         assert!(clock.now().0 >= before);
-        clock.sleep_until(Tick(before)).unwrap();
+        clock.sleep_until(io, Tick(before)).unwrap();
         assert!(clock.now().0 >= before);
         let deadline = Tick(clock.now().0.wrapping_add(2));
-        clock.sleep_until(deadline).unwrap();
+        clock.sleep_until(io, deadline).unwrap();
         assert!(clock.now().0.wrapping_sub(deadline.0) < u32::MAX / 2);
         assert_ne!(clock.now(), Tick(0));
         drop(clock);
@@ -354,32 +357,32 @@ mod tests {
         owners.world.data.flagship.module_slots[7] =
             crate::starbase::sis_modules::ModuleType::StorageBay as u8;
         let mut battle = uqm_engine::battle::Battle::new();
-        let game = RefCell::new(Cx::new(
+        let game = Cx::new(
             &mut battle,
             &mut owners.world,
             &mut owners.kernel,
             uqm_engine::math::random,
-        ));
-        let ship = CffiShipStatus { game: &game };
-        assert_eq!(ship.storage_capacity(), 500);
-        game.borrow_mut().world.data.flagship.module_slots[8] =
+        );
+        let ship = CffiShipStatus;
+        assert_eq!(ship.storage_capacity(&game), 500);
+        game.world.data.flagship.module_slots[8] =
             crate::starbase::sis_modules::ModuleType::StorageBay as u8;
-        assert_eq!(ship.storage_capacity(), 1000);
+        assert_eq!(ship.storage_capacity(&game), 1000);
     }
 
     #[test]
     fn non_linked_ship_snapshot_is_neutral() {
         let mut owners = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let game = RefCell::new(Cx::new(
+        let mut game = Cx::new(
             &mut battle,
             &mut owners.world,
             &mut owners.kernel,
             uqm_engine::math::random,
-        ));
-        let mut ship = CffiShipStatus { game: &game };
+        );
+        let mut ship = CffiShipStatus;
         assert_eq!(
-            ship.snapshot(),
+            ship.snapshot(&game),
             ShipStatus {
                 crew_enlisted: 0,
                 landers: 0,
@@ -388,8 +391,8 @@ mod tests {
                 total_bio_mass: 0,
             }
         );
-        assert_eq!(ship.storage_capacity(), 0);
-        assert_eq!(ship.apply(&ShipDelta::default()), Ok(()));
+        assert_eq!(ship.storage_capacity(&game), 0);
+        assert_eq!(ship.apply(&mut game, &ShipDelta::default()), Ok(()));
     }
 
     #[test]

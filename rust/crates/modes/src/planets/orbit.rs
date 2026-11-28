@@ -222,8 +222,8 @@ pub(crate) mod live {
     /// Interactive loads require initialized retained graphics.
     /// The supplied system must retain disjoint records and RNG; callbacks may
     /// access them only between its bounded record borrows.
-    pub fn load_planet(
-        game: &std::cell::RefCell<uqm_engine::battle::Cx<'_>>,
+    pub fn load_planet<'game>(
+        game: &mut uqm_engine::battle::Cx<'game>,
         system: &mut uqm_engine::world::generation::SolarSys<'_>,
         body: uqm_engine::world::generation::Body,
         in_orbit: bool,
@@ -233,21 +233,22 @@ pub(crate) mod live {
             Option<uqm_engine::graphics::drawable::ContextFrame>,
         ),
         populate: impl FnOnce(
+            &mut uqm_engine::battle::Cx<'game>,
             &mut uqm_engine::world::generation::SolarSys<'_>,
             crate::planets::report::typography::ReportContext,
         ),
     ) -> Option<OrbitPresentation> {
         let (reports, background) = resources;
         #[cfg(feature = "debug-process")]
-        if !game.borrow().kernel.diagnostics.interactive() {
+        if !game.kernel.diagnostics.interactive() {
             return None;
         }
-        let width = game.borrow().screen_dimensions().0 as i16 - 78;
-        let presentation = OrbitPresentation::new(game.borrow().kernel, width, reports, background);
+        let width = game.screen_dimensions().0 as i16 - 78;
+        let presentation = OrbitPresentation::new(game.kernel, width, reports, background);
         let context = presentation.context();
         let sphere = presentation.sphere();
         let (animation, last_activity, pulsing_shield) = {
-            let game = game.borrow();
+            let game = &*game;
             (
                 game.kernel.planet_animation.clone(),
                 game.kernel.last_activity,
@@ -257,7 +258,7 @@ pub(crate) mod live {
         let wait = last_activity & CHECK_LOAD == 0;
         assert!(in_orbit);
         if wait {
-            draw_display(&mut game.borrow_mut(), &context, presentation.scan(), WAIT);
+            draw_display(game, &context, presentation.scan(), WAIT);
         }
         let planet_type = {
             crate::ui::settings::stop_music();
@@ -268,7 +269,7 @@ pub(crate) mod live {
                     &animation,
                     pulsing_shield,
                     crate::planets::plangen::live::SurfaceInputs {
-                        content: &game.borrow().kernel.content(),
+                        content: &game.kernel.content(),
                         rng: data.rng,
                         planet: data.world,
                         info: &data.info.planet_info,
@@ -282,13 +283,13 @@ pub(crate) mod live {
             });
             system.body_data_index(body) & !0x80
         };
-        populate(system, presentation.scan().report_context());
-        play_planet_music(&game.borrow(), planet_type);
+        populate(game, system, presentation.scan().report_context());
+        play_planet_music(game, planet_type);
         if wait {
             zoom_in_planet_sphere(&context, &sphere);
         };
         draw_display(
-            &mut game.borrow_mut(),
+            game,
             &context,
             presentation.scan(),
             if wait { UPDATE } else { FULL },
@@ -372,14 +373,15 @@ pub(crate) mod live {
                 }
             }
             1 => {
-                let old = runtime.input().replace_callback(None);
+                let callback =
+                    crate::planets::callback_scope::CallbackScope::suspend(runtime.input());
                 let dimensions = cx.screen_dimensions();
                 crate::ui::sis::repair_sis_border(cx.kernel, dimensions);
                 let autopilot = star_map(cx, io);
                 if cx.world.activity() & CHECK_ABORT != 0 {
                     return 0;
                 }
-                runtime.input().replace_callback(old);
+                drop(callback);
                 if autopilot == 0 {
                     draw_display(cx, planet, scan, FULL);
                 } else {
@@ -435,7 +437,8 @@ pub(crate) mod live {
         crate::ui::menu::draw_menu_state(cx.kernel, cx.world, dimensions, 0, 0);
         crate::ui::sis::set_menu_flash(cx.kernel, dimensions, false);
         input.set_menu_sounds(15, 16);
-        let old = runtime.input().replace_callback(Some(hook));
+        let callback =
+            crate::planets::callback_scope::CallbackScope::install(runtime.input(), hook);
         io.observer.checkpoint(&CheckpointView::PlanetMenu(1));
         solar.run_input(cx, io, true, |cx, io, solar| {
             do_orbit(
@@ -449,7 +452,7 @@ pub(crate) mod live {
             ) != 0
         });
         io.observer.checkpoint(&CheckpointView::PlanetMenu(0));
-        runtime.input().replace_callback(old);
+        drop(callback);
         crate::ui::sis::clear_flash(cx.kernel);
         crate::ui::menu::draw_menu_state(cx.kernel, cx.world, dimensions, 1, -6);
     }
@@ -474,12 +477,12 @@ mod tests {
         let mut game = uqm_engine::Game::new();
         let _quiet = game.kernel.diagnostics.suppress_interaction();
         let mut battle = uqm_engine::battle::Battle::new();
-        let cx = std::cell::RefCell::new(uqm_engine::battle::Cx::new(
+        let mut cx = uqm_engine::battle::Cx::new(
             &mut battle,
             &mut game.world,
             &mut game.kernel,
             uqm_engine::math::random,
-        ));
+        );
         let mut system = uqm_engine::world::generation::SolarSys::new(
             &crate::planets::tables::PLANET_ARRAY,
             0,
@@ -487,13 +490,13 @@ mod tests {
             uqm_engine::math::RandomContext::with_seed(12345),
         );
         assert!(super::live::load_planet(
-            &cx,
+            &mut cx,
             &mut system,
             uqm_engine::world::generation::Body::Planet(0),
             false,
             None,
             (Default::default(), None),
-            |_, _| panic!("noninteractive orbit load must not generate nodes"),
+            |_, _, _| panic!("noninteractive orbit load must not generate nodes"),
         )
         .is_none());
     }

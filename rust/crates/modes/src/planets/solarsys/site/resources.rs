@@ -88,7 +88,7 @@ impl andro::AndrosynthSite for Site<'_, '_, '_> {
 
 impl crate::planets::generate::host::PlanetSite for Site<'_, '_, '_> {
     fn rainbow_ordinal(&self) -> u8 {
-        let before: Vec<_> = self.game.borrow().world.catalog()[..self.star.0]
+        let before: Vec<_> = self.game.world.catalog()[..self.star.0]
             .iter()
             .map(|star| star.index)
             .collect();
@@ -119,6 +119,10 @@ impl<'a, 'game, 'observer> Site<'a, 'game, 'observer> {
         body: Body,
         surface: Option<CapturedSurface>,
     ) {
+        #[cfg(test)]
+        if let Some(record) = self.on_surface_load.as_mut() {
+            record(body);
+        }
         assert!(
             self.presentation.is_none(),
             "orbit presentation loaded twice"
@@ -126,6 +130,8 @@ impl<'a, 'game, 'observer> Site<'a, 'game, 'observer> {
         let in_orbit = self.in_orbit;
         let definition = surface.and_then(CapturedSurface::into_drawable);
         let reports = self.report_resources.clone();
+        let star = self.star;
+        let io = &mut *self.io;
         self.presentation = load_planet(
             self.game,
             system,
@@ -133,20 +139,10 @@ impl<'a, 'game, 'observer> Site<'a, 'game, 'observer> {
             in_orbit,
             definition,
             (reports, self.background.clone()),
-            |system, report_context| {
+            |game, system, report_context| {
                 use uqm_engine::battle::views::FrameSelection;
-                let unscaled = self
-                    .game
-                    .borrow()
-                    .kernel
-                    .configuration
-                    .preferences()
-                    .melee_scale
-                    == 0;
-                crate::battle::process_native::init_display_list(
-                    &mut self.game.borrow_mut(),
-                    unscaled,
-                );
+                let unscaled = game.kernel.configuration.preferences().melee_scale == 0;
+                crate::battle::process_native::init_display_list(game, unscaled);
                 let persistence = crate::planet_side::generation::ScanPersistence::from_masks(
                     system.info.planet_info.scan_retrieve_mask,
                 );
@@ -162,15 +158,14 @@ impl<'a, 'game, 'observer> Site<'a, 'game, 'observer> {
                 });
                 let mut generator =
                     crate::planet_side::generation_adapter::CffiSurfaceGenerator::for_orbit_scan(
-                        self.game,
-                        self.io,
                         system,
-                        self.star,
+                        star,
                         body,
                         Some(report_context),
                     );
                 crate::planet_side::orbit_scan::generate_planet_side(
-                    self.game,
+                    game,
+                    io,
                     &mut generator,
                     &frames,
                     persistence,
@@ -180,12 +175,14 @@ impl<'a, 'game, 'observer> Site<'a, 'game, 'observer> {
     }
 
     pub(super) fn discovery_report<'slot>(
-        &self,
+        &'slot mut self,
         slot: &'slot mut uqm_engine::world::generation::ReportSlot,
     ) -> crate::planet_side::report_adapter::DiscoveryReport<
         'slot,
         'observer,
-        impl FnMut(&uqm_engine::strings::owned_table::TextEntry) + 'a + use<'a, 'game, 'observer>,
+        impl FnMut(&uqm_engine::strings::owned_table::TextEntry, &mut Io<'observer>)
+            + 'slot
+            + use<'a, 'game, 'observer, 'slot>,
     >
     where
         'a: 'slot,
@@ -200,28 +197,21 @@ impl<'a, 'game, 'observer> Site<'a, 'game, 'observer> {
                     .as_ref()
                     .map(|presentation| presentation.scan().context())
             });
-        let game = self.game;
-        let io = self.io;
-        crate::planet_side::report_adapter::DiscoveryReport::new(slot, io, move |text| {
+        let game = &mut *self.game;
+        let io = &mut *self.io;
+        crate::planet_side::report_adapter::DiscoveryReport::new(slot, io, move |text, io| {
             let typography = resources
                 .snapshot()
                 .unwrap_or_else(|| panic!("discovery report typography is not loaded"));
             #[cfg(feature = "debug-process")]
-            if !game.borrow().kernel.diagnostics.interactive() {
+            if !game.kernel.diagnostics.interactive() {
                 return;
             }
-            let junk = crate::planets::solarsys::resources::retained(game.borrow().kernel)
+            let junk = crate::planets::solarsys::resources::retained(game.kernel)
                 .junk
                 .lease()
                 .context_frame(0);
-            discovery_report(
-                &mut game.borrow_mut(),
-                &mut io.borrow_mut(),
-                text,
-                scan_context.as_ref(),
-                &typography,
-                junk,
-            );
+            discovery_report(game, io, text, scan_context.as_ref(), &typography, junk);
         })
     }
 }
@@ -237,17 +227,16 @@ impl crate::planets::generate::host::ReportSite for Site<'_, '_, '_> {
 
 impl crate::planets::generate::sol::orbital::Orbital for Site<'_, '_, '_> {
     fn set_encounter_group(&mut self, value: u8) {
-        self.game.borrow_mut().world.encounter_group = value;
+        self.game.world.encounter_group = value;
     }
     fn current_activity(&self) -> u16 {
-        self.game.borrow().world.activity()
+        self.game.world.activity()
     }
     fn set_current_activity(&mut self, value: u16) {
-        self.game.borrow_mut().world.set_activity(value);
+        self.game.world.set_activity(value);
     }
     fn set_global_flags_and_data(&mut self, value: u8) {
         self.game
-            .borrow_mut()
             .world
             .set_flag(StoryKey::GLOBAL_FLAGS_AND_DATA, u32::from(value));
     }
@@ -274,14 +263,12 @@ impl crate::planets::generate::sol::Pickup for Site<'_, '_, '_> {
 
 impl PlanetNames for Site<'_, '_, '_> {
     fn set_planet_name(&mut self, index: u16) {
-        let mut game = self.game.borrow_mut();
-        let game = &mut *game;
+        let game = &mut *self.game;
         let text = game.kernel.game_text(usize::from(index));
         game.world.set_planet_name(text);
     }
     fn set_battle_planet(&mut self, value: u8) {
         self.game
-            .borrow_mut()
             .world
             .set_flag(StoryKey::BATTLE_PLANET, u32::from(value));
     }

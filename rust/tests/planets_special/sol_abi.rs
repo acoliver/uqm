@@ -6,8 +6,8 @@ use uqm_engine::test_support::native_probe;
 use uqm_modes::battle::gendef::SOL_DEFINED;
 use uqm_modes::planets::c_api;
 use uqm_modes::planets::generate::consts::{MAP_HEIGHT, MAP_WIDTH};
-use uqm_modes::planets::generate::sol::Generator as GENERATE_SOL_FUNCTIONS;
-use uqm_modes::planets::generate::{generator, SystemGenerator};
+use uqm_modes::planets::generate::generator;
+use uqm_modes::planets::generate::Generator::Sol as GENERATE_SOL_FUNCTIONS;
 
 pub fn check() {
     let table = generator(SOL_DEFINED);
@@ -181,34 +181,17 @@ fn check_drawable_ownership(h: &mut Harness) {
     let quiet = crate::battle_context::with(|cx| cx.kernel.diagnostics.suppress_interaction());
     {
         crate::battle_context::with(|cx| {
-            let mut observer = uqm_engine::observe::Unobserved;
-            let game = std::cell::RefCell::new(cx.reborrow());
-            let io = std::cell::RefCell::new(uqm_engine::observe::Io {
-                observer: &mut observer,
-            });
             let definition = CapturedSurface::pixmap(map_width / 2, map_height / 2, 2);
-            let mut pickup = uqm_modes::planet_side::special_effects::PickupContext::NoLander;
-            let mut site = uqm_modes::planets::solarsys::site::Site::new(
-                &game,
-                &io,
-                h.state.star(),
-                h.state.sys.star_index(),
-                h.state.in_orbit(),
-                &mut pickup,
-                None,
-            );
-            site.invoke(&mut h.state.sys, |_, system, _| {
-                assert!(c_api::load_planet(
-                    &game,
-                    system,
-                    uqm_engine::world::generation::Body::Planet(0),
-                    false,
-                    definition.into_drawable(),
-                    (Default::default(), None),
-                    |_, _| panic!("noninteractive orbit load must not populate scan nodes"),
-                )
-                .is_none());
-            });
+            assert!(c_api::load_planet(
+                cx,
+                &mut h.state.sys,
+                uqm_engine::world::generation::Body::Planet(0),
+                false,
+                definition.into_drawable(),
+                (Default::default(), None),
+                |_, _, _| panic!("noninteractive orbit load must not populate scan nodes"),
+            )
+            .is_none());
         });
     }
     drop(quiet);

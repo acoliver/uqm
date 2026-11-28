@@ -1,5 +1,4 @@
 #![forbid(unsafe_code)]
-use std::cell::RefCell;
 use uqm_engine::{
     battle::{Battle, Cx},
     observe::{Io, Unobserved},
@@ -11,20 +10,20 @@ use uqm_modes::planets::solarsys::site::Site;
 
 fn with_host(game: &mut Game, run: impl FnOnce(&mut Site<'_, '_, '_>)) {
     let mut battle = Battle::new();
-    let owner = RefCell::new(Cx::new(
+    let mut owner = Cx::new(
         &mut battle,
         &mut game.world,
         &mut game.kernel,
         uqm_engine::math::random,
-    ));
+    );
     let mut observer = Unobserved;
-    let io = RefCell::new(Io {
+    let mut io = Io {
         observer: &mut observer,
-    });
+    };
     let mut pickup = uqm_modes::planet_side::special_effects::PickupContext::NoLander;
     let mut host = Site::new(
-        &owner,
-        &io,
+        &mut owner,
+        &mut io,
         uqm_engine::StarId(0),
         0,
         false,

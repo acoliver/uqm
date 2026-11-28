@@ -119,23 +119,24 @@ pub struct SurfaceDrawing<'a> {
 
 /// Concrete graphics adapter. It renders the Rust world in insertion order and
 /// draws the lander at the center of the orbit viewport.
-pub struct CffiPlanetSideGraphics<'a, 'game> {
+pub struct CffiPlanetSideGraphics<'a> {
     pub drawing: SurfaceDrawing<'a>,
-    pub game: &'a std::cell::RefCell<uqm_engine::battle::Cx<'game>>,
     pub surface: SharedSurface,
     pub assets: &'a PlanetSideAssets,
-    pub last_scan_position: Option<super::model::SurfacePoint>,
 }
 
-impl PlanetSideGraphics for CffiPlanetSideGraphics<'_, '_> {
-    fn render(&mut self, snapshot: &RenderSnapshot) -> Result<(), AdapterError> {
+impl PlanetSideGraphics for CffiPlanetSideGraphics<'_> {
+    fn render(
+        &mut self,
+        cx: &mut uqm_engine::battle::Cx<'_>,
+        snapshot: &RenderSnapshot,
+    ) -> Result<(), AdapterError> {
         (self.drawing.refresh)(
             self.drawing.scan,
-            &mut self.game.borrow_mut(),
+            cx,
             &self.surface.borrow(),
             snapshot.lander.position,
         );
-        self.last_scan_position = Some(snapshot.lander.position);
         let topography = self
             .drawing
             .scan

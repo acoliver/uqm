@@ -2,9 +2,7 @@
 
 use super::*;
 use crate::planet_side::creatures::CREATURE_COUNT;
-use crate::planets::generate::{
-    sam::SA_MATRA, special::HIERARCHY_STARBASE, SiteHost, SystemGenerator,
-};
+use crate::planets::generate::{sam::SA_MATRA, special::HIERARCHY_STARBASE, Generator};
 use uqm_engine::world::NUM_SOLAR_SYSTEMS;
 use uqm_engine::{
     observe::CheckpointView,
@@ -23,7 +21,11 @@ pub trait Generation {
         cx: &mut Cx<'_>,
         io: &mut Io<'_>,
         solar: &mut SolarSystem,
-        run: impl FnOnce(&dyn SystemGenerator, &mut SolarSys<'_>, &mut dyn SiteHost) -> R,
+        run: impl FnOnce(
+            &Generator,
+            &mut SolarSys<'_>,
+            &mut crate::planets::solarsys::site::Site<'_, '_, '_>,
+        ) -> R,
     ) -> R;
 }
 

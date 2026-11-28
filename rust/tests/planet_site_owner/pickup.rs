@@ -115,20 +115,18 @@ fn production_provider_threads_pickup_effects_and_only_persists_accepted_nodes()
     ));
     game.world.current_star = Some(uqm_engine::StarId(0));
     let mut battle = Battle::new();
-    let owner = RefCell::new(Cx::new(
+    let mut owner = Cx::new(
         &mut battle,
         &mut game.world,
         &mut game.kernel,
         uqm_engine::math::random,
-    ));
-    let mut observer = Unobserved;
-    let io = RefCell::new(Io {
-        observer: &mut observer,
-    });
-    let mut solar = uqm_modes::planets::solar_system::SolarSystem::new(
-        owner.borrow().world,
-        uqm_engine::StarId(82),
     );
+    let mut observer = Unobserved;
+    let mut io = Io {
+        observer: &mut observer,
+    };
+    let mut solar =
+        uqm_modes::planets::solar_system::SolarSystem::new(owner.world, uqm_engine::StarId(82));
     solar.sys.sun.num_planets = 9;
     solar.sys.planets[2].num_planets = 2;
     let scan = uqm_engine::graphics::context::LoadedContext::create(c"pickup-provider-test");
@@ -141,40 +139,41 @@ fn production_provider_threads_pickup_effects_and_only_persists_accepted_nodes()
         solar.enter_inner(target.planet() as u8);
         solar.enter_orbit(target);
         let mut provider = CffiSurfaceGenerator::for_planet_side(
-            &owner,
-            &io,
             &mut solar,
             uqm_modes::planets::report::typography::ReportContext {
                 context: scan.lease(),
                 resources: Default::default(),
             },
         );
-        assert_eq!(provider.node_count(ScanType::Energy), Ok(1));
-        assert_eq!(
-            provider
-                .generate(ScanType::Energy, ScanNodeId::new(0).unwrap())
-                .unwrap()
-                .kind,
-            uqm_modes::planet_side::generation::GeneratedNodeKind::Energy
-        );
-        let mut pickup = PickupContext::lander(crew);
-        assert_eq!(
-            provider.pickup(ScanType::Energy, ScanNodeId::new(0).unwrap(), &mut pickup),
-            Ok(!pluto)
-        );
-        assert_eq!(
-            pickup.effects(),
-            SpecialPickupEffects {
-                crew_killed: if pluto { crew.min(8) } else { 0 },
-                takeoff_requested: !pluto || crew > 8
-            }
-        );
+        {
+            let mut provider = provider.lend(&mut owner, &mut io);
+            assert_eq!(provider.node_count(ScanType::Energy), Ok(1));
+            assert_eq!(
+                provider
+                    .generate(ScanType::Energy, ScanNodeId::new(0).unwrap())
+                    .unwrap()
+                    .kind,
+                uqm_modes::planet_side::generation::GeneratedNodeKind::Energy
+            );
+            let mut pickup = PickupContext::lander(crew);
+            assert_eq!(
+                provider.pickup(ScanType::Energy, ScanNodeId::new(0).unwrap(), &mut pickup),
+                Ok(uqm_modes::planet_side::generation::PickupDisposition::from_retrieved(!pluto))
+            );
+            assert_eq!(
+                pickup.effects(),
+                SpecialPickupEffects {
+                    crew_killed: if pluto { crew.min(8) } else { 0 },
+                    takeoff_requested: !pluto || crew > 8
+                }
+            );
+        }
         assert_eq!(
             solar.sys.info.planet_info.scan_retrieve_mask[1],
             u32::from(!pluto)
         );
         assert_eq!(
-            owner.borrow().world.flag(StoryKey::PLANETARY_CHANGE),
+            owner.world.flag(StoryKey::PLANETARY_CHANGE),
             u32::from(!pluto)
         );
     }
@@ -249,20 +248,17 @@ fn production_site_presents_and_consumes_an_empty_report_with_supplied_owners() 
     ));
     {
         let mut battle = Battle::new();
-        let owner = RefCell::new(Cx::new(
-            &mut battle,
-            &mut game.world,
-            &mut game.kernel,
-            || 0,
-        ));
+        let owner = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || 0);
         let mut observer = Unobserved;
-        let io = RefCell::new(Io {
+        let mut io = Io {
             observer: &mut observer,
-        });
+        };
         let mut pickup = PickupContext::NoLander;
+        let mut game_loan = owner;
+        let observe = &mut io;
         let mut host = Site::new(
-            &owner,
-            &io,
+            &mut game_loan,
+            observe,
             uqm_engine::StarId(0),
             SOL_DEFINED,
             true,

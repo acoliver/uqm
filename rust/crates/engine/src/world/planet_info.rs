@@ -134,6 +134,13 @@ impl<'a> PlanetInfoManager<'a> {
         planet_num_moons: &[u8],
     ) -> Result<(), StateFileError> {
         validate_target(planet_index, moon_index, planet_num_moons)?;
+        let table_end = star_index
+            .checked_add(1)
+            .and_then(|stars| stars.checked_mul(OFFSET_SIZE))
+            .ok_or(StateFileError::ReadOutOfBounds)?;
+        if table_end > self.state_manager.contents(STARINFO_FILE).len() {
+            return Err(StateFileError::ReadOutOfBounds);
+        }
 
         self.state_manager
             .with_open_file(STARINFO_FILE, FileMode::ReadWrite, |file| {

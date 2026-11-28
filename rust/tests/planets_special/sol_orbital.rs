@@ -112,5 +112,3 @@ pub fn check(c: &mut Harness, table: &[PlanetFrame]) {
     );
     println!("Sol orbital: 3168 complete SYSTEM_INFO/RNG records: Rust ABI == immutable C fixture == Rust core; LoadPlanet exits via existing DEBUG traversal seam");
 }
-
-use uqm_modes::planets::generate::SystemGenerator;

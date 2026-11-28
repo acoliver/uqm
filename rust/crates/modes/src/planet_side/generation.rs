@@ -143,7 +143,28 @@ impl GeneratedNode {
     }
 }
 
-/// Special-system generation and pickup hooks selected by the system generator.
+/// Retrieval is independent of ordered story effects and a requested takeoff.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PickupDisposition {
+    Retain,
+    Retrieve,
+}
+
+impl PickupDisposition {
+    pub fn from_retrieved(retrieved: bool) -> Self {
+        if retrieved {
+            Self::Retrieve
+        } else {
+            Self::Retain
+        }
+    }
+
+    pub fn is_retrieved(self) -> bool {
+        self == Self::Retrieve
+    }
+}
+
+/// Selected-system node generation and retrieval effects.
 pub trait SurfaceGenerator {
     fn node_count(&mut self, scan: ScanType) -> Result<u8, AdapterError>;
     fn generate(&mut self, scan: ScanType, node: ScanNodeId)
@@ -153,13 +174,34 @@ pub trait SurfaceGenerator {
         scan: ScanType,
         node: ScanNodeId,
         _effects: &mut crate::planet_side::special_effects::PickupContext,
-    ) -> Result<bool, AdapterError>;
+    ) -> Result<PickupDisposition, AdapterError>;
     fn can_node(
         &mut self,
         node: ScanNodeId,
         position: SurfacePoint,
         value: u16,
     ) -> Result<(), AdapterError>;
+}
+
+/// Lend the campaign and observer only while a selected-site operation runs.
+pub trait GenerationService {
+    fn with_generator<T>(
+        &mut self,
+        cx: &mut uqm_engine::battle::Cx<'_>,
+        io: &mut uqm_engine::observe::Io<'_>,
+        run: impl FnOnce(&mut dyn SurfaceGenerator) -> T,
+    ) -> T;
+}
+
+impl<G: SurfaceGenerator> GenerationService for G {
+    fn with_generator<T>(
+        &mut self,
+        _cx: &mut uqm_engine::battle::Cx<'_>,
+        _io: &mut uqm_engine::observe::Io<'_>,
+        run: impl FnOnce(&mut dyn SurfaceGenerator) -> T,
+    ) -> T {
+        run(self)
+    }
 }
 
 /// Mapping retained alongside runtime entities for deterministic persistence.
@@ -180,7 +222,7 @@ pub enum GenerationError {
 /// Populate active entities in C parity order: biological, energy, mineral,
 /// with each category's node indices descending.
 pub fn populate_surface(
-    generator: &mut impl SurfaceGenerator,
+    generator: &mut (impl SurfaceGenerator + ?Sized),
     persistence: ScanPersistence,
     world: &mut SurfaceWorld,
 ) -> Result<Vec<GeneratedEntity>, AdapterError> {
@@ -242,12 +284,15 @@ pub fn populate_surface(
 
 /// Invoke special pickup behavior and persist the scan bit only when accepted.
 pub fn persist_pickup(
-    generator: &mut impl SurfaceGenerator,
+    generator: &mut (impl SurfaceGenerator + ?Sized),
     persistence: &mut ScanPersistence,
     generated: GeneratedEntity,
     effects: &mut super::special_effects::PickupContext,
 ) -> Result<bool, AdapterError> {
-    if generator.pickup(generated.scan, generated.node, effects)? {
+    if generator
+        .pickup(generated.scan, generated.node, effects)?
+        .is_retrieved()
+    {
         persistence.mark_retrieved(generated.scan, generated.node);
         Ok(true)
     } else {
@@ -312,9 +357,9 @@ mod tests {
             scan: ScanType,
             node: ScanNodeId,
             _effects: &mut crate::planet_side::special_effects::PickupContext,
-        ) -> Result<bool, AdapterError> {
+        ) -> Result<PickupDisposition, AdapterError> {
             self.calls.push((scan, node.get()));
-            Ok(self.pickup_result)
+            Ok(PickupDisposition::from_retrieved(self.pickup_result))
         }
     }
 
@@ -438,8 +483,8 @@ mod tests {
             _scan: ScanType,
             _node: ScanNodeId,
             _effects: &mut crate::planet_side::special_effects::PickupContext,
-        ) -> Result<bool, AdapterError> {
-            Ok(true)
+        ) -> Result<PickupDisposition, AdapterError> {
+            Ok(PickupDisposition::Retrieve)
         }
     }
 

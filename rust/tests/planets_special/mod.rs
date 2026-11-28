@@ -4,28 +4,28 @@
 //! inputs and must leave the descriptions, node outputs and `SysGenRNG`
 //! position captured from the C originals in the checked-in fixture.
 
-use uqm_modes::planets::generate::andro::Generator as generateAndrosynthFunctions;
-use uqm_modes::planets::generate::burv::Generator as generateBurvixeseFunctions;
-use uqm_modes::planets::generate::chmmr::Generator as generateChmmrFunctions;
-use uqm_modes::planets::generate::colony::Generator as generateColonyFunctions;
-use uqm_modes::planets::generate::dru::Generator as generateDruugeFunctions;
-use uqm_modes::planets::generate::ilw::Generator as generateIlwrathFunctions;
-use uqm_modes::planets::generate::myc::Generator as generateMyconFunctions;
-use uqm_modes::planets::generate::orz::Generator as generateOrzFunctions;
-use uqm_modes::planets::generate::pet::Generator as generateTalkingPetFunctions;
-use uqm_modes::planets::generate::pku::Generator as generatePkunkFunctions;
-use uqm_modes::planets::generate::rainbow::Generator as generateRainbowWorldFunctions;
-use uqm_modes::planets::generate::shof::Generator as generateShofixtiFunctions;
-use uqm_modes::planets::generate::slylandro::Generator as generateSlylandroFunctions;
-use uqm_modes::planets::generate::sup::Generator as generateSupoxFunctions;
-use uqm_modes::planets::generate::syreen::Generator as generateSyreenFunctions;
-use uqm_modes::planets::generate::thrad::Generator as generateThraddashFunctions;
-use uqm_modes::planets::generate::trap::Generator as generateTrapFunctions;
-use uqm_modes::planets::generate::utw::Generator as generateUtwigFunctions;
-use uqm_modes::planets::generate::vault::Generator as generateVaultFunctions;
-use uqm_modes::planets::generate::wreck::Generator as generateWreckFunctions;
-use uqm_modes::planets::generate::yehat::Generator as generateYehatFunctions;
-use uqm_modes::planets::generate::zoq::Generator as generateZoqFotPikFunctions;
+use uqm_modes::planets::generate::Generator::Andro as generateAndrosynthFunctions;
+use uqm_modes::planets::generate::Generator::Burv as generateBurvixeseFunctions;
+use uqm_modes::planets::generate::Generator::Chmmr as generateChmmrFunctions;
+use uqm_modes::planets::generate::Generator::Colony as generateColonyFunctions;
+use uqm_modes::planets::generate::Generator::Dru as generateDruugeFunctions;
+use uqm_modes::planets::generate::Generator::Ilw as generateIlwrathFunctions;
+use uqm_modes::planets::generate::Generator::Myc as generateMyconFunctions;
+use uqm_modes::planets::generate::Generator::Orz as generateOrzFunctions;
+use uqm_modes::planets::generate::Generator::Pet as generateTalkingPetFunctions;
+use uqm_modes::planets::generate::Generator::Pku as generatePkunkFunctions;
+use uqm_modes::planets::generate::Generator::Rainbow as generateRainbowWorldFunctions;
+use uqm_modes::planets::generate::Generator::Shof as generateShofixtiFunctions;
+use uqm_modes::planets::generate::Generator::Slylandro as generateSlylandroFunctions;
+use uqm_modes::planets::generate::Generator::Sup as generateSupoxFunctions;
+use uqm_modes::planets::generate::Generator::Syreen as generateSyreenFunctions;
+use uqm_modes::planets::generate::Generator::Thrad as generateThraddashFunctions;
+use uqm_modes::planets::generate::Generator::Trap as generateTrapFunctions;
+use uqm_modes::planets::generate::Generator::Utw as generateUtwigFunctions;
+use uqm_modes::planets::generate::Generator::Vault as generateVaultFunctions;
+use uqm_modes::planets::generate::Generator::Wreck as generateWreckFunctions;
+use uqm_modes::planets::generate::Generator::Yehat as generateYehatFunctions;
+use uqm_modes::planets::generate::Generator::Zoq as generateZoqFotPikFunctions;
 use uqm_modes::planets::solar_system::SolarSystem;
 mod late_abi;
 mod late_gen;
@@ -47,7 +47,7 @@ use uqm_modes::battle::gendef::{
     SUN_DEVICE_DEFINED, TAALO_PROTECTOR_DEFINED, THRADD_DEFINED, UTWIG_DEFINED,
 };
 use uqm_modes::planets::generate::special::Body;
-use uqm_modes::planets::generate::SystemGenerator;
+use uqm_modes::planets::generate::Generator;
 use uqm_rust::savegame::runtime::star::{CStarDesc, CATALOG_LEN};
 /// The fixed screen width (C: `ScreenWidth`).
 #[allow(non_upper_case_globals)]
@@ -122,11 +122,7 @@ impl Harness {
     }
 
     /// The C `generatePlanets` slot: planet table, drawn count, RNG position.
-    fn c_planets(
-        &mut self,
-        table: &dyn SystemGenerator,
-        case: (u8, u8, u32),
-    ) -> (Vec<Desc>, u8, u32) {
+    fn c_planets(&mut self, table: &Generator, case: (u8, u8, u32)) -> (Vec<Desc>, u8, u32) {
         self.set_star(case.0, case.1);
         self.state.sys.planets = Default::default();
         self.state.sys.sun.num_planets = 0;
@@ -145,7 +141,7 @@ impl Harness {
     /// The C `generateMoons` slot for planet `planet_i`.
     fn c_moons(
         &mut self,
-        table: &dyn SystemGenerator,
+        table: &Generator,
         case: (u8, u8, u32, u8),
         planet_i: usize,
     ) -> (Vec<Desc>, u32) {
@@ -166,7 +162,7 @@ impl Harness {
     }
 
     /// The C `generateEnergy` slot on `body`; the node list it produces.
-    fn c_energy(&mut self, table: &dyn SystemGenerator, body: Body, seed: u32) -> String {
+    fn c_energy(&mut self, table: &Generator, body: Body, seed: u32) -> String {
         self.state.sys.planets = Default::default();
         self.state.sys.moons = Default::default();
         self.state.sys.info = Default::default();
@@ -219,30 +215,30 @@ fn star_index_of(system: &str) -> u8 {
 }
 
 /// The C tables, looked up by system name.
-fn c_table(system: &str) -> &'static dyn SystemGenerator {
+fn c_table(system: &str) -> &'static Generator {
     match system {
-        "yehat" => &generateYehatFunctions as &dyn SystemGenerator,
-        "ilw" => &generateIlwrathFunctions as &dyn SystemGenerator,
-        "burv" | "burv0" | "burv1" => &generateBurvixeseFunctions as &dyn SystemGenerator,
-        "aqua" | "aqua0" | "aqua1" | "thrad" => &generateThraddashFunctions as &dyn SystemGenerator,
-        "orz" | "taalo" | "taalo0" | "taalo1" => &generateOrzFunctions as &dyn SystemGenerator,
-        "zoq" => &generateZoqFotPikFunctions as &dyn SystemGenerator,
-        "shof" => &generateShofixtiFunctions as &dyn SystemGenerator,
-        "andro" => &generateAndrosynthFunctions as &dyn SystemGenerator,
-        "pet" => &generateTalkingPetFunctions as &dyn SystemGenerator,
-        "utw" | "bomb" | "bomb0" | "bomb1" => &generateUtwigFunctions as &dyn SystemGenerator,
-        "myc" | "sun0" | "sun1" | "egg" => &generateMyconFunctions as &dyn SystemGenerator,
-        "pku" => &generatePkunkFunctions as &dyn SystemGenerator,
-        "sup" => &generateSupoxFunctions as &dyn SystemGenerator,
-        "dru" => &generateDruugeFunctions as &dyn SystemGenerator,
-        "chmmr0" | "chmmr1" | "chmmr" => &generateChmmrFunctions as &dyn SystemGenerator,
-        "vault" => &generateVaultFunctions as &dyn SystemGenerator,
-        "colony" => &generateColonyFunctions as &dyn SystemGenerator,
-        "wreck" => &generateWreckFunctions as &dyn SystemGenerator,
-        "rainbow" => &generateRainbowWorldFunctions as &dyn SystemGenerator,
-        "syreen" => &generateSyreenFunctions as &dyn SystemGenerator,
-        "trap" => &generateTrapFunctions as &dyn SystemGenerator,
-        "sly" => &generateSlylandroFunctions as &dyn SystemGenerator,
+        "yehat" => &generateYehatFunctions,
+        "ilw" => &generateIlwrathFunctions,
+        "burv" | "burv0" | "burv1" => &generateBurvixeseFunctions,
+        "aqua" | "aqua0" | "aqua1" | "thrad" => &generateThraddashFunctions,
+        "orz" | "taalo" | "taalo0" | "taalo1" => &generateOrzFunctions,
+        "zoq" => &generateZoqFotPikFunctions,
+        "shof" => &generateShofixtiFunctions,
+        "andro" => &generateAndrosynthFunctions,
+        "pet" => &generateTalkingPetFunctions,
+        "utw" | "bomb" | "bomb0" | "bomb1" => &generateUtwigFunctions,
+        "myc" | "sun0" | "sun1" | "egg" => &generateMyconFunctions,
+        "pku" => &generatePkunkFunctions,
+        "sup" => &generateSupoxFunctions,
+        "dru" => &generateDruugeFunctions,
+        "chmmr0" | "chmmr1" | "chmmr" => &generateChmmrFunctions,
+        "vault" => &generateVaultFunctions,
+        "colony" => &generateColonyFunctions,
+        "wreck" => &generateWreckFunctions,
+        "rainbow" => &generateRainbowWorldFunctions,
+        "syreen" => &generateSyreenFunctions,
+        "trap" => &generateTrapFunctions,
+        "sly" => &generateSlylandroFunctions,
         other => panic!("no such system {other}"),
     }
 }

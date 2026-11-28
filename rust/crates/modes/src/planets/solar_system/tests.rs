@@ -301,7 +301,8 @@ fn inner_and_orbit_transitions_keep_selected_body_and_persistence_key() {
     assert!(system.in_orbit());
     assert_eq!(system.selected_body(), Some(moon));
     let location = system.body_location(moon);
-    assert_eq!((location.star, location.planet, location.moon), (82, 2, 2));
+    assert_eq!((location.star, location.body), (StarId(82), moon));
+    assert_eq!(location.persistence_key(), (82, 2, 2));
     assert_eq!(location.node_key(31), (82, 2, 2, 31));
     assert_eq!(moon.saved_orbit(), 3);
     system.finish_orbit();

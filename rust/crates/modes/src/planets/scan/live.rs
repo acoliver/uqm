@@ -245,12 +245,9 @@ fn dispatch_lander(
 ) -> bool {
     let runtime = cx.kernel.input_runtime();
     let misc_data = ContextFrame::retain(cx.kernel.misc_data_frame);
-    let (landing_fuel, old_callback) = {
-        let landing_fuel = fuel(solar) as i16;
-        erase_coarse(planet, scan);
-        let old_callback = runtime.input().replace_callback(None);
-        (landing_fuel, old_callback)
-    };
+    let landing_fuel = fuel(solar) as i16;
+    erase_coarse(planet, scan);
+    let _callback = crate::planets::callback_scope::CallbackScope::suspend(runtime.input());
     crate::ui::sis::delta_sis_gauges(cx.kernel, cx.world, 0, -landing_fuel, 0);
     let context = prepare_lander(scan, misc_data, solar);
     let reply = run_session(
@@ -261,7 +258,6 @@ fn dispatch_lander(
             radar: ContextLease::require(cx.kernel.radar_context),
         },
         runtime.input(),
-        cx.world.activity_control(),
         cx,
         io,
         solar,
@@ -293,7 +289,6 @@ fn dispatch_lander(
     }
     redraw_planet_orbit_display(cx, planet, scan);
     display::coarse(cx, solar, planet, runtime.input().preferences().coarse_scan);
-    runtime.input().replace_callback(old_callback);
     true
 }
 

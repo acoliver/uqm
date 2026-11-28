@@ -3,19 +3,19 @@
 use super::Harness;
 use uqm_engine::state::game_state_keys::get_game_state;
 use uqm_modes::battle::gendef::*;
-use uqm_modes::planets::generate::myc::Generator as GENERATE_MYCON_FUNCTIONS;
-use uqm_modes::planets::generate::sam::Generator as GENERATE_SAMATRA_FUNCTIONS;
-use uqm_modes::planets::generate::spa::Generator as GENERATE_SPATHI_FUNCTIONS;
+use uqm_modes::planets::generate::generator;
 use uqm_modes::planets::generate::surface::BIOLOGICAL_SCAN;
-use uqm_modes::planets::generate::utw::Generator as GENERATE_UTWIG_FUNCTIONS;
-use uqm_modes::planets::generate::vux::Generator as GENERATE_VUX_FUNCTIONS;
-use uqm_modes::planets::generate::{generator, SystemGenerator};
+use uqm_modes::planets::generate::Generator::Myc as GENERATE_MYCON_FUNCTIONS;
+use uqm_modes::planets::generate::Generator::Sam as GENERATE_SAMATRA_FUNCTIONS;
+use uqm_modes::planets::generate::Generator::Spa as GENERATE_SPATHI_FUNCTIONS;
+use uqm_modes::planets::generate::Generator::Utw as GENERATE_UTWIG_FUNCTIONS;
+use uqm_modes::planets::generate::Generator::Vux as GENERATE_VUX_FUNCTIONS;
 
 pub fn check() {
     for (indexes, table, _overrides) in [
         (
             &[UTWIG_DEFINED, BOMB_DEFINED][..],
-            (&GENERATE_UTWIG_FUNCTIONS as &dyn SystemGenerator),
+            (&GENERATE_UTWIG_FUNCTIONS),
             &[0, 3, 6, 8, 11][..],
         ),
         (
@@ -26,22 +26,22 @@ pub fn check() {
                 EGG_CASE1_DEFINED,
                 EGG_CASE2_DEFINED,
             ][..],
-            (&GENERATE_MYCON_FUNCTIONS as &dyn SystemGenerator),
+            (&GENERATE_MYCON_FUNCTIONS),
             &[3, 6, 8, 9, 11][..],
         ),
         (
             &[VUX_DEFINED, MAIDENS_DEFINED, VUX_BEAST_DEFINED][..],
-            (&GENERATE_VUX_FUNCTIONS as &dyn SystemGenerator),
+            (&GENERATE_VUX_FUNCTIONS),
             &[3, 6, 8, 9, 11, 12][..],
         ),
         (
             &[SAMATRA_DEFINED][..],
-            (&GENERATE_SAMATRA_FUNCTIONS as &dyn SystemGenerator),
+            (&GENERATE_SAMATRA_FUNCTIONS),
             &[0, 1, 3, 4, 6][..],
         ),
         (
             &[SPATHI_DEFINED][..],
-            (&GENERATE_SPATHI_FUNCTIONS as &dyn SystemGenerator),
+            (&GENERATE_SPATHI_FUNCTIONS),
             &[3, 4, 6, 8, 9, 11, 12][..],
         ),
     ] {

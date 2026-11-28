@@ -45,17 +45,17 @@ fn move_cursor(position: (i16, i16), dx: i16, dy: i16, width: i16) -> (i16, i16)
     (x, y)
 }
 
-use crate::planets::generate::{SiteHost, SystemGenerator};
+use crate::planets::generate::Generator;
 use uqm_engine::world::generation::{Body, SolarSys};
 
 pub fn generate(
-    generator: &dyn SystemGenerator,
+    generator: &Generator,
     system: &mut SolarSys<'_>,
     body: Body,
     node: u16,
     scan: u8,
     info: &mut NodeInfo,
-    host: &dyn SiteHost,
+    host: &dyn crate::planets::generate::special::Story,
 ) -> u16 {
     match scan {
         0 => generator.generate_minerals(system, body, node, info, host),
@@ -66,19 +66,19 @@ pub fn generate(
 }
 
 pub fn pickup(
-    generator: &dyn SystemGenerator,
+    generator: &Generator,
     system: &mut SolarSys<'_>,
     body: Body,
     node: u16,
     scan: u8,
-    host: &mut dyn SiteHost,
-) -> bool {
-    match scan {
+    host: &mut crate::planets::solarsys::site::Site<'_, '_, '_>,
+) -> crate::planet_side::generation::PickupDisposition {
+    crate::planet_side::generation::PickupDisposition::from_retrieved(match scan {
         0 => generator.pickup_minerals(system, body, node, host),
         1 => generator.pickup_energy(system, body, node, host),
         2 => generator.pickup_life(system, body, node, host),
         _ => panic!("invalid scan type {scan}"),
-    }
+    })
 }
 
 pub(crate) fn is_node_retrieved(info: &PlanetInfo, scan: u8, node: u8) -> bool {
@@ -152,104 +152,100 @@ mod tests {
     }
 
     #[test]
-    fn scan_generation_and_pickup_dispatch_preserve_callback_arguments() {
-        struct Generator;
-        impl SystemGenerator for Generator {
-            fn generate_minerals(
-                &self,
-                system: &mut SolarSys<'_>,
-                body: Body,
-                node: u16,
-                _: &mut NodeInfo,
-                _: &dyn SiteHost,
-            ) -> u16 {
-                node + u16::from(system.body_data_index(body))
-            }
-            fn generate_energy(
-                &self,
-                system: &mut SolarSys<'_>,
-                body: Body,
-                node: u16,
-                info: &mut NodeInfo,
-                host: &dyn SiteHost,
-            ) -> u16 {
-                self.generate_minerals(system, body, node, info, host) + 100
-            }
-            fn generate_life(
-                &self,
-                system: &mut SolarSys<'_>,
-                body: Body,
-                node: u16,
-                info: &mut NodeInfo,
-                host: &dyn SiteHost,
-            ) -> u16 {
-                self.generate_minerals(system, body, node, info, host) + 200
-            }
-            fn pickup_minerals(
-                &self,
-                system: &mut SolarSys<'_>,
-                body: Body,
-                node: u16,
-                _: &mut dyn SiteHost,
-            ) -> bool {
-                node == u16::from(system.body_data_index(body))
-            }
-            fn pickup_energy(
-                &self,
-                system: &mut SolarSys<'_>,
-                body: Body,
-                node: u16,
-                _: &mut dyn SiteHost,
-            ) -> bool {
-                node == u16::from(system.body_data_index(body)) + 1
-            }
-            fn pickup_life(
-                &self,
-                system: &mut SolarSys<'_>,
-                body: Body,
-                node: u16,
-                _: &mut dyn SiteHost,
-            ) -> bool {
-                node == u16::from(system.body_data_index(body)) + 2
+    fn scan_generation_dispatches_sol_body_and_scan_kind() {
+        use crate::planets::generate::testing::{with_empty, NoEffects};
+        with_empty(|system| {
+            system.sun.num_planets = 9;
+            system.planets[2].num_planets = 2;
+            let body = Body::Moon { planet: 2, moon: 1 };
+            let mut info = NodeInfo::default();
+            let story = uqm_engine::world::story::StoryState::new();
+            let generator = crate::planets::generate::generator(
+                crate::planets::generate::identities::SOL_DEFINED,
+            );
+            assert_eq!(
+                generate(generator, system, body, u16::MAX, 1, &mut info, &story),
+                1
+            );
+            assert_eq!(
+                generate(generator, system, body, u16::MAX, 2, &mut info, &NoEffects),
+                10
+            );
+            assert_eq!(
+                generate(
+                    generator,
+                    system,
+                    Body::Planet(0),
+                    u16::MAX,
+                    2,
+                    &mut info,
+                    &NoEffects
+                ),
+                0
+            );
+        });
+    }
+
+    #[test]
+    fn sol_energy_scan_borrows_story_without_effects_or_random_draws() {
+        use crate::planets::generate::{
+            consts::{MAP_HEIGHT, MAP_WIDTH},
+            special::Story,
+            testing::{with_empty, NoEffects},
+            Generator,
+        };
+        use uqm_engine::{world::story::StoryState, StoryKey};
+
+        for moonbase_destroyed in [0, 1] {
+            for found_pluto_spathi in [0, 1] {
+                let mut story = StoryState::new();
+                story.set_flag(StoryKey::MOONBASE_DESTROYED, moonbase_destroyed);
+                story.set_flag(StoryKey::FOUND_PLUTO_SPATHI, found_pluto_spathi);
+                let before = *story.as_bytes();
+                with_empty(|system| {
+                    let seed = system.rng.seed();
+                    let story_view: &dyn Story = &story;
+                    for (body, taken, location) in [
+                        (
+                            Body::Moon { planet: 2, moon: 1 },
+                            moonbase_destroyed,
+                            (MAP_WIDTH * 3 / 4, MAP_HEIGHT / 4),
+                        ),
+                        (Body::Planet(8), found_pluto_spathi, (20, MAP_HEIGHT - 8)),
+                    ] {
+                        let mut info = NodeInfo::default();
+                        let count = generate(
+                            &Generator::Sol,
+                            system,
+                            body,
+                            u16::MAX,
+                            1,
+                            &mut info,
+                            story_view,
+                        );
+                        assert_eq!(count, u16::from(taken == 0));
+                        if taken == 0 {
+                            assert_eq!(info.loc_pt.x, location.0 as i16);
+                            assert_eq!(info.loc_pt.y, location.1 as i16);
+                        }
+                    }
+                    assert_eq!(
+                        generate(
+                            &Generator::Sol,
+                            system,
+                            Body::Planet(0),
+                            u16::MAX,
+                            1,
+                            &mut NodeInfo::default(),
+                            &NoEffects
+                        ),
+                        0
+                    );
+                    assert_eq!(system.rng.seed(), seed);
+                });
+                assert_eq!(story.as_bytes(), &before);
             }
         }
-        crate::planets::generate::testing::with_empty(|system| {
-            system.layout(|_, _, _, _, planets| {
-                planets[0].data_index = 17;
-                1
-            });
-            let mut host = crate::planets::generate::testing::NoEffects;
-            for scan in 0..3 {
-                assert_eq!(
-                    generate(
-                        &Generator,
-                        system,
-                        Body::Planet(0),
-                        5,
-                        scan,
-                        &mut NodeInfo::default(),
-                        &host
-                    ),
-                    22 + u16::from(scan) * 100
-                );
-                assert!(pickup(
-                    &Generator,
-                    system,
-                    Body::Planet(0),
-                    17 + u16::from(scan),
-                    scan,
-                    &mut host
-                ));
-                assert!(!pickup(
-                    &Generator,
-                    system,
-                    Body::Planet(0),
-                    30,
-                    scan,
-                    &mut host
-                ));
-            }
-        });
     }
 
     #[test]

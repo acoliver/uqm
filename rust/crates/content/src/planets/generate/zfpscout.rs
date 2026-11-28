@@ -34,18 +34,3 @@ pub fn reinit_npcs(host: &mut (impl FleetGroups + ?Sized)) -> bool {
     });
     true
 }
-
-use super::generator::SystemGenerator;
-use super::host::SiteHost;
-use uqm_engine::world::generation::SolarSys;
-
-pub struct Generator;
-
-impl SystemGenerator for Generator {
-    fn init_npcs(&self, _system: &mut SolarSys<'_>, host: &mut dyn SiteHost) -> bool {
-        init_npcs(host)
-    }
-    fn reinit_npcs(&self, _system: &mut SolarSys<'_>, host: &mut dyn SiteHost) -> bool {
-        reinit_npcs(host)
-    }
-}

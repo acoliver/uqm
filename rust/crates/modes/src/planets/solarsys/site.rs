@@ -8,8 +8,6 @@ mod resources;
 
 use crate::battle::gendef::*;
 use crate::planets::generate::special::Story;
-use crate::planets::generate::SiteHost;
-use std::cell::RefCell;
 use std::ffi::CStr;
 use uqm_engine::battle::Cx;
 use uqm_engine::observe::Io;
@@ -18,9 +16,11 @@ use uqm_engine::world::generation::{ReportDisposition, SolarSys};
 use uqm_engine::world::StarId;
 
 pub struct Site<'a, 'game, 'observer> {
+    #[cfg(test)]
+    pub(crate) on_surface_load: Option<&'a mut dyn FnMut(uqm_engine::world::generation::Body)>,
     content: Option<uqm_engine::resource::Content>,
-    pub(crate) game: &'a RefCell<Cx<'game>>,
-    io: &'a RefCell<Io<'observer>>,
+    pub(crate) game: &'a mut Cx<'game>,
+    io: &'a mut Io<'observer>,
     pickup: &'a mut crate::planet_side::special_effects::PickupContext,
     star: StarId,
     index: u8,
@@ -39,16 +39,18 @@ impl<'a, 'game, 'observer> Site<'a, 'game, 'observer> {
     }
 
     pub fn new(
-        game: &'a RefCell<Cx<'game>>,
-        io: &'a RefCell<Io<'observer>>,
+        game: &'a mut Cx<'game>,
+        io: &'a mut Io<'observer>,
         star: StarId,
         index: u8,
         in_orbit: bool,
         pickup: &'a mut crate::planet_side::special_effects::PickupContext,
         report_context: Option<crate::planets::report::typography::ReportContext>,
     ) -> Self {
-        let content = game.borrow().kernel.admitted_content();
+        let content = game.kernel.admitted_content();
         Self {
+            #[cfg(test)]
+            on_surface_load: None,
             content,
             game,
             io,
@@ -95,9 +97,9 @@ impl<'a, 'game, 'observer> Site<'a, 'game, 'observer> {
     }
 
     fn communicate(&mut self, conversation: u32) {
-        let mut game = self.game.borrow_mut();
-        let mut io = self.io.borrow_mut();
-        crate::comm::dispatch::init_communication(&mut game, &mut io, conversation);
+        let game = &mut *self.game;
+        let io = &mut *self.io;
+        crate::comm::dispatch::init_communication(game, io, conversation);
     }
 
     fn load_report(&self, system: &mut SolarSys<'_>, strings: &CStr, report: u16) {
@@ -130,17 +132,15 @@ impl<'a, 'game, 'observer> Site<'a, 'game, 'observer> {
 
 impl Story for Site<'_, '_, '_> {
     fn flag(&self, name: StoryKey) -> u32 {
-        self.game.borrow().world.flag(name)
+        self.game.world.flag(name)
     }
     fn set_flag(&mut self, name: StoryKey, value: u32) {
-        self.game.borrow_mut().world.set_flag(name, value);
+        self.game.world.set_flag(name, value);
     }
     fn word(&self, name: StoryKey) -> u32 {
-        self.game.borrow().world.word(name)
+        self.game.world.word(name)
     }
     fn set_word(&mut self, name: StoryKey, value: u32) {
-        self.game.borrow_mut().world.set_word(name, value);
+        self.game.world.set_word(name, value);
     }
 }
-
-impl SiteHost for Site<'_, '_, '_> {}

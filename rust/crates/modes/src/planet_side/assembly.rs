@@ -88,7 +88,7 @@ pub fn share_surface(assembly: SurfaceAssembly) -> SharedSurface {
 }
 
 pub fn assemble_surface(
-    generator: &mut impl SurfaceGenerator,
+    generator: &mut (impl SurfaceGenerator + ?Sized),
     persistence: ScanPersistence,
     visuals: &mut impl SurfaceVisualPort,
     lander_masks: Vec<CollisionMask>,
@@ -228,8 +228,8 @@ mod tests {
             _scan: ScanType,
             _node: ScanNodeId,
             _effects: &mut crate::planet_side::special_effects::PickupContext,
-        ) -> Result<bool, AdapterError> {
-            Ok(true)
+        ) -> Result<crate::planet_side::generation::PickupDisposition, AdapterError> {
+            Ok(crate::planet_side::generation::PickupDisposition::Retrieve)
         }
     }
 

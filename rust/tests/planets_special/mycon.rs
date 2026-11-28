@@ -51,7 +51,7 @@ impl MyconOps for Harness {
         let generate =
             |view: &mut uqm_engine::world::generation::SolarSys<'_>,
              info: &mut NodeInfo,
-             host: &mut dyn uqm_modes::planets::generate::SiteHost| {
+             host: &mut uqm_modes::planets::solarsys::site::Site<'_, '_, '_>| {
                 if case.life {
                     generateMyconFunctions.generate_life(view, case.body, case.which, info, host)
                 } else {
@@ -96,5 +96,3 @@ pub fn check(table: &[PlanetFrame]) {
         from_export.lines().count()
     );
 }
-
-use uqm_modes::planets::generate::SystemGenerator;

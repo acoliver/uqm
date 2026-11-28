@@ -425,20 +425,23 @@ fn lander_status_releases_world_before_gauge_and_lander_drawing() {
     game.world.data.flagship.num_landers = 2;
     let mut battle = uqm_engine::battle::Battle::new();
     {
-        let retained = std::cell::RefCell::new(uqm_engine::battle::Cx::new(
+        let mut retained = uqm_engine::battle::Cx::new(
             &mut battle,
             &mut game.world,
             &mut game.kernel,
             uqm_engine::math::random,
-        ));
-        let mut status = CffiShipStatus { game: &retained };
-        assert_eq!(status.snapshot().crew_enlisted, 12);
+        );
+        let mut status = CffiShipStatus;
+        assert_eq!(status.snapshot(&retained).crew_enlisted, 12);
         status
-            .apply(&ShipDelta {
-                crew: -2,
-                landers: -1,
-                ..ShipDelta::default()
-            })
+            .apply(
+                &mut retained,
+                &ShipDelta {
+                    crew: -2,
+                    landers: -1,
+                    ..ShipDelta::default()
+                },
+            )
             .unwrap();
     }
     assert_eq!(game.world.data.flagship.crew_enlisted, 10);

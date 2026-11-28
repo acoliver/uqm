@@ -6,7 +6,7 @@ use uqm_engine::state::game_state_keys::set_game_state;
 use uqm_engine::test_support::native_probe;
 use uqm_modes::planets::c_api;
 use uqm_modes::planets::generate::consts::{MAP_HEIGHT, MAP_WIDTH};
-use uqm_modes::planets::generate::sol::Generator as GENERATE_SOL_FUNCTIONS;
+use uqm_modes::planets::generate::Generator::Sol as GENERATE_SOL_FUNCTIONS;
 
 pub fn check(h: &mut Harness) {
     let content = crate::battle_context::with(|cx| cx.kernel.content());
@@ -220,15 +220,15 @@ fn scenes(h: &mut Harness) {
             set_game_state(cx.world, uqm_engine::StoryKey::MOONBASE_DESTROYED, 0)
         });
         let typography = crate::battle_context::with(|cx| {
-            let game = std::cell::RefCell::new(cx.reborrow());
+            let mut game = cx.reborrow();
             let mut observer = uqm_engine::observe::Unobserved;
-            let io = std::cell::RefCell::new(uqm_engine::observe::Io {
+            let mut io = uqm_engine::observe::Io {
                 observer: &mut observer,
-            });
+            };
             let mut pickup = uqm_modes::planet_side::special_effects::PickupContext::NoLander;
             let mut site = uqm_modes::planets::solarsys::site::Site::new(
-                &game,
-                &io,
+                &mut game,
+                &mut io,
                 h.state.star(),
                 h.state.sys.star_index(),
                 h.state.in_orbit(),
@@ -320,8 +320,6 @@ fn indexed_rescale(content: &uqm_engine::resource::Content) {
     uqm_engine::graphics::state::flush_ex(true);
     println!("real Earth rescale: every indexed elevation pixel matches nearest-neighbor mapping and both frame owners released");
 }
-
-use uqm_modes::planets::generate::SystemGenerator;
 
 fn binary_palettes(content: &uqm_engine::resource::Content) {
     use uqm_engine::strings::sresins;

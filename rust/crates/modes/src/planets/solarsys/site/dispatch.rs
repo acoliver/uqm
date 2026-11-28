@@ -1,9 +1,8 @@
 //! Disjoint campaign/effect and generation loans for one content invocation.
 
 use super::Site;
-use crate::planets::generate::{generator, SiteHost, SystemGenerator};
+use crate::planets::generate::{generator, Generator};
 use crate::planets::solar_system::SolarSystem;
-use std::cell::RefCell;
 use uqm_engine::battle::Cx;
 use uqm_engine::observe::Io;
 use uqm_engine::world::generation::SolarSys;
@@ -12,7 +11,7 @@ impl Site<'_, '_, '_> {
     pub fn invoke<R>(
         &mut self,
         system: &mut SolarSys<'_>,
-        run: impl FnOnce(&dyn SystemGenerator, &mut SolarSys<'_>, &mut dyn SiteHost) -> R,
+        run: impl FnOnce(&Generator, &mut SolarSys<'_>, &mut Site<'_, '_, '_>) -> R,
     ) -> R {
         run(generator(self.index), system, self)
     }
@@ -22,21 +21,17 @@ pub fn invoke<R>(
     game: &mut Cx<'_>,
     io: &mut Io<'_>,
     solar: &mut SolarSystem,
-    run: impl FnOnce(&dyn SystemGenerator, &mut SolarSys<'_>, &mut dyn SiteHost) -> R,
+    run: impl FnOnce(&Generator, &mut SolarSys<'_>, &mut Site<'_, '_, '_>) -> R,
 ) -> (
     R,
     Option<crate::planets::orbit::presentation::OrbitPresentation>,
 ) {
     solar.observe(game, io);
     let result = {
-        let game = RefCell::new(game.reborrow());
-        let io = RefCell::new(Io {
-            observer: &mut *io.observer,
-        });
         let mut pickup = crate::planet_side::special_effects::PickupContext::NoLander;
         let mut site = Site::new(
-            &game,
-            &io,
+            game,
+            io,
             solar.star(),
             solar.sys.star_index(),
             solar.in_orbit(),
@@ -64,7 +59,7 @@ impl crate::front_end::uqmdebug::Generation for DebugGeneration {
         cx: &mut Cx<'_>,
         io: &mut Io<'_>,
         solar: &mut SolarSystem,
-        run: impl FnOnce(&dyn SystemGenerator, &mut SolarSys<'_>, &mut dyn SiteHost) -> R,
+        run: impl FnOnce(&Generator, &mut SolarSys<'_>, &mut Site<'_, '_, '_>) -> R,
     ) -> R {
         invoke(cx, io, solar, run).0
     }

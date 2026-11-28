@@ -66,16 +66,3 @@ pub fn init_npcs(star_index: u8, host: &mut (impl FleetGroups + Story + ?Sized))
     special::default_init(host);
     true
 }
-
-use super::generator::SystemGenerator;
-use super::host::SiteHost;
-use uqm_engine::world::generation::SolarSys;
-
-pub struct Generator;
-
-impl SystemGenerator for Generator {
-    fn init_npcs(&self, system: &mut SolarSys<'_>, host: &mut dyn SiteHost) -> bool {
-        let star = system.star_index();
-        init_npcs(star, host)
-    }
-}

@@ -532,9 +532,9 @@ mod tests {
             _scan: ScanType,
             _node: ScanNodeId,
             _effects: &mut crate::planet_side::special_effects::PickupContext,
-        ) -> Result<bool, AdapterError> {
+        ) -> Result<crate::planet_side::generation::PickupDisposition, AdapterError> {
             *self.pickups.borrow_mut() += 1;
-            Ok(true)
+            Ok(crate::planet_side::generation::PickupDisposition::Retrieve)
         }
     }
 
@@ -543,7 +543,8 @@ mod tests {
     ) -> SurfaceCollisionAdapter<Random, RecordingGenerator, TestWorldVisuals> {
         SurfaceCollisionAdapter {
             telemetry: super::super::telemetry::tests::trip(),
-            publish: |_: &super::super::telemetry::TripTelemetry| {},
+            publish: |_: &mut uqm_engine::observe::Io<'_>,
+                      _: &super::super::telemetry::TripTelemetry| {},
             surface: surface.clone(),
             random: Random,
             generator: RecordingGenerator::default(),
@@ -699,6 +700,18 @@ mod tests {
 
     #[test]
     fn fixture_mineral_is_synthetic_and_stays_out_of_native_generated_mapping() {
+        let mut observer = uqm_engine::observe::Unobserved;
+        let io = &mut uqm_engine::observe::Io {
+            observer: &mut observer,
+        };
+        let mut owner = uqm_engine::Game::new();
+        let mut battle = uqm_engine::battle::Battle::new();
+        let cx = &mut uqm_engine::battle::Cx::new(
+            &mut battle,
+            &mut owner.world,
+            &mut owner.kernel,
+            uqm_engine::math::random,
+        );
         // A fixture mineral must appear in the world and its frames/masks, but
         // never in SurfaceAssembly.generated, which production reserves for native
         // generated scan nodes and their pickup/persistence.  It still collects
@@ -749,7 +762,8 @@ mod tests {
         // no SurfaceGenerator::pickup runs, and no ScanPersistence bit changes.
         let mut port = SurfaceCollisionAdapter {
             telemetry: super::super::telemetry::tests::trip(),
-            publish: |_: &super::super::telemetry::TripTelemetry| {},
+            publish: |_: &mut uqm_engine::observe::Io<'_>,
+                      _: &super::super::telemetry::TripTelemetry| {},
             surface: surface.clone(),
             random: Random,
             generator: RecordingGenerator {
@@ -776,7 +790,7 @@ mod tests {
             contact.collision,
             contact.rolls,
         );
-        port.commit(contact, &collected, 12).unwrap();
+        port.commit(cx, io, contact, &collected, 12).unwrap();
         assert_eq!(
             port.telemetry
                 .borrow()
@@ -1005,6 +1019,18 @@ mod tests {
 
     #[test]
     fn subsequent_production_steps_collect_mineral_and_count_only_wrapped_seam() {
+        let mut observer = uqm_engine::observe::Unobserved;
+        let io = &mut uqm_engine::observe::Io {
+            observer: &mut observer,
+        };
+        let mut owner = uqm_engine::Game::new();
+        let mut battle = uqm_engine::battle::Battle::new();
+        let cx = &mut uqm_engine::battle::Cx::new(
+            &mut battle,
+            &mut owner.world,
+            &mut owner.kernel,
+            uqm_engine::math::random,
+        );
         let anchor = SurfacePoint { x: 50, y: 80 };
         let session = session_at(anchor);
         let surface = share_empty();
@@ -1072,7 +1098,7 @@ mod tests {
             contact.rolls,
         );
         assert!(matches!(collected, CollisionOutcome::Cargo { .. }));
-        port.commit(contact, &collected, 12).unwrap();
+        port.commit(cx, io, contact, &collected, 12).unwrap();
         assert_eq!(
             port.telemetry
                 .borrow()
@@ -1086,14 +1112,18 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn subsequent_production_shot_step_lands_creature_hit_on_registered_frame_mask() {
+        let mut observer = uqm_engine::observe::Unobserved;
+        let io = &mut uqm_engine::observe::Io {
+            observer: &mut observer,
+        };
         let mut owner = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let cx = &std::cell::RefCell::new(uqm_engine::battle::Cx::new(
+        let cx = &mut uqm_engine::battle::Cx::new(
             &mut battle,
             &mut owner.world,
             &mut owner.kernel,
             uqm_engine::math::random,
-        ));
+        );
 
         let anchor = SurfacePoint { x: 50, y: 80 };
         let session = session_at(anchor);
@@ -1124,7 +1154,7 @@ mod tests {
         // C plays LANDER_HITS inside shotCreature, which a Brainbox never reaches.
         assert!(!result.effects.sounds.contains(&SoundCue::LanderHits));
         assert_eq!(result.effects.retrieved.len(), 1);
-        port.apply_world_step(cx, &result, &mut Audio { played: Vec::new() })
+        port.apply_world_step(cx, io, &result, &mut Audio { played: Vec::new() })
             .unwrap();
         assert_eq!(
             port.telemetry.borrow().snapshot().observation.creature_hits,
@@ -1135,14 +1165,18 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn brainbox_frame_and_registered_mask_advance_together_after_world_step() {
+        let mut observer = uqm_engine::observe::Unobserved;
+        let io = &mut uqm_engine::observe::Io {
+            observer: &mut observer,
+        };
         let mut owner = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let cx = &std::cell::RefCell::new(uqm_engine::battle::Cx::new(
+        let cx = &mut uqm_engine::battle::Cx::new(
             &mut battle,
             &mut owner.world,
             &mut owner.kernel,
             uqm_engine::math::random,
-        ));
+        );
 
         let anchor = SurfacePoint { x: 50, y: 80 };
         let session = session_at(anchor);
@@ -1178,7 +1212,7 @@ mod tests {
         let result = port
             .step_world(&session.lander, HazardChances::default())
             .unwrap();
-        port.apply_world_step(cx, &result, &mut Audio { played: Vec::new() })
+        port.apply_world_step(cx, io, &result, &mut Audio { played: Vec::new() })
             .unwrap();
 
         let assembly = surface.borrow();

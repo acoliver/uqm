@@ -278,64 +278,7 @@ fn egg_case_flag(star_index: u8) -> StoryKey {
     }
 }
 
-use super::generator::SystemGenerator;
-use super::host::SiteHost;
 use uqm_engine::world::generation::SolarSys;
-
-pub struct Generator;
-
-impl SystemGenerator for Generator {
-    fn generate_planets(&self, system: &mut SolarSys<'_>, _host: &mut dyn SiteHost) -> bool {
-        system.layout(|rng, table, size, color, planets| {
-            generate_planets(rng, table, size, color, planets)
-        });
-        true
-    }
-    fn generate_energy(
-        &self,
-        system: &mut SolarSys<'_>,
-        body: Body,
-        node: u16,
-        info: &mut NodeInfo,
-        host: &dyn SiteHost,
-    ) -> u16 {
-        let context = EnergyContext {
-            star_index: system.star_index(),
-            report_loaded: system.report.current().is_some(),
-        };
-        system.scan(body, |rng, sys, _frame| {
-            generate_energy(rng, sys, context, body, node, info, host)
-        })
-    }
-    fn generate_life(
-        &self,
-        _system: &mut SolarSys<'_>,
-        _body: Body,
-        _node: u16,
-        _info: &mut NodeInfo,
-        _host: &dyn SiteHost,
-    ) -> u16 {
-        generate_life()
-    }
-
-    fn generate_orbital(
-        &self,
-        system: &mut SolarSys<'_>,
-        body: Body,
-        host: &mut dyn SiteHost,
-    ) -> bool {
-        generate_orbital(system, body, system.star_index(), host)
-    }
-    fn pickup_energy(
-        &self,
-        system: &mut SolarSys<'_>,
-        body: Body,
-        node: u16,
-        host: &mut dyn SiteHost,
-    ) -> bool {
-        pickup_energy(system, system.star_index(), body, node, host)
-    }
-}
 
 #[cfg(test)]
 mod tests;
