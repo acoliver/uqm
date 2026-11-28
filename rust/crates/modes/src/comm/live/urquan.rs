@@ -88,8 +88,12 @@ mod api {
     impl UrquanApi for crate::comm::host::Host<'_, '_, Handler> {
         fn group_battle(&self, state_key: StoryKey) -> bool {
             let cx = self.cx.borrow();
-            let offset =
-                uqm_engine::state::ffi::rust_get_game_state_32(cx.world, state_key.start() as i32);
+            let offset = cx
+                .world
+                .story
+                .as_ref()
+                .unwrap_or_else(|| panic!("conversation requires story"))
+                .word(state_key.word());
             let group = cx.world.data.game.battle_group_ref;
             group != 0 && group == offset
         }

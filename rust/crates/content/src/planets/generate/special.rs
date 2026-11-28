@@ -43,23 +43,23 @@ pub trait Story {
     /// `SET_GAME_STATE (name, value)`.
     fn set_flag(&mut self, name: StoryKey, value: u32);
     /// `GET_GAME_STATE_32 (name)`.
-    fn word(&self, name: StoryKey) -> u32;
+    fn word(&self, name: uqm_engine::world::story::StoryWordKey) -> u32;
     /// `SET_GAME_STATE_32 (name, value)`.
-    fn set_word(&mut self, name: StoryKey, value: u32);
+    fn set_word(&mut self, name: uqm_engine::world::story::StoryWordKey, value: u32);
 }
 
 impl Story for uqm_engine::world::story::StoryState {
     fn flag(&self, key: StoryKey) -> u32 {
-        u32::from(self.get_state(key.start(), key.end()))
+        self.get(key)
     }
     fn set_flag(&mut self, key: StoryKey, value: u32) {
-        self.set_state(key.start(), key.end(), value as u8);
+        self.set(key, value);
     }
-    fn word(&self, key: StoryKey) -> u32 {
-        self.get_state_32(key.start())
+    fn word(&self, key: uqm_engine::world::story::StoryWordKey) -> u32 {
+        uqm_engine::world::story::StoryState::word(self, key)
     }
-    fn set_word(&mut self, key: StoryKey, value: u32) {
-        self.set_state_32(key.start(), value);
+    fn set_word(&mut self, key: uqm_engine::world::story::StoryWordKey, value: u32) {
+        uqm_engine::world::story::StoryState::set_word(self, key, value);
     }
 }
 
@@ -70,10 +70,10 @@ impl Story for World {
     fn set_flag(&mut self, key: StoryKey, value: u32) {
         self.set_story_state(key, value);
     }
-    fn word(&self, key: StoryKey) -> u32 {
+    fn word(&self, key: uqm_engine::world::story::StoryWordKey) -> u32 {
         self.story.as_ref().map_or(0, |story| story.word(key))
     }
-    fn set_word(&mut self, key: StoryKey, value: u32) {
+    fn set_word(&mut self, key: uqm_engine::world::story::StoryWordKey, value: u32) {
         if let Some(story) = self.story.as_mut() {
             story.set_word(key, value);
         }
@@ -113,13 +113,13 @@ pub trait FleetGroups: Npcs {
 /// reference stored under `word`, and build and store a new group when there
 /// is none yet.
 pub fn ensure_fleet(host: &mut (impl FleetGroups + Story + ?Sized), word: StoryKey, ship: u8) {
-    host.set_battle_group_ref(host.word(word));
+    host.set_battle_group_ref(host.word(word.word()));
     if host.battle_group_ref() == 0 {
         host.clone_ship_into_built_queue(ship);
         let group = host.add_new_group();
         host.set_battle_group_ref(group);
         host.reinit_built_queue();
-        host.set_word(word, group);
+        host.set_word(word.word(), group);
     }
 }
 

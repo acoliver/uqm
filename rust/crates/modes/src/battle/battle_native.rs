@@ -93,6 +93,18 @@ fn advance_observation(cx: &uqm_engine::battle::Cx<'_>, io: &mut uqm_engine::obs
     io.observer.simulation(cx, "battle");
 }
 
+fn reset_aborted_melee(
+    cx: &mut uqm_engine::battle::Cx<'_>,
+    reset: impl FnOnce(&mut uqm_engine::battle::Cx<'_>),
+) {
+    use uqm_engine::world::activity::activity_flags::CHECK_ABORT;
+    let seen = cx.world.activity_snapshot();
+    reset(cx);
+    // The reset handles this abort; a newer request from its callbacks must survive.
+    cx.world.acknowledge_activity(seen, CHECK_ABORT);
+    cx.world.set_activity(cx.world.activity() & !CHECK_ABORT);
+}
+
 fn initialize_battle(
     cx: &mut uqm_engine::battle::Cx<'_>,
 ) -> (std::rc::Rc<dyn uqm_engine::battle::net::BattleNet>, bool) {
@@ -468,10 +480,11 @@ pub(crate) mod engine {
             }
             if cx.world.activity() as u8 == SUPER_MELEE as u8 {
                 if cx.world.activity() & CHECK_ABORT != 0 {
-                    crate::supermelee::native::protocol::with_battle_driver(cx, io, |driver| {
-                        net.wait_reset(NetState::InSetup, driver)
+                    reset_aborted_melee(cx, |cx| {
+                        crate::supermelee::native::protocol::with_battle_driver(cx, io, |driver| {
+                            net.wait_reset(NetState::InSetup, driver)
+                        });
                     });
-                    cx.world.set_activity(cx.world.activity() & !CHECK_ABORT);
                 } else {
                     let runtime = cx.kernel.input_runtime();
                     crate::supermelee::native::battle_picker::live::melee_game_over(
@@ -628,6 +641,45 @@ mod tests {
                 Observed::Simulated(2)
             ]
         );
+    }
+
+    #[test]
+    fn melee_reset_consumes_the_handled_abort_before_returning_to_setup() {
+        use uqm_engine::world::activity::activity_flags::{CHECK_ABORT, IN_BATTLE};
+        for signaled in [false, true] {
+            with_context(|cx| {
+                cx.world.set_activity(IN_BATTLE);
+                if signaled {
+                    cx.world.activity_control().raise_flags(CHECK_ABORT);
+                } else {
+                    cx.world.set_activity(IN_BATTLE | CHECK_ABORT);
+                }
+                reset_aborted_melee(cx, |cx| {
+                    assert_eq!(cx.world.activity(), IN_BATTLE | CHECK_ABORT);
+                });
+                assert_eq!(cx.world.activity(), IN_BATTLE);
+                cx.world.set_activity(0);
+                assert_eq!(cx.world.activity(), 0);
+            });
+        }
+    }
+
+    #[test]
+    fn melee_reset_preserves_a_stop_raised_during_the_reset_callback() {
+        use uqm_engine::world::activity::activity_flags::{CHECK_ABORT, CHECK_LOAD, IN_BATTLE};
+        with_context(|cx| {
+            cx.world.set_activity(IN_BATTLE);
+            let signal = cx.world.activity_control();
+            signal.raise_flags(CHECK_ABORT);
+            reset_aborted_melee(cx, |_| {
+                std::thread::scope(|scope| {
+                    scope.spawn(|| signal.raise_flags(CHECK_ABORT | CHECK_LOAD));
+                });
+            });
+            assert_eq!(cx.world.activity(), IN_BATTLE | CHECK_ABORT | CHECK_LOAD);
+            cx.world.set_activity(0);
+            assert_eq!(cx.world.activity(), CHECK_ABORT | CHECK_LOAD);
+        });
     }
 
     #[test]

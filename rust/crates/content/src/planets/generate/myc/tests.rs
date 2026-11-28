@@ -773,10 +773,10 @@ impl Story for OrderedStory {
         self.calls.borrow_mut().push(Call::SetFlag(name, value));
         self.inner.set_flag(name, value);
     }
-    fn word(&self, _name: StoryKey) -> u32 {
+    fn word(&self, _name: uqm_engine::world::story::StoryWordKey) -> u32 {
         panic!("Mycon hooks do not read group references");
     }
-    fn set_word(&mut self, _name: StoryKey, _value: u32) {
+    fn set_word(&mut self, _name: uqm_engine::world::story::StoryWordKey, _value: u32) {
         panic!("Mycon hooks do not write group references");
     }
 }

@@ -466,6 +466,10 @@ pub(super) fn ip_frame(
         );
         drop(batch);
     }
+    solar.completed_flight_frames = solar
+        .completed_flight_frames
+        .checked_add(1)
+        .unwrap_or_else(|| panic!("solar flight frame count exhausted"));
 }
 
 pub(super) fn check_zoom_level(

@@ -29,11 +29,11 @@ impl Story for FakeStory {
     fn set_flag(&mut self, name: StoryKey, value: u32) {
         self.0.insert(name, value);
     }
-    fn word(&self, name: StoryKey) -> u32 {
-        self.flag(name)
+    fn word(&self, name: uqm_engine::world::story::StoryWordKey) -> u32 {
+        self.flag(name.into())
     }
-    fn set_word(&mut self, name: StoryKey, value: u32) {
-        self.set_flag(name, value);
+    fn set_word(&mut self, name: uqm_engine::world::story::StoryWordKey, value: u32) {
+        self.set_flag(name.into(), value);
     }
 }
 
@@ -335,19 +335,16 @@ fn syreen_moon_slot_is_the_starbase_only_for_planet_zero() {
 fn story_words_are_stored_least_significant_byte_first() {
     let key = StoryKey::new(40, 47);
     let mut state = uqm_engine::state::game_state::StoryState::new();
-    state.set_word(key, 0x1234_ABCD);
-    assert_eq!(
-        state.as_bytes().iter().filter(|&&byte| byte != 0).count(),
-        4
-    );
-    assert_eq!(state.get_state(40, 47), 0xCD);
-    assert_eq!(state.get_state(48, 55), 0xAB);
-    assert_eq!(state.get_state(56, 63), 0x34);
-    assert_eq!(state.get_state(64, 71), 0x12);
-    assert_eq!(state.word(key), 0x1234_ABCD);
+    state.set_word(key.word(), 0x1234_ABCD);
+    assert_eq!(state.packed().iter().filter(|&&byte| byte != 0).count(), 4);
+    assert_eq!(state.get(uqm_engine::StoryKey::new(40, 47)), 0xCD);
+    assert_eq!(state.get(uqm_engine::StoryKey::new(48, 55)), 0xAB);
+    assert_eq!(state.get(uqm_engine::StoryKey::new(56, 63)), 0x34);
+    assert_eq!(state.get(uqm_engine::StoryKey::new(64, 71)), 0x12);
+    assert_eq!(state.word(key.word()), 0x1234_ABCD);
     // Bytes the word does not cover are not read.
-    state.set_state(72, 79, 0xFF);
-    assert_eq!(state.word(key), 0x1234_ABCD);
+    state.set(uqm_engine::StoryKey::new(72, 79), 0xFF);
+    assert_eq!(state.word(key.word()), 0x1234_ABCD);
 }
 
 /// The ship groups, queues and group references one system keeps.
@@ -451,7 +448,7 @@ fn colony_builds_its_group_once_and_parks_it_in_orbit() {
     assert!(colony::init_npcs(&mut (&mut story, &mut host)));
     assert_eq!(host.built_clones, [URQUAN_SHIP]);
     assert_eq!(host.built_reinits, 1);
-    assert_eq!(story.word(StoryKey::COLONY_GRPOFFS0), 41);
+    assert_eq!(story.word(StoryKey::COLONY_GRPOFFS0.word()), 41);
     assert_eq!(host.group_ref, 41);
     let parked = &host.groups[0];
     assert_eq!(
@@ -505,7 +502,7 @@ fn melnorme_known_post_reuses_or_stores_its_reference() {
         &mut (&mut story, &mut host)
     ));
     assert_eq!(host.built_clones, [MELNORME_SHIP]);
-    assert_eq!(story.word(StoryKey::MELNORME3_GRPOFFS0), 41);
+    assert_eq!(story.word(StoryKey::MELNORME3_GRPOFFS0.word()), 41);
     assert_eq!(host.group_ref, 41);
 }
 
@@ -534,7 +531,7 @@ fn zoqfotpik_scout_builds_its_group_only_before_the_meeting() {
     let mut host = fleet(0);
     assert!(zfpscout::init_npcs(&mut (&mut story, &mut host)));
     assert_eq!(host.built_clones, [ZOQFOTPIK_SHIP]);
-    assert_eq!(story.word(StoryKey::ZOQFOT_GRPOFFS0), 41);
+    assert_eq!(story.word(StoryKey::ZOQFOT_GRPOFFS0.word()), 41);
 
     let mut story = FakeStory::with(&[(StoryKey::ZOQFOT_GRPOFFS0, 8)]);
     let mut host = fleet(0);
@@ -577,15 +574,15 @@ fn owned_story_implements_generator_flags_and_group_words_without_a_live_owner()
     let mut first = uqm_engine::world::story::StoryState::new();
     let second = uqm_engine::world::story::StoryState::new();
     first.set_flag(StoryKey::TAALO_UNPROTECTED, 1);
-    first.set_word(StoryKey::SAMATRA_GRPOFFS0, 0x89abcdef);
+    first.set_word(StoryKey::SAMATRA_GRPOFFS0.word(), 0x89abcdef);
     assert_eq!(first.flag(StoryKey::TAALO_UNPROTECTED), 1);
     assert_eq!(second.flag(StoryKey::TAALO_UNPROTECTED), 0);
-    assert_eq!(first.word(StoryKey::SAMATRA_GRPOFFS0), 0x89abcdef);
-    assert_eq!(second.word(StoryKey::SAMATRA_GRPOFFS0), 0);
+    assert_eq!(first.word(StoryKey::SAMATRA_GRPOFFS0.word()), 0x89abcdef);
+    assert_eq!(second.word(StoryKey::SAMATRA_GRPOFFS0.word()), 0);
     let start = uqm_engine::StoryKey::SAMATRA_GRPOFFS0.start();
     for (byte, expected) in [0xef, 0xcd, 0xab, 0x89].into_iter().enumerate() {
         assert_eq!(
-            first.get_state(start + 8 * byte, start + 8 * byte + 7),
+            first.get(StoryKey::new(start + 8 * byte, start + 8 * byte + 7)),
             expected
         );
     }

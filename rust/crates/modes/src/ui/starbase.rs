@@ -91,7 +91,7 @@ fn update_starbase_screen(
     }
     input.set_menu_sounds(SOUND_ARROWS, SOUND_SELECT);
     if !menu.initialized {
-        cx.kernel.last_activity &= !activity_flags::CHECK_LOAD;
+        cx.world.last_activity &= !activity_flags::CHECK_LOAD;
         sis::clear_flash(cx.kernel);
         if menu.music.is_some() {
             stop_music();

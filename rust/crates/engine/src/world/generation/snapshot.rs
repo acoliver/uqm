@@ -27,6 +27,8 @@ pub struct SolarSnapshot {
     pub retrieval_masks: [u32; 3],
     pub screen: (i32, i32),
     pub in_ip_flight: bool,
+    pub flight_admission: bool,
+    pub completed_flight_frames: u32,
     pub in_orbit: bool,
     pub wait_intersect: u16,
     pub inner_planet: Option<u8>,

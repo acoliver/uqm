@@ -1,7 +1,6 @@
 //! Scheduled campaign events owned by the game clock.
 
 use super::battle::link_queue::{queue_record, LinkId, LinkQueue, QueueRecord};
-use crate::collections::pool::OrderedPool;
 pub const NUM_EVENTS: usize = 18;
 
 // Selector values are stored in campaign saves; keep their IDs and native widths.
@@ -45,43 +44,8 @@ impl LinkQueue<'_, ScheduledEvent, NUM_EVENTS> {
     }
 }
 
-pub struct GameClock {
-    initialized: bool,
-    events: OrderedPool<CEvent, NUM_EVENTS>,
-}
-impl GameClock {
-    pub fn new() -> Self {
-        Self {
-            initialized: false,
-            events: OrderedPool::new(),
-        }
-    }
-    pub fn initialized(&self) -> bool {
-        self.initialized
-    }
-    pub fn init(&mut self) {
-        self.clear();
-        self.initialized = true;
-    }
-    pub fn uninit(&mut self) {
-        self.clear();
-        self.initialized = false;
-    }
-    pub fn events(&mut self) -> LinkQueue<'_, ScheduledEvent, NUM_EVENTS> {
-        LinkQueue::from_pool(&mut self.events)
-    }
-    pub fn events_ref(&self) -> LinkQueue<'_, ScheduledEvent, NUM_EVENTS> {
-        LinkQueue::borrow_pool(&self.events)
-    }
-    pub fn clear(&mut self) {
-        self.events.reinit();
-    }
-}
-impl Default for GameClock {
-    fn default() -> Self {
-        Self::new()
-    }
-}
+mod calendar;
+pub use calendar::{CampaignCalendar, DayPhase, ScheduleOutcome};
 
 // Helper: Check if year is leap year
 pub fn is_leap_year(year: u16) -> bool {
@@ -100,7 +64,7 @@ pub fn days_in_month(month: u8, year: u16) -> u8 {
                 28
             }
         }
-        _ => 30, // Should never happen
+        _ => panic!("invalid campaign month {month}"),
     }
 }
 
@@ -149,7 +113,7 @@ mod tests {
                 func_index: selector as u8,
             })
             .collect();
-        let mut clock = GameClock::new();
+        let mut clock = CampaignCalendar::new();
         crate::save::events::restore_events(&mut clock, &entries).unwrap();
         assert_eq!(
             crate::save::events::capture_events(&clock).unwrap(),
@@ -159,7 +123,7 @@ mod tests {
 
     #[test]
     fn pool_reset_preserves_clock_lifecycle_but_uninit_ends_it() {
-        let mut clock = GameClock::new();
+        let mut clock = CampaignCalendar::new();
         assert!(!clock.initialized());
         clock.init();
         assert!(clock.initialized());
@@ -179,3 +143,6 @@ mod tests {
         assert_eq!(clock.events_ref().count(), 0);
     }
 }
+
+#[cfg(test)]
+mod phase_tests;

@@ -85,7 +85,7 @@ impl Request {
         self.loaded_tick = uqm_engine::host::now_ms();
         // Preserve NextActivity for the production main-loop load resolution.
         cx.world.set_activity(0x1000);
-        cx.kernel.last_activity = 0x1000;
+        cx.world.last_activity = 0x1000;
         Ok(())
     }
 

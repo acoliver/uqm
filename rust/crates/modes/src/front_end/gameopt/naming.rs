@@ -135,7 +135,7 @@ pub(super) fn draw_save_name_string(
 ) -> bool {
     use uqm_engine::graphics::context::ContextLease;
     let context = ContextLease::require(kernel.space_context);
-    let (month, day, year) = world.data.calendar_date();
+    let (month, day, year) = world.clock.date();
     let date = crate::ui::sis::format_date(
         kernel.game_text((MONTHS_STRING_BASE + i32::from(month) - 1) as usize),
         day,
@@ -228,9 +228,9 @@ mod tests {
         game.kernel
             .configuration
             .update_preferences(|preferences| preferences.fonts = 1);
-        game.world.data.game.game_clock.month_index = 1;
-        game.world.data.game.game_clock.day_index = 7;
-        game.world.data.game.game_clock.year_index = 2155;
+        game.world.clock.phase.month_index = 1;
+        game.world.clock.phase.day_index = 7;
+        game.world.clock.phase.year_index = 2155;
         game.world.data.flagship.commander_name[..2].copy_from_slice(b"A\0");
         game.world.data.flagship.ship_name[..2].copy_from_slice(b"A\0");
         let context = ContextLease::require(game.kernel.status_context);

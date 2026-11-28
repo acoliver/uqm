@@ -13,9 +13,9 @@ use uqm_modes::planets::solarsys::site::Site;
 fn solar_host_round_trips_group_order_and_records_in_its_own_state_file() {
     let mut game = Game::new();
     game.world.current_star = Some(StarId(7));
-    game.world.data.game.game_clock.year_index = 2155;
-    game.world.data.game.game_clock.month_index = 2;
-    game.world.data.game.game_clock.day_index = 17;
+    game.world.clock.phase.year_index = 2155;
+    game.world.clock.phase.month_index = 2;
+    game.world.clock.phase.day_index = 17;
     let initialize: fn(&mut uqm_engine::World, u32) =
         uqm_modes::navigation::groups::init_group_info;
     initialize(&mut game.world, 1);

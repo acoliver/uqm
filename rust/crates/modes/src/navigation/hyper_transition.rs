@@ -106,9 +106,9 @@ pub fn hyper_transition(
     element: uqm_engine::battle::ElementId,
 ) -> bool {
     if cx.element(element).flags & APPEARING != 0 {
-        let last = cx.kernel.last_activity;
+        let last = cx.world.last_activity;
         if last & CHECK_LOAD != 0 {
-            cx.kernel.last_activity = last & !CHECK_LOAD;
+            cx.world.last_activity = last & !CHECK_LOAD;
             cx.copy_next_to_current(element);
             cx.setup_element(element);
             cx.element_mut(element).flags |= DEFY_PHYSICS;

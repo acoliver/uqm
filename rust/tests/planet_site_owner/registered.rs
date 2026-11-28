@@ -31,7 +31,7 @@ pub(super) fn visit(
 
 fn group_campaign() -> Game {
     let mut game = campaign();
-    let clock = &mut game.world.data.game.game_clock;
+    let clock = &mut game.world.clock.phase;
     clock.year_index = 2155;
     clock.month_index = 2;
     clock.day_index = 17;
@@ -45,7 +45,7 @@ fn every_registered_identity_dispatches_layout_moons_and_all_scans_without_story
     let mut families = std::collections::BTreeSet::new();
     for index in 0..=MYCON_TRAP_DEFINED {
         let mut game = campaign();
-        let before = *game.world.story.as_ref().unwrap().as_bytes();
+        let before = game.world.story.as_ref().unwrap().packed();
         visit(&mut game, index, |cx, io, solar| {
             solar.sys.rng.reseed(104729);
             dispatch::invoke(cx, io, solar, |generator, system, site| {
@@ -85,8 +85,8 @@ fn every_registered_identity_dispatches_layout_moons_and_all_scans_without_story
             });
         });
         assert_eq!(
-            game.world.story.as_ref().unwrap().as_bytes(),
-            &before,
+            game.world.story.as_ref().unwrap().packed(),
+            before,
             "identity {index}"
         );
     }
@@ -181,7 +181,7 @@ fn samatra_dispatch_keeps_guard_group_and_race_order() {
                 assert!(generator.init_npcs(system, site));
             });
         });
-        assert_ne!(game.world.word(StoryKey::SAMATRA_GRPOFFS0), 0);
+        assert_ne!(game.world.word(StoryKey::SAMATRA_GRPOFFS0.word()), 0);
         let groups = game.world.ip_groups_ref();
         let mut next = groups.head();
         let mut actual = Vec::new();

@@ -230,7 +230,7 @@ fn validate_date(
     day: &mut u16,
     year: &mut u16,
 ) -> bool {
-    let clock = &world.data.game.game_clock;
+    let clock = &world.clock.phase;
     let now = (
         clock.year_index,
         u16::from(clock.month_index),

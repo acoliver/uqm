@@ -78,7 +78,7 @@ fn options_entry(keys: &[u32], from_main: bool) -> (u32, u8, [u8; 16], [u8; 16])
         .unwrap_or_else(|| panic!("options first frame"));
     game.kernel.misc_data_frame = game.kernel.play_frame;
     if from_main {
-        game.kernel.last_activity = uqm_engine::world::activity::activity_flags::CHECK_LOAD;
+        game.world.last_activity = uqm_engine::world::activity::activity_flags::CHECK_LOAD;
     }
     game.kernel.screen_context = game.kernel.status_context;
     game.kernel.space_context = game.kernel.status_context;
@@ -98,9 +98,9 @@ fn options_entry(keys: &[u32], from_main: bool) -> (u32, u8, [u8; 16], [u8; 16])
                     + 100) as usize
             ],
         ));
-    game.world.data.game.game_clock.month_index = 1;
-    game.world.data.game.game_clock.day_index = 7;
-    game.world.data.game.game_clock.year_index = 2155;
+    game.world.clock.phase.month_index = 1;
+    game.world.clock.phase.day_index = 7;
+    game.world.clock.phase.year_index = 2155;
     game.world.data.flagship.commander_name[..2].copy_from_slice(b"A\0");
     game.world.data.flagship.ship_name[..2].copy_from_slice(b"A\0");
     let context = ContextLease::require(game.kernel.status_context);

@@ -1,10 +1,10 @@
-use super::{lifecycle, Application};
-use crate::mainloop::state_machine::{self, ActivityDecision, BreakAction};
+use super::Application;
 use crate::mainloop::types::{activity_flags, ActivityValue};
 use crate::mainloop::MainLoopError;
 use std::sync::Arc;
 use uqm_engine::battle::{Battle, Cx};
 use uqm_engine::observe::{CheckpointView, Io, Observer};
+use uqm_engine::world::campaign::{self as state_machine, ActivityDecision, BreakAction};
 #[cfg(test)]
 #[path = "runtime_tests.rs"]
 mod tests;
@@ -114,13 +114,30 @@ fn run_game(
         observer: input_observer.as_mut(),
     };
     crate::mainloop::lifecycle_abi::uqm_splash_with_bg_init_kernel(&mut cx, &mut io);
-    while {
-        let mut menu = crate::mainloop::restart_menu::restart_ops::RestartMenu::default();
-        let mut host = RestartServices { prepared };
-        let mut operations = menu.operations(&mut cx, &mut io, &mut host);
-        crate::mainloop::restart_menu::orchestration::start_game_impl(&mut operations)
-    } {
-        run_campaign(&mut cx, &mut io, observer.as_ref())?;
+    let mut ordinal = 0_u32;
+    loop {
+        let start = {
+            let mut menu = crate::mainloop::restart_menu::restart_ops::RestartMenu::default();
+            let mut host = RestartServices { prepared };
+            let mut operations = menu.operations(&mut cx, &mut io, &mut host);
+            crate::mainloop::restart_menu::orchestration::start_game_impl(&mut operations)
+        };
+        let Some(start) = start else {
+            break;
+        };
+        ordinal = ordinal
+            .checked_add(1)
+            .unwrap_or_else(|| panic!("campaign ordinal exhausted"));
+        log::info!(
+            "RUST_CAMPAIGN_ADMIT ordinal={ordinal} choice={:?} current={:#x} history={:#x}",
+            start.choice,
+            cx.world.activity(),
+            cx.world.last_activity
+        );
+        run_campaign(&mut cx, &mut io, observer.as_ref(), ordinal)?;
+        log::info!("RUST_CAMPAIGN_RETIRED ordinal={ordinal} history={:#x} initialized={} events={} ticks={} rate={} resources={:?} inputs={}",
+            cx.world.last_activity, cx.world.clock.initialized(), cx.world.clock.events_ref().count(), cx.world.clock.phase.tick_count, cx.world.clock.phase.day_in_ticks,
+            cx.world.campaign_resource_counts(), cx.kernel.player_input.iter().any(Option::is_some));
     }
     Ok(())
 }
@@ -169,7 +186,7 @@ fn initialize_campaign(cx: &mut Cx<'_>) -> Result<(), MainLoopError> {
         cx.kernel.clear_player_inputs();
         return Err(error.into());
     }
-    crate::time::clock_bridge::rust_clock_init(cx.world);
+    cx.world.clock.init();
     let mut random = cx.rng;
     let mut services = uqm_modes::navigation::events::EventServices {
         geometry: uqm_modes::navigation::hyper_units::Geometry::new(cx.screen_dimensions()),
@@ -198,7 +215,6 @@ fn activate_start_scene(
         &plan,
         &mut crate::automation::scenario::LinkedSceneEntry {
             world: cx.world,
-            kernel: cx.kernel,
             screen_context,
         },
     );
@@ -209,16 +225,22 @@ fn run_campaign(
     cx: &mut Cx<'_>,
     io: &mut Io<'_>,
     observer: Option<&Arc<crate::automation::AutomationObserver>>,
+    ordinal: u32,
 ) -> Result<(), MainLoopError> {
     initialize_campaign(cx)?;
+    log::info!(
+        "RUST_CAMPAIGN_INITIALIZED ordinal={ordinal} resources={:?} events={}",
+        cx.world.campaign_resource_counts(),
+        cx.world.clock.events_ref().count()
+    );
     activate_start_scene(cx, observer);
     loop {
         cx.kernel.set_status_message_mode(1);
-        let decision = lifecycle::prepare_dispatch(cx.world);
+        let decision = state_machine::prepare_dispatch(cx.world);
         dispatch(cx, io, decision);
-        lifecycle::complete_encounter(cx.world, decision);
+        state_machine::complete_encounter(cx.world, decision);
         uqm_modes::ui::sis::clear_flash(cx.kernel);
-        let action = lifecycle::finish_dispatch(cx.world, cx.kernel);
+        let action = state_machine::finish_dispatch(cx.world);
         if action != BreakAction::Continue && cx.world.data.flagship.crew_enlisted == u16::MAX {
             if let Some(observer) = observer {
                 crate::automation::observer::Handle(observer.clone())
@@ -243,7 +265,7 @@ fn run_campaign(
         }
     }
     uqm_engine::sound::heart_ffi::stop_sound();
-    crate::time::clock_bridge::rust_clock_uninit(cx.world);
+    cx.world.clock.uninit();
     uqm_modes::navigation::globals::uninit_game_structures(cx);
     cx.kernel.clear_player_inputs();
     Ok(())
@@ -284,7 +306,7 @@ fn dispatch(cx: &mut Cx<'_>, io: &mut Io<'_>, decision: ActivityDecision) {
             } else {
                 5
             };
-            crate::time::clock_bridge::rust_clock_set_rate(cx.world, rate);
+            cx.world.clock.set_rate(rate);
             if decision == ActivityDecision::ExploreSolarSystem {
                 uqm_modes::planets::solarsys::lifecycle::run_explore_solar_sys(cx, io);
             } else {

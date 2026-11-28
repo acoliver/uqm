@@ -8,12 +8,12 @@ const IN_INTERPLANETARY: u16 = ActivityKind::InInterplanetary as u16;
 
 fn world() -> World {
     let mut world = World::new();
+    world.clock.init();
     world.story = Some(uqm_engine::world::story::StoryState::new());
-    let clock = &mut world.data.game.game_clock;
+    let clock = &mut world.clock.phase;
     clock.year_index = 2155;
     clock.month_index = 2;
     clock.day_index = 17;
-    world.clock.init();
     world
 }
 
@@ -92,6 +92,37 @@ fn real_dispatch_updates_only_the_supplied_owner_and_schedules_portal_transition
     dispatch_event(&mut first, &mut services, ARILOU_UMGAH_CHECK as u8);
     assert_eq!(first.story_state(StoryKey::ARILOU_CHECKED_UMGAH), 2);
     assert_eq!(second.story_state(StoryKey::ARILOU_CHECKED_UMGAH), 0);
+}
+
+#[test]
+fn same_date_portal_events_drain_in_scheduling_order() {
+    use uqm_engine::time::clock_abi::{dispatch_day_events, schedule_event};
+
+    let mut world = world();
+    let mut random = || panic!("portal event RNG");
+    let mut dispatch = dispatcher((320, 240), &mut random);
+    for selector in [ARILOU_EXIT_EVENT, ARILOU_ENTRANCE_EVENT] {
+        schedule_event(
+            &mut world,
+            &mut dispatch,
+            ABSOLUTE_EVENT,
+            2,
+            17,
+            2155,
+            selector as u8,
+        )
+        .queued_id()
+        .unwrap();
+    }
+    dispatch_day_events(&mut world, (2155, 2, 17), &mut dispatch);
+    assert_eq!(world.story_state(StoryKey::ARILOU_SPACE), 1);
+    assert_eq!(
+        scheduled(&world),
+        [
+            (2155, 2, 20, ARILOU_EXIT_EVENT as u8),
+            (2155, 3, 17, ARILOU_ENTRANCE_EVENT as u8),
+        ]
+    );
 }
 
 #[test]
@@ -381,4 +412,54 @@ fn mycon_arrival_schedules_losses_before_the_return_destination() {
     assert_eq!((fleet.growth, fleet.growth_fract), (0, 0));
     assert_eq!(world.story_state(StoryKey::MYCON_KNOW_AMBUSH), 1);
     assert_eq!(scheduled(&world).len(), 1);
+}
+
+#[test]
+fn arilou_open_and_close_keep_their_dates_and_story_through_save_restore() {
+    let mut original = world();
+    let mut random = || panic!("portal persistence must not draw RNG");
+    dispatch_event(
+        &mut original,
+        &mut services(&mut random),
+        ARILOU_ENTRANCE_EVENT as u8,
+    );
+    let captured = uqm_engine::save::capture_runtime(
+        &original.data.game,
+        original.activity(),
+        &original.story,
+        &original.clock,
+    )
+    .unwrap();
+    let mut restored = world();
+    uqm_engine::save::restore_runtime(
+        &mut restored.data.game,
+        &mut restored.story,
+        &captured.global,
+        &captured.game_state,
+        &captured.events,
+        &mut restored.clock,
+    )
+    .unwrap();
+    assert_eq!(restored.story_state(StoryKey::ARILOU_SPACE), 1);
+    assert_eq!(restored.clock.phase, original.clock.phase);
+    assert_eq!(
+        scheduled(&restored),
+        [(2155, 2, 20, ARILOU_EXIT_EVENT as u8)]
+    );
+    restored.clock.phase.day_index = 20;
+    uqm_engine::time::clock_abi::dispatch_day_events(
+        &mut restored,
+        (2155, 2, 20),
+        dispatcher((320, 240), &mut random),
+    );
+    assert_eq!(restored.story_state(StoryKey::ARILOU_SPACE), 0);
+    assert_eq!(
+        scheduled(&restored),
+        [(2155, 3, 17, ARILOU_ENTRANCE_EVENT as u8)]
+    );
+    assert_eq!(original.story_state(StoryKey::ARILOU_SPACE), 1);
+    assert_eq!(
+        scheduled(&original),
+        [(2155, 2, 20, ARILOU_EXIT_EVENT as u8)]
+    );
 }

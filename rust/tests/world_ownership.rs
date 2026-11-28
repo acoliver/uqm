@@ -32,10 +32,28 @@ fn typed_keys_keep_the_existing_serialized_bit_ranges() {
     game.world.set_story_state(StoryKey::SHOFIXTI_RECRUITED, 1);
     game.world.set_story_state(StoryKey::ARILOU_SPACE_SIDE, 3);
     game.world.set_story_state(StoryKey::SAMATRA_GRPOFFS3, 0xab);
-    assert_eq!(game.world.story.as_ref().unwrap().get_state(12, 12), 1);
-    assert_eq!(game.world.story.as_ref().unwrap().get_state(42, 43), 3);
     assert_eq!(
-        game.world.story.as_ref().unwrap().get_state(1230, 1237),
+        game.world
+            .story
+            .as_ref()
+            .unwrap()
+            .get(uqm_engine::StoryKey::new(12, 12)),
+        1
+    );
+    assert_eq!(
+        game.world
+            .story
+            .as_ref()
+            .unwrap()
+            .get(uqm_engine::StoryKey::new(42, 43)),
+        3
+    );
+    assert_eq!(
+        game.world
+            .story
+            .as_ref()
+            .unwrap()
+            .get(uqm_engine::StoryKey::new(1230, 1237)),
         0xab
     );
 }
@@ -52,14 +70,7 @@ fn generated_story_keys_cover_the_existing_table_without_changing_bits() {
         let expected = (1u32 << width) - 1;
         game.world.set_story_state(key, expected);
         assert_eq!(game.world.story_state(key), expected, "{name}");
-        assert_eq!(
-            game.world
-                .story
-                .as_ref()
-                .unwrap()
-                .get_state(key.start(), key.end()) as u32,
-            expected
-        );
+        assert_eq!(game.world.story.as_ref().unwrap().get(key), expected);
     }
     assert!(StoryKey::from_name("NOT_A_STORY_KEY").is_none());
     assert!(StoryKey::from_name("").is_none());
@@ -122,12 +133,53 @@ fn owned_story_operations_need_no_published_legacy_context() {
     use uqm_engine::state::ffi::*;
     let mut game = uqm_engine::Game::new();
     rust_init_game_state(&mut game.world);
-    rust_set_game_state_bits(&mut game.world, 0, 2, 5);
-    assert_eq!(rust_get_game_state_bits(&game.world, 0, 2), 5);
-    rust_set_game_state_32(&mut game.world, 32, 0x1234_abcd);
-    assert_eq!(rust_get_game_state_32(&game.world, 32), 0x1234_abcd);
-    rust_copy_game_state(&mut game.world, 8, 0, 2);
-    assert_eq!(rust_get_game_state_bits(&game.world, 8, 10), 5);
-    rust_reset_game_state(&mut game.world);
-    assert_eq!(rust_get_game_state_32(&game.world, 32), 0);
+    game.world.set_story_state(StoryKey::new(0, 2), 5);
+    assert_eq!(game.world.story_state(StoryKey::new(0, 2)), 5);
+    game.world
+        .story
+        .as_mut()
+        .unwrap()
+        .set_word(StoryKey::new(32, 39).word(), 0x1234_abcd);
+    assert_eq!(
+        game.world
+            .story
+            .as_ref()
+            .unwrap()
+            .word(StoryKey::new(32, 39).word()),
+        0x1234_abcd
+    );
+    game.world.set_story_state(
+        StoryKey::new(8, 10),
+        game.world.story_state(StoryKey::new(0, 2)),
+    );
+    assert_eq!(game.world.story_state(StoryKey::new(8, 10)), 5);
+    game.world.story.as_mut().unwrap().reset();
+    assert_eq!(
+        game.world
+            .story
+            .as_ref()
+            .unwrap()
+            .word(StoryKey::new(32, 39).word()),
+        0
+    );
+}
+
+#[test]
+fn the_faked_starbase_cleanup_load_resolves_to_the_interplanetary_start() {
+    use uqm_engine::world::{
+        activity::{activity_flags, ActivityKind, ActivityValue},
+        campaign::resolve_load_activity,
+    };
+    use uqm_modes::starbase::visit::{cleanup_after_starbase, CleanupOutcome};
+    let CleanupOutcome::Apply {
+        current_activity,
+        next_activity,
+        ..
+    } = cleanup_after_starbase(ActivityValue::new(0))
+    else {
+        panic!("a clean activity word must apply the cleanup");
+    };
+    let resolved = resolve_load_activity(current_activity, next_activity);
+    assert_eq!(resolved.kind(), ActivityKind::InInterplanetary);
+    assert!(resolved.has_flag(activity_flags::START_INTERPLANETARY));
 }

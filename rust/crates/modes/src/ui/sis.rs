@@ -11,7 +11,7 @@ use uqm_engine::Kernel;
 use uqm_engine::World;
 
 pub(crate) mod gauges;
-pub use gauges::{delta_sis_gauges, draw_flagship_name};
+pub use gauges::{delta_sis_gauges, draw_flagship_name, draw_fuel_change};
 mod message_display;
 pub use message_display::{draw_message, set_menu_flash};
 

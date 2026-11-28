@@ -9,12 +9,7 @@ impl AutomationObserver {
         if !record_first_terminal(&mut inner.terminal_class, class) {
             return;
         }
-        inner.replay_final_activity = self.activity.activity();
+        inner.replay_final_activity = self.activity.raise_flags(0x4000);
         self.runtime.mirror.terminal.try_set(class);
-
-        // CHECK_ABORT is consumed by the activity state machine.
-        {
-            self.activity.raise_flags(0x4000);
-        }
     }
 }

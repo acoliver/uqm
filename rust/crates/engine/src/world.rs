@@ -12,7 +12,9 @@ pub const MUSIC_DISABLED: u8 = 8;
 pub const SOUND_DISABLED: u8 = 16;
 
 pub mod activity;
+pub mod campaign;
 pub mod fleet;
+pub mod fuel;
 pub mod new_game;
 pub mod planet_info;
 pub mod queues;
@@ -27,13 +29,6 @@ use queues::{Encounter, Fleet, Fragment, Group};
 pub struct WorldData {
     pub flagship: SisState,
     pub game: GameRecord,
-}
-
-impl WorldData {
-    pub fn calendar_date(&self) -> (u8, u8, u16) {
-        let clock = &self.game.game_clock;
-        (clock.month_index, clock.day_index, clock.year_index)
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,8 +49,9 @@ pub struct World {
     activity: activity::ActivityState,
     pub data: WorldData,
     pub next_activity: u16,
+    pub last_activity: u16,
     pub queues: CampaignQueues,
-    pub clock: super::clock::GameClock,
+    pub clock: super::clock::CampaignCalendar,
     pub story: Option<StoryState>,
     pub files: StateFileManager,
     catalog: Option<std::rc::Rc<std::borrow::Cow<'static, [CStarDesc; CATALOG_LEN]>>>,
@@ -74,6 +70,13 @@ impl World {
             "campaign probe already loaded"
         );
         self.campaign_probe = Some(assets);
+    }
+
+    pub fn campaign_resource_counts(&self) -> (usize, usize) {
+        (
+            usize::from(self.campaign_probe.is_some()),
+            self.fleet_resources.len(),
+        )
     }
 
     pub fn release_campaign_probe(&mut self) {
@@ -124,9 +127,10 @@ impl World {
             fleet_resources: std::collections::BTreeMap::new(),
             data: WorldData::default(),
             next_activity: 0,
+            last_activity: 0,
             last_encounter_group: 0,
             queues: CampaignQueues::new(),
-            clock: super::clock::GameClock::new(),
+            clock: super::clock::CampaignCalendar::new(),
             #[cfg(not(test))]
             hyper_distance: FuelDistance {
                 dx: 0,
@@ -181,14 +185,19 @@ impl World {
         self.activity.set_activity(activity);
     }
 
+    pub fn activity_snapshot(&self) -> activity::ActivitySnapshot {
+        self.activity.snapshot()
+    }
+    pub fn acknowledge_activity(&mut self, seen: activity::ActivitySnapshot, flags: u16) {
+        self.activity.acknowledge(seen, flags);
+    }
+
     pub fn activity_control(&self) -> activity::ActivityControl {
         self.activity.control()
     }
 
     pub fn story_value(&self, key: StoryKey) -> Option<u8> {
-        self.story
-            .as_ref()
-            .map(|story| story.get_state(key.start(), key.end()))
+        self.story.as_ref().map(|story| story.get(key) as u8)
     }
 
     pub fn story_state(&self, key: StoryKey) -> u32 {
@@ -210,7 +219,7 @@ impl World {
 
     pub fn set_story_state(&mut self, key: StoryKey, value: u32) {
         if let Some(story) = self.story.as_mut() {
-            story.set_state(key.start(), key.end(), value as u8);
+            story.set(key, value);
         }
     }
 
@@ -314,6 +323,10 @@ pub struct StoryKey {
 }
 impl StoryKey {
     pub const fn new(start: usize, end: usize) -> Self {
+        assert!(
+            start <= end && end < story::NUM_GAME_STATE_BITS && end - start < 8,
+            "invalid story byte key"
+        );
         Self { start, end }
     }
     pub const fn start(self) -> usize {
@@ -417,13 +430,13 @@ mod tests {
     #[test]
     fn calendar_date_is_a_detached_month_day_year_snapshot() {
         let mut world = World::new();
-        world.data.game.game_clock.month_index = 3;
-        world.data.game.game_clock.day_index = 6;
-        world.data.game.game_clock.year_index = 2156;
-        let date = world.data.calendar_date();
-        world.data.game.game_clock.day_index = 7;
+        world.clock.phase.month_index = 3;
+        world.clock.phase.day_index = 6;
+        world.clock.phase.year_index = 2156;
+        let date = world.clock.date();
+        world.clock.phase.day_index = 7;
         assert_eq!(date, (3, 6, 2156));
-        assert_eq!(world.data.calendar_date(), (3, 7, 2156));
+        assert_eq!(world.clock.date(), (3, 7, 2156));
     }
 
     #[test]
@@ -491,6 +504,6 @@ mod default_tests {
         let world = WorldData::default();
         assert_eq!(world.game.glob_flags, 0);
         assert!(world.game.module_cost.iter().all(|cost| *cost == 0));
-        assert_eq!(world.calendar_date(), (0, 0, 0));
+        assert_eq!(World::new().clock.date(), (0, 0, 0));
     }
 }

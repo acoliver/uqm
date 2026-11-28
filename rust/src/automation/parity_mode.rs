@@ -11,7 +11,11 @@ pub(super) fn capture(
     let game = &world.data.game;
     global(
         fields,
-        &crate::savegame::runtime::global::capture_global_state(game, world.activity()),
+        &crate::savegame::runtime::global::capture_global_state(
+            game,
+            &world.clock.phase,
+            world.activity(),
+        ),
     );
     value(fields, "mode", "battle_group_ref", game.battle_group_ref);
     story(fields, world.story.as_ref());
@@ -85,22 +89,23 @@ pub(super) fn story(
 ) {
     match state {
         Some(state) => {
-            let bytes = state.as_bytes();
+            let bytes = &state.packed();
             value(fields, "mode.story", "initialized", true);
             for (index, byte) in bytes.iter().enumerate() {
                 value(fields, "mode.story", &index.to_string(), byte);
             }
         }
+        // Recorded fields retain their historical bytes, independently of runtime diagnostics.
         None => value(
             fields,
             "mode.story",
             "unavailable",
-            uqm_engine::state::ffi::GameStateOwnerError::NotInitialized,
+            "the game-state singleton is not initialised",
         ),
     }
 }
 
-fn events(fields: &mut Fields, clock: &uqm_engine::clock::GameClock) {
+fn events(fields: &mut Fields, clock: &uqm_engine::clock::CampaignCalendar) {
     value(fields, "mode.events", "initialized", clock.initialized());
     if !clock.initialized() {
         return;
@@ -198,7 +203,10 @@ mod tests {
         let mut game = uqm_engine::Game::new();
         let mut fields = Fields::new();
         story(&mut fields, game.world.story.as_ref());
-        assert!(fields.contains_key("mode.story.unavailable"));
+        assert_eq!(
+            fields["mode.story.unavailable"],
+            "the game-state singleton is not initialised"
+        );
         uqm_engine::state::ffi::rust_init_game_state(&mut game.world);
         let mut fields = Fields::new();
         story(&mut fields, game.world.story.as_ref());

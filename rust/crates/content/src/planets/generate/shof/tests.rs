@@ -155,7 +155,7 @@ fn a_group_is_made_exactly_when_a_shofixti_remains() {
             .any(|call| matches!(call, Call::CloneShofixtiNamed(_)));
         assert_eq!(cloned, remains, "{bits:04b}");
         assert_eq!(
-            story.word(StoryKey::SHOFIXTI_GRPOFFS0),
+            story.word(StoryKey::SHOFIXTI_GRPOFFS0.word()),
             if remains { 77 } else { 0 },
             "{bits:04b}"
         );
@@ -193,13 +193,13 @@ fn a_missing_reference_is_stored_as_all_ones_until_the_group_exists() {
          init then finds them"
     );
     assert_eq!(host.group_ref, 77);
-    assert_eq!(story.word(StoryKey::SHOFIXTI_GRPOFFS0), 77);
+    assert_eq!(story.word(StoryKey::SHOFIXTI_GRPOFFS0.word()), 77);
 }
 
 #[test]
 fn a_stored_reference_resumes_its_group_and_a_lost_one_is_put_again() {
     let mut stored = story(0, 0, 0, 0);
-    stored.set_word(StoryKey::SHOFIXTI_GRPOFFS0, 5);
+    stored.set_word(StoryKey::SHOFIXTI_GRPOFFS0.word(), 5);
 
     let mut host = Host::new(0, true);
     init_npcs(&mut (&mut stored, &mut host));
@@ -220,7 +220,7 @@ fn a_stored_reference_resumes_its_group_and_a_lost_one_is_put_again() {
             Call::BuildGroups,
         ]
     );
-    assert_eq!(stored.word(StoryKey::SHOFIXTI_GRPOFFS0), 77);
+    assert_eq!(stored.word(StoryKey::SHOFIXTI_GRPOFFS0.word()), 77);
 }
 
 #[test]

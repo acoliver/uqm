@@ -78,7 +78,7 @@ pub fn apply_solar_location(
                 .as_mut()
                 .ok_or(LocationError::Owners(GameStateOwnerError::NotInitialized))?;
             let key = StoryKey::PLANETARY_CHANGE;
-            if bits.get_state(key.start(), key.end()) != 0 {
+            if bits.get(key) != 0 {
                 let planets = usize::from(orbit.planet_count);
                 if planets > orbit.moon_counts.len() {
                     return Err(LocationError::PlanetCountOutOfRange {
@@ -94,7 +94,7 @@ pub fn apply_solar_location(
                         &orbit.moon_counts[..planets],
                     )
                     .map_err(LocationError::PlanetInfo)?;
-                bits.set_state(key.start(), key.end(), 0);
+                bits.set(key, 0);
             }
             world.data.game.in_orbit = orbit.in_orbit;
         }

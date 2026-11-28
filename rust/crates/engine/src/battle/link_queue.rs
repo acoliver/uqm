@@ -146,16 +146,8 @@ impl<'a, T: QueueRecord, const N: usize> LinkQueue<'a, T, N> {
                 .id_at(id.slot)
                 .is_some_and(|key| key.generation() == id.generation)
     }
-    pub fn id(&self, address: usize) -> Option<LinkId<T>> {
-        if address == 0 {
-            return None;
-        }
-        let id = (0..N).find_map(|slot| {
-            let id = self.queue.id_at(slot)?;
-            (std::ptr::from_ref(self.queue.get(id)) as usize == address).then(|| self.identify(id))
-        });
-        assert!(id.is_some(), "ship link addresses free or foreign storage");
-        id
+    pub fn id_at(&self, slot: usize) -> Option<LinkId<T>> {
+        self.queue.id_at(slot).map(|id| self.identify(id))
     }
     pub fn slot(&self, id: LinkId<T>) -> u8 {
         self.key(id).index() as u8
@@ -352,7 +344,7 @@ mod tests {
         assert_eq!(ships.count(), 2);
         ships.put(a);
         assert_eq!(ships.tail(), Some(a));
-        assert_eq!(ships.id(ships.raw(a) as usize), Some(a));
+        assert_eq!(ships.id_at(usize::from(ships.slot(a))), Some(a));
         ships.reinit();
         assert_eq!(ships.count(), 0);
         assert!(ships.head().is_none());
@@ -385,11 +377,9 @@ mod tests {
         assert!(catch_unwind(AssertUnwindSafe(|| ships.put(id))).is_err());
         assert_eq!(ships.count(), 1);
         ships.remove(id);
-        let raw = ships.raw(id);
         ships.free(id);
         assert!(catch_unwind(AssertUnwindSafe(|| ships.get(id))).is_err());
-        assert!(catch_unwind(AssertUnwindSafe(|| ships.id(raw as usize))).is_err());
-        assert!(ships.id(0).is_none());
+        assert!(ships.id_at(id.slot).is_none());
         let replacement = ships.alloc().unwrap();
         assert_eq!(replacement.slot, id.slot);
         assert_ne!(replacement.generation, id.generation);

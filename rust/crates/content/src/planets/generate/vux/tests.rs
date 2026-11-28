@@ -511,10 +511,10 @@ impl Story for OrderedStory {
         );
         self.inner.set_flag(name, value);
     }
-    fn word(&self, name: StoryKey) -> u32 {
+    fn word(&self, name: uqm_engine::world::story::StoryWordKey) -> u32 {
         self.inner.word(name)
     }
-    fn set_word(&mut self, name: StoryKey, value: u32) {
+    fn set_word(&mut self, name: uqm_engine::world::story::StoryWordKey, value: u32) {
         record(
             &self.calls,
             format!(

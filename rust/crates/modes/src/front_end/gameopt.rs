@@ -250,7 +250,7 @@ pub(crate) mod runtime {
         let solar = solar.map(|visit| visit.snapshot(cx.screen_dimensions()));
         let runtime = cx.kernel.input_runtime();
         let input = runtime.input();
-        if cx.kernel.last_activity == CHECK_LOAD {
+        if cx.world.last_activity == CHECK_LOAD {
             crate::ui::menu::draw_menu_state(
                 cx.kernel,
                 cx.world,

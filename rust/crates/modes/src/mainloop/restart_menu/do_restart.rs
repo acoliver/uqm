@@ -5,7 +5,7 @@
 
 use super::menu_logic::{self, check_timeout};
 use super::restart_ops::RestartMenuOps;
-use super::types::{MenuInputState, RestartMenuItem, SelectionResult};
+use super::types::{MenuInputState, RestartChoice, RestartMenuItem, SelectionResult};
 use uqm_engine::graphics::{colormap::FADE_ALL_TO_BLACK, colormap::FADE_ALL_TO_COLOR};
 use uqm_engine::input::frames::MENU_SOUND_DOWN;
 use uqm_engine::input::frames::MENU_SOUND_SELECT;
@@ -26,6 +26,7 @@ use uqm_engine::time::counter_abi::ONE_SECOND;
 pub struct DoRestartState {
     /// Whether the menu has been initialized (first frame completed).
     pub initialized: bool,
+    pub outcome: Option<RestartChoice>,
     pub scene_replaces_introduction: bool,
     /// Last time input was received (for inactivity timeout).
     pub last_input_time: u32,
@@ -39,6 +40,7 @@ impl Default for DoRestartState {
     fn default() -> Self {
         Self {
             initialized: false,
+            outcome: None,
             scene_replaces_introduction: false,
             last_input_time: 0,
             inact_timeout: 0,
@@ -95,6 +97,7 @@ pub fn do_restart_frame<O: RestartMenuOps + ?Sized>(
         // Check CHECK_ABORT (restart.c:139-142)
         let activity = ops.get_current_activity();
         if activity & CHECK_ABORT != 0 {
+            state.outcome = Some(RestartChoice::Quit);
             return false;
         }
 
@@ -119,6 +122,7 @@ pub fn do_restart_frame<O: RestartMenuOps + ?Sized>(
             let now = ops.get_time_counter();
             if check_timeout(now, state.last_input_time, state.inact_timeout) {
                 handle_timeout(ops);
+                state.outcome = Some(RestartChoice::Attract);
                 return false;
             }
         }
@@ -189,6 +193,11 @@ fn handle_select<O: RestartMenuOps + ?Sized>(ops: &mut O, state: &mut DoRestartS
 
     match result {
         SelectionResult::StartGame { new_game } => {
+            state.outcome = Some(if new_game {
+                RestartChoice::New
+            } else {
+                RestartChoice::Load
+            });
             if new_game {
                 // START_NEW_GAME: LastActivity = CHECK_LOAD | CHECK_RESTART
                 ops.set_last_activity(CHECK_LOAD | CHECK_RESTART);
@@ -202,6 +211,7 @@ fn handle_select<O: RestartMenuOps + ?Sized>(ops: &mut O, state: &mut DoRestartS
             false
         }
         SelectionResult::SuperMelee => {
+            state.outcome = Some(RestartChoice::Melee);
             ops.set_current_activity(SUPER_MELEE);
             ops.flash_pause();
             false
@@ -223,6 +233,7 @@ fn handle_select<O: RestartMenuOps + ?Sized>(ops: &mut O, state: &mut DoRestartS
             true
         }
         SelectionResult::Quit => {
+            state.outcome = Some(RestartChoice::Quit);
             // QUIT_GAME (restart.c:172-175)
             let fade_result = ops.fade_screen(FADE_ALL_TO_BLACK, (ONE_SECOND / 2) as i16);
             ops.sleep_thread_until(fade_result);
@@ -315,9 +326,6 @@ fn handle_timeout<O: RestartMenuOps + ?Sized>(ops: &mut O) {
     ops.sleep_thread_until(fade_result);
     ops.stop_music();
     ops.fade_music(NORMAL_VOLUME as u8, 0);
-
-    // Set activity to ~0 (all bits set) (restart.c:243)
-    ops.set_current_activity(!0u16);
 }
 
 // ===========================================================================
@@ -745,7 +753,8 @@ mod tests {
         let result = do_restart_frame(&mut ops, &mut state);
         assert!(!result, "timeout should exit menu");
         assert!(ops.stop_music_called.get(), "music should stop");
-        assert_eq!(ops.current_activity.get(), !0u16, "activity should be ~0");
+        assert_eq!(state.outcome, Some(RestartChoice::Attract));
+        assert_eq!(ops.current_activity.get(), 0);
     }
 
     #[test]

@@ -43,8 +43,12 @@ mod api {
     impl BlackurApi for crate::comm::host::Host<'_, '_, Handler> {
         fn battle_group(&self, key: StoryKey) -> (u32, u32) {
             let cx = self.cx.borrow();
-            let offset =
-                uqm_engine::state::ffi::rust_get_game_state_32(cx.world, key.start() as i32);
+            let offset = cx
+                .world
+                .story
+                .as_ref()
+                .unwrap_or_else(|| panic!("conversation requires story"))
+                .word(key.word());
             (cx.world.data.game.battle_group_ref, offset)
         }
     }

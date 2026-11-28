@@ -3,11 +3,11 @@ use crate::World;
 
 fn world() -> World {
     let mut world = World::new();
-    world.story = Some(crate::world::story::StoryState::new());
-    world.data.game.game_clock.year_index = 2156;
-    world.data.game.game_clock.month_index = 2;
-    world.data.game.game_clock.day_index = 28;
     world.clock.init();
+    world.story = Some(crate::world::story::StoryState::new());
+    world.clock.phase.year_index = 2156;
+    world.clock.phase.month_index = 2;
+    world.clock.phase.day_index = 28;
     world
 }
 

@@ -103,7 +103,7 @@ mod profile_tests {
         let service = game.kernel.save_slots();
         let mut cx = Cx::new(battle, &mut game.world, &mut game.kernel, || 7);
         assert!(service.load(&mut cx, slot));
-        assert_eq!(cx.world.data.game.game_clock.year_index, year);
+        assert_eq!(cx.world.clock.phase.year_index, year);
         assert_eq!(cx.world.data.flagship.crew_enlisted, crew);
         assert_eq!(cx.world.next_activity, 3);
         cx.world.set_activity(cx.world.next_activity);

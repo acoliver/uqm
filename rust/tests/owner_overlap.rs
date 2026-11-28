@@ -38,7 +38,7 @@ use uqm_engine::species::ship::SAMATRA_SHIP;
 use uqm_engine::species::species_id::{
     SPECIES_ID_EARTHLING_ID, SPECIES_ID_SA_MATRA_ID, SPECIES_ID_SIS_SHIP_ID, SPECIES_ID_VUX_ID,
 };
-use uqm_engine::world::activity::activity_flags::{CHECK_ABORT, IN_BATTLE, START_INTERPLANETARY};
+use uqm_engine::world::activity::activity_flags::CHECK_ABORT;
 use uqm_engine::world::IN_HYPERSPACE;
 use uqm_engine::{Game, World};
 const CREW_POD: u32 = 3;
@@ -484,13 +484,13 @@ fn hyperspace_movement_releases_world_before_fuel_queries() {
         &mut game.kernel,
         uqm_engine::math::random,
     );
-    uqm_modes::navigation::hyperspace::move_sis(
+    assert!(uqm_modes::navigation::hyperspace::move_sis(
         &mut cx,
         &mut dx,
         &mut dy,
         uqm_modes::navigation::hyper_units::Geometry::new((320, 240)),
-        |_, _| panic!("small displacement must not debit fuel"),
-    );
+    )
+    .is_none());
     assert_eq!((dx, dy), (-4, -8));
     assert_eq!(
         (cx.world.data.flagship.log_x, cx.world.data.flagship.log_y),
@@ -520,11 +520,11 @@ fn campaign_events_schedule_and_dispatch_using_the_existing_world() {
     let mut game = Game::new();
     let display = campaign_display::CampaignDisplay::install(&mut game).unwrap();
     game.world.story = Some(uqm_engine::state::game_state::StoryState::new());
-    let clock = &mut game.world.data.game.game_clock;
+    game.world.clock.init();
+    let clock = &mut game.world.clock.phase;
     clock.year_index = 2155;
     clock.month_index = 1;
     clock.day_index = 1;
-    game.world.clock.init();
     let mut battle = Battle::new();
     {
         let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || {
@@ -549,11 +549,11 @@ fn campaign_events_schedule_and_dispatch_using_the_existing_world() {
         add_event(&mut cx, 1, 0, 0, 0, ARILOU_UMGAH_CHECK as u8);
         assert_eq!(cx.world.story_state(StoryKey::ARILOU_CHECKED_UMGAH), 2);
         cx.world.set_story_state(StoryKey::ARILOU_CHECKED_UMGAH, 0);
-        cx.world.data.game.game_clock.tick_count = 1;
-        cx.world.data.game.game_clock.day_in_ticks = 1;
+        cx.world.clock.phase.tick_count = 1;
+        cx.world.clock.phase.day_in_ticks = 1;
         add_event(&mut cx, 1, 0, 1, 0, ARILOU_UMGAH_CHECK as u8);
         game_clock_tick(&mut cx);
-        assert_eq!(cx.world.data.game.game_clock.day_index, 2);
+        assert_eq!(cx.world.clock.phase.day_index, 2);
         assert_eq!(cx.world.story_state(StoryKey::ARILOU_CHECKED_UMGAH), 2);
     }
     game.world.clock.uninit();
@@ -606,6 +606,7 @@ fn fleet_infinity_reads_the_supplied_world_without_publication() {
 #[test]
 #[serial_test::serial]
 fn instant_move_selects_a_star_with_the_retained_world() {
+    use uqm_engine::world::activity::activity_flags::{IN_BATTLE, START_INTERPLANETARY};
     use uqm_engine::{
         world::{CStarDesc, CATALOG_LEN},
         StoryKey,

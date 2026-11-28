@@ -33,13 +33,8 @@ pub use uqm_modes::mainloop::restart_menu;
 #[cfg(test)]
 pub(crate) mod launch_probe;
 pub mod startup;
-pub mod state_machine;
 pub mod types;
 
-pub use state_machine::{
-    check_break, evaluate, post_encounter_clear, pre_dispatch_mutate, resolve_load_activity,
-    should_continue, should_zero_velocity, ActivityDecision, BreakAction, GameStateInfo,
-};
 pub use types::{activity_flags, ActivityKind, ActivityValue, CBoolean};
 
 /// Errors that can occur in the main loop FFI bridge.

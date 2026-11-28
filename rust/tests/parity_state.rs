@@ -547,10 +547,10 @@ fn sis_fields(observer: &AutomationObserver, directory: &Path, ship: &mut battle
 fn campaign_fields(observer: &AutomationObserver, directory: &Path) {
     let (before, _) = snapshot(observer, directory);
     {
-        crate::battle_context::with(|cx| cx.world.data.game.game_clock.day_index = 7);
-        crate::battle_context::with(|cx| cx.world.data.game.game_clock.month_index = 9);
-        crate::battle_context::with(|cx| cx.world.data.game.game_clock.year_index = 2161);
-        crate::battle_context::with(|cx| cx.world.data.game.game_clock.tick_count = -17);
+        crate::battle_context::with(|cx| cx.world.clock.phase.day_index = 7);
+        crate::battle_context::with(|cx| cx.world.clock.phase.month_index = 9);
+        crate::battle_context::with(|cx| cx.world.clock.phase.year_index = 2161);
+        crate::battle_context::with(|cx| cx.world.clock.phase.tick_count = -17);
         crate::battle_context::with(|cx| cx.world.data.game.battle_group_ref = 123);
         crate::battle_context::with(|cx| {
             cx.world

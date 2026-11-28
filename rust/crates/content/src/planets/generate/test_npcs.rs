@@ -9,10 +9,10 @@ impl<S: Story, H> Story for (&mut S, &mut H) {
     fn set_flag(&mut self, name: StoryKey, value: u32) {
         self.0.set_flag(name, value);
     }
-    fn word(&self, name: StoryKey) -> u32 {
+    fn word(&self, name: uqm_engine::world::story::StoryWordKey) -> u32 {
         self.0.word(name)
     }
-    fn set_word(&mut self, name: StoryKey, value: u32) {
+    fn set_word(&mut self, name: uqm_engine::world::story::StoryWordKey, value: u32) {
         self.0.set_word(name, value);
     }
 }

@@ -151,7 +151,7 @@ fn every_committed_campaign_save_restores_and_round_trips_its_state() {
                 rust_init_game_state(&mut game_owner.world);
             }
             let mut game = super::queue_tests::LiveGame::new();
-            let mut clock = uqm_engine::clock::GameClock::new();
+            let mut clock = uqm_engine::clock::CampaignCalendar::new();
 
             let restored = {
                 restore_runtime(
@@ -312,9 +312,10 @@ fn every_committed_campaign_save_restores_and_round_trips_its_state() {
                             let (_, start, width) =
                                 STATE_KEYS.iter().find(|(key, _, _)| *key == name).unwrap();
                             assert_eq!(
-                                u64::from(
-                                    game.get_state(*start as usize, (*start + *width - 1) as usize)
-                                ),
+                                u64::from(game.get(uqm_engine::StoryKey::new(
+                                    *start as usize,
+                                    (*start + *width - 1) as usize
+                                ))),
                                 value.as_u64().unwrap(),
                                 "{} {name}",
                                 path.display()

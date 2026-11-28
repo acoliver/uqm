@@ -48,15 +48,15 @@ impl Story for Host {
         ));
         self.flags.insert(key, value);
     }
-    fn word(&self, key: StoryKey) -> u32 {
-        self.words.get(&key).copied().unwrap_or(0)
+    fn word(&self, key: uqm_engine::world::story::StoryWordKey) -> u32 {
+        self.words.get(&StoryKey::from(key)).copied().unwrap_or(0)
     }
-    fn set_word(&mut self, key: StoryKey, value: u32) {
+    fn set_word(&mut self, key: uqm_engine::world::story::StoryWordKey, value: u32) {
         self.calls.push(format!(
             "word:{}:{value}",
             crate::planets::generate::testing::story_label(key)
         ));
-        self.words.insert(key, value);
+        self.words.insert(key.into(), value);
     }
 }
 

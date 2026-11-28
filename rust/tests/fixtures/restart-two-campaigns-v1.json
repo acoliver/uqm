@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "name": "restart-two-campaigns-v1",
+  "seed": 42,
+  "budgets": {
+    "max_input_ticks": 15000,
+    "max_presentations": 25000,
+    "max_wallclock_seconds": 120
+  },
+  "steps": [
+    {
+      "action": "wait_for_main_menu_ready"
+    },
+    {
+      "action": "tap_menu_key",
+      "key": "down",
+      "value": 1,
+      "hold": 3,
+      "settle": 5
+    },
+    {
+      "action": "tap_menu_key",
+      "key": "select",
+      "value": 1,
+      "hold": 3,
+      "settle": 15
+    },
+    {
+      "action": "set_menu_key",
+      "key": "cancel",
+      "value": 1
+    },
+    {
+      "action": "wait_for_main_menu_ready"
+    },
+    {
+      "action": "set_menu_key",
+      "key": "cancel",
+      "value": 0
+    },
+    {
+      "action": "assert_activity",
+      "mask": 65535,
+      "equals": 0
+    },
+    {
+      "action": "tap_menu_key",
+      "key": "select",
+      "value": 1,
+      "hold": 3,
+      "settle": 15
+    },
+    {
+      "action": "tap_menu_key",
+      "key": "cancel",
+      "value": 1,
+      "hold": 3,
+      "settle": 1
+    },
+    {
+      "action": "wait_for_state",
+      "max_ticks": 12000,
+      "predicate": {
+        "all": [
+          {
+            "key": "solar:flight_frames",
+            "op": "ge",
+            "value": 1
+          }
+        ]
+      }
+    },
+    {
+      "action": "assert_activity",
+      "mask": 65535,
+      "equals": 4
+    },
+    {
+      "action": "assert_state",
+      "all": [
+        {
+          "key": "solar:flight_frames",
+          "op": "ge",
+          "value": 2
+        }
+      ]
+    },
+    {
+      "action": "finish"
+    }
+  ]
+}

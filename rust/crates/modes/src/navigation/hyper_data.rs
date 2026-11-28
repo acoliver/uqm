@@ -29,9 +29,9 @@ pub fn load_hyperspace(cx: &mut Cx<'_>, mut display: impl FnMut(&mut Cx<'_>, Ent
     cx.world.data.game.ship_stamp.origin = Point { x: -9999, y: -9999 };
     resources::load(cx.kernel);
     resources::free_hyperspace(cx.kernel);
-    if cx.kernel.last_activity & CHECK_LOAD == 0 {
+    if cx.world.last_activity & CHECK_LOAD == 0 {
         display(cx, EntryDisplay::RepairBorder);
-    } else if cx.kernel.last_activity as u8 == 0 {
+    } else if cx.world.last_activity as u8 == 0 {
         display(cx, EntryDisplay::DrawFrame);
     } else {
         display(cx, EntryDisplay::DrawGauges);

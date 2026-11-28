@@ -66,12 +66,12 @@ fn pickup(
         assert_eq!(solar.sys.info.planet_info.scan_retrieve_mask, masks);
         result = Some((disposition, effects.effects()));
     });
-    let bytes = *game
+    let bytes = game
         .world
         .story
         .as_ref()
         .unwrap_or_else(|| panic!("pickup story"))
-        .as_bytes();
+        .packed();
     game.world.story = Some(uqm_engine::state::game_state::StoryState::from_bytes(
         &bytes,
     ));

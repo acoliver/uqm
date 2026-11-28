@@ -37,6 +37,7 @@ pub enum StateKey {
     HyperStopped,
     /// The flagship is present and no longer suppressing flight callbacks for a transition.
     HyperReady,
+    SolarFlightFrames,
     StarmapCursorX,
     StarmapCursorY,
     /// `GLOBAL_SIS(FuelOnBoard)`, raw fuel points.
@@ -79,6 +80,7 @@ impl StateKey {
             "hyper:y" => Some(Self::HyperY),
             "hyper:stopped" => Some(Self::HyperStopped),
             "hyper:ready" => Some(Self::HyperReady),
+            "solar:flight_frames" => Some(Self::SolarFlightFrames),
             "starmap:cursor_x" => Some(Self::StarmapCursorX),
             "starmap:cursor_y" => Some(Self::StarmapCursorY),
             _ => None,
@@ -173,7 +175,7 @@ impl StateKey {
             Self::Activity | Self::SisCrew | Self::DateYear | Self::SisMineralMass => {
                 u32::from(u16::MAX)
             }
-            Self::SisFuel | Self::SisRu => u32::MAX,
+            Self::SisFuel | Self::SisRu | Self::SolarFlightFrames => u32::MAX,
             Self::SisLanders
             | Self::DateDay
             | Self::DateMonth
@@ -441,6 +443,26 @@ fn read_hyperspace_state(
     }
 }
 
+fn read_fitting(world: &CampaignView, key: StateKey) -> u32 {
+    let value = match key {
+        StateKey::SisDrive(slot) => world.flagship.drive_slots[usize::from(slot)],
+        StateKey::SisJet(slot) => world.flagship.jet_slots[usize::from(slot)],
+        StateKey::SisModule(slot) => world.flagship.module_slots[usize::from(slot)],
+        _ => unreachable!(),
+    };
+    u32::from(value)
+}
+
+fn read_calendar_story(world: &CampaignView, key: StateKey) -> Option<u32> {
+    match key {
+        StateKey::Story(key) => world.story_value(key).map(u32::from),
+        StateKey::DateDay => Some(u32::from(world.date.0)),
+        StateKey::DateMonth => Some(u32::from(world.date.1)),
+        StateKey::DateYear => Some(u32::from(world.date.2)),
+        _ => unreachable!(),
+    }
+}
+
 impl StateSource for LiveCampaign<'_> {
     fn read(&self, key: StateKey) -> Option<u32> {
         use crate::automation::input_ffi;
@@ -478,14 +500,17 @@ impl StateSource for LiveCampaign<'_> {
             StateKey::HyperX | StateKey::HyperY | StateKey::HyperStopped | StateKey::HyperReady => {
                 read_hyperspace_state(world, self.ui, key)
             }
-            StateKey::Story(key) => world.story_value(key).map(u32::from),
-            StateKey::Activity => Some(u32::from(world.activity)),
-            StateKey::SisDrive(slot) => {
-                Some(u32::from(world.flagship.drive_slots[usize::from(slot)]))
+            StateKey::SolarFlightFrames => self
+                .ui
+                .solar_snapshot()
+                .filter(|snapshot| snapshot.flight_admission)
+                .map(|snapshot| snapshot.completed_flight_frames),
+            StateKey::Story(_) | StateKey::DateDay | StateKey::DateMonth | StateKey::DateYear => {
+                read_calendar_story(world, key)
             }
-            StateKey::SisJet(slot) => Some(u32::from(world.flagship.jet_slots[usize::from(slot)])),
-            StateKey::SisModule(slot) => {
-                Some(u32::from(world.flagship.module_slots[usize::from(slot)]))
+            StateKey::Activity => Some(u32::from(world.activity)),
+            StateKey::SisDrive(_) | StateKey::SisJet(_) | StateKey::SisModule(_) => {
+                Some(read_fitting(world, key))
             }
             StateKey::SisMineralMass => Some(u32::from(world.flagship.total_element_mass)),
             StateKey::EncounterMenu => Some(u32::from(self.ui.encounter_menu_active())),
@@ -512,9 +537,6 @@ impl StateSource for LiveCampaign<'_> {
             StateKey::SisLanders => {
                 input_ffi::sis_crew_and_landers(world).map(|(_, landers)| u32::from(landers))
             }
-            StateKey::DateDay => Some(u32::from(world.date.0)),
-            StateKey::DateMonth => Some(u32::from(world.date.1)),
-            StateKey::DateYear => Some(u32::from(world.date.2)),
             StateKey::FlagshipDestroyed => Some(u32::from(self.flagship_destroyed)),
             StateKey::BattleShipsP1 => input_ffi::battle_fleets(world).map(|(p1, _)| u32::from(p1)),
             StateKey::BattleShipsP2 => input_ffi::battle_fleets(world).map(|(_, p2)| u32::from(p2)),

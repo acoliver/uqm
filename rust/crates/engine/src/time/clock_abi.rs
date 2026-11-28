@@ -4,9 +4,9 @@
 #[path = "clock_abi/owner_tests.rs"]
 mod owner_tests;
 
-use super::clock_bridge::days_in_month;
 use crate::battle::link_queue::LinkId;
-use crate::clock::{GameClock, ScheduledEvent};
+use crate::clock::days_in_month;
+use crate::clock::{CampaignCalendar, ScheduledEvent};
 
 /// `ABSOLUTE_EVENT` (clock.h): the date is a calendar date.
 pub const ABSOLUTE_EVENT: u32 = 0;
@@ -35,7 +35,7 @@ pub fn event_date(now: (u16, u16, u16), relative: bool, date: (u16, u16, u16)) -
 }
 
 pub fn insert_event(
-    clock: &mut GameClock,
+    clock: &mut CampaignCalendar,
     date: (u16, u16, u16),
     selector: u8,
 ) -> Option<LinkId<ScheduledEvent>> {
@@ -65,7 +65,7 @@ pub fn insert_event(
 }
 
 fn take_day_event(
-    clock: &mut GameClock,
+    clock: &mut CampaignCalendar,
     today: (u16, u16, u16),
 ) -> Option<(LinkId<ScheduledEvent>, u8)> {
     let mut queue = clock.events();
@@ -84,6 +84,8 @@ fn take_day_event(
     Some((id, selector))
 }
 
+pub use crate::clock::ScheduleOutcome;
+
 pub fn schedule_event(
     world: &mut crate::World,
     dispatch: &mut impl FnMut(&mut crate::World, u8),
@@ -92,11 +94,12 @@ pub fn schedule_event(
     day: u16,
     year: u16,
     selector: u8,
-) -> Option<LinkId<ScheduledEvent>> {
+) -> ScheduleOutcome {
     if kind == RELATIVE_EVENT && month == 0 && day == 0 && year == 0 {
         dispatch(world, selector);
+        ScheduleOutcome::Immediate
     } else {
-        let clock = &world.data.game.game_clock;
+        let clock = &world.clock.phase;
         let now = (
             clock.year_index,
             u16::from(clock.month_index),
@@ -104,10 +107,14 @@ pub fn schedule_event(
         );
         let date = event_date(now, kind == RELATIVE_EVENT, (year, month, day));
         if date >= now {
-            return insert_event(&mut world.clock, date, selector);
+            match insert_event(&mut world.clock, date, selector) {
+                Some(id) => ScheduleOutcome::Queued(id),
+                None => ScheduleOutcome::Full,
+            }
+        } else {
+            ScheduleOutcome::Past
         }
     }
-    None
 }
 
 /// Run every event scheduled for `today`, in queue order; each is removed
@@ -129,7 +136,7 @@ mod tests {
 
     #[test]
     fn daily_events_are_removed_before_callbacks_and_preserve_order() {
-        let mut clock = GameClock::new();
+        let mut clock = CampaignCalendar::new();
         insert_event(&mut clock, (2155, 3, 17), 0);
         insert_event(&mut clock, (2156, 3, 17), 1);
         insert_event(&mut clock, (2156, 3, 17), 2);
@@ -164,7 +171,7 @@ mod tests {
 
     #[test]
     fn events_are_sorted_and_same_date_events_keep_insertion_order() {
-        let mut clock = GameClock::new();
+        let mut clock = CampaignCalendar::new();
         let late = insert_event(&mut clock, (2156, 1, 1), 1).unwrap();
         let first = insert_event(&mut clock, (2155, 2, 18), 2).unwrap();
         let second = insert_event(&mut clock, (2155, 2, 18), 3).unwrap();

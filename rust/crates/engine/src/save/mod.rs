@@ -92,14 +92,14 @@ pub fn capture_runtime(
     game: &CGameState,
     activity: u16,
     story: &Option<StoryState>,
-    clock: &super::clock::GameClock,
+    clock: &super::clock::CampaignCalendar,
 ) -> Result<RuntimeSections, RuntimeError> {
     Ok(RuntimeSections {
-        global: global::capture_global_state(game, activity),
-        game_state: *story
+        global: global::capture_global_state(game, &clock.phase, activity),
+        game_state: story
             .as_ref()
             .ok_or(GameStateOwnerError::NotInitialized)?
-            .as_bytes(),
+            .packed(),
         events: events::capture_events(clock)?,
     })
 }
@@ -115,14 +115,14 @@ pub fn restore_runtime(
     global: &GlobalState,
     game_state: &[u8; GAME_STATE_BYTES],
     events: &[EventEntry],
-    clock: &mut super::clock::GameClock,
+    clock: &mut super::clock::CampaignCalendar,
 ) -> Result<Restored, RuntimeError> {
     events::validate_restore(events)?;
     *story = Some(StoryState::from_bytes(game_state));
 
     events::install_events(clock, events);
     Ok(Restored {
-        next_activity: global::apply_global_state(game, global),
+        next_activity: global::apply_global_state(game, &mut clock.phase, global),
     })
 }
 
@@ -142,7 +142,7 @@ pub fn snapshot(
     let summary = summary::capture_summary(
         world.activity(),
         &world.data.flagship,
-        &world.data.game,
+        &world.clock,
         world.built_ships_ref(),
         &world.story,
         view.solar,

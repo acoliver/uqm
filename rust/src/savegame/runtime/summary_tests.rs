@@ -41,7 +41,7 @@ fn capture_summary(
         super::summary::capture_summary(
             game.activity(),
             sis,
-            &game.data.game,
+            &game.clock,
             game.built_ships_ref(),
             &world.story,
             {
@@ -221,9 +221,9 @@ fn summary_of_the_game_the_c_save_came_from_matches_what_c_wrote() {
 
         let mut game = LiveGame::bare();
         game.set_activity(le16(&C_WRITTEN_SAVE[FIXTURE_GLST_ACTIVITY..]));
-        game.data.game.game_clock.day_index = raw[124];
-        game.data.game.game_clock.month_index = raw[125];
-        game.data.game.game_clock.year_index = le16(&raw[126..]);
+        game.clock.phase.day_index = raw[124];
+        game.clock.phase.month_index = raw[125];
+        game.clock.phase.year_index = le16(&raw[126..]);
         game.push_fragment(false, raw[132], 0);
 
         let flagship = CSisState {
@@ -587,9 +587,9 @@ fn escorts_and_date_follow_the_live_queue_and_clock() {
         }
         // The npc queue is not part of the summary.
         game.push_fragment(true, 9, 0);
-        game.data.game.game_clock.day_index = 28;
-        game.data.game.game_clock.month_index = 12;
-        game.data.game.game_clock.year_index = 2160;
+        game.clock.phase.day_index = 28;
+        game.clock.phase.month_index = 12;
+        game.clock.phase.year_index = 2160;
 
         let after = capture_summary(&game_owner.world, &sis(), &game, &Solar::new(), b"").unwrap();
         assert_eq!(after.num_ships, 4);
@@ -696,7 +696,7 @@ fn a_changed_owner_changes_the_summary() {
 
         flagship.fuel_on_board += 50;
         flagship.num_landers = 2;
-        game.data.game.game_clock.year_index += 1;
+        game.clock.phase.year_index += 1;
         let mut state = blank_state();
         set_key(&mut state, "MELNORME_CREDIT0", 9);
         install(&mut game_owner.world, &state);

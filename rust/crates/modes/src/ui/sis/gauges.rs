@@ -52,28 +52,6 @@ fn update_crew(state: &mut uqm_engine::world::SisState, delta: i16) {
         ((i32::from(state.crew_enlisted) + i32::from(delta)) as u16).min(capacity)
     };
 }
-fn update_fuel(state: &mut uqm_engine::world::SisState, delta: i16) -> bool {
-    if delta == 0 {
-        return false;
-    }
-    let old = if delta == UNDEFINED_DELTA {
-        u16::MAX
-    } else {
-        (state.fuel_on_board / equipment::FUEL_TANK_SCALE) as u16
-    };
-    if delta != UNDEFINED_DELTA {
-        let capacity = capacity::fuel_capacity(state);
-        state.fuel_on_board = if delta < 0 && state.fuel_on_board <= (-i32::from(delta)) as u32 {
-            0
-        } else {
-            state
-                .fuel_on_board
-                .wrapping_add(i32::from(delta) as u32)
-                .min(capacity)
-        };
-    }
-    (state.fuel_on_board / equipment::FUEL_TANK_SCALE) as u16 != old
-}
 fn update_resources(state: &mut uqm_engine::world::SisState, delta: i16, mode: u32) {
     if delta == 0 || delta == UNDEFINED_DELTA {
         return;
@@ -354,10 +332,40 @@ fn draw_full_panel(kernel: &Kernel, world: &World, context: &ContextLease) {
         context.draw_stamp(&frame(resources.icon().raw()), Point { x, y });
     }
 }
+pub fn draw_fuel_change(
+    kernel: &Kernel,
+    world: &World,
+    change: uqm_engine::world::fuel::FuelChange,
+) {
+    let context = ContextLease::require(kernel.status_context);
+    context.draw_batch(|| {
+        let font = font(kernel);
+        context.set_font(&font);
+        if change.displayed_units_changed() {
+            draw_number(
+                &context,
+                &font,
+                false,
+                (world.data.flagship.fuel_on_board / equipment::FUEL_TANK_SCALE) as u16,
+            );
+        }
+    });
+}
+
 pub fn delta_sis_gauges(kernel: &Kernel, world: &mut World, crew: i16, fuel: i16, resources: i32) {
     if crew == 0 && fuel == 0 && resources == 0 {
         return;
     }
+    let fuel_changed = if fuel == UNDEFINED_DELTA {
+        true
+    } else {
+        let capacity = capacity::fuel_capacity(&world.data.flagship);
+        world
+            .data
+            .flagship
+            .change_fuel(fuel, capacity)
+            .displayed_units_changed()
+    };
     let context = ContextLease::require(kernel.status_context);
     context.draw_batch(|| {
         if crew == UNDEFINED_DELTA {
@@ -369,7 +377,7 @@ pub fn delta_sis_gauges(kernel: &Kernel, world: &mut World, crew: i16, fuel: i16
         if crew != 0 {
             draw_number(&context, &font, true, world.data.flagship.crew_enlisted);
         }
-        if update_fuel(&mut world.data.flagship, fuel) {
+        if fuel_changed {
             draw_number(
                 &context,
                 &font,
@@ -514,11 +522,13 @@ mod tests {
         assert_eq!(state.crew_enlisted, 0);
         update_crew(&mut state, UNDEFINED_DELTA);
         assert_eq!(state.crew_enlisted, 0);
-        assert!(!update_fuel(&mut state, -1));
+        let capacity = capacity::fuel_capacity(&state);
+        assert!(!state.change_fuel(-1, capacity).displayed_units_changed());
         assert_eq!(state.fuel_on_board, 104);
-        assert!(update_fuel(&mut state, -200));
+        assert!(state.change_fuel(-200, capacity).displayed_units_changed());
         assert_eq!(state.fuel_on_board, 0);
-        assert!(update_fuel(&mut state, UNDEFINED_DELTA));
+        let before = state.fuel_on_board;
+        assert_eq!(state.change_fuel(0, capacity).after, before);
         update_resources(&mut state, -11, StatusMessageMode::ResUnits as u32);
         assert_eq!(state.res_units, 0);
         state.res_units = u32::MAX;

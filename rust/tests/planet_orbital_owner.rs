@@ -34,7 +34,7 @@ fn orbital_story_and_queue_hosts_share_the_caller_owner() {
             None,
         );
         story.set_flag(StoryKey::YEHAT_CIVIL_WAR, 1);
-        story.set_word(StoryKey::URQUAN_PROBE_GRPOFFS0, 0x12345678);
+        story.set_word(StoryKey::URQUAN_PROBE_GRPOFFS0.word(), 0x12345678);
     }
     {
         let mut context = owner.borrow_mut();
@@ -49,7 +49,10 @@ fn orbital_story_and_queue_hosts_share_the_caller_owner() {
             None,
         );
         assert_eq!(host.flag(StoryKey::YEHAT_CIVIL_WAR), 1);
-        assert_eq!(host.word(StoryKey::URQUAN_PROBE_GRPOFFS0), 0x12345678);
+        assert_eq!(
+            host.word(StoryKey::URQUAN_PROBE_GRPOFFS0.word()),
+            0x12345678
+        );
     }
     {
         let mut cx = owner.borrow_mut();

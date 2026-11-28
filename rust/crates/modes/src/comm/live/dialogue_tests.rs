@@ -115,7 +115,7 @@ fn campaign(
     use uqm_engine::battle::{frames::FrameSelection, link_queue::ShipPickerResources};
     *world = World::new();
     world.story = Some(StoryState::new());
-    uqm_engine::time::clock_bridge::rust_clock_init(world);
+    world.clock.init();
     for species in 0..=u32::from(YEHAT_REBEL_SHIP) {
         let mut fleets = world.avail_races();
         let id = fleets.alloc().unwrap_or_else(|| panic!("fleet pool"));
@@ -264,7 +264,7 @@ fn run_all(story: &[(StoryKey, u32)]) {
                 let mut battle = Battle::new();
                 let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || 7);
                 walk(&mut cx, kind, policy);
-                uqm_engine::time::clock_bridge::rust_clock_uninit(cx.world);
+                cx.world.clock.uninit();
             }
         }
     });
@@ -702,7 +702,7 @@ fn every_response_handler_runs_from_its_callback_table() {
                         let mut battle = Battle::new();
                         let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || 7);
                         converse(&mut cx, kind, |comm, cx| handler(comm, cx, reference));
-                        uqm_engine::time::clock_bridge::rust_clock_uninit(cx.world);
+                        cx.world.clock.uninit();
                     }
                 }
             }
@@ -741,9 +741,9 @@ fn host_queries_and_effects_read_and_change_the_supplied_campaign() {
     }
     with_fixture(|game, art| {
         campaign(&mut game.world, art, &[]);
-        game.world.data.game.game_clock.year_index = 2157;
-        game.world.data.game.game_clock.month_index = 4;
-        game.world.data.game.game_clock.day_index = 9;
+        game.world.clock.phase.year_index = 2157;
+        game.world.clock.phase.month_index = 4;
+        game.world.clock.phase.day_index = 9;
         let mut battle = Battle::new();
         let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || 7);
 
@@ -843,10 +843,10 @@ fn host_queries_and_effects_read_and_change_the_supplied_campaign() {
             0,
             "no Pkunk fleet, no gift"
         );
-        uqm_engine::time::clock_bridge::rust_clock_uninit(cx.world);
+        cx.world.clock.uninit();
         campaign(cx.world, art, &[]);
-        cx.world.data.game.game_clock.year_index = 2157;
-        cx.world.data.game.game_clock.month_index = 4;
+        cx.world.clock.phase.year_index = 2157;
+        cx.world.clock.phase.month_index = 4;
 
         let biomass = cx.world.data.flagship.total_bio_mass;
         host(&mut cx, DialogueKind::Umgah, |h: &mut Host<'_, '_, _>| {
@@ -902,7 +902,7 @@ fn host_queries_and_effects_read_and_change_the_supplied_campaign() {
             h.refit()
         });
         assert_eq!(cx.world.data.flagship.res_units, 1_000_000);
-        uqm_engine::time::clock_bridge::rust_clock_uninit(cx.world);
+        cx.world.clock.uninit();
     });
 }
 
@@ -955,11 +955,11 @@ fn first_talk_segue_presents_once_and_consumes_only_the_load_flag() {
         let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || 7);
         converse(&mut cx, DialogueKind::Arilou, |comm, cx| {
             let input = InputSession::default();
-            cx.kernel.last_activity = 0x5003;
+            cx.world.last_activity = 0x5003;
             cx.world.set_activity(0x4003);
             alien_talk_segue(&input, cx, comm, WAIT_TRACK_ALL);
             assert_eq!(
-                cx.kernel.last_activity, 0x5003,
+                cx.world.last_activity, 0x5003,
                 "an aborting segue changes nothing"
             );
             assert!(!comm.first_talk_call);
@@ -967,7 +967,7 @@ fn first_talk_segue_presents_once_and_consumes_only_the_load_flag() {
             cx.world.set_activity(3);
             alien_talk_segue(&input, cx, comm, WAIT_TRACK_ALL);
             assert_eq!(
-                cx.kernel.last_activity, 0x4003,
+                cx.world.last_activity, 0x4003,
                 "the first segue consumes CHECK_LOAD"
             );
             assert!(comm.first_talk_call);
@@ -977,10 +977,10 @@ fn first_talk_segue_presents_once_and_consumes_only_the_load_flag() {
             );
 
             comm.set_talking_finished(false);
-            cx.kernel.last_activity |= 0x1000;
+            cx.world.last_activity |= 0x1000;
             alien_talk_segue(&input, cx, comm, WAIT_TRACK_ALL);
             assert_eq!(
-                cx.kernel.last_activity, 0x5003,
+                cx.world.last_activity, 0x5003,
                 "later segues leave the flag alone"
             );
         });
@@ -1001,6 +1001,6 @@ fn first_talk_segue_presents_once_and_consumes_only_the_load_flag() {
                 "responses are not offered while talking"
             );
         });
-        uqm_engine::time::clock_bridge::rust_clock_uninit(cx.world);
+        cx.world.clock.uninit();
     });
 }

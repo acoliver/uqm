@@ -250,7 +250,7 @@ pub(super) fn reset_solar_sys(cx: &mut Cx<'_>, solar: &mut SolarSystem, next_act
     check_intersect(cx.world, cx.kernel, solar);
     solar.in_ip_flight = true;
     if !uqm_engine::sound::music::plr_playing_current()
-        && (cx.kernel.last_activity != CHECK_LOAD || next_activity != 0)
+        && (cx.world.last_activity != CHECK_LOAD || next_activity != 0)
     {
         uqm_engine::sound::music::remember_music(
             resources::retained(cx.kernel).music_request(),
@@ -319,7 +319,7 @@ fn prepare_planet_orbit(
     let (_, presentation) = invoke(cx, io, solar, |generator, system, host| {
         generator.generate_orbital(system, target, host)
     });
-    cx.kernel.last_activity &= !(CHECK_LOAD | CHECK_RESTART);
+    cx.world.last_activity &= !(CHECK_LOAD | CHECK_RESTART);
     if cx.world.activity() & (CHECK_ABORT | CHECK_LOAD | START_ENCOUNTER) != 0
         || cx.world.data.flagship.crew_enlisted == u16::MAX
         || cx.world.story_state(StoryKey::CHMMR_BOMB_STATE) == 2
@@ -369,13 +369,13 @@ fn start_solar_sys(cx: &mut Cx<'_>, io: &mut Io<'_>, solar: &mut SolarSystem) {
             crate::battle::process_native::engine::redraw_queue(cx, false);
             drop(batch);
             context.fade_screen(FADE_ALL_TO_COLOR, (ONE_SECOND / 2) as i16);
-            cx.kernel.last_activity = 0;
+            cx.world.last_activity = 0;
         }
         SolarSystemStart::Transition(batch) => {
             crate::battle::process_native::engine::redraw_queue(cx, false);
             context.transition(None);
             drop(batch);
-            cx.kernel.last_activity &= !CHECK_LOAD;
+            cx.world.last_activity &= !CHECK_LOAD;
         }
     }
 }
@@ -448,10 +448,10 @@ fn prepare_solar_sys(
         crate::ui::border::draw_sis_frame(cx.kernel, cx.world, dimensions);
         crate::ui::sis::draw_campaign_message(cx.kernel, cx.world, dimensions.0, None);
         reset_solar_sys(cx, solar, next_activity);
-        if cx.kernel.last_activity == CHECK_LOAD | CHECK_RESTART {
+        if cx.world.last_activity == CHECK_LOAD | CHECK_RESTART {
             draw_outer_system(cx, solar);
             SolarSystemStart::Fade(batch)
-        } else if cx.kernel.last_activity == CHECK_LOAD && next_activity == 0 {
+        } else if cx.world.last_activity == CHECK_LOAD && next_activity == 0 {
             SolarSystemStart::ResumeLoad(batch)
         } else {
             if inner_system {
@@ -611,7 +611,7 @@ fn do_solar_sys_menu(
     if crate::ui::menu::choose_menu_state(cx, input, &mut menu.current, PM_STARMAP) != 0 {
         return 1;
     }
-    if cx.kernel.last_activity == CHECK_LOAD {
+    if cx.world.last_activity == CHECK_LOAD {
         select = 1;
     }
     if select == 0 {
@@ -673,7 +673,7 @@ fn solar_sys_menu(cx: &mut Cx<'_>, io: &mut Io<'_>, solar: &mut SolarSystem) {
     let input = runtime.input();
     let mut menu = SolarMenu { current: 0 };
     let dimensions = cx.screen_dimensions();
-    if cx.kernel.last_activity == CHECK_LOAD {
+    if cx.world.last_activity == CHECK_LOAD {
         menu.current = GAME_MENU;
     } else {
         crate::ui::menu::draw_menu_state(
@@ -712,7 +712,7 @@ fn do_ip_flight(cx: &mut Cx<'_>, io: &mut Io<'_>, solar: &mut SolarSystem) -> u3
             .controls()
             .set_menu_sounds(MENU_SOUND_NONE, MENU_SOUND_NONE);
         solar.finish_orbit();
-    } else if cancel != 0 || cx.kernel.last_activity == CHECK_LOAD {
+    } else if cancel != 0 || cx.world.last_activity == CHECK_LOAD {
         solar_sys_menu(cx, io, solar);
         input
             .controls()

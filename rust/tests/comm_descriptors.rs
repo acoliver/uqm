@@ -179,10 +179,7 @@ fn live_callbacks_keep_the_supplied_session_and_phrase_owner(
                     ),
                 );
                 game.world.story = Some(uqm_engine::state::game_state::StoryState::new());
-                assert_eq!(
-                    uqm_rust::time::clock_bridge::rust_clock_init(&mut game.world),
-                    1
-                );
+                game.world.clock.init();
                 let mut fleets = game.world.avail_races();
                 for _ in 0..=6 {
                     let id = fleets.alloc().ok_or("missing fleet slot")?;
