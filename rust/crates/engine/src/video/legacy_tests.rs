@@ -54,7 +54,11 @@ fixture.broken = 3DOVID:broken.duk
 }
 
 fn started() -> bool {
-    current().started
+    super::super::movie::active().is_some_and(|movie| movie.borrow().playing())
+}
+
+fn active_audio() -> u32 {
+    super::super::movie::active().map_or(0, |movie| movie.borrow().embedded_audio)
 }
 
 #[test]
@@ -75,7 +79,7 @@ fn a_movie_plays_reports_and_stops_on_drop() {
             assert!(playback.process_frame());
             drop(playback);
             assert!(!started());
-            assert!(current().player.is_none());
+            assert!(super::super::movie::active().is_none());
         },
     );
 }
@@ -111,11 +115,15 @@ fn starting_a_movie_stops_the_one_playing_and_stopping_the_player_ends_it() {
             let second = descriptor.play().expect("second playback");
             assert!(second.is_playing());
             drop(first);
-            assert!(!second.is_playing());
-            assert!(!second.process_frame());
+            assert!(second.is_playing());
+            assert!(second.process_frame());
             drop(second);
             let third = descriptor.play().expect("third playback");
+            let audio = active_audio();
+            assert!(audio_device::is_playing(audio));
             stop_player();
+            assert!(!audio_device::is_playing(audio));
+            assert!(!third.process_frame());
             assert!(!third.is_playing());
             assert_eq!(third.position(), 0);
         },
@@ -131,13 +139,13 @@ fn dropping_a_replaced_movie_keeps_the_replacement_playing() {
             let descriptor =
                 LoadedVideo::load(&content, c"fixture.video").expect("logo descriptor");
             let first = descriptor.play().expect("first playback");
-            let first_audio = current().audio;
+            let first_audio = active_audio();
             assert_ne!(first_audio, 0, "the first movie has embedded audio");
             assert!(first.is_playing());
             assert!(audio_device::is_playing(first_audio));
 
             let second = descriptor.play().expect("replacement playback");
-            let second_audio = current().audio;
+            let second_audio = active_audio();
             assert_ne!(second_audio, 0, "the replacement has embedded audio");
             assert_ne!(first_audio, second_audio);
             assert!(!audio_device::is_playing(first_audio));
@@ -151,13 +159,13 @@ fn dropping_a_replaced_movie_keeps_the_replacement_playing() {
                 audio_device::is_playing(second_audio),
                 "dropping A must not stop B's embedded audio"
             );
-            assert_eq!(current().audio, second_audio);
+            assert_eq!(active_audio(), second_audio);
             assert!(second.process_frame());
             assert!(!audio_device::is_playing(first_audio));
 
             drop(second);
             assert!(!started());
-            assert!(current().player.is_none());
+            assert!(super::super::movie::active().is_none());
             assert!(!audio_device::is_playing(second_audio));
         },
     );
@@ -187,9 +195,9 @@ fn shipped_spin_retains_video_and_both_audio_tracks_after_descriptor_drop() {
             let descriptor =
                 LoadedVideo::load(&content, c"slides.spins.00").expect("shipped spin descriptor");
             let playback = descriptor.play().expect("shipped spin playback");
-            let music = Arc::downgrade(&playback.audio.as_ref().expect("spin.aif").playback().0);
+            let music = Arc::downgrade(&playback.movie.borrow().audio.as_ref().expect("spin.aif").playback().0);
             let speech =
-                Arc::downgrade(&playback.speech.as_ref().expect("ship00.aif").playback().0);
+                Arc::downgrade(&playback.movie.borrow().speech.as_ref().expect("ship00.aif").playback().0);
             drop(descriptor);
             assert!(playback.is_playing());
             assert!(music.upgrade().is_some());

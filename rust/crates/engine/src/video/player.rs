@@ -1,14 +1,9 @@
-//! Video player with playback control, scaling, and direct SDL surface rendering.
+//! Synchronous movie playback into the game frame output.
 
-use super::{
-    decoder::DukVideoDecoder,
-    scaler::{LanczosVideoScaler, VideoScaler},
-    VideoFrame, DUCK_FPS,
-};
+use super::{decoder::DukVideoDecoder, VideoFrame, DUCK_FPS};
 use crate::graphics::canvas::Canvas;
 use crate::logging::diagnostic;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use xbrz::scale_rgba;
 
 /// Seconds of host real time; movies play at wall-clock speed, replays too.
 type Moment = f64;
@@ -30,8 +25,6 @@ pub enum PlaybackState {
 #[derive(Debug)]
 pub struct VideoPlayer {
     decoder: DukVideoDecoder,
-    scaler: Option<VideoScaler>,
-    lanczos_scaler: Option<LanczosVideoScaler>,
 
     state: PlaybackState,
 
@@ -56,12 +49,6 @@ pub struct VideoPlayer {
 
     /// Last known playback position in milliseconds.
     pos_ms: u32,
-
-    /// Whether to use direct window presentation (bypasses 320x240 surface)
-    direct_window_mode: bool,
-
-    /// xBRZ scale factor for direct window mode (2-6, or 0 to disable)
-    xbrz_factor: usize,
 }
 
 static FRAME_LOG_COUNTER: AtomicUsize = AtomicUsize::new(0);
@@ -70,8 +57,6 @@ impl VideoPlayer {
     pub fn new(decoder: DukVideoDecoder) -> Self {
         Self {
             decoder,
-            scaler: None,
-            lanczos_scaler: None,
             state: PlaybackState::Stopped,
             dst_x: 0,
             dst_y: 0,
@@ -83,8 +68,6 @@ impl VideoPlayer {
             loop_playback: false,
             next_frame_due: None,
             pos_ms: 0,
-            direct_window_mode: false,
-            xbrz_factor: 0,
         }
     }
 
@@ -95,26 +78,6 @@ impl VideoPlayer {
     pub fn set_position(&mut self, x: i32, y: i32) {
         self.dst_x = x;
         self.dst_y = y;
-    }
-
-    pub fn set_xbrz_factor(&mut self, factor: usize) {
-        self.xbrz_factor = factor;
-    }
-
-    pub fn set_scaler(&mut self, scaler: Option<VideoScaler>) {
-        self.scaler = scaler;
-    }
-
-    pub fn set_lanczos_scaler(&mut self, scaler: Option<LanczosVideoScaler>) {
-        self.lanczos_scaler = scaler;
-    }
-
-    pub fn set_direct_window_mode(&mut self, enabled: bool) {
-        self.direct_window_mode = enabled;
-    }
-
-    pub fn direct_window_mode(&self) -> bool {
-        self.direct_window_mode
     }
 
     pub fn play(&mut self) {
@@ -214,7 +177,7 @@ impl VideoPlayer {
             return true;
         }
 
-        let mut frame = match self.decoder.decode_frame(self.current_frame) {
+        let frame = match self.decoder.decode_frame(self.current_frame) {
             Ok(f) => f,
             Err(_) => {
                 self.state = PlaybackState::Finished;
@@ -222,50 +185,7 @@ impl VideoPlayer {
             }
         };
 
-        // Direct window mode: xBRZ scale then present directly
-        if self.direct_window_mode {
-            // Apply xBRZ scaling if configured
-            if self.xbrz_factor >= 2 {
-                let src_w = frame.width as usize;
-                let src_h = frame.height as usize;
-                let src_bytes: Vec<u8> = frame.data.iter().flat_map(|p| p.to_ne_bytes()).collect();
-                let scaled_bytes = scale_rgba(&src_bytes, src_w, src_h, self.xbrz_factor);
-                let scaled_data: Vec<u32> = scaled_bytes
-                    .as_chunks::<4>()
-                    .0
-                    .iter()
-                    .map(|c| u32::from_ne_bytes([c[0], c[1], c[2], c[3]]))
-                    .collect();
-                frame = VideoFrame {
-                    width: frame.width * self.xbrz_factor as u32,
-                    height: frame.height * self.xbrz_factor as u32,
-                    data: scaled_data,
-                    timestamp: frame.timestamp,
-                };
-            }
-
-            if !crate::graphics::present::present_video(&frame.data, frame.width, frame.height) {
-                diagnostic("RUST_VIDEO: Direct window presentation failed; stopping playback");
-                self.state = PlaybackState::Finished;
-                return false;
-            }
-        } else {
-            // Legacy path: use traditional SDL surface rendering
-            // Optional Lanczos3 scaling.
-            if let Some(ref mut scaler) = self.scaler {
-                if let Some(scaled) = scaler.scale(&frame.data) {
-                    let (dst_w, dst_h) = scaler.dst_dimensions();
-                    frame = VideoFrame {
-                        width: dst_w,
-                        height: dst_h,
-                        data: scaled,
-                        timestamp: frame.timestamp,
-                    };
-                }
-            }
-
-            blit(&frame, self.dst_x, self.dst_y);
-        }
+        blit(&frame, self.dst_x, self.dst_y);
 
         let log_index = FRAME_LOG_COUNTER.fetch_add(1, Ordering::Relaxed);
         if log_index < 5 {
@@ -276,7 +196,7 @@ impl VideoPlayer {
             ));
         }
 
-        if !self.direct_window_mode && log_index < 5 {
+        if log_index < 5 {
             let post_sample = frame.data.first().copied().unwrap_or(0);
             diagnostic(&format!(
                 "RUST_VIDEO: blit done frame {} sample=0x{:08x}",

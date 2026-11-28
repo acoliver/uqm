@@ -26,6 +26,18 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
                 "-D",
                 "warnings",
             ]),
+    )?;
+    tool::status(
+        tool::command(crate::quality::cargo())
+            .current_dir(root.join("rust"))
+            .args([
+                "check",
+                "--locked",
+                "-p",
+                "uqm-engine",
+                "--all-targets",
+                "--no-default-features",
+            ]),
     )
 }
 

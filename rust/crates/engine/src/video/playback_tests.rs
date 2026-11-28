@@ -72,7 +72,6 @@ fn a_new_player_is_stopped_at_the_start() {
     assert_eq!(player.state(), PlaybackState::Stopped);
     assert!(!player.playing());
     assert_eq!(player.position_ms(), 0);
-    assert!(!player.direct_window_mode());
 }
 
 #[test]
@@ -111,15 +110,6 @@ fn pausing_a_stopped_player_does_nothing() {
     let mut player = player();
     player.pause();
     assert_eq!(player.state(), PlaybackState::Stopped);
-}
-
-#[test]
-fn direct_window_mode_is_a_plain_switch() {
-    let mut player = player();
-    player.set_direct_window_mode(true);
-    assert!(player.direct_window_mode());
-    player.set_direct_window_mode(false);
-    assert!(!player.direct_window_mode());
 }
 
 fn started_ago(seconds: u64) -> VideoPlayer {
@@ -240,56 +230,6 @@ fn a_finished_movie_can_be_played_again_from_the_start() {
     assert_eq!(player.last_rendered_frame, None);
     assert!(player.process_frame(&mut |_, _, _| {}));
     assert_eq!(player.last_rendered_frame, Some(0));
-}
-
-#[test]
-fn direct_window_presentation_without_a_window_ends_playback() {
-    let mut player = player();
-    player.set_direct_window_mode(true);
-    player.play();
-
-    assert!(!player.process_frame(&mut |_, _, _| {}));
-
-    assert_eq!(player.state(), PlaybackState::Finished);
-    assert_eq!(player.last_rendered_frame, None, "the frame was not shown");
-}
-
-#[test]
-fn direct_window_presentation_scales_the_frame_before_presenting() {
-    let mut player = player();
-    player.set_direct_window_mode(true);
-    player.set_xbrz_factor(2);
-    player.play();
-
-    // Presentation still has no window to go to, but the scaling stage runs
-    // first and must not disturb the player.
-    assert!(!player.process_frame(&mut |_, _, _| {}));
-    assert_eq!(player.state(), PlaybackState::Finished);
-    assert_eq!(player.xbrz_factor, 2);
-}
-
-#[test]
-fn a_video_scaler_is_applied_on_the_surface_path() {
-    let decoder = logo();
-    let (w, h) = (decoder.width(), decoder.height());
-    let mut player = VideoPlayer::new(decoder);
-    player.set_scaler(Some(crate::video::scaler::VideoScaler::new(
-        w,
-        h,
-        w * 2,
-        h * 2,
-    )));
-    player.set_position(-4, 7);
-    player.play();
-
-    assert!(player.process_frame(&mut |_, _, _| {}));
-
-    assert_eq!(player.last_rendered_frame, Some(0));
-    assert_eq!((player.dst_x, player.dst_y), (-4, 7));
-
-    player.set_scaler(None);
-    player.set_lanczos_scaler(None);
-    assert!(player.scaler.is_none() && player.lanczos_scaler.is_none());
 }
 
 #[test]

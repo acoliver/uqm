@@ -1,176 +1,79 @@
-//! Movie resources and their playback: one movie plays at a time.
+//! Movie resources and identified, synchronous playback.
 
 use super::descriptor::Descriptor;
+use super::movie::Movie;
 use super::player::VideoPlayer;
 use crate::io::Dir;
 use crate::logging::diagnostic;
 use crate::resource::{AssetContext, AssetLoadError, FileError};
 use crate::sound::audio_device::{self, PcmClip};
-use crate::sound::decoder::Decoder;
+use crate::sound::decoder::{DecodeError, Decoder};
 use crate::sound::dukaud::DukAudDecoder;
 use crate::sound::resource_types::LoadedMusic;
+use std::cell::RefCell;
 use std::ffi::CStr;
-use std::sync::{Mutex, MutexGuard};
+use std::rc::Rc;
 
-/// `VID_NO_LOOP`: the descriptor names no loop frame.
 const NO_LOOP: u32 = u32::MAX;
 
-/// The movie that is playing, if any.
-#[derive(Default)]
-struct Current {
-    /// The decoded picture stream of the started movie.
-    player: Option<VideoPlayer>,
-    /// A playback was started and has not been stopped.
-    started: bool,
-    /// The started playback carries a speech track.
-    speech: bool,
-    /// Device handle of the movie's own soundtrack; 0 when none plays.
-    audio: u32,
-}
-
-static CURRENT: Mutex<Current> = Mutex::new(Current {
-    player: None,
-    started: false,
-    speech: false,
-    audio: 0,
-});
-
-fn current() -> MutexGuard<'static, Current> {
-    CURRENT
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-}
-
-impl Current {
-    /// Silence the soundtrack and drop the picture stream.
-    fn stop_clip(&mut self) {
-        let audio = std::mem::take(&mut self.audio);
-        if audio != 0 {
-            audio_device::stop(audio);
-            diagnostic(&format!("RUST_VIDEO: stopped audio handle={audio}"));
-        }
-        self.player = None;
-    }
-
-    /// Stop the started playback: its speech, then its clip.
-    fn stop(&mut self) {
-        if self.speech {
-            crate::sound::heart_ffi::snd_stop_speech();
-        }
-        if self.started {
-            self.stop_clip();
-        }
-        self.started = false;
-        self.speech = false;
-    }
-
-    fn playing(&self) -> bool {
-        self.player.as_ref().is_some_and(VideoPlayer::playing)
-    }
-
-    fn position(&self) -> u32 {
-        if !self.started || !self.playing() {
-            return 0;
-        }
-        self.player.as_ref().map_or(0, VideoPlayer::position_ms)
-    }
-}
-
-/// Stop whatever movie is playing; the video subsystem is being torn down or
-/// reconfigured.
+/// Cancel the entire live movie, including its embedded voice, on mode change or quit.
 pub fn stop_player() {
-    current().player = None;
+    super::movie::stop_active();
 }
 
-/// Where a movie's files are and its picture size.
 struct Clip {
-    dir: Dir,
-    filename: String,
-    w: u32,
-    h: u32,
+    player: VideoPlayer,
+    soundtrack: Option<PcmClip>,
+    width: u32,
+    height: u32,
 }
 
 impl Clip {
-    /// Probe the movie named by `path` in the content directory; only `.duk`
-    /// movies have a decoder.
-    fn probe(files: &Dir, path: &CStr) -> Result<Self, FileError> {
-        let dir = files.clone();
+    fn open(files: &Dir, path: &CStr, looping: bool) -> Result<Self, FileError> {
         let filename = path
             .to_str()
             .map_err(|error| FileError::at(path.to_string_lossy().as_ref(), error))?;
         if !filename.ends_with(".duk") {
             return Err(FileError::invalid(filename, "unsupported video extension"));
         }
-        let duk = super::files::open(&dir, filename)?;
-        Ok(Self {
-            w: duk.width(),
-            h: duk.height(),
-            dir,
-            filename: filename.to_owned(),
-        })
-    }
-
-    /// Start the picture stream at `(x, y)` on the main screen.
-    fn start_player(
-        &self,
-        current: &mut Current,
-        x: i32,
-        y: i32,
-        looping: bool,
-    ) -> Result<(), FileError> {
-        let decoder = super::files::open(&self.dir, &self.filename)?;
+        let components = super::files::Components::read(files, filename)?;
+        let decoder = components.picture(filename)?;
         let (width, height) = (decoder.width(), decoder.height());
-        let mut player = VideoPlayer::new(decoder);
-        player.set_position(x, y);
-        player.set_loop(looping);
-        diagnostic(&format!(
-            "RUST_VIDEO: play {} ({width}x{height}), scale=1, dst=({x}, {y}), looping={looping}",
-            self.filename
-        ));
-        player.play();
-        current.player = Some(player);
-        Ok(())
-    }
-
-    /// Decode the soundtrack embedded in the movie and start it on the
-    /// audio device; returns the device handle, 0 when there is none.
-    fn start_soundtrack(&self, looping: bool) -> u32 {
-        let basename = self.filename.trim_end_matches(".duk");
-        let duk = super::files::read(&self.dir, &format!("{basename}.duk"));
-        let frm = super::files::read(&self.dir, &format!("{basename}.frm"));
-        let (Ok(duk), Ok(frm)) = (duk, frm) else {
-            diagnostic(&format!(
-                "RUST_VIDEO: could not read .duk/.frm for audio from {}",
-                self.filename
-            ));
-            return 0;
+        let mut audio = DukAudDecoder::new();
+        let soundtrack = match audio.open_shared_data(components.duk, &components.frm) {
+            Ok(()) => {
+                Some(decode_soundtrack(audio, looping).map_err(|e| FileError::at(filename, e))?)
+            }
+            Err(error) => {
+                diagnostic(&format!("RUST_VIDEO: no embedded soundtrack: {error}"));
+                None
+            }
         };
-        let mut decoder = DukAudDecoder::new();
-        if decoder.open_from_data(&duk, &frm).is_err() {
-            diagnostic("RUST_VIDEO: DukAudDecoder failed to open");
-            return 0;
-        }
-        let mut pcm = Vec::new();
-        let mut chunk = vec![0u8; 8192];
-        while let Ok(count @ 1..) = decoder.decode(&mut chunk) {
-            pcm.extend_from_slice(&chunk[..count]);
-        }
-        if pcm.is_empty() {
-            diagnostic("RUST_VIDEO: no audio decoded from .duk");
-            return 0;
-        }
-        let bytes = pcm.len();
-        // DukAud is 22,050 Hz 16-bit stereo.
-        let handle = PcmClip::from_bytes(&pcm, 22050, 2, 16, looping).map_or(0, audio_device::play);
-        diagnostic(&format!(
-            "RUST_VIDEO: playing embedded audio, {bytes} bytes PCM, handle={handle}"
-        ));
-        handle
+        let mut player = VideoPlayer::new(decoder);
+        player.set_loop(looping);
+        Ok(Self {
+            player,
+            soundtrack,
+            width,
+            height,
+        })
     }
 }
 
-/// A movie resource: the clip, its optional music and speech tracks and the
-/// frame it loops back to.
+fn decode_soundtrack(mut decoder: DukAudDecoder, looping: bool) -> Result<PcmClip, DecodeError> {
+    let mut pcm = Vec::new();
+    let mut chunk = [0; 8192];
+    loop {
+        match decoder.decode(&mut chunk) {
+            Ok(0) | Err(DecodeError::EndOfFile) => break,
+            Ok(count) => pcm.extend_from_slice(&chunk[..count]),
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(PcmClip::from_bytes(&pcm, 22050, 2, 16, looping)
+        .unwrap_or_else(|| panic!("DukAud output has a fixed PCM format")))
+}
+
 pub struct LoadedVideo(Descriptor, Dir, AssetContext);
 
 impl LoadedVideo {
@@ -186,113 +89,80 @@ impl LoadedVideo {
         ))
     }
 
-    /// Stop the movie that is playing and start this one centred on the
-    /// screen.
     pub fn play(&self) -> Result<VideoPlayback, AssetLoadError> {
-        let clip = Clip::probe(&self.1, &self.0.video).map_err(|error| self.2.error(error))?;
-        let playback = VideoPlayback {
-            audio: self.0.audio.as_deref().and_then(|path| {
-                match LoadedMusic::load_file(&self.1, path) {
-                    Ok(music) => Some(music),
-                    Err(error) => {
-                        log::warn!("Optional movie track: {error}");
-                        None
-                    }
-                }
-            }),
-            speech: self.0.speech.as_deref().and_then(|path| {
-                match LoadedMusic::load_file(&self.1, path) {
-                    Ok(music) => Some(music),
-                    Err(error) => {
-                        log::warn!("Optional movie track: {error}");
-                        None
-                    }
-                }
-            }),
-        };
-        let mut current = current();
-        current.stop();
-        // Centre as C did: the unsigned clip size is subtracted before halving.
-        let (width, height) = crate::graphics::state::screen_dimensions();
-        let x = (width as u32).wrapping_sub(clip.w) / 2;
-        let y = (height as u32).wrapping_sub(clip.h) / 2;
-        diagnostic(&format!("RUST_VIDEO: TFB_PlayVideo {}", clip.filename));
-        let looping = self.0.loop_frame != NO_LOOP;
-        clip.start_player(&mut current, x as i32, y as i32, looping)
+        let mut clip = Clip::open(&self.1, &self.0.video, self.0.loop_frame != NO_LOOP)
             .map_err(|error| self.2.error(error))?;
+        let load_optional = |path: &CStr| match LoadedMusic::load_file(&self.1, path) {
+            Ok(music) => Some(music),
+            Err(error) => {
+                log::warn!("Optional movie track: {error}");
+                None
+            }
+        };
+        let audio = self.0.audio.as_deref().and_then(load_optional);
+        let speech = self.0.speech.as_deref().and_then(load_optional);
+        stop_player();
+        // Preserve unsigned subtraction before centering shipped movie sizes.
+        let (width, height) = crate::graphics::state::screen_dimensions();
+        let x = (width as u32).wrapping_sub(clip.width) / 2;
+        let y = (height as u32).wrapping_sub(clip.height) / 2;
+        clip.player.set_position(x as i32, y as i32);
+        clip.player.play();
         audio_device::start();
-        current.audio = clip.start_soundtrack(looping);
-        current.started = true;
-        current.speech = playback.speech.is_some();
-        Ok(playback)
+        let embedded_audio = clip.soundtrack.map_or(0, audio_device::play);
+        let movie = Movie {
+            player: Some(clip.player),
+            embedded_audio,
+            audio,
+            speech,
+        }
+        .install();
+        Ok(VideoPlayback { movie })
     }
 }
 
-/// The started movie. Dropping it stops the movie and releases its tracks.
+/// This token owns its movie. A superseded token cannot address its replacement.
 pub struct VideoPlayback {
-    speech: Option<LoadedMusic>,
-    audio: Option<LoadedMusic>,
+    movie: Rc<RefCell<Movie>>,
 }
 
 impl VideoPlayback {
     pub fn is_playing(&self) -> bool {
-        current().playing()
+        self.movie.borrow().playing()
     }
 
-    /// Milliseconds into the movie; 0 when it is not playing.
     pub fn position(&self) -> u32 {
-        current().position()
+        self.movie.borrow().position()
     }
 
-    /// DUK movies cannot seek: the request is ignored.
+    /// DUK movies retain the existing no-seek contract.
     pub fn seek(&self, _position: u32) {}
 
-    /// Show the next due frame; false when the movie has ended.
     pub fn process_frame(&self) -> bool {
-        let mut current = current();
-        if !current.started {
+        use crate::graphics::{dcq::Screen, present, state};
+        if !state::initialized() {
             return false;
         }
-        let playing = process_frame(&mut current);
-        diagnostic(&format!(
-            "RUST_VIDEO: rust_process_video_frame -> {}",
-            i32::from(playing)
-        ));
+        // Frame publication may enter another game loop. Do not hold the movie borrow there.
+        let playing = {
+            let mut movie = self.movie.borrow_mut();
+            let Some(player) = movie.player.as_mut() else {
+                return false;
+            };
+            let playing = player.process_frame(&mut |frame, x, y| {
+                state::draw_on_screen(Screen::Main, |canvas| {
+                    super::player::blit_frame(canvas, frame, x, y)
+                })
+            });
+            if !playing {
+                movie.stop();
+            }
+            playing
+        };
+        if playing {
+            present::swap_buffers(present::Redraw::Fading);
+        }
         playing
-    }
-}
-
-fn process_frame(current: &mut Current) -> bool {
-    use crate::graphics::{dcq::Screen, present, state};
-    if !state::initialized() {
-        diagnostic("RUST_VIDEO: the main screen is not initialized");
-        return false;
-    }
-    let Some(player) = current.player.as_mut() else {
-        diagnostic("RUST_VIDEO: process_frame called with no active player");
-        return false;
-    };
-    let playing = player.process_frame(&mut |frame, x, y| {
-        state::draw_on_screen(Screen::Main, |canvas| {
-            super::player::blit_frame(canvas, frame, x, y)
-        })
-    });
-    if !playing {
-        current.player = None;
-    } else if !player.direct_window_mode() {
-        present::swap_buffers(present::Redraw::Fading);
-    }
-    playing
-}
-
-impl Drop for VideoPlayback {
-    fn drop(&mut self) {
-        let mut current = current();
-        current.stop();
-        current.stop_clip();
-        drop(current);
-        drop(self.speech.take());
-        drop(self.audio.take());
     }
 }
 

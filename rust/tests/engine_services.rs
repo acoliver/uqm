@@ -100,11 +100,6 @@ fixture.broken = 3DOVID:broken.duk
         .unwrap();
         mount.load_index("video.rmp");
         retained_playback_keeps_its_clip_after_descriptor_drop(&mount.content());
-        assert!(uqm_engine::graphics::present::present_video(
-            &[0xff00_00ff, 0xff00_ff00],
-            1,
-            2
-        ));
         uqm_engine::sound::audio_device::shutdown().unwrap();
         uqm_engine::graphics::present::uninit_graphics();
         drop(mount);

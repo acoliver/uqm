@@ -45,11 +45,6 @@ pub trait Display {
     /// events, reconfiguration).
     fn record(&mut self, sample: PresentationSample);
 
-    /// Show one decoded movie frame scaled to fit the window, outside the
-    /// screen canvases (the 3DO movies at full window resolution). Pixels
-    /// are RGBA words with red in the low byte.
-    fn present_video(&mut self, pixels: &[u32], width: u32, height: u32) -> Result<(), String>;
-
     /// The window's SDL id and client bounds `(x, y, width, height)` for
     /// native-window proof; `show` raises the window first.
     #[cfg(feature = "debug-process")]

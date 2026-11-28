@@ -27,6 +27,8 @@
 //! [N bytes] ADPCM data (each byte = 2 nibbles = 2 samples)
 //! ```
 
+use std::sync::Arc;
+
 use super::decoder::{DecodeError, DecodeResult, Decoder};
 use super::formats::AudioFormat;
 
@@ -169,7 +171,7 @@ pub struct DukAudDecoder {
     /// Frame offsets read from the .frm file.
     frames: Vec<u32>,
     /// Raw .duk file data (kept in memory for random access).
-    duk_data: Vec<u8>,
+    duk_data: Arc<[u8]>,
     /// Current frame index.
     iframe: u32,
     /// Total frame count.
@@ -205,7 +207,7 @@ impl DukAudDecoder {
     pub fn new() -> Self {
         Self {
             frames: Vec::new(),
-            duk_data: Vec::new(),
+            duk_data: Arc::from([]),
             iframe: 0,
             cframes: 0,
             channels: 2,
@@ -222,9 +224,17 @@ impl DukAudDecoder {
 
     /// Open from in-memory .duk and .frm data.
     pub fn open_from_data(&mut self, duk_data: &[u8], frm_data: &[u8]) -> DecodeResult<()> {
+        self.open_shared_data(Arc::from(duk_data), frm_data)
+    }
+
+    pub(crate) fn open_shared_data(
+        &mut self,
+        duk_data: Arc<[u8]>,
+        frm_data: &[u8],
+    ) -> DecodeResult<()> {
         self.close();
 
-        if frm_data.len() < 4 {
+        if frm_data.len() < 4 || !frm_data.len().is_multiple_of(4) {
             return Err(DecodeError::InvalidData("frm data too short".into()));
         }
 
@@ -243,10 +253,10 @@ impl DukAudDecoder {
         }
 
         // Read first frame header to get samples-per-frame
-        let first_aud = self.read_aud_subframe_from(duk_data, frames[0] as usize)?;
+        let first_aud = self.read_aud_subframe_from(&duk_data, frames[0] as usize)?;
 
         self.frames = frames;
-        self.duk_data = duk_data.to_vec();
+        self.duk_data = duk_data;
         self.cframes = cframes as u32;
         self.channels = 2;
         self.pcm_frame = first_aud.num_samples as u32;
@@ -264,7 +274,7 @@ impl DukAudDecoder {
     /// Close the decoder and free resources.
     pub fn close(&mut self) {
         self.frames.clear();
-        self.duk_data.clear();
+        self.duk_data = Arc::from([]);
         self.cframes = 0;
         self.iframe = 0;
         self.buf_len = 0;

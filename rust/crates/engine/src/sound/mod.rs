@@ -27,8 +27,6 @@ mod tracker;
 #[cfg(feature = "audio_heart")]
 pub mod audio_init;
 pub mod control;
-pub mod fileinst;
-#[cfg(feature = "audio_heart")]
 pub mod heart_ffi;
 pub mod music;
 pub mod sfx;

@@ -122,9 +122,6 @@ impl Display for TestDisplay {
     fn record(&mut self, sample: PresentationSample) {
         self.samples.push(sample);
     }
-    fn present_video(&mut self, _pixels: &[u32], _width: u32, _height: u32) -> Result<(), String> {
-        Ok(())
-    }
     #[cfg(feature = "debug-process")]
     fn native_window(&mut self, _show: bool) -> (u32, (i32, i32, u32, u32)) {
         (0, (0, 0, self.size.0, self.size.1))
