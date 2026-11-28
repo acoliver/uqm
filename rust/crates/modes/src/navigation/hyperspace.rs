@@ -24,29 +24,12 @@ fn move_axis(position: &mut i32, delta: i16, maximum: i32) -> i16 {
     }
 }
 
-pub(crate) mod live {
-
-    pub(crate) fn debit_sis_fuel(cx: &mut uqm_engine::battle::Cx<'_>, amount: i16) {
-        let _context = uqm_engine::graphics::context::ContextLease::retain(
-            cx.kernel
-                .status_context
-                .unwrap_or_else(|| panic!("fuel debit requires the status context")),
-        );
-        let _font = cx
-            .kernel
-            .tiny_font_lease()
-            .unwrap_or_else(|| panic!("fuel debit requires the status font"));
-        crate::ui::sis::delta_sis_gauges(cx.kernel, cx.world, 0, amount, 0);
-    }
-}
-
 pub fn move_sis(
     cx: &mut uqm_engine::battle::Cx<'_>,
     dx: &mut i16,
     dy: &mut i16,
     geometry: super::hyper_units::Geometry,
-    mut debit: impl FnMut(&mut uqm_engine::battle::Cx<'_>, i16),
-) {
+) -> Option<uqm_engine::world::fuel::FuelChange> {
     let maximum_x = geometry.log_x(10000) - (geometry.log_x(1) >> 1) - 1;
     let maximum_y = geometry.log_y(-1) - (geometry.log_y(9998) >> 1) - 1;
     let mut x = move_axis(&mut cx.world.data.flagship.log_x, *dx, maximum_x);
@@ -67,6 +50,7 @@ pub fn move_sis(
             }
         }
     }
+    let mut fuel_change = None;
     if cx.world.data.flagship.fuel_on_board != 0
         && cx.world.story_state(StoryKey::ARILOU_SPACE_SIDE) <= 1
     {
@@ -86,7 +70,11 @@ pub fn move_sis(
         .wrapping_add(cx.world.hyper_distance.extra);
         let mut ticks = distance >> 4;
         if ticks > u16::from(cx.world.hyper_distance.ticks) {
-            debit(cx, i16::from(cx.world.hyper_distance.ticks) - ticks as i16);
+            let capacity = crate::ui::sis::capacity::fuel_capacity(&cx.world.data.flagship);
+            fuel_change = Some(cx.world.data.flagship.change_fuel(
+                i16::from(cx.world.hyper_distance.ticks) - ticks as i16,
+                capacity,
+            ));
             if ticks > 255 {
                 cx.world.hyper_distance.dx = 0;
                 cx.world.hyper_distance.dy = 0;
@@ -96,6 +84,7 @@ pub fn move_sis(
             cx.world.hyper_distance.ticks = ticks as u8;
         }
     }
+    fuel_change
 }
 
 const PERCENT: [u16; 24] = [
@@ -208,36 +197,21 @@ mod tests {
         game
     }
 
-    fn move_retained(
-        game: &mut uqm_engine::Game,
-        mut dx: i16,
-        mut dy: i16,
-    ) -> Vec<(i16, u16, u16, u16, u8)> {
+    fn move_retained(game: &mut uqm_engine::Game, mut dx: i16, mut dy: i16) -> Vec<i16> {
         let mut battle = uqm_engine::battle::Battle::new();
         let mut cx =
             uqm_engine::battle::Cx::new(&mut battle, &mut game.world, &mut game.kernel, || {
                 panic!("movement RNG")
             });
-        let mut debit = Vec::new();
         move_sis(
             &mut cx,
             &mut dx,
             &mut dy,
             super::super::hyper_units::Geometry::new((320, 240)),
-            |cx, amount| {
-                let distance = &cx.world.hyper_distance;
-                debit.push((
-                    amount,
-                    distance.dx,
-                    distance.dy,
-                    distance.extra,
-                    distance.ticks,
-                ));
-                cx.world.data.flagship.fuel_on_board =
-                    (cx.world.data.flagship.fuel_on_board as i32 + i32::from(amount)) as u32;
-            },
-        );
-        debit
+        )
+        .map(|change| (change.after as i32 - change.before as i32) as i16)
+        .into_iter()
+        .collect()
     }
 
     #[test]
@@ -274,12 +248,9 @@ mod tests {
     }
 
     #[test]
-    fn fuel_debit_precedes_tick_commit_and_residual_rollover() {
+    fn fuel_debit_and_residual_rollover_commit_without_a_presenter() {
         let mut game = movement_game(1000, 0);
-        assert_eq!(
-            move_retained(&mut game, 2000, 0),
-            vec![(-124, 2000, 0, 0, 1)]
-        );
+        assert_eq!(move_retained(&mut game, 2000, 0), vec![-124]);
         assert_eq!(
             (
                 game.world.hyper_distance.ticks,
@@ -288,10 +259,7 @@ mod tests {
             (125, 876)
         );
         let mut game = movement_game(1000, 0);
-        assert_eq!(
-            move_retained(&mut game, 5001, 0),
-            vec![(-312, 5001, 0, 0, 1)]
-        );
+        assert_eq!(move_retained(&mut game, 5001, 0), vec![-312]);
         assert_eq!(
             (
                 game.world.hyper_distance.dx,
@@ -301,7 +269,7 @@ mod tests {
             ),
             (0, 0, 1, 0)
         );
-        assert_eq!(move_retained(&mut game, 20, 0), vec![(-1, 20, 0, 1, 0)]);
+        assert_eq!(move_retained(&mut game, 20, 0), vec![-1]);
     }
 
     #[test]
@@ -326,7 +294,6 @@ mod tests {
             &mut dx,
             &mut dy,
             super::super::hyper_units::Geometry::new((320, 240)),
-            |_, _| panic!("zero-fuel debit"),
         );
         assert_eq!((dx, dy), (2, 3));
         assert_eq!(

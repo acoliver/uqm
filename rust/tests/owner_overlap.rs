@@ -489,7 +489,6 @@ fn hyperspace_movement_releases_world_before_fuel_queries() {
         &mut dx,
         &mut dy,
         uqm_modes::navigation::hyper_units::Geometry::new((320, 240)),
-        |_, _| panic!("small displacement must not debit fuel"),
     );
     assert_eq!((dx, dy), (-4, -8));
     assert_eq!(

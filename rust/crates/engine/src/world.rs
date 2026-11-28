@@ -13,6 +13,7 @@ pub const SOUND_DISABLED: u8 = 16;
 
 pub mod activity;
 pub mod fleet;
+pub mod fuel;
 pub mod new_game;
 pub mod planet_info;
 pub mod queues;

@@ -183,13 +183,9 @@ impl RaceServices for super::services::ModeServices {
 
     fn move_hyperspace(&self, cx: &mut Cx<'_>, dx: &mut i16, dy: &mut i16) {
         let geometry = crate::navigation::hyper_units::Geometry::new(cx.screen_dimensions());
-        crate::navigation::hyperspace::move_sis(
-            cx,
-            dx,
-            dy,
-            geometry,
-            crate::navigation::hyperspace::live::debit_sis_fuel,
-        );
+        if let Some(change) = crate::navigation::hyperspace::move_sis(cx, dx, dy, geometry) {
+            crate::ui::sis::draw_fuel_change(cx.kernel, cx.world, change);
+        }
     }
 
     fn unlink_element(&self, cx: &mut Cx<'_>, id: ElementId) {
