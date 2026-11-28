@@ -384,14 +384,14 @@ fn accumulate_playing_sources(
         // (heard as crackle), which are much more obvious on bass.
         let mut src_guard = source.lock();
 
-        if src_guard.state != (SourceState::Playing as u32) {
+        if src_guard.state != SourceState::Playing {
             continue;
         }
 
         // Get next buffer handle
         let Some(buf_handle) = src_guard.next_queued else {
             // No buffer queued - stop playback
-            src_guard.state = SourceState::Stopped as u32;
+            src_guard.state = SourceState::Stopped;
             continue;
         };
 
@@ -863,7 +863,7 @@ mod pipeline_tests {
 
     fn playing_source(first: Option<usize>, gain: f32) -> Arc<Mutex<MixerSource>> {
         let mut source = MixerSource::new();
-        source.state = SourceState::Playing as u32;
+        source.state = SourceState::Playing;
         source.gain = gain;
         source.first_queued = first;
         source.next_queued = first;
@@ -925,7 +925,7 @@ mod pipeline_tests {
             (2, playing_source(Some(second), 1.0)),
         ];
         let paused = playing_source(Some(first), 1.0);
-        paused.lock().state = SourceState::Paused as u32;
+        paused.lock().state = SourceState::Paused;
         sources.push((3, paused));
 
         let heard = mono_output(&sources, 2);
@@ -944,10 +944,10 @@ mod pipeline_tests {
             accumulate_playing_sources(&sources, true, 2, 2, 1, 44100),
             0.0
         );
-        assert_eq!(idle.lock().state, SourceState::Stopped as u32);
+        assert_eq!(idle.lock().state, SourceState::Stopped);
         assert_eq!(
             dangling.lock().state,
-            SourceState::Playing as u32,
+            SourceState::Playing,
             "a source whose buffer vanished keeps its state and is simply silent"
         );
     }

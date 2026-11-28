@@ -382,26 +382,24 @@ pub fn mixer_buffer_data(
     Ok(())
 }
 
-/// Get a buffer property
-pub fn mixer_get_buffer_i(handle: usize, prop: BufferProp) -> Result<i32, MixerError> {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BufferInfo {
+    pub frequency: u32,
+    pub bits: u32,
+    pub channels: u32,
+    pub size: u32,
+}
+
+pub fn mixer_buffer_info(handle: usize) -> Result<BufferInfo, MixerError> {
     let buffer = mixer_get_buffer(handle).ok_or(MixerError::InvalidName)?;
     let buf = buffer.lock();
-
-    if buf.locked {
-        return Err(MixerError::InvalidOperation);
-    }
-
-    if !buf.is_valid() {
-        return Err(MixerError::InvalidName);
-    }
-
-    match prop {
-        BufferProp::Frequency => Ok(buf.org_freq as i32),
-        BufferProp::Bits => Ok((buf.org_chansize << 3) as i32),
-        BufferProp::Channels => Ok(buf.org_channels as i32),
-        BufferProp::Size => Ok(buf.org_size as i32),
-        BufferProp::Data => Ok(0), // Return pointer to data - not implemented yet
-    }
+    buf.check_state()?;
+    Ok(BufferInfo {
+        frequency: buf.org_freq,
+        bits: buf.org_chansize << 3,
+        channels: buf.org_channels,
+        size: buf.org_size,
+    })
 }
 
 #[cfg(test)]
@@ -487,13 +485,21 @@ mod tests {
             MixerFormat::Mono8,
         )
         .unwrap();
-        let freq = mixer_get_buffer_i(handles[0], BufferProp::Frequency).unwrap();
+        let freq = mixer_buffer_info(handles[0])
+            .map(|info| info.frequency as i32)
+            .unwrap();
         assert_eq!(freq, 22050);
-        let size = mixer_get_buffer_i(handles[0], BufferProp::Size).unwrap();
+        let size = mixer_buffer_info(handles[0])
+            .map(|info| info.size as i32)
+            .unwrap();
         assert_eq!(size, 100);
-        let channels = mixer_get_buffer_i(handles[0], BufferProp::Channels).unwrap();
+        let channels = mixer_buffer_info(handles[0])
+            .map(|info| info.channels as i32)
+            .unwrap();
         assert_eq!(channels, 1);
-        let bits = mixer_get_buffer_i(handles[0], BufferProp::Bits).unwrap();
+        let bits = mixer_buffer_info(handles[0])
+            .map(|info| info.bits as i32)
+            .unwrap();
         assert_eq!(bits, 8);
     }
 
@@ -720,27 +726,38 @@ mod tests {
             MixerFormat::Stereo16,
         )
         .unwrap();
-        assert_eq!(mixer_get_buffer_i(handle, BufferProp::Frequency), Ok(22050));
-        assert_eq!(mixer_get_buffer_i(handle, BufferProp::Bits), Ok(16));
-        assert_eq!(mixer_get_buffer_i(handle, BufferProp::Channels), Ok(2));
-        assert_eq!(mixer_get_buffer_i(handle, BufferProp::Size), Ok(8));
-        assert_eq!(mixer_get_buffer_i(handle, BufferProp::Data), Ok(0));
+        assert_eq!(
+            mixer_buffer_info(handle).map(|info| info.frequency as i32),
+            Ok(22050)
+        );
+        assert_eq!(
+            mixer_buffer_info(handle).map(|info| info.bits as i32),
+            Ok(16)
+        );
+        assert_eq!(
+            mixer_buffer_info(handle).map(|info| info.channels as i32),
+            Ok(2)
+        );
+        assert_eq!(
+            mixer_buffer_info(handle).map(|info| info.size as i32),
+            Ok(8)
+        );
         let buffer = mixer_get_buffer(handle).unwrap();
         assert_eq!(buffer.lock().org_data.as_deref(), Some(&source[..]));
 
         buffer.lock().locked = true;
         assert_eq!(
-            mixer_get_buffer_i(handle, BufferProp::Size),
+            mixer_buffer_info(handle).map(|info| info.size as i32),
             Err(MixerError::InvalidOperation)
         );
         buffer.lock().locked = false;
         buffer.lock().magic = 0;
         assert_eq!(
-            mixer_get_buffer_i(handle, BufferProp::Size),
+            mixer_buffer_info(handle).map(|info| info.size as i32),
             Err(MixerError::InvalidName)
         );
         assert_eq!(
-            mixer_get_buffer_i(usize::MAX, BufferProp::Size),
+            mixer_buffer_info(usize::MAX).map(|info| info.size as i32),
             Err(MixerError::InvalidName)
         );
         buffer.lock().magic = MIXER_BUF_MAGIC;

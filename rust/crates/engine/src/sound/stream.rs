@@ -20,11 +20,12 @@ use super::formats::AudioFormat;
 use super::mixer::buffer as mixer_buffer;
 use super::mixer::mix as mixer_mix;
 use super::mixer::source as mixer_source;
-use super::mixer::types::SourceProp;
 use super::music;
 use super::types::*;
 
+mod output;
 mod retirement;
+use output::MixerPump;
 
 pub use retirement::uninit_stream_decoder;
 
@@ -233,7 +234,7 @@ pub fn play_stream_with_offset_override(
     // Source setup
     source.sample = Some(Arc::clone(&sample_arc));
     sample.looping = looping;
-    let _ = mixer_source::mixer_source_i(source.handle, SourceProp::Looping, 0);
+    let _ = mixer_source::mixer_set_looping(source.handle, false);
 
     // Scope buffer
     if scope {
@@ -761,36 +762,6 @@ pub fn init_stream_decoder(platform: &dyn crate::host::Platform) -> AudioResult<
 /// The running output device the mixer feeds.
 static MIXER_OUTPUT: Mutex<Option<Box<dyn crate::host::AudioOutput>>> = Mutex::new(None);
 
-/// Mixed samples waiting to be handed to the output device.
-#[derive(Default)]
-struct MixerPump {
-    /// Interleaved stereo samples from the last mix.
-    buf: Vec<i16>,
-    pos: usize,
-}
-
-impl MixerPump {
-    /// Fill `output` with mixer samples scaled to [-1, 1), mixing 1024
-    /// stereo frames at a time.
-    fn fill(&mut self, output: &mut [f32]) {
-        for sample in output {
-            if self.pos >= self.buf.len() {
-                let mut raw = vec![0u8; 4096];
-                let _ = super::mixer::mix::mixer_mix_channels(&mut raw);
-                self.buf = raw
-                    .as_chunks::<2>()
-                    .0
-                    .iter()
-                    .map(|bytes| i16::from_le_bytes(*bytes))
-                    .collect();
-                self.pos = 0;
-            }
-            *sample = f32::from(self.buf[self.pos]) / 32768.0;
-            self.pos += 1;
-        }
-    }
-}
-
 // =============================================================================
 // Internal Functions
 // =============================================================================
@@ -899,15 +870,15 @@ fn process_source_stream(source_index: usize, sample_arc: &Arc<Mutex<SoundSample
         }
         let mut sample = sample_arc.lock();
 
-        let processed =
-            mixer_source::mixer_get_source_i(source.handle, SourceProp::BuffersProcessed)
-                .unwrap_or(0);
+        let processed = mixer_source::mixer_source_status(source.handle)
+            .map(|status| status.processed)
+            .unwrap_or(0);
 
         if processed == 0 {
             if super::replay_audio::source_may_have_drained(source.handle, replay) {
-                let queued =
-                    mixer_source::mixer_get_source_i(source.handle, SourceProp::BuffersQueued)
-                        .unwrap_or(0);
+                let queued = mixer_source::mixer_source_status(source.handle)
+                    .map(|status| status.queued)
+                    .unwrap_or(0);
                 if queued == 0 {
                     // If a decoder still exists, try to keep feeding the stream before ending.
                     if sample.decoder.is_some() {

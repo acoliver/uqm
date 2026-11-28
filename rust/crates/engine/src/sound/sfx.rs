@@ -105,8 +105,7 @@ pub fn play_channel(
         source.positional_object = positional_object;
         let handle = source.handle;
         if !sample.buffers.is_empty() {
-            let _ =
-                mixer_source::mixer_source_i(handle, SourceProp::Buffer, sample.buffers[0] as i32);
+            let _ = mixer_source::mixer_set_buffer(handle, Some(sample.buffers[0]));
         }
         let _ = mixer_source::mixer_source_play(handle);
     })
@@ -149,11 +148,11 @@ pub fn play_sample(
         source.positional_object = positional_object;
         let handle = source.handle;
         if !sample.buffers.is_empty() {
-            let buf_id = sample.buffers[0] as i32;
-            let r = mixer_source::mixer_source_i(handle, SourceProp::Buffer, buf_id);
+            let buf_id = sample.buffers[0];
+            let r = mixer_source::mixer_set_buffer(handle, Some(buf_id));
             // Verify the buffer was actually queued
-            let queued_after = mixer_source::mixer_get_source_i(handle, SourceProp::BuffersQueued).unwrap_or(-1);
-            let state_after = mixer_source::mixer_get_source_i(handle, SourceProp::SourceState).unwrap_or(-1);
+            let queued_after = mixer_source::mixer_source_status(handle).map(|status| status.queued as i32).unwrap_or(-1);
+            let state_after = mixer_source::mixer_source_status(handle).map(|status| status.state as i32).unwrap_or(-1);
             eprintln!("[play_sample] ch={} handle={} buf_id={} set_result={:?} queued_after={} state=0x{:x}", channel, handle, buf_id, r, queued_after, state_after);
         } else {
             eprintln!("[play_sample] ch={} handle={} NO BUFFERS", channel, handle);
@@ -173,7 +172,8 @@ pub fn stop_channel(channel: usize, _priority: i32) -> AudioResult<()> {
 /// Check if a channel is currently playing.
 pub fn channel_playing(channel: usize) -> bool {
     stream::with_source(channel, |source| {
-        mixer_source::mixer_get_source_i(source.handle, SourceProp::SourceState)
+        mixer_source::mixer_source_status(source.handle)
+            .map(|status| status.state as i32)
             .map(|s| s == super::mixer::types::SourceState::Playing as i32)
             .unwrap_or(false)
     })
@@ -194,7 +194,8 @@ pub fn set_channel_volume(channel: usize, volume: i32, _priority: i32) {
 pub fn check_finished_channels() {
     for i in FIRST_SFX_SOURCE..=LAST_SFX_SOURCE {
         let stopped = stream::with_source(i, |source| {
-            mixer_source::mixer_get_source_i(source.handle, SourceProp::SourceState)
+            mixer_source::mixer_source_status(source.handle)
+                .map(|status| status.state as i32)
                 .map(|s| s == super::mixer::types::SourceState::Stopped as i32)
                 .unwrap_or(false)
         })

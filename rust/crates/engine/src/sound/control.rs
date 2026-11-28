@@ -82,7 +82,8 @@ pub fn clean_source(source_index: usize) -> AudioResult<()> {
         let handle = source.handle;
 
         // Unqueue processed buffers
-        let processed = mixer_source::mixer_get_source_i(handle, SourceProp::BuffersProcessed)
+        let processed = mixer_source::mixer_source_status(handle)
+            .map(|status| status.processed as i32)
             .unwrap_or(0) as u32;
         if processed > 0 {
             let _ = mixer_source::mixer_source_unqueue_buffers(handle, processed);
@@ -147,7 +148,8 @@ pub fn sound_playing() -> bool {
                     }
                 }
                 // Non-streaming: query mixer
-                mixer_source::mixer_get_source_i(source.handle, SourceProp::SourceState)
+                mixer_source::mixer_source_status(source.handle)
+                    .map(|status| status.state as i32)
                     .map(|s| s == 0x1012) // Playing
                     .unwrap_or(false)
             } else {
