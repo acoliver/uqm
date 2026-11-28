@@ -43,11 +43,11 @@ pub fn run(
         crate::mainloop::launch_probe::record(
             crate::mainloop::launch_probe::Event::AudioAcquireStarted,
         );
+        services.audio = true;
         uqm_engine::sound::audio_init::init_audio(services.platform).map_err(|error| {
             log::error!("{error}");
             1
         })?;
-        services.audio = true;
         #[cfg(test)]
         if crate::mainloop::launch_probe::checkpoint(
             crate::mainloop::launch_probe::Event::AudioAcquired,

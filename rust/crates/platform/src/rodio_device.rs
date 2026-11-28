@@ -178,4 +178,16 @@ mod tests {
             "nothing runs after shutdown"
         );
     }
+    #[test]
+    fn a_panicked_audio_worker_is_reported_and_can_be_restarted() {
+        let device = RodioDevice {
+            sender: Mutex::new(None),
+            thread: Mutex::new(Some(std::thread::spawn(|| panic!("audio worker fault")))),
+        };
+        assert!(device.shutdown().unwrap_err().contains("panicked"));
+        assert!(locked(&device.thread).is_none());
+        assert!(device.start());
+        device.shutdown().unwrap();
+    }
+
 }

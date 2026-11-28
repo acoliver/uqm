@@ -43,6 +43,7 @@ struct StreamEngine {
     fade: Mutex<FadeState>,
     /// Decoder thread handle.
     decoder_thread: Mutex<Option<Box<dyn crate::host::Worker>>>,
+    source_handles: Mutex<Vec<usize>>,
     /// Shutdown flag for decoder thread.
     shutdown: AtomicBool,
     /// Condvar to wake the decoder thread when a stream starts.
@@ -57,6 +58,7 @@ impl StreamEngine {
         StreamEngine {
             fade: Mutex::new(FadeState::new()),
             decoder_thread: Mutex::new(None),
+            source_handles: Mutex::new(Vec::new()),
             shutdown: AtomicBool::new(false),
             wake: Condvar::new(),
             wake_mutex: Mutex::new(()),
@@ -708,7 +710,7 @@ pub fn stop_source(source_index: usize) -> AudioResult<()> {
 /// and spawns the stream decoder thread.
 pub fn init_stream_decoder(platform: &dyn crate::host::Platform) -> AudioResult<()> {
     let mut guard = ENGINE.decoder_thread.lock();
-    if guard.is_some() {
+    if !ENGINE.source_handles.lock().is_empty() {
         return Err(AudioError::AlreadyInitialized);
     }
 
@@ -722,6 +724,8 @@ pub fn init_stream_decoder(platform: &dyn crate::host::Platform) -> AudioResult<
             src_mutex.lock().handle = handle;
         }
     }
+
+    *ENGINE.source_handles.lock() = handles;
 
     if platform.clock().is_replay() {
         let previous = ENGINE
@@ -739,14 +743,14 @@ pub fn init_stream_decoder(platform: &dyn crate::host::Platform) -> AudioResult<
 
     // The output device pulls 44.1 kHz stereo from the mixer.
     let mut pump = MixerPump::default();
-    *MIXER_OUTPUT.lock() =
-        platform.audio_output(Box::new(move |output| pump.fill(output)));
+    *MIXER_OUTPUT.lock() = platform.audio_output(Box::new(move |output| pump.fill(output)));
 
     ENGINE.shutdown.store(false, Ordering::Release);
-    *guard = Some(platform.system().spawn(
-        "audio stream decoder",
-        Box::new(stream_decoder_task),
-    ));
+    *guard = Some(
+        platform
+            .system()
+            .spawn("audio stream decoder", Box::new(stream_decoder_task)),
+    );
     Ok(())
 }
 
@@ -798,15 +802,33 @@ pub fn uninit_stream_decoder() -> AudioResult<()> {
         guard.take()
     };
 
-    if let Some(handle) = handle {
+    let decoder_result = if let Some(handle) = handle {
         ENGINE.shutdown.store(true, Ordering::Release);
         ENGINE.wake.notify_one();
-        if !handle.join() {
-            return Err(AudioError::DecoderError("decoder worker panicked".into()));
+        if handle.join() { Ok(()) } else {
+            Err(AudioError::DecoderError("decoder worker panicked".into()))
+        }
+    } else { Ok(()) };
+
+    let sources_result = retire_decoder_sources();
+    output_result.and(decoder_result).and(sources_result)
+}
+
+fn retire_decoder_sources() -> AudioResult<()> {
+    let handles = std::mem::take(&mut *ENGINE.source_handles.lock());
+    if handles.is_empty() { return Ok(()); }
+    // All audio callbacks and the decoder have stopped before these owners retire.
+    music::plr_stop_current()?;
+    super::trackplayer::stop_track()?;
+    for source in SOURCES.iter() {
+        let mut retired = std::mem::replace(&mut *source.lock(), SoundSource::new());
+        if let Some(sample) = retired.sample.take() {
+            destroy_sound_sample(&mut sample.lock())?;
         }
     }
-
-    output_result
+    *ENGINE.fade.lock() = FadeState::new();
+    mixer_source::mixer_delete_sources(&handles)?;
+    Ok(())
 }
 
 // =============================================================================
@@ -1696,6 +1718,22 @@ mod tests {
         let result = uninit_stream_decoder();
         assert!(result.is_ok());
     }
+    #[test]
+    fn decoder_retirement_releases_samples_and_sources_before_retry() {
+        let _serial = ENGINE_TEST_LOCK.lock();
+        for _ in 0..3 {
+            init_stream_decoder(crate::host::platform()).unwrap();
+            let handles = ENGINE.source_handles.lock().clone();
+            let sample = Arc::new(Mutex::new(create_sound_sample(None, 1, None).unwrap()));
+            let weak = Arc::downgrade(&sample);
+            with_source(MUSIC_SOURCE, |source| source.sample = Some(sample));
+            uninit_stream_decoder().unwrap();
+            assert!(weak.upgrade().is_none());
+            assert!(handles.iter().all(|handle| !mixer_source::mixer_is_source(*handle)));
+            assert!(ENGINE.source_handles.lock().is_empty());
+        }
+    }
+
 }
 
 #[cfg(test)]

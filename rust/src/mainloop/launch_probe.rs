@@ -114,7 +114,10 @@ pub(crate) fn checkpoint(event: Event) -> bool {
         probe.events.push((event, thread::current().id()));
         if probe.fail_at == event {
             let fail = std::mem::take(&mut probe.fail_once);
-            assert!(!(fail && probe.panic_at_checkpoint), "injected launch panic at {event:?}");
+            assert!(
+                !(fail && probe.panic_at_checkpoint),
+                "injected launch panic at {event:?}"
+            );
             fail
         } else {
             false
@@ -198,6 +201,7 @@ mod tests {
             return false;
         }
         let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../tmp");
+        std::fs::create_dir_all(&directory).unwrap();
         let root = tempfile::Builder::new()
             .prefix("u02-launch-probe-")
             .tempdir_in(directory)
@@ -373,12 +377,20 @@ mod tests {
     #[test]
     fn panic_during_admission_retires_services_before_the_application_is_dropped() {
         let name = "mainloop::launch_probe::tests::panic_during_admission_retires_services_before_the_application_is_dropped";
-        if isolate(name, false) { return; }
+        if isolate(name, false) {
+            return;
+        }
         uqm_platform::install(false);
         let root = std::env::current_dir().unwrap();
         let options = ParsedOptions {
             config_dir: Some(root.join("config").to_str().unwrap().into()),
-            content_dir: Some(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../sc2/content").to_str().unwrap().into()),
+            content_dir: Some(
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../sc2/content")
+                    .to_str()
+                    .unwrap()
+                    .into(),
+            ),
             resolution_width: 320,
             resolution_height: 240,
             scaler: 0,
@@ -388,19 +400,31 @@ mod tests {
         application.install_input(uqm_engine::input::InputControls::default());
         let scope = Scope::at(Event::KernelAcquired, true);
         ACTIVE.with(|active| active.borrow_mut().as_mut().unwrap().panic_at_checkpoint = true);
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&mut application, &["uqm".into()], &options)));
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            run(&mut application, &["uqm".into()], &options)
+        }));
         assert!(result.is_err());
         let events = scope.events();
-        let kernel = events.iter().position(|event| *event == Event::KernelAcquired).unwrap();
-        assert_eq!(&events[kernel..], &[
-            Event::KernelAcquired, Event::TeardownStarted, Event::KernelRetired,
-            Event::AudioUninitReturned, Event::InputUninitReturned,
-            Event::GraphicsUninitReturned, Event::DispatchClearReturned,
-            Event::MountOwnersRetired, Event::ThreadRetirementReturned,
-        ]);
+        let kernel = events
+            .iter()
+            .position(|event| *event == Event::KernelAcquired)
+            .unwrap();
+        assert_eq!(
+            &events[kernel..],
+            &[
+                Event::KernelAcquired,
+                Event::TeardownStarted,
+                Event::KernelRetired,
+                Event::AudioUninitReturned,
+                Event::InputUninitReturned,
+                Event::GraphicsUninitReturned,
+                Event::DispatchClearReturned,
+                Event::MountOwnersRetired,
+                Event::ThreadRetirementReturned,
+            ]
+        );
         assert!(!present::has_display());
         assert!(application.game.kernel.admitted_content().is_none());
         scope.assert_mounts_retired();
     }
-
 }

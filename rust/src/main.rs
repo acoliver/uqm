@@ -197,3 +197,44 @@ fn finish_automation(
     }
     exit_code
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn observer(output: &std::path::Path) -> (uqm_engine::World, std::sync::Arc<uqm_rust::automation::AutomationObserver>) {
+        let source = br#"{"version":1,"name":"launch-finalizer","steps":[{"action":"finish"}],"budgets":{"max_input_ticks":10,"max_presentations":10,"max_wallclock_seconds":60}}"#;
+        let script = uqm_rust::automation::validate_script(
+            uqm_rust::automation::parse_script(source, "launch.json").unwrap(),
+            "launch.json",
+        ).unwrap();
+        let world = uqm_engine::World::new();
+        let observer = uqm_rust::automation::AutomationObserver::new(
+            script, output.into(), world.activity_control(), Default::default(), Default::default(),
+        );
+        (world, observer)
+    }
+
+    #[test]
+    fn aborted_observation_reaches_the_finalizer_and_cannot_return_success() {
+        let output = tempfile::tempdir().unwrap();
+        let (world, observer) = observer(output.path());
+        world.activity_control().raise_flags(uqm_rust::mainloop::types::activity_flags::CHECK_ABORT);
+        assert_ne!(finish_automation(Some(&observer), 0, None), 0);
+        assert!(observer.finalize(0).unwrap_err().contains("more than once"));
+        let receipt: serde_json::Value = serde_json::from_slice(&std::fs::read(output.path().join("teardown-complete.json")).unwrap()).unwrap();
+        assert_eq!(receipt["runtime_finalized"], true);
+        assert_eq!(receipt["callbacks_quiescent"], true);
+        assert_eq!(receipt["trace_durable"], true);
+    }
+
+    #[test]
+    fn failed_evidence_cannot_return_the_successful_game_status() {
+        let root = tempfile::tempdir().unwrap();
+        let output = root.path().join("output");
+        std::fs::write(&output, b"a file cannot hold evidence").unwrap();
+        let (_world, observer) = observer(&output);
+        assert_eq!(finish_automation(Some(&observer), 0, None), 1);
+        assert_eq!(std::fs::read(output).unwrap(), b"a file cannot hold evidence");
+    }
+}

@@ -110,7 +110,10 @@ fn the_stream_engine_starts_once_and_can_be_restarted() {
 
     stream::uninit_stream_decoder().unwrap();
     stream::init_stream_decoder(crate::host::platform()).unwrap();
-    assert!(matches!(stream::init_stream_decoder(crate::host::platform()), Err(super::types::AudioError::AlreadyInitialized)));
+    assert!(matches!(
+        stream::init_stream_decoder(crate::host::platform()),
+        Err(super::types::AudioError::AlreadyInitialized)
+    ));
     stream::uninit_stream_decoder().unwrap();
     stream::init_stream_decoder(crate::host::platform()).expect("a stopped engine starts again");
     stream::uninit_stream_decoder().unwrap();

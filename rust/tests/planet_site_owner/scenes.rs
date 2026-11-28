@@ -148,8 +148,15 @@ fn scene_capabilities_load_their_masks_report_indices_and_caller_names() {
     std::fs::write(directory.path().join("fixture.rmp"), rmp).unwrap();
     std::env::set_var("SDL_VIDEODRIVER", "dummy");
     std::env::set_var("SDL_AUDIODRIVER", "dummy");
-    uqm_engine::graphics::present::init_graphics(uqm_engine::host::platform(), 1, 0, GraphicsOptions::default(), 320, 240)
-        .unwrap();
+    uqm_engine::graphics::present::init_graphics(
+        uqm_engine::host::platform(),
+        1,
+        0,
+        GraphicsOptions::default(),
+        320,
+        240,
+    )
+    .unwrap();
     let content = uqm_engine::test_support::native_session::ContentMount::new(directory.path());
     content.load_index("fixture.rmp");
     let mut game = campaign();

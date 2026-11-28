@@ -44,6 +44,7 @@ static AUDIO_INITED: AtomicBool = AtomicBool::new(false);
 ///
 /// Must be called once from the main thread before any audio call.
 pub fn init_audio(platform: &dyn crate::host::Platform) -> Result<(), super::types::AudioError> {
+    assert!(!AUDIO_INITED.load(Ordering::SeqCst), "audio already acquired");
     log::info!("initAudio: Using Rust mixer backend");
 
     if !start_mixer() {
@@ -51,17 +52,14 @@ pub fn init_audio(platform: &dyn crate::host::Platform) -> Result<(), super::typ
         return Err(super::types::AudioError::NotInitialized);
     }
 
-    if let Err(error) = super::stream::init_stream_decoder(platform) {
-        let _ = mixer_uninit();
-        return Err(error);
-    }
+    AUDIO_INITED.store(true, Ordering::SeqCst);
+    super::stream::init_stream_decoder(platform)?;
 
     let options = sound_options();
     set_sfx_volume(options.sfx_scale);
     set_speech_volume(options.speech_scale);
     set_music_volume(options.music_volume);
 
-    AUDIO_INITED.store(true, Ordering::SeqCst);
     Ok(())
 }
 

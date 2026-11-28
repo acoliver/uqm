@@ -121,4 +121,19 @@ mod tests {
             .unwrap_or_else(|| panic!("pump thread"));
         output.stop().unwrap();
     }
+    #[test]
+    fn worker_and_callback_panics_are_reported_after_join() {
+        for worker_panics in [false, true] {
+            let shutdown = Arc::new(AtomicBool::new(false));
+            let output = Box::new(CpalOutput {
+                shutdown: shutdown.clone(),
+                thread: std::thread::spawn(move || { assert!(!worker_panics, "worker failure"); }),
+                failed: Arc::new(AtomicBool::new(!worker_panics)),
+            });
+            let error = output.stop().unwrap_err();
+            assert!(shutdown.load(Ordering::Acquire));
+            assert!(error.contains(if worker_panics { "worker panicked" } else { "callback panicked" }));
+        }
+    }
+
 }

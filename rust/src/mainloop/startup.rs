@@ -47,14 +47,13 @@ pub(crate) fn initialize(
     args: &[String],
     observer: Option<std::sync::Arc<crate::automation::AutomationObserver>>,
 ) -> Result<(), i32> {
-    start_services(parsed, args);
+    start_services(args);
     services.thread = true;
     #[cfg(not(test))]
     let vfs = uqm_engine::io::Vfs::with_disk(services.platform.disk());
     #[cfg(test)]
-    let vfs = uqm_engine::io::Vfs::with_disk(super::launch_probe::observe_disk(
-        services.platform.disk(),
-    ));
+    let vfs =
+        uqm_engine::io::Vfs::with_disk(super::launch_probe::observe_disk(services.platform.disk()));
     let settings = Settings::default();
     let bindings = Bindings::default();
     apply_options(input, parsed);
@@ -89,12 +88,9 @@ pub(crate) fn initialize(
         teams,
         addons,
     });
-    let prepared = services
-        .prepared
-        .as_mut()
-        .unwrap_or_else(|| panic!("launch directories not prepared"));
     #[cfg(test)]
     {
+        let prepared = services.prepared.as_mut().unwrap();
         super::launch_probe::directories_prepared(
             &prepared.content,
             &prepared.config,
@@ -113,7 +109,7 @@ pub(crate) fn initialize(
     Ok(())
 }
 
-fn start_services(_parsed: &options::ParsedOptions, args: &[String]) {
+fn start_services(args: &[String]) {
     for (i, arg) in args.iter().enumerate() {
         log::debug!("argv[{i}] = [{arg}]");
     }
@@ -232,7 +228,10 @@ fn start_media(
     #[cfg(test)]
     super::launch_probe::record(super::launch_probe::Event::InputAcquireStarted);
     services.input = true;
-    let prepared = services.prepared.as_mut().unwrap_or_else(|| panic!("launch directories not prepared"));
+    let prepared = services
+        .prepared
+        .as_mut()
+        .unwrap_or_else(|| panic!("launch directories not prepared"));
     if let Err(error) = uqm_engine::input_port::sdl_input::init_input(
         services.platform,
         input.controls(),
