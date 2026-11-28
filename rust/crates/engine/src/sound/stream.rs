@@ -1725,8 +1725,13 @@ mod replay {
         let reference = MusicRef(Arc::clone(&sample));
         music::plr_play_song(&reference, false, 0).unwrap();
         let mut time = crate::sound::replay_audio::ReplayMixer::default();
-        consume_replay_frames(time.frames_until(839, 44100));
-        assert!(music::plr_playing(&reference));
+        for now in 1..=839 {
+            consume_replay_frames(time.frames_until(now, 44100));
+            assert!(
+                music::plr_playing(&reference),
+                "music ended before the final replay tick: {now}"
+            );
+        }
         std::thread::sleep(Duration::from_millis(2));
         consume_replay_frames(time.frames_until(839, 44100));
         assert!(music::plr_playing(&reference));

@@ -123,6 +123,47 @@ fn starting_a_movie_stops_the_one_playing_and_stopping_the_player_ends_it() {
 }
 
 #[test]
+fn dropping_a_replaced_movie_keeps_the_replacement_playing() {
+    in_child(
+        "video::legacy::tests::dropping_a_replaced_movie_keeps_the_replacement_playing",
+        || {
+            let (_mount, content) = logo_content();
+            let descriptor =
+                LoadedVideo::load(&content, c"fixture.video").expect("logo descriptor");
+            let first = descriptor.play().expect("first playback");
+            let first_audio = current().audio;
+            assert_ne!(first_audio, 0, "the first movie has embedded audio");
+            assert!(first.is_playing());
+            assert!(audio_device::is_playing(first_audio));
+
+            let second = descriptor.play().expect("replacement playback");
+            let second_audio = current().audio;
+            assert_ne!(second_audio, 0, "the replacement has embedded audio");
+            assert_ne!(first_audio, second_audio);
+            assert!(!audio_device::is_playing(first_audio));
+            assert!(second.is_playing());
+            assert!(audio_device::is_playing(second_audio));
+
+            drop(first);
+
+            assert!(second.is_playing(), "dropping A must not stop B's picture");
+            assert!(
+                audio_device::is_playing(second_audio),
+                "dropping A must not stop B's embedded audio"
+            );
+            assert_eq!(current().audio, second_audio);
+            assert!(second.process_frame());
+            assert!(!audio_device::is_playing(first_audio));
+
+            drop(second);
+            assert!(!started());
+            assert!(current().player.is_none());
+            assert!(!audio_device::is_playing(second_audio));
+        },
+    );
+}
+
+#[test]
 fn shipped_spin_retains_video_and_both_audio_tracks_after_descriptor_drop() {
     in_child(
         "video::legacy::tests::shipped_spin_retains_video_and_both_audio_tracks_after_descriptor_drop",
