@@ -100,6 +100,24 @@ impl Observer for DispatchObserver {
                 "landing menu route did not reach the trip"
             );
             let key = match self.menu {
+                0 => {
+                    // The outer exploration loop admits input before do_ip_flight
+                    // enters the resumed orbit and publishes PlanetMenu(1).
+                    assert_eq!(self.inputs, 1, "only the initial frame has no menu");
+                    let solar = cx.solar_frame.as_ref().unwrap();
+                    assert_eq!(solar.generator_index, 1, "Sol generator");
+                    assert!(solar.in_orbit);
+                    assert_eq!(solar.selected, Some(Body::Planet(0)));
+                    assert_eq!(
+                        cx.kernel.last_activity,
+                        uqm_engine::world::activity::activity_flags::CHECK_LOAD
+                    );
+                    cx.kernel.input_controls().clear_menu_state();
+                    eprintln!(
+                        "U09 initial resumed Mercury orbit frame: no active menu, neutral input"
+                    );
+                    return Injected::default();
+                }
                 1 => KEY_MENU_SELECT,
                 2 => {
                     self.scan_inputs += 1;
