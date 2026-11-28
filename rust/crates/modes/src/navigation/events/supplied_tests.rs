@@ -8,12 +8,12 @@ const IN_INTERPLANETARY: u16 = ActivityKind::InInterplanetary as u16;
 
 fn world() -> World {
     let mut world = World::new();
+    world.clock.init();
     world.story = Some(uqm_engine::world::story::StoryState::new());
-    let clock = &mut world.data.game.game_clock;
+    let clock = &mut world.clock.phase;
     clock.year_index = 2155;
     clock.month_index = 2;
     clock.day_index = 17;
-    world.clock.init();
     world
 }
 
@@ -111,6 +111,7 @@ fn same_date_portal_events_drain_in_scheduling_order() {
             2155,
             selector as u8,
         )
+        .queued_id()
         .unwrap();
     }
     dispatch_day_events(&mut world, (2155, 2, 17), &mut dispatch);

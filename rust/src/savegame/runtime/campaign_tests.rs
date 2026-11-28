@@ -151,7 +151,7 @@ fn every_committed_campaign_save_restores_and_round_trips_its_state() {
                 rust_init_game_state(&mut game_owner.world);
             }
             let mut game = super::queue_tests::LiveGame::new();
-            let mut clock = uqm_engine::clock::GameClock::new();
+            let mut clock = uqm_engine::clock::CampaignCalendar::new();
 
             let restored = {
                 restore_runtime(

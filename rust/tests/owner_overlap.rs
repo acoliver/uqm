@@ -520,11 +520,11 @@ fn campaign_events_schedule_and_dispatch_using_the_existing_world() {
     let mut game = Game::new();
     let display = campaign_display::CampaignDisplay::install(&mut game).unwrap();
     game.world.story = Some(uqm_engine::state::game_state::StoryState::new());
-    let clock = &mut game.world.data.game.game_clock;
+    game.world.clock.init();
+    let clock = &mut game.world.clock.phase;
     clock.year_index = 2155;
     clock.month_index = 1;
     clock.day_index = 1;
-    game.world.clock.init();
     let mut battle = Battle::new();
     {
         let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || {
@@ -549,11 +549,11 @@ fn campaign_events_schedule_and_dispatch_using_the_existing_world() {
         add_event(&mut cx, 1, 0, 0, 0, ARILOU_UMGAH_CHECK as u8);
         assert_eq!(cx.world.story_state(StoryKey::ARILOU_CHECKED_UMGAH), 2);
         cx.world.set_story_state(StoryKey::ARILOU_CHECKED_UMGAH, 0);
-        cx.world.data.game.game_clock.tick_count = 1;
-        cx.world.data.game.game_clock.day_in_ticks = 1;
+        cx.world.clock.phase.tick_count = 1;
+        cx.world.clock.phase.day_in_ticks = 1;
         add_event(&mut cx, 1, 0, 1, 0, ARILOU_UMGAH_CHECK as u8);
         game_clock_tick(&mut cx);
-        assert_eq!(cx.world.data.game.game_clock.day_index, 2);
+        assert_eq!(cx.world.clock.phase.day_index, 2);
         assert_eq!(cx.world.story_state(StoryKey::ARILOU_CHECKED_UMGAH), 2);
     }
     game.world.clock.uninit();

@@ -36,10 +36,7 @@ pub fn check(h: &mut Harness) {
         }
         saved
     });
-    assert_ne!(
-        crate::battle_context::with(|cx| uqm_rust::time::clock_bridge::rust_clock_init(cx.world)),
-        0
-    );
+    crate::battle_context::with(|cx| cx.world.clock.init());
     crate::battle_context::with(|cx| uqm_modes::navigation::groups::init_group_info(cx.world, 1));
     h.set_star(0, 0);
     h.state.sys.sun.num_planets = 9;
@@ -206,10 +203,7 @@ pub fn check(h: &mut Harness) {
         cx.world.current_star = saved_star;
     });
     crate::battle_context::with(|cx| uqm_modes::navigation::groups::uninit_group_info(cx.world));
-    assert_ne!(
-        crate::battle_context::with(|cx| uqm_rust::time::clock_bridge::rust_clock_uninit(cx.world)),
-        0
-    );
+    crate::battle_context::with(|cx| cx.world.clock.uninit());
     crate::battle_context::with(|cx| {
         cx.world.queues = saved.0;
         cx.world.data.game.battle_group_ref = saved.1;

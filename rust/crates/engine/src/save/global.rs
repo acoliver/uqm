@@ -45,8 +45,11 @@ fn live_extent(saved: Extent) -> LiveExtent {
 /// clock meanwhile. This takes no lock; the C clock mutex is not reachable
 /// from Rust, and reading the record in one call is what keeps the date and
 /// tick count consistent with each other.
-pub fn capture_global_state(game: &CGameState, activity: u16) -> GlobalState {
-    let clock = &game.game_clock;
+pub fn capture_global_state(
+    game: &CGameState,
+    clock: &crate::clock::DayPhase,
+    activity: u16,
+) -> GlobalState {
     GlobalState {
         glob_flags: game.glob_flags,
         crew_cost: game.crew_cost,
@@ -83,14 +86,17 @@ pub fn capture_global_state(game: &CGameState, activity: u16) -> GlobalState {
 /// the saved one back as `NextActivity` for the main loop to switch to, so
 /// `current_activity` is left alone here and the caller decides what the
 /// returned value means.
-pub fn apply_global_state(game: &mut CGameState, saved: &GlobalState) -> u16 {
+pub fn apply_global_state(
+    game: &mut CGameState,
+    clock: &mut crate::clock::DayPhase,
+    saved: &GlobalState,
+) -> u16 {
     game.glob_flags = saved.glob_flags;
     game.crew_cost = saved.crew_cost;
     game.fuel_cost = saved.fuel_cost;
     game.module_cost = saved.module_cost;
     game.element_worth = saved.element_worth;
 
-    let clock = &mut game.game_clock;
     clock.day_index = saved.clock.day_index;
     clock.month_index = saved.clock.month_index;
     clock.year_index = saved.clock.year_index;

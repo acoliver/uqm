@@ -98,9 +98,9 @@ fn options_entry(keys: &[u32], from_main: bool) -> (u32, u8, [u8; 16], [u8; 16])
                     + 100) as usize
             ],
         ));
-    game.world.data.game.game_clock.month_index = 1;
-    game.world.data.game.game_clock.day_index = 7;
-    game.world.data.game.game_clock.year_index = 2155;
+    game.world.clock.phase.month_index = 1;
+    game.world.clock.phase.day_index = 7;
+    game.world.clock.phase.year_index = 2155;
     game.world.data.flagship.commander_name[..2].copy_from_slice(b"A\0");
     game.world.data.flagship.ship_name[..2].copy_from_slice(b"A\0");
     let context = ContextLease::require(game.kernel.status_context);

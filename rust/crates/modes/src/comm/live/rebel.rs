@@ -46,7 +46,7 @@ mod api {
     impl RebelApi for crate::comm::host::Host<'_, '_, Handler> {
         fn date(&self) -> Date {
             let cx = self.cx.borrow();
-            let clock = &cx.world.data.game.game_clock;
+            let clock = &cx.world.clock.phase;
             Date {
                 year: clock.year_index,
                 month: clock.month_index,

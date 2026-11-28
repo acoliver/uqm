@@ -29,13 +29,6 @@ pub struct WorldData {
     pub game: GameRecord,
 }
 
-impl WorldData {
-    pub fn calendar_date(&self) -> (u8, u8, u16) {
-        let clock = &self.game.game_clock;
-        (clock.month_index, clock.day_index, clock.year_index)
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StarId(pub usize);
 
@@ -55,7 +48,7 @@ pub struct World {
     pub data: WorldData,
     pub next_activity: u16,
     pub queues: CampaignQueues,
-    pub clock: super::clock::GameClock,
+    pub clock: super::clock::CampaignCalendar,
     pub story: Option<StoryState>,
     pub files: StateFileManager,
     catalog: Option<std::rc::Rc<std::borrow::Cow<'static, [CStarDesc; CATALOG_LEN]>>>,
@@ -126,7 +119,7 @@ impl World {
             next_activity: 0,
             last_encounter_group: 0,
             queues: CampaignQueues::new(),
-            clock: super::clock::GameClock::new(),
+            clock: super::clock::CampaignCalendar::new(),
             #[cfg(not(test))]
             hyper_distance: FuelDistance {
                 dx: 0,
@@ -417,13 +410,13 @@ mod tests {
     #[test]
     fn calendar_date_is_a_detached_month_day_year_snapshot() {
         let mut world = World::new();
-        world.data.game.game_clock.month_index = 3;
-        world.data.game.game_clock.day_index = 6;
-        world.data.game.game_clock.year_index = 2156;
-        let date = world.data.calendar_date();
-        world.data.game.game_clock.day_index = 7;
+        world.clock.phase.month_index = 3;
+        world.clock.phase.day_index = 6;
+        world.clock.phase.year_index = 2156;
+        let date = world.clock.date();
+        world.clock.phase.day_index = 7;
         assert_eq!(date, (3, 6, 2156));
-        assert_eq!(world.data.calendar_date(), (3, 7, 2156));
+        assert_eq!(world.clock.date(), (3, 7, 2156));
     }
 
     #[test]
@@ -491,6 +484,6 @@ mod default_tests {
         let world = WorldData::default();
         assert_eq!(world.game.glob_flags, 0);
         assert!(world.game.module_cost.iter().all(|cost| *cost == 0));
-        assert_eq!(world.calendar_date(), (0, 0, 0));
+        assert_eq!(World::new().clock.date(), (0, 0, 0));
     }
 }

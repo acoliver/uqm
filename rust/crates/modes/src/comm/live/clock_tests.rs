@@ -21,7 +21,7 @@ fn clock_adapters_schedule_and_dispatch_on_the_supplied_campaign() {
     let display =
         uqm_engine::test_support::campaign_display::CampaignDisplay::install(&mut game).unwrap();
     game.world.story = Some(uqm_engine::world::story::StoryState::new());
-    uqm_engine::time::clock_bridge::rust_clock_init(&mut game.world);
+    game.world.clock.init();
     for _ in 0..=YEHAT_REBEL_SHIP {
         let mut fleets = game.world.avail_races();
         let id = fleets.alloc().unwrap();

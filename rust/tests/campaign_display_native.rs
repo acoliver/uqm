@@ -263,9 +263,9 @@ fn status_labels_read_the_supplied_story_preferences_date_and_resource_units() {
         c"44031 Cr".to_owned()
     );
     game.kernel.set_status_message_mode(1);
-    game.world.data.game.game_clock.month_index = 1;
-    game.world.data.game.game_clock.day_index = 2;
-    game.world.data.game.game_clock.year_index = 2155;
+    game.world.clock.phase.month_index = 1;
+    game.world.clock.phase.day_index = 2;
+    game.world.clock.phase.year_index = 2155;
     assert_eq!(
         status_message_text(&game.kernel, &game.world),
         c"Jan 02·2155".to_owned()

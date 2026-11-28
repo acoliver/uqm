@@ -53,7 +53,7 @@ pub fn status_message_text(kernel: &Kernel, world: &World) -> CString {
             );
         }
         _ => {
-            let (month, day, year) = world.data.calendar_date();
+            let (month, day, year) = world.clock.date();
             bytes.extend_from_slice(
                 format_date(
                     kernel.game_text((ids::MONTHS_STRING_BASE + i32::from(month) - 1) as usize),

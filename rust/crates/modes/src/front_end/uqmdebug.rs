@@ -79,7 +79,7 @@ pub fn debug_key_pressed_synchronous(
 }
 
 pub fn forward_to_next_event(cx: &mut Cx<'_>, skip_hee: bool) {
-    if uqm_engine::time::clock_bridge::rust_clock_is_running(cx.world) == 0 {
+    if !cx.world.clock.is_running() {
         return;
     }
     let mut done = !skip_hee;
@@ -97,7 +97,7 @@ pub fn forward_to_next_event(cx: &mut Cx<'_>, skip_hee: bool) {
         };
         done |= u32::from(selector) != HYPERSPACE_ENCOUNTER_EVENT;
         while {
-            let clock = &cx.world.data.game.game_clock;
+            let clock = &cx.world.clock.phase;
             (clock.year_index, clock.month_index, clock.day_index) < date
         } {
             crate::navigation::events::advance_days(cx, 1);

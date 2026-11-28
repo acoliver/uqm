@@ -12,9 +12,9 @@ fn starbase_adapter_uses_the_supplied_inventory_and_calendar() {
     first.world.data.flagship.res_units = 34;
     first.world.data.flagship.element_amounts[2] = 12;
     first.world.data.flagship.total_element_mass = 12;
-    first.world.data.game.game_clock.year_index = 2156;
-    first.world.data.game.game_clock.month_index = 4;
-    first.world.data.game.game_clock.day_index = 17;
+    first.world.clock.phase.year_index = 2156;
+    first.world.clock.phase.month_index = 4;
+    first.world.clock.phase.day_index = 17;
     second.world.data.flagship.crew_enlisted = 99;
     second.world.data.flagship.element_amounts[2] = 25;
     second.world.data.flagship.total_element_mass = 25;
@@ -64,7 +64,7 @@ fn unblocked_ui_adapters_initialize_with_supplied_campaign_owners(
         let name = format!("{kind:?}");
         game.world = uqm_engine::World::new();
         game.world.story = Some(uqm_engine::world::story::StoryState::new());
-        uqm_engine::time::clock_bridge::rust_clock_init(&mut game.world);
+        game.world.clock.init();
         let mut comm = Comm::new();
         let mut battle = Battle::new();
         let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || {
@@ -85,7 +85,7 @@ fn unblocked_ui_adapters_initialize_with_supplied_campaign_owners(
             0,
             "{name}"
         );
-        uqm_engine::time::clock_bridge::rust_clock_uninit(cx.world);
+        cx.world.clock.uninit();
     }
     display.finish(game);
     Ok(())

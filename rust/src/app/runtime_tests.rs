@@ -39,7 +39,7 @@ fn required_navigation_failure_returns_before_clock_events_or_dispatch_and_allow
         assert!(
             matches!(error, MainLoopError::Navigation(error) if error.resource == "graphics.miscdata")
         );
-        assert_eq!(cx.world.data.game.game_clock.year_index, 0);
+        assert_eq!(cx.world.clock.phase.year_index, 0);
         assert_eq!(cx.world.activity(), 0);
         assert_eq!(cx.world.built_ships_ref().count(), 0);
         assert!(cx.kernel.play_frame.is_null());

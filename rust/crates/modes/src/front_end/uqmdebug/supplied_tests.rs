@@ -316,7 +316,7 @@ fn event_skip_uses_the_supplied_calendar_and_dispatches_equal_date_events() {
         uqm_engine::test_support::campaign_display::CampaignDisplay::install(&mut game).unwrap();
     let context = ContextLease::require(game.kernel.status_context);
     context.set_frame(ContextFrame::retain(game.kernel.screen));
-    let clock = &mut game.world.data.game.game_clock;
+    let clock = &mut game.world.clock.phase;
     clock.year_index = 2155;
     clock.month_index = 2;
     clock.day_index = 1;
@@ -327,7 +327,7 @@ fn event_skip_uses_the_supplied_calendar_and_dispatches_equal_date_events() {
         panic!("interplanetary daily events must not draw encounter RNG")
     });
     forward_to_next_event(&mut cx, true);
-    assert_eq!(cx.world.data.calendar_date(), (2, 1, 2155));
+    assert_eq!(cx.world.clock.date(), (2, 1, 2155));
     for (day, selector) in [(2, HYPERSPACE_ENCOUNTER_EVENT), (3, ARILOU_UMGAH_CHECK)] {
         uqm_engine::time::clock_abi::insert_event(
             &mut cx.world.clock,
@@ -337,10 +337,10 @@ fn event_skip_uses_the_supplied_calendar_and_dispatches_equal_date_events() {
         .unwrap();
     }
     forward_to_next_event(&mut cx, true);
-    assert_eq!(cx.world.data.calendar_date(), (2, 3, 2155));
+    assert_eq!(cx.world.clock.date(), (2, 3, 2155));
     assert_eq!(cx.world.story_state(StoryKey::ARILOU_CHECKED_UMGAH), 2);
     forward_to_next_event(&mut cx, false);
-    assert_eq!(cx.world.data.calendar_date(), (2, 4, 2155));
+    assert_eq!(cx.world.clock.date(), (2, 4, 2155));
     let events = cx.world.clock.events_ref();
     assert_eq!(events.count(), 1);
     let head = events.head().unwrap();
@@ -349,9 +349,9 @@ fn event_skip_uses_the_supplied_calendar_and_dispatches_equal_date_events() {
         events.get(head).func_index,
         HYPERSPACE_ENCOUNTER_EVENT as u8
     );
-    cx.world.data.game.game_clock.day_in_ticks = 0;
+    cx.world.clock.phase.day_in_ticks = 0;
     forward_to_next_event(&mut cx, true);
-    assert_eq!(cx.world.data.calendar_date(), (2, 4, 2155));
+    assert_eq!(cx.world.clock.date(), (2, 4, 2155));
     assert_eq!(cx.world.clock.events_ref().head(), Some(head));
     display.finish(game);
 }

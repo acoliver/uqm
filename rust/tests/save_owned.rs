@@ -8,9 +8,9 @@ fn snapshot_derives_summary_from_owned_story_clock_and_escort_order() {
     world.story = Some(uqm_engine::world::story::StoryState::new());
     world.set_activity(3);
     world.set_story_state(uqm_engine::StoryKey::ARILOU_SPACE_SIDE, 2);
-    world.data.game.game_clock.month_index = 11;
-    world.data.game.game_clock.day_index = 5;
-    world.data.game.game_clock.year_index = 2155;
+    world.clock.phase.month_index = 11;
+    world.clock.phase.day_index = 5;
+    world.clock.phase.year_index = 2155;
     for _ in 0..24 {
         let mut fleets = world.avail_races();
         let id = fleets.alloc().unwrap();

@@ -1,7 +1,7 @@
 //! Capture and restore of scheduled events in save-file order.
 
 use super::super::clock::days_in_month;
-use super::super::clock::{GameClock, NUM_EVENTS};
+use super::super::clock::{CampaignCalendar, NUM_EVENTS};
 use std::fmt;
 use uqm_save::EventEntry;
 
@@ -73,7 +73,7 @@ fn validate_event(position: usize, event: &EventEntry) -> Result<(), EventError>
     Ok(())
 }
 
-pub fn capture_events(clock: &GameClock) -> Result<Vec<EventEntry>, EventError> {
+pub fn capture_events(clock: &CampaignCalendar) -> Result<Vec<EventEntry>, EventError> {
     let queue = clock.events_ref();
     let mut captured = Vec::with_capacity(queue.count());
     let mut next = queue.head();
@@ -106,13 +106,16 @@ pub fn validate_restore(events: &[EventEntry]) -> Result<(), EventError> {
 }
 
 /// Validate the complete section before replacing any live event.
-pub fn restore_events(clock: &mut GameClock, events: &[EventEntry]) -> Result<(), EventError> {
+pub fn restore_events(
+    clock: &mut CampaignCalendar,
+    events: &[EventEntry],
+) -> Result<(), EventError> {
     validate_restore(events)?;
     install_events(clock, events);
     Ok(())
 }
 
-pub fn install_events(clock: &mut GameClock, events: &[EventEntry]) {
+pub fn install_events(clock: &mut CampaignCalendar, events: &[EventEntry]) {
     let mut queue = clock.events();
     queue.reinit();
     for entry in events {
@@ -133,7 +136,7 @@ mod owned_tests {
     use super::*;
     #[test]
     fn owned_event_pool_preserves_file_order_and_rejects_before_reset() {
-        let mut clock = super::super::super::clock::GameClock::new();
+        let mut clock = super::super::super::clock::CampaignCalendar::new();
         let entries = [
             EventEntry {
                 day_index: 20,

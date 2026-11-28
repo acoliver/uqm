@@ -99,7 +99,7 @@ mod api {
             }
             fn date(&self) -> (i16, u8) {
                 let cx = self.cx.borrow();
-                let clock = &cx.world.data.game.game_clock;
+                let clock = &cx.world.clock.phase;
                 (clock.year_index as i16, clock.month_index)
             }
         }

@@ -58,7 +58,7 @@ pub fn add_event(
     day: u16,
     year: u16,
     selector: u8,
-) -> Option<uqm_engine::battle::link_queue::LinkId<uqm_engine::clock::ScheduledEvent>> {
+) -> uqm_engine::time::clock_abi::ScheduleOutcome {
     let mut random = cx.rng;
     let mut dispatch = dispatcher(cx.screen_dimensions(), &mut random);
     uqm_engine::time::clock_abi::schedule_event(
@@ -74,7 +74,7 @@ pub fn add_event(
 
 fn finish_clock_day(cx: &mut uqm_engine::battle::Cx<'_>) {
     crate::ui::sis::draw_status_message(cx.kernel, cx.world, None);
-    let clock = &cx.world.data.game.game_clock;
+    let clock = &cx.world.clock.phase;
     let today = (
         clock.year_index,
         u16::from(clock.month_index),
@@ -85,22 +85,21 @@ fn finish_clock_day(cx: &mut uqm_engine::battle::Cx<'_>) {
     uqm_engine::time::clock_abi::dispatch_day_events(cx.world, today, dispatch);
 }
 
-/// `GameClockTick`: advance the clock one tick and run a finished day's events.
+/// `CampaignCalendarTick`: advance the clock one tick and run a finished day's events.
 pub fn game_clock_tick(cx: &mut uqm_engine::battle::Cx<'_>) {
-    if uqm_engine::time::clock_bridge::rust_clock_tick(cx.world) {
+    if cx.world.clock.tick() {
         finish_clock_day(cx);
     }
 }
 
-/// `MoveGameClockDays`: run each skipped day's events, then start a fresh day.
+/// `MoveCampaignCalendarDays`: run each skipped day's events, then start a fresh day.
 pub fn advance_days(cx: &mut uqm_engine::battle::Cx<'_>, days: i32) {
-    uqm_engine::time::clock_bridge::log_clock_bridge(&format!("RUST_CLOCK_MOVE: {} days", days));
+    uqm_engine::logging::diagnostic(&format!("RUST_CLOCK_MOVE: {} days", days));
     for _ in 0..days {
-        uqm_engine::time::clock_bridge::next_clock_day_internal(&mut cx.world.data.game.game_clock);
+        cx.world.clock.advance_date();
         finish_clock_day(cx);
     }
-    let clock = &mut cx.world.data.game.game_clock;
-    clock.tick_count = clock.day_in_ticks;
+    cx.world.clock.restart_day();
 }
 
 struct ScheduledCampaignEvent {
@@ -118,7 +117,7 @@ fn apply_story_event(world: &mut World, selector: u8) -> Option<ScheduledCampaig
             (RELATIVE_EVENT, 0, 3, 0, ARILOU_EXIT_EVENT)
         }
         ARILOU_EXIT_EVENT => {
-            let clock = &world.data.game.game_clock;
+            let clock = &world.clock.phase;
             let month = u16::from(clock.month_index) % 12;
             let year = clock.year_index.wrapping_add(u16::from(month == 0));
             world.set_story_state(StoryKey::ARILOU_SPACE, ARILOU_GATE_CLOSING);
@@ -780,8 +779,8 @@ mod story_event_tests {
     #[test]
     fn portal_story_events_prepare_schedules_without_an_event_queue() {
         let mut world = world();
-        world.data.game.game_clock.month_index = 12;
-        world.data.game.game_clock.year_index = u16::MAX;
+        world.clock.phase.month_index = 12;
+        world.clock.phase.year_index = u16::MAX;
         let Some(opening) = apply_story_event(&mut world, ARILOU_ENTRANCE_EVENT as u8) else {
             panic!("portal entrance must prepare its exit");
         };

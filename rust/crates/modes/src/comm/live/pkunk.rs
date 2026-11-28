@@ -77,7 +77,7 @@ mod api {
     impl PkunkApi for crate::comm::host::Host<'_, '_, Handler> {
         fn date(&self) -> (u16, u16, u16) {
             let owner = self.cx.borrow();
-            let date = &owner.world.data.game.game_clock;
+            let date = &owner.world.clock.phase;
             (
                 date.year_index,
                 u16::from(date.month_index),

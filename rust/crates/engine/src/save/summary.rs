@@ -6,7 +6,7 @@
 //!   copied as they stand;
 //! * the borrowed story state: the Melnorme credit, lander flags, device list,
 //!   quasispace side and the "global flags and data" byte;
-//! * `GLOBAL (GameClock)`: the date;
+//! * `GLOBAL (CampaignCalendar)`: the date;
 //! * `GLOBAL (built_ship_q)`: the escorts' races.
 //!
 //! The activity of a summary is the low byte of `CurrentActivity`, refined the
@@ -26,12 +26,12 @@ use super::super::battle::link_queue::LinkQueue;
 use super::super::world::queues::Fragment;
 use std::fmt;
 
-use super::super::battle::schema::GameRecord as CGameState;
 use super::super::world::story::GameStateOwnerError;
 use super::super::world::story::StoryState;
 use super::super::world::SisState as CSisState;
 use super::super::StoryKey;
 use super::activity::{IN_HYPERSPACE, IN_INTERPLANETARY, IN_LAST_BATTLE};
+use crate::clock::CampaignCalendar;
 use uqm_save::{
     SaveName, SisState, Summary, MAX_BUILT_SHIPS, MAX_EXCLUSIVE_DEVICES, SIS_NAME_SIZE,
 };
@@ -227,7 +227,7 @@ pub fn utf8_string_copy(source: &[u8]) -> [u8; SIS_NAME_SIZE] {
 pub fn capture_summary(
     activity: u16,
     sis: &CSisState,
-    game: &CGameState,
+    calendar: &CampaignCalendar,
     escorts: LinkQueue<'_, Fragment, 12>,
     story: &Option<StoryState>,
     solar: SessionSummary,
@@ -285,9 +285,9 @@ pub fn capture_summary(
         sis: sis_copy,
         activity,
         flags,
-        day_index: game.game_clock.day_index,
-        month_index: game.game_clock.month_index,
-        year_index: game.game_clock.year_index,
+        day_index: calendar.phase.day_index,
+        month_index: calendar.phase.month_index,
+        year_index: calendar.phase.year_index,
         mcredit_lo: state_value(state, StoryKey::MELNORME_CREDIT0),
         mcredit_hi: state_value(state, StoryKey::MELNORME_CREDIT1),
         // Both lists are bounded by their fixed storage capacities.

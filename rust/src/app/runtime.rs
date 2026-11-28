@@ -169,7 +169,7 @@ fn initialize_campaign(cx: &mut Cx<'_>) -> Result<(), MainLoopError> {
         cx.kernel.clear_player_inputs();
         return Err(error.into());
     }
-    crate::time::clock_bridge::rust_clock_init(cx.world);
+    cx.world.clock.init();
     let mut random = cx.rng;
     let mut services = uqm_modes::navigation::events::EventServices {
         geometry: uqm_modes::navigation::hyper_units::Geometry::new(cx.screen_dimensions()),
@@ -243,7 +243,7 @@ fn run_campaign(
         }
     }
     uqm_engine::sound::heart_ffi::stop_sound();
-    crate::time::clock_bridge::rust_clock_uninit(cx.world);
+    cx.world.clock.uninit();
     uqm_modes::navigation::globals::uninit_game_structures(cx);
     cx.kernel.clear_player_inputs();
     Ok(())
@@ -284,7 +284,7 @@ fn dispatch(cx: &mut Cx<'_>, io: &mut Io<'_>, decision: ActivityDecision) {
             } else {
                 5
             };
-            crate::time::clock_bridge::rust_clock_set_rate(cx.world, rate);
+            cx.world.clock.set_rate(rate);
             if decision == ActivityDecision::ExploreSolarSystem {
                 uqm_modes::planets::solarsys::lifecycle::run_explore_solar_sys(cx, io);
             } else {

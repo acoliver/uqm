@@ -16,7 +16,7 @@ use std::ops::{Deref, DerefMut};
 use uqm_engine::battle::link_queue::LinkId;
 use uqm_engine::battle::schema::GameRecord;
 use uqm_engine::clock::NUM_EVENTS;
-use uqm_engine::clock::{GameClock, ScheduledEvent};
+use uqm_engine::clock::{CampaignCalendar, ScheduledEvent};
 use uqm_engine::state::ffi::{snapshot_game_state, GameStateOwnerError};
 
 /// Tracked evidence from a real run of the C game: epic 20 load/save proof.
@@ -46,7 +46,7 @@ impl DerefMut for TestState {
         &mut self.game
     }
 }
-struct LiveGame(Box<TestState>, GameClock);
+struct LiveGame(Box<TestState>, CampaignCalendar);
 
 impl LiveGame {
     fn new() -> Self {
@@ -54,7 +54,7 @@ impl LiveGame {
             game: CGameState::default(),
             current_activity: 0,
         });
-        Self(game, GameClock::new())
+        Self(game, CampaignCalendar::new())
     }
 }
 
@@ -83,9 +83,9 @@ fn pair_bytes(a: i16, b: i16) -> Vec<u8> {
 }
 
 /// The record's `GlSt` fields and battle group reference at their offsets.
-fn fields(game: &CGameState) -> Vec<Field> {
+fn fields(game: &LiveGame) -> Vec<Field> {
     use c_offset::*;
-    let clock = &game.game_clock;
+    let clock = &game.1.phase;
     let velocity = &game.velocity;
     [
         (GLOB_FLAGS, vec![game.glob_flags]),
@@ -138,7 +138,7 @@ fn fields(game: &CGameState) -> Vec<Field> {
 }
 
 /// Write the field at byte `offset` of the record from its little-endian `bytes`.
-fn put(game: &mut CGameState, offset: usize, bytes: &[u8]) {
+fn put(game: &mut LiveGame, offset: usize, bytes: &[u8]) {
     use c_offset::*;
     let byte = || bytes[0];
     let half = |at: usize| [bytes[at], bytes[at + 1]];
@@ -150,11 +150,11 @@ fn put(game: &mut CGameState, offset: usize, bytes: &[u8]) {
         FUEL_COST => target.fuel_cost = byte(),
         MODULE_COST => target.module_cost.copy_from_slice(bytes),
         ELEMENT_WORTH => target.element_worth.copy_from_slice(bytes),
-        CLOCK_DAY => target.game_clock.day_index = byte(),
-        CLOCK_MONTH => target.game_clock.month_index = byte(),
-        CLOCK_YEAR => target.game_clock.year_index = u16::from_le_bytes(half(0)),
-        CLOCK_TICKS => target.game_clock.tick_count = word(0),
-        CLOCK_DAY_TICKS => target.game_clock.day_in_ticks = word(0),
+        CLOCK_DAY => target.1.phase.day_index = byte(),
+        CLOCK_MONTH => target.1.phase.month_index = byte(),
+        CLOCK_YEAR => target.1.phase.year_index = u16::from_le_bytes(half(0)),
+        CLOCK_TICKS => target.1.phase.tick_count = word(0),
+        CLOCK_DAY_TICKS => target.1.phase.day_in_ticks = word(0),
         AUTOPILOT => (target.autopilot.x, target.autopilot.y) = (word(0), word(2)),
         IP_LOCATION => (target.ip_location.x, target.ip_location.y) = (word(0), word(2)),
         STAMP_ORIGIN => {
@@ -186,7 +186,7 @@ fn put(game: &mut CGameState, offset: usize, bytes: &[u8]) {
 }
 
 /// Read the `len` bytes of the field at byte `offset` of the record.
-fn get(game: &CGameState, offset: usize, len: usize) -> Vec<u8> {
+fn get(game: &LiveGame, offset: usize, len: usize) -> Vec<u8> {
     let field = fields(game)
         .into_iter()
         .find(|field| field.offset == offset)
@@ -203,11 +203,11 @@ mod c_offset {
     pub const FUEL_COST: usize = offset_of!(GameRecord, fuel_cost);
     pub const MODULE_COST: usize = offset_of!(GameRecord, module_cost);
     pub const ELEMENT_WORTH: usize = offset_of!(GameRecord, element_worth);
-    pub const CLOCK_DAY: usize = offset_of!(GameRecord, game_clock.day_index);
-    pub const CLOCK_MONTH: usize = offset_of!(GameRecord, game_clock.month_index);
-    pub const CLOCK_YEAR: usize = offset_of!(GameRecord, game_clock.year_index);
-    pub const CLOCK_TICKS: usize = offset_of!(GameRecord, game_clock.tick_count);
-    pub const CLOCK_DAY_TICKS: usize = offset_of!(GameRecord, game_clock.day_in_ticks);
+    pub const CLOCK_DAY: usize = 1000;
+    pub const CLOCK_MONTH: usize = 1001;
+    pub const CLOCK_YEAR: usize = 1002;
+    pub const CLOCK_TICKS: usize = 1003;
+    pub const CLOCK_DAY_TICKS: usize = 1004;
     pub const AUTOPILOT: usize = offset_of!(GameRecord, autopilot);
     pub const IP_LOCATION: usize = offset_of!(GameRecord, ip_location);
     pub const STAMP_ORIGIN: usize = offset_of!(GameRecord, ship_stamp.origin);
@@ -347,7 +347,7 @@ struct RawEvent {
     date_and_function: [u8; 5],
 }
 
-fn walk_events(clock: &GameClock) -> Vec<RawEvent> {
+fn walk_events(clock: &CampaignCalendar) -> Vec<RawEvent> {
     let queue = clock.events_ref();
     let mut walked = Vec::new();
     let mut next = queue.head();
@@ -373,7 +373,7 @@ fn walk_events(clock: &GameClock) -> Vec<RawEvent> {
 }
 
 fn queue_state(
-    clock: &GameClock,
+    clock: &CampaignCalendar,
 ) -> (
     Option<LinkId<ScheduledEvent>>,
     Option<LinkId<ScheduledEvent>>,
@@ -399,7 +399,7 @@ fn event(day: u8, month: u8, year: u16, func: u8) -> EventEntry {
 #[test]
 fn event_pool_preserves_all_handler_records_at_capacity() {
     assert_eq!(NUM_EVENTS, 18, "gameev.h lists 18 event kinds");
-    let mut clock = GameClock::new();
+    let mut clock = CampaignCalendar::new();
     let mut ids = Vec::new();
     for selector in 0..NUM_EVENTS {
         let mut queue = clock.events();
@@ -436,7 +436,7 @@ fn capture_reads_every_glst_field_from_its_c_offset() {
     }
     game.current_activity = 0x4a05;
     assert_eq!(
-        global::capture_global_state(&game, game.current_activity),
+        global::capture_global_state(&game, &game.1.phase, game.current_activity),
         sentinel_global()
     );
 }
@@ -444,7 +444,7 @@ fn capture_reads_every_glst_field_from_its_c_offset() {
 #[test]
 fn restore_writes_every_glst_field_at_its_c_offset() {
     let mut game = LiveGame::new();
-    global::apply_global_state(&mut game, &sentinel_global());
+    global::apply_global_state(&mut game.0.game, &mut game.1.phase, &sentinel_global());
     for (offset, bytes) in sentinel_fields() {
         assert_eq!(get(&game, offset, bytes.len()), bytes, "offset {offset}");
     }
@@ -462,7 +462,7 @@ fn restore_leaves_what_glst_does_not_carry() {
     events::restore_events(&mut game.1, &events).unwrap();
     let before = queue_state(&game.1);
 
-    let next = global::apply_global_state(&mut game, &sentinel_global());
+    let next = global::apply_global_state(&mut game.0.game, &mut game.1.phase, &sentinel_global());
 
     assert_eq!(next, 0x4a05);
     assert_eq!(game.current_activity, 0x0102);
@@ -485,11 +485,15 @@ fn every_activity_code_is_carried_through() {
         game.current_activity = 0x0100;
         let mut saved = sentinel_global();
         saved.current_activity = activity;
-        assert_eq!(global::apply_global_state(&mut game, &saved), activity);
+        assert_eq!(
+            global::apply_global_state(&mut game.0.game, &mut game.1.phase, &saved),
+            activity
+        );
         assert_eq!(game.current_activity, 0x0100);
         game.current_activity = activity;
         assert_eq!(
-            global::capture_global_state(&game, game.current_activity).current_activity,
+            global::capture_global_state(&game, &game.1.phase, game.current_activity)
+                .current_activity,
             activity
         );
     }
@@ -666,8 +670,8 @@ fn rejected_events_leave_the_queue_exactly_as_it_was() {
 
 #[test]
 fn event_ids_cannot_be_used_with_another_clock() {
-    let mut a = GameClock::new();
-    let mut b = GameClock::new();
+    let mut a = CampaignCalendar::new();
+    let mut b = CampaignCalendar::new();
     let id = a.events().alloc().unwrap();
     b.events().alloc().unwrap();
     assert!(!b.events_ref().contains(id));
@@ -680,7 +684,7 @@ fn event_ids_cannot_be_used_with_another_clock() {
 
 #[test]
 fn fixed_event_capacity_bounds_restore() {
-    let mut clock = GameClock::new();
+    let mut clock = CampaignCalendar::new();
     let entries: Vec<_> = (0..=NUM_EVENTS).map(|_| event(1, 1, 2155, 0)).collect();
     assert_eq!(
         events::restore_events(&mut clock, &entries),
@@ -695,7 +699,7 @@ fn fixed_event_capacity_bounds_restore() {
 
 #[test]
 fn capture_refuses_invalid_live_event_fields() {
-    let mut clock = GameClock::new();
+    let mut clock = CampaignCalendar::new();
     let entries = [
         event(1, 1, 2155, 0),
         event(2, 1, 2155, 1),

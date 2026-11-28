@@ -76,14 +76,10 @@ fn starbase_and_probe_setup_use_owned_campaign_storage() {
 #[test]
 #[serial_test::serial]
 fn clock_helpers_work_with_an_unpublished_world() {
-    use uqm_rust::time::clock_bridge::{
-        rust_clock_init, rust_clock_is_running, rust_clock_set_rate, rust_clock_tick,
-        rust_clock_uninit,
-    };
     let mut world = World::new();
-    assert_ne!(rust_clock_init(&mut world), 0);
+    world.clock.init();
     assert!(world.clock.initialized());
-    let calendar = &world.data.game.game_clock;
+    let calendar = &world.clock.phase;
     assert_eq!(
         (
             calendar.year_index,
@@ -92,29 +88,29 @@ fn clock_helpers_work_with_an_unpublished_world() {
         ),
         (2155, 2, 17)
     );
-    assert_eq!(rust_clock_is_running(&world), 0);
-    rust_clock_set_rate(&mut world, 2);
-    assert_eq!(rust_clock_is_running(&world), 1);
-    assert_eq!(world.data.game.game_clock.tick_count, 48);
-    assert!(!rust_clock_tick(&mut world));
-    rust_clock_set_rate(&mut world, 4);
-    assert_eq!(world.data.game.game_clock.tick_count, 94);
-    rust_clock_set_rate(&mut world, 0);
-    assert_eq!(rust_clock_is_running(&world), 0);
-    assert!(!rust_clock_tick(&mut world));
-    rust_clock_set_rate(&mut world, 1);
+    assert!(!world.clock.is_running());
+    world.clock.set_rate(2);
+    assert!(world.clock.is_running());
+    assert_eq!(world.clock.phase.tick_count, 48);
+    assert!(!world.clock.tick());
+    world.clock.set_rate(4);
+    assert_eq!(world.clock.phase.tick_count, 94);
+    world.clock.set_rate(0);
+    assert!(!world.clock.is_running());
+    assert!(!world.clock.tick());
+    world.clock.set_rate(1);
     for _ in 0..23 {
-        assert!(!rust_clock_tick(&mut world));
+        assert!(!world.clock.tick());
     }
-    assert!(rust_clock_tick(&mut world));
-    assert_eq!(world.data.game.game_clock.day_index, 18);
+    assert!(world.clock.tick());
+    assert_eq!(world.clock.phase.day_index, 18);
     let id = world.clock.events().alloc().unwrap();
     world.clock.events().put(id);
-    assert_ne!(rust_clock_uninit(&mut world), 0);
+    world.clock.uninit();
     assert!(!world.clock.initialized());
     assert!(!world.clock.events_ref().contains(id));
-    assert_eq!(world.data.game.game_clock.tick_count, 0);
-    assert_eq!(world.data.game.game_clock.day_in_ticks, 0);
+    assert_eq!(world.clock.phase.tick_count, 0);
+    assert_eq!(world.clock.phase.day_in_ticks, 0);
 }
 
 #[test]
