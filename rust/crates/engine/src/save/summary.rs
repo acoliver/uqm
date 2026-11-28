@@ -163,7 +163,7 @@ impl From<SolarError> for SummaryError {
 }
 
 fn state_value(state: &StoryState, key: StoryKey) -> u8 {
-    state.get_state(key.start(), key.end())
+    state.get(key) as u8
 }
 
 /// `InventoryDevices (list, MAX_EXCLUSIVE_DEVICES)`.

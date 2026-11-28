@@ -27,8 +27,6 @@ use uqm_engine::world::activity::activity_flags::CHECK_ABORT;
 use uqm_engine::world::activity::activity_flags::IN_BATTLE;
 use uqm_engine::world::activity::activity_kinds::IN_ENCOUNTER;
 use uqm_engine::world::activity::activity_kinds::SUPER_MELEE;
-use uqm_engine::world::story::native_bits::END_SHOFIXTI_RECRUITED;
-use uqm_engine::world::story::native_bits::SHOFIXTI_RECRUITED;
 use uqm_modes::supermelee::native::battle_picker::live::FleetSelection;
 #[path = "support/battle.rs"]
 mod battle;
@@ -76,12 +74,8 @@ impl Drop for Battle {
 
 fn set_recruited(value: bool) {
     crate::battle_context::with(|cx| {
-        uqm_engine::state::ffi::rust_set_game_state_bits(
-            cx.world,
-            SHOFIXTI_RECRUITED as i32,
-            END_SHOFIXTI_RECRUITED as i32,
-            value as u8,
-        )
+        cx.world
+            .set_story_state(uqm_engine::StoryKey::SHOFIXTI_RECRUITED, u32::from(value))
     });
 }
 

@@ -67,7 +67,7 @@ pub fn capture_state_files(
         contents(STARINFO_FILE),
         contents(RANDGRPINFO_FILE),
         contents(DEFGRPINFO_FILE),
-        state.as_bytes(),
+        &state.packed(),
         game.battle_group_ref,
     )?;
     sections.canned_nodes = files.canned_nodes.clone();
@@ -86,7 +86,10 @@ fn commit(plan: &RestorePlan, state: &mut StoryState, files: &mut StateFileManag
     }
     let (first, _) = defined_group_slots();
     for (slot, &offset) in plan.defined_offsets.iter().enumerate() {
-        state.set_state_32(first + slot * OFFSET_STRIDE_BITS, offset);
+        state.set_word(
+            crate::world::story::StoryWordKey::new(first + slot * OFFSET_STRIDE_BITS),
+            offset,
+        );
     }
 }
 
@@ -102,7 +105,7 @@ pub fn restore_state_files(
     sections: &StateFileSections,
 ) -> Result<(), RuntimeError> {
     let state = story.as_mut().ok_or(GameStateOwnerError::NotInitialized)?;
-    let plan = statefiles::plan_restore(sections, &defined_offsets(state.as_bytes()))?;
+    let plan = statefiles::plan_restore(sections, &defined_offsets(&state.packed()))?;
     commit(&plan, state, files);
     files.canned_nodes.clone_from(&sections.canned_nodes);
     if let Some(reference) = plan.battle_group_ref {

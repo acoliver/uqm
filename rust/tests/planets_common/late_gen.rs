@@ -207,10 +207,10 @@ impl Story for Flags {
     fn set_flag(&mut self, _: StoryKey, _: u32) {
         panic!("read only");
     }
-    fn word(&self, _: StoryKey) -> u32 {
+    fn word(&self, _: uqm_engine::world::story::StoryWordKey) -> u32 {
         panic!("no group references");
     }
-    fn set_word(&mut self, _: StoryKey, _: u32) {
+    fn set_word(&mut self, _: uqm_engine::world::story::StoryWordKey, _: u32) {
         panic!("read only");
     }
 }

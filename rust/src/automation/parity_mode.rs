@@ -89,7 +89,7 @@ pub(super) fn story(
 ) {
     match state {
         Some(state) => {
-            let bytes = state.as_bytes();
+            let bytes = &state.packed();
             value(fields, "mode.story", "initialized", true);
             for (index, byte) in bytes.iter().enumerate() {
                 value(fields, "mode.story", &index.to_string(), byte);

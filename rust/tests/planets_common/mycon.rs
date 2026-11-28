@@ -142,10 +142,10 @@ impl Story for SunDevice {
     fn set_flag(&mut self, _name: StoryKey, _value: u32) {
         panic!("scan hooks do not write story flags");
     }
-    fn word(&self, _name: StoryKey) -> u32 {
+    fn word(&self, _name: uqm_engine::world::story::StoryWordKey) -> u32 {
         panic!("scan hooks do not read group references");
     }
-    fn set_word(&mut self, _name: StoryKey, _value: u32) {
+    fn set_word(&mut self, _name: uqm_engine::world::story::StoryWordKey, _value: u32) {
         panic!("scan hooks do not write group references");
     }
 }

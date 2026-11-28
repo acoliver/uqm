@@ -60,7 +60,7 @@ pub fn init_npcs(site: &mut (impl GuardSite + Story + ?Sized)) -> bool {
 }
 
 fn build_guard(site: &mut (impl GuardSite + Story + ?Sized)) {
-    site.set_battle_group_ref(site.word(StoryKey::SAMATRA_GRPOFFS0));
+    site.set_battle_group_ref(site.word(StoryKey::SAMATRA_GRPOFFS0.word()));
     let (ship1, ship2) = if site.flag(StoryKey::KOHR_AH_FRENZY) == 0 {
         (URQUAN_SHIP, BLACK_URQUAN_SHIP)
     } else {
@@ -73,7 +73,7 @@ fn build_guard(site: &mut (impl GuardSite + Story + ?Sized)) {
     if site.battle_group_ref() == 0 {
         let reference = site.add_new_group();
         site.set_battle_group_ref(reference);
-        site.set_word(StoryKey::SAMATRA_GRPOFFS0, reference);
+        site.set_word(StoryKey::SAMATRA_GRPOFFS0.word(), reference);
     }
     for group in 1..=12 {
         site.store_group(site.battle_group_ref(), group);

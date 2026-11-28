@@ -257,11 +257,11 @@ impl Story for FakeStory {
     fn set_flag(&mut self, name: StoryKey, value: u32) {
         self.0.insert(name, value);
     }
-    fn word(&self, name: StoryKey) -> u32 {
-        self.flag(name)
+    fn word(&self, name: uqm_engine::world::story::StoryWordKey) -> u32 {
+        self.flag(name.into())
     }
-    fn set_word(&mut self, name: StoryKey, value: u32) {
-        self.set_flag(name, value);
+    fn set_word(&mut self, name: uqm_engine::world::story::StoryWordKey, value: u32) {
+        self.set_flag(name.into(), value);
     }
 }
 

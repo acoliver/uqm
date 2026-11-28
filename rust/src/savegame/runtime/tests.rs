@@ -754,7 +754,7 @@ fn restore_uses_the_already_borrowed_story_owner() {
             .unwrap();
         };
     }
-    assert_eq!(*owner.world.story.unwrap().as_bytes(), game_state_bits(7));
+    assert_eq!(owner.world.story.unwrap().packed(), game_state_bits(7));
 }
 
 #[test]

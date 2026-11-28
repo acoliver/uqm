@@ -96,10 +96,10 @@ pub fn capture_runtime(
 ) -> Result<RuntimeSections, RuntimeError> {
     Ok(RuntimeSections {
         global: global::capture_global_state(game, &clock.phase, activity),
-        game_state: *story
+        game_state: story
             .as_ref()
             .ok_or(GameStateOwnerError::NotInitialized)?
-            .as_bytes(),
+            .packed(),
         events: events::capture_events(clock)?,
     })
 }

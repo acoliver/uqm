@@ -1,6 +1,6 @@
 //! Story-state and state-file access on the campaign world.
 
-use std::os::raw::{c_int, c_uchar};
+use std::os::raw::c_int;
 
 use super::game_state::{StoryState, NUM_GAME_STATE_BYTES};
 use crate::world::planet_info::PlanetInfoManager;
@@ -9,69 +9,6 @@ use crate::world::state_file::StateFileManager;
 pub fn rust_init_game_state(world: &mut crate::World) {
     world.story = Some(StoryState::new());
     world.files.canned_nodes.clear();
-}
-
-pub fn rust_get_game_state_bits(world: &crate::World, start_bit: c_int, end_bit: c_int) -> c_uchar {
-    if let Some((start_bit, end_bit)) = normalize_bit_range(start_bit, end_bit) {
-        read_story(world, |state| state.get_state(start_bit, end_bit))
-    } else {
-        0
-    }
-}
-
-pub fn rust_set_game_state_bits(
-    world: &mut crate::World,
-    start_bit: c_int,
-    end_bit: c_int,
-    value: c_uchar,
-) {
-    if let Some((start_bit, end_bit)) = normalize_bit_range(start_bit, end_bit) {
-        write_story(world, |state| {
-            state.set_state(start_bit, end_bit, value);
-        });
-    }
-}
-
-pub fn rust_get_game_state_32(world: &crate::World, start_bit: c_int) -> u32 {
-    let Some(start_bit) = normalize_start_bit_32(start_bit) else {
-        return 0;
-    };
-
-    read_story(world, |state| state.get_state_32(start_bit))
-}
-
-pub fn rust_set_game_state_32(world: &mut crate::World, start_bit: c_int, value: u32) {
-    let Some(start_bit) = normalize_start_bit_32(start_bit) else {
-        return;
-    };
-
-    write_story(world, |state| {
-        state.set_state_32(start_bit, value);
-    });
-}
-
-pub fn rust_copy_game_state(
-    world: &mut crate::World,
-    dest_bit: c_int,
-    src_start_bit: c_int,
-    src_end_bit: c_int,
-) {
-    let Some((dest_bit, src_start_bit, src_end_bit)) =
-        normalize_copy_bits(dest_bit, src_start_bit, src_end_bit)
-    else {
-        return;
-    };
-
-    write_story(world, |state| {
-        let snapshot = StoryState::from_bytes(state.as_bytes());
-        state.copy_state(dest_bit, &snapshot, src_start_bit, src_end_bit);
-    });
-}
-
-pub fn rust_reset_game_state(world: &mut crate::World) {
-    write_story(world, |state| {
-        state.reset();
-    });
 }
 
 pub use crate::world::story::GameStateOwnerError;
@@ -83,7 +20,7 @@ pub fn snapshot_game_state(
     world
         .story
         .as_ref()
-        .map(|state| *state.as_bytes())
+        .map(|state| state.packed())
         .ok_or(GameStateOwnerError::NotInitialized)
 }
 
@@ -138,62 +75,9 @@ pub fn rust_uninit_planet_info(world: &mut crate::World) {
     });
 }
 
-fn normalize_bit_range(start_bit: c_int, end_bit: c_int) -> Option<(usize, usize)> {
-    if start_bit < 0 || end_bit < 0 || end_bit < start_bit {
-        return None;
-    }
-
-    let start_bit = start_bit as usize;
-    let end_bit = end_bit as usize;
-    if end_bit >= super::game_state::NUM_GAME_STATE_BITS || end_bit - start_bit >= 8 {
-        return None;
-    }
-
-    Some((start_bit, end_bit))
-}
-
-fn normalize_start_bit_32(start_bit: c_int) -> Option<usize> {
-    if start_bit < 0 {
-        return None;
-    }
-
-    let start_bit = start_bit as usize;
-    if start_bit + 31 >= super::game_state::NUM_GAME_STATE_BITS {
-        return None;
-    }
-
-    Some(start_bit)
-}
-
-fn normalize_copy_bits(
-    dest_bit: c_int,
-    src_start_bit: c_int,
-    src_end_bit: c_int,
-) -> Option<(usize, usize, usize)> {
-    if dest_bit < 0 || src_start_bit < 0 || src_end_bit < 0 || src_end_bit < src_start_bit {
-        return None;
-    }
-
-    let dest_bit = dest_bit as usize;
-    let src_start_bit = src_start_bit as usize;
-    let src_end_bit = src_end_bit as usize;
-    let width = src_end_bit - src_start_bit;
-
-    if src_end_bit >= super::game_state::NUM_GAME_STATE_BITS {
-        return None;
-    }
-    if dest_bit + width >= super::game_state::NUM_GAME_STATE_BITS {
-        return None;
-    }
-
-    Some((dest_bit, src_start_bit, src_end_bit))
-}
-
+#[cfg(test)]
 fn read_story<R: Default>(world: &crate::World, f: impl FnOnce(&StoryState) -> R) -> R {
     world.story.as_ref().map_or_else(R::default, f)
-}
-fn write_story<R: Default>(world: &mut crate::World, f: impl FnOnce(&mut StoryState) -> R) -> R {
-    world.story.as_mut().map_or_else(R::default, f)
 }
 fn write_files<R>(world: &mut crate::World, f: impl FnOnce(&mut StateFileManager) -> R) -> R {
     f(&mut world.files)
@@ -211,6 +95,15 @@ mod tests {
     use crate::StoryKey;
     use serial_test::serial;
 
+    fn rust_get_game_state_bits(world: &crate::World, start: c_int, end: c_int) -> u32 {
+        world.story_state(StoryKey::new(start as usize, end as usize))
+    }
+    fn rust_set_game_state_bits(world: &mut crate::World, start: c_int, end: c_int, value: u8) {
+        world.set_story_state(
+            StoryKey::new(start as usize, end as usize),
+            u32::from(value),
+        );
+    }
     #[test]
     #[serial]
     fn test_rust_init_game_state() {
@@ -265,7 +158,7 @@ mod tests {
                 // Every bit, including the partial trailing byte. The last six bits
                 // belong to SAMATRA_GRPOFFS3, so stopping at the last whole byte would
                 // let a reset regression confined to them pass unnoticed.
-                let ranges: Vec<(c_int, c_int, c_uchar)> = (0..NUM_GAME_STATE_BITS)
+                let ranges: Vec<(c_int, c_int, u8)> = (0..NUM_GAME_STATE_BITS)
                     .step_by(8)
                     .map(|start| {
                         let end = (start + 7).min(NUM_GAME_STATE_BITS - 1);
@@ -286,7 +179,7 @@ mod tests {
                         rust_set_game_state_bits(&mut game.world, *start, *end, *value);
                         assert_eq!(
                             rust_get_game_state_bits(&game.world, *start, *end),
-                            *value,
+                            u32::from(*value),
                             "bit range {start}..={end} did not accept its value"
                         );
                     }
@@ -355,9 +248,18 @@ mod tests {
                 rust_init_game_state(&mut game.world);
 
                 let test_value = 0xDEADBEEF;
-                rust_set_game_state_32(&mut game.world, 0, test_value);
+                game.world
+                    .story
+                    .as_mut()
+                    .unwrap()
+                    .set_word(StoryKey::new(0, 7).word(), test_value);
 
-                let result = rust_get_game_state_32(&game.world, 0);
+                let result = game
+                    .world
+                    .story
+                    .as_ref()
+                    .unwrap()
+                    .word(StoryKey::new(0, 7).word());
                 assert_eq!(result, test_value);
             }
         }
@@ -372,7 +274,7 @@ mod tests {
                 rust_init_game_state(&mut game.world);
 
                 rust_set_game_state_bits(&mut game.world, 0, 7, 0xFF);
-                rust_reset_game_state(&mut game.world);
+                game.world.story.as_mut().unwrap().reset();
 
                 let result = rust_get_game_state_bits(&game.world, 0, 7);
                 assert_eq!(result, 0);

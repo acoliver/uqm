@@ -25,10 +25,10 @@ impl<S: Story, H, R, L, F> Story for Effects<'_, S, H, R, L, F> {
     fn set_flag(&mut self, name: StoryKey, value: u32) {
         self.story.set_flag(name, value);
     }
-    fn word(&self, name: StoryKey) -> u32 {
+    fn word(&self, name: uqm_engine::world::story::StoryWordKey) -> u32 {
         self.story.word(name)
     }
-    fn set_word(&mut self, name: StoryKey, value: u32) {
+    fn set_word(&mut self, name: uqm_engine::world::story::StoryWordKey, value: u32) {
         self.story.set_word(name, value);
     }
 }
@@ -39,10 +39,10 @@ impl Story for () {
     fn set_flag(&mut self, _: StoryKey, _: u32) {
         panic!("unexpected story write")
     }
-    fn word(&self, _: StoryKey) -> u32 {
+    fn word(&self, _: uqm_engine::world::story::StoryWordKey) -> u32 {
         0
     }
-    fn set_word(&mut self, _: StoryKey, _: u32) {
+    fn set_word(&mut self, _: uqm_engine::world::story::StoryWordKey, _: u32) {
         panic!("unexpected story write")
     }
 }
@@ -53,10 +53,10 @@ impl<T: Story + ?Sized> Story for &T {
     fn set_flag(&mut self, _: StoryKey, _: u32) {
         panic!("read-only test story")
     }
-    fn word(&self, name: StoryKey) -> u32 {
+    fn word(&self, name: uqm_engine::world::story::StoryWordKey) -> u32 {
         T::word(self, name)
     }
-    fn set_word(&mut self, _: StoryKey, _: u32) {
+    fn set_word(&mut self, _: uqm_engine::world::story::StoryWordKey, _: u32) {
         panic!("read-only test story")
     }
 }
@@ -67,10 +67,10 @@ impl<T: Story + ?Sized> Story for &mut T {
     fn set_flag(&mut self, name: StoryKey, value: u32) {
         T::set_flag(self, name, value);
     }
-    fn word(&self, name: StoryKey) -> u32 {
+    fn word(&self, name: uqm_engine::world::story::StoryWordKey) -> u32 {
         T::word(self, name)
     }
-    fn set_word(&mut self, name: StoryKey, value: u32) {
+    fn set_word(&mut self, name: uqm_engine::world::story::StoryWordKey, value: u32) {
         T::set_word(self, name, value);
     }
 }
@@ -155,10 +155,10 @@ impl Story for NoEffects {
     fn set_flag(&mut self, _: StoryKey, _: u32) {
         panic!("unexpected dispatch story write")
     }
-    fn word(&self, _: StoryKey) -> u32 {
+    fn word(&self, _: uqm_engine::world::story::StoryWordKey) -> u32 {
         panic!("unexpected dispatch story read")
     }
-    fn set_word(&mut self, _: StoryKey, _: u32) {
+    fn set_word(&mut self, _: uqm_engine::world::story::StoryWordKey, _: u32) {
         panic!("unexpected dispatch story write")
     }
 }
@@ -228,7 +228,8 @@ impl<T: super::home_contact::LanderTakeoff + ?Sized> super::home_contact::Lander
 }
 
 /// Keep the recording fixture's readable event labels while its storage uses typed keys.
-pub fn story_label(key: StoryKey) -> &'static str {
+pub fn story_label(key: impl Into<StoryKey>) -> &'static str {
+    let key = key.into();
     uqm_engine::world::story::GAME_STATE_FIELDS
         .iter()
         .find(|(_, start, end)| *start == key.start() && *end == key.end())

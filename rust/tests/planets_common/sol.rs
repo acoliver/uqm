@@ -175,10 +175,10 @@ impl Story for ScanStory {
     fn set_flag(&mut self, _key: StoryKey, _value: u32) {
         unreachable!("scans do not write flags");
     }
-    fn word(&self, _key: StoryKey) -> u32 {
+    fn word(&self, _key: uqm_engine::world::story::StoryWordKey) -> u32 {
         unreachable!("scans do not read words");
     }
-    fn set_word(&mut self, _key: StoryKey, _value: u32) {
+    fn set_word(&mut self, _key: uqm_engine::world::story::StoryWordKey, _value: u32) {
         unreachable!("scans do not write words");
     }
 }

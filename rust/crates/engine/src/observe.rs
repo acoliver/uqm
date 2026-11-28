@@ -129,9 +129,7 @@ impl CampaignView {
     }
 
     pub fn story_value(&self, key: super::StoryKey) -> Option<u8> {
-        self.story
-            .as_ref()
-            .map(|story| story.get_state(key.start(), key.end()))
+        self.story.as_ref().map(|story| story.get(key) as u8)
     }
 }
 

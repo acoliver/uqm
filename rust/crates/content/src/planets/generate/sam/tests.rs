@@ -87,7 +87,7 @@ fn guard_build_order_races_and_full_groups() {
     for frenzy in [0, 1] {
         for reference in [0, u32::MAX] {
             let mut story = FakeStory::with(&[(StoryKey::KOHR_AH_FRENZY, frenzy)]);
-            story.set_word(StoryKey::SAMATRA_GRPOFFS0, reference);
+            story.set_word(StoryKey::SAMATRA_GRPOFFS0.word(), reference);
             let mut site = Guard {
                 groups: groups(17),
                 ..Guard::default()
@@ -95,7 +95,7 @@ fn guard_build_order_races_and_full_groups() {
             let mut expected_groups = site.groups.clone();
             assert!(init_npcs(&mut (&mut story, &mut site)));
             let stored = if reference == 0 { 7919 } else { reference };
-            assert_eq!(story.word(StoryKey::SAMATRA_GRPOFFS0), stored);
+            assert_eq!(story.word(StoryKey::SAMATRA_GRPOFFS0.word()), stored);
             let first = if frenzy == 0 { 18 } else { 21 };
             let second = if frenzy == 0 { 21 } else { 18 };
             let mut expected = vec![format!("ref:{reference}")];

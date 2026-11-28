@@ -179,9 +179,7 @@ impl World {
     }
 
     pub fn story_value(&self, key: StoryKey) -> Option<u8> {
-        self.story
-            .as_ref()
-            .map(|story| story.get_state(key.start(), key.end()))
+        self.story.as_ref().map(|story| story.get(key) as u8)
     }
 
     pub fn story_state(&self, key: StoryKey) -> u32 {
@@ -203,7 +201,7 @@ impl World {
 
     pub fn set_story_state(&mut self, key: StoryKey, value: u32) {
         if let Some(story) = self.story.as_mut() {
-            story.set_state(key.start(), key.end(), value as u8);
+            story.set(key, value);
         }
     }
 
@@ -307,6 +305,10 @@ pub struct StoryKey {
 }
 impl StoryKey {
     pub const fn new(start: usize, end: usize) -> Self {
+        assert!(
+            start <= end && end < story::NUM_GAME_STATE_BITS && end - start < 8,
+            "invalid story byte key"
+        );
         Self { start, end }
     }
     pub const fn start(self) -> usize {

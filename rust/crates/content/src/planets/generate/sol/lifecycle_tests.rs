@@ -30,19 +30,19 @@ impl Story for State {
         ));
         self.flags.insert(name, value);
     }
-    fn word(&self, name: StoryKey) -> u32 {
+    fn word(&self, name: uqm_engine::world::story::StoryWordKey) -> u32 {
         self.trace.borrow_mut().push(format!(
             "read-word:{}",
             crate::planets::generate::testing::story_label(name)
         ));
-        self.words.get(&name).copied().unwrap_or(0)
+        self.words.get(&StoryKey::from(name)).copied().unwrap_or(0)
     }
-    fn set_word(&mut self, name: StoryKey, value: u32) {
+    fn set_word(&mut self, name: uqm_engine::world::story::StoryWordKey, value: u32) {
         self.trace.borrow_mut().push(format!(
             "word:{}:{value}",
             crate::planets::generate::testing::story_label(name)
         ));
-        self.words.insert(name, value);
+        self.words.insert(name.into(), value);
     }
 }
 

@@ -38,6 +38,7 @@ impl World {
     pub fn reset_game_data(&mut self) {
         let flags = self.data.game.glob_flags;
         self.data = WorldData::default();
+        self.clock.phase = Default::default();
         self.set_activity(0);
         self.data.game.glob_flags = flags;
         self.story = Some(StoryState::new());

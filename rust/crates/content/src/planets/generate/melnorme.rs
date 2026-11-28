@@ -33,7 +33,7 @@ pub fn ref_var(star_index: u8) -> Option<StoryKey> {
 /// star is no Melnorme post.
 fn get_ref(var: Option<StoryKey>, story: &(impl Story + ?Sized)) -> u32 {
     match var {
-        Some(var) => story.word(var),
+        Some(var) => story.word(var.word()),
         None => {
             uqm_engine::log_warning!("GetMelnormeRef(): reference unknown");
             0
@@ -45,7 +45,7 @@ fn get_ref(var: Option<StoryKey>, story: &(impl Story + ?Sized)) -> u32 {
 /// Melnorme post.
 fn set_ref(var: Option<StoryKey>, story: &mut (impl Story + ?Sized), group: u32) {
     match var {
-        Some(var) => story.set_word(var, group),
+        Some(var) => story.set_word(var.word(), group),
         None => uqm_engine::log_warning!("SetMelnormeRef(): reference unknown"),
     }
 }

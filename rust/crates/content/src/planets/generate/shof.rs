@@ -40,7 +40,7 @@ pub fn init_npcs(host: &mut (impl ShofixtiSite + Story + ?Sized)) -> bool {
             || (host.flag(StoryKey::SHOFIXTI_BRO_KIA) == 0
                 && host.flag(StoryKey::MAIDENS_ON_SHIP) != 0));
     if a_shofixti_remains {
-        host.set_battle_group_ref(host.word(StoryKey::SHOFIXTI_GRPOFFS0));
+        host.set_battle_group_ref(host.word(StoryKey::SHOFIXTI_GRPOFFS0.word()));
         if host.battle_group_ref() == 0 || !host.init_ip_groups() {
             if host.battle_group_ref() == 0 {
                 host.set_battle_group_ref(!0);
@@ -52,7 +52,7 @@ pub fn init_npcs(host: &mut (impl ShofixtiSite + Story + ?Sized)) -> bool {
             let stored = host.put_group_info(host.battle_group_ref());
             host.set_battle_group_ref(stored);
             host.reinit_built_queue();
-            host.set_word(StoryKey::SHOFIXTI_GRPOFFS0, stored);
+            host.set_word(StoryKey::SHOFIXTI_GRPOFFS0.word(), stored);
         }
     }
 
