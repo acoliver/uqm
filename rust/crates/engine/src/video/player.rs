@@ -5,7 +5,7 @@ use super::{
     scaler::{LanczosVideoScaler, VideoScaler},
     VideoFrame, DUCK_FPS,
 };
-use crate::bridge_log::rust_bridge_log_msg;
+use crate::logging::diagnostic;
 use crate::graphics::canvas::Canvas;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use xbrz::scale_rgba;
@@ -245,7 +245,7 @@ impl VideoPlayer {
             }
 
             if !crate::graphics::present::present_video(&frame.data, frame.width, frame.height) {
-                rust_bridge_log_msg(
+                diagnostic(
                     "RUST_VIDEO: Direct window presentation failed; stopping playback",
                 );
                 self.state = PlaybackState::Finished;
@@ -272,7 +272,7 @@ impl VideoPlayer {
         let log_index = FRAME_LOG_COUNTER.fetch_add(1, Ordering::Relaxed);
         if log_index < 5 {
             let sample = frame.data.first().copied().unwrap_or(0);
-            rust_bridge_log_msg(&format!(
+            diagnostic(&format!(
                 "RUST_VIDEO: frame {} size={}x{} dst=({}, {}) sample=0x{:08x}",
                 self.current_frame, frame.width, frame.height, self.dst_x, self.dst_y, sample
             ));
@@ -280,7 +280,7 @@ impl VideoPlayer {
 
         if !self.direct_window_mode && log_index < 5 {
             let post_sample = frame.data.first().copied().unwrap_or(0);
-            rust_bridge_log_msg(&format!(
+            diagnostic(&format!(
                 "RUST_VIDEO: blit done frame {} sample=0x{:08x}",
                 self.current_frame, post_sample
             ));
@@ -323,7 +323,7 @@ impl VideoPlayer {
 pub(crate) fn blit_frame(canvas: &mut Canvas, frame: &VideoFrame, x0: i32, y0: i32) {
     let log_index = FRAME_LOG_COUNTER.load(Ordering::Relaxed);
     if log_index < 5 {
-        rust_bridge_log_msg(&format!(
+        diagnostic(&format!(
             "RUST_VIDEO: surface w={} h={} dst=({}, {})",
             canvas.width(),
             canvas.height(),

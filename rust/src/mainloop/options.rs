@@ -162,7 +162,7 @@ impl Default for ParsedOptions {
 //  Clap command definition
 // ===========================================================================
 
-fn build_command() -> Command {
+pub fn build_command() -> Command {
     let command = Command::new("uqm")
         .about("The Ur-Quan Masters")
         .disable_help_flag(true)
@@ -436,7 +436,7 @@ pub fn parse(args: &[String]) -> ParsedOptions {
     // Override with CLI args (highest priority)
     parse_args_into(args, &mut opts);
 
-    if opts.content_dir.is_none() {
+    if !opts.parse_error && opts.run_mode == RunMode::Normal && opts.content_dir.is_none() {
         opts.content_dir = super::content::locate(None)
             .ok()
             .map(|path| path.to_string_lossy().into_owned());

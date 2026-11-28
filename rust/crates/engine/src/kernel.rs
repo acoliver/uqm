@@ -176,6 +176,9 @@ impl Kernel {
     pub fn admit_content(&mut self, content: crate::resource::Content) {
         self.content = Some(content);
     }
+    pub fn retire_run_content(&mut self) {
+        self.content = None;
+    }
     pub fn admitted_content(&self) -> Option<crate::resource::Content> {
         self.content.clone()
     }

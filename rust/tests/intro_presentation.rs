@@ -73,7 +73,7 @@ fn movie_frames_never_alternate_with_the_cleared_game_screen() {
         ..Default::default()
     };
     {
-        uqm_engine::graphics::present::init_graphics(0, 0, options, 320, 240);
+        uqm_engine::graphics::present::init_graphics(0, 0, options, 320, 240).unwrap();
         fade_screen(253, 0);
         draw_on_screen(Screen::Main, |canvas| canvas.words_mut().fill(0));
         let bounds = Rect {

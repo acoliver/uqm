@@ -2,7 +2,7 @@
 
 use std::ffi::c_int;
 
-use crate::bridge_log::rust_bridge_log_msg;
+use crate::logging::diagnostic;
 
 pub use crate::battle::schema::ClockRecord as ClockState;
 
@@ -16,7 +16,7 @@ const CLOCK_BASE_FRAMERATE: usize = 24;
 
 // Helper: Log a message to the bridge log (uses central logger)
 pub fn log_clock_bridge(message: &str) {
-    rust_bridge_log_msg(message);
+    diagnostic(message);
 }
 
 pub(crate) use crate::clock::days_in_month;

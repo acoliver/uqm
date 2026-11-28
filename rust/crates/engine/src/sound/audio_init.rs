@@ -4,7 +4,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::sound::heart_ffi::{
-    init_stream_decoder, set_music_volume, set_sfx_volume, set_speech_volume, uninit_stream_decoder,
+    set_music_volume, set_sfx_volume, set_speech_volume,
 };
 use crate::sound::mixer::{mixer_init, mixer_uninit, MixerFlags, MixerFormat, MixerQuality};
 use crate::sound::volume_globals::sound_options;
@@ -13,7 +13,7 @@ const MIXER_FREQUENCY: u32 = 44100;
 
 /// Start the mixer at 44.1 kHz, 16-bit stereo, medium quality.
 fn start_mixer() -> bool {
-    let log = crate::bridge_log::rust_bridge_log_msg;
+    let log = crate::logging::diagnostic;
     // The log keeps the C encoding: MIX_FORMAT_MAKE(2, 2) and quality 1.
     log(&format!(
         "RUST_MIXER_INIT: freq={MIXER_FREQUENCY} format=0x202 quality=1 flags=0"
@@ -45,21 +45,18 @@ static AUDIO_INITED: AtomicBool = AtomicBool::new(false);
 /// Returns 0 on success and -1 when the stream decoder fails to start. A mixer that cannot start is fatal.
 ///
 /// Must be called once from the main thread before any audio call.
-pub fn init_audio() -> i32 {
+pub fn init_audio() -> Result<(), super::types::AudioError> {
     log::info!("initAudio: Using Rust mixer backend");
 
     if !start_mixer() {
         log::error!("Rust mixer initialization failed.");
-        crate::host::exit(1);
+        return Err(super::types::AudioError::NotInitialized);
     }
 
-    if init_stream_decoder() != 0 {
-        log::error!("Stream decoder initialization failed.");
+    if let Err(error) = super::stream::init_stream_decoder() {
         let _ = mixer_uninit();
-        return -1;
+        return Err(error);
     }
-
-    crate::host::at_exit(uninit_audio);
 
     let options = sound_options();
     set_sfx_volume(options.sfx_scale);
@@ -67,16 +64,17 @@ pub fn init_audio() -> i32 {
     set_music_volume(options.music_volume);
 
     AUDIO_INITED.store(true, Ordering::SeqCst);
-    0
+    Ok(())
 }
 
 /// Stops the audio subsystem. Does nothing when `init_audio` has not
 /// succeeded or the subsystem is already down.
-pub fn uninit_audio() {
+pub fn uninit_audio() -> Result<(), super::types::AudioError> {
     if !AUDIO_INITED.swap(false, Ordering::SeqCst) {
-        return;
+        return Ok(());
     }
 
-    uninit_stream_decoder();
-    let _ = mixer_uninit();
+    let decoder = super::stream::uninit_stream_decoder();
+    let mixer = mixer_uninit().map_err(super::types::AudioError::from);
+    decoder.and(mixer)
 }

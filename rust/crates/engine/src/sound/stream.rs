@@ -789,9 +789,9 @@ impl MixerPump {
 pub fn uninit_stream_decoder() -> AudioResult<()> {
     ENGINE.replay_mixer.lock().take();
     // Stop the output device first.
-    if let Some(output) = MIXER_OUTPUT.lock().take() {
-        output.stop();
-    }
+    let output_result = MIXER_OUTPUT.lock().take().map_or(Ok(()), |output| {
+        output.stop().map_err(AudioError::DecoderError)
+    });
 
     let handle = {
         let mut guard = ENGINE.decoder_thread.lock();
@@ -802,11 +802,11 @@ pub fn uninit_stream_decoder() -> AudioResult<()> {
         ENGINE.shutdown.store(true, Ordering::Release);
         ENGINE.wake.notify_one();
         if !handle.join() {
-            eprintln!("[stream] decoder thread panicked on join");
+            return Err(AudioError::DecoderError("decoder worker panicked".into()));
         }
     }
 
-    Ok(())
+    output_result
 }
 
 // =============================================================================

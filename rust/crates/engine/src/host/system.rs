@@ -24,10 +24,7 @@ pub trait System: Send + Sync {
     fn unix_millis(&self) -> Option<u64>;
     /// Start a named thread running `body`.
     fn spawn(&self, name: &str, body: Box<dyn FnOnce() + Send>) -> Box<dyn Worker>;
-    /// Run `handler` when the process exits normally.
-    fn at_exit(&self, handler: fn());
-    /// End the process with `code`.
-    fn exit(&self, code: i32) -> !;
+
 }
 
 fn system() -> &'static dyn System {
@@ -60,16 +57,6 @@ pub fn unix_millis() -> Option<u64> {
 /// Start a named thread running `body`.
 pub fn spawn(name: &str, body: impl FnOnce() + Send + 'static) -> Box<dyn Worker> {
     system().spawn(name, Box::new(body))
-}
-
-/// Run `handler` when the process exits normally.
-pub fn at_exit(handler: fn()) {
-    system().at_exit(handler);
-}
-
-/// End the process with `code`.
-pub fn exit(code: i32) -> ! {
-    system().exit(code)
 }
 
 /// A point in real time that a polling loop waits for.

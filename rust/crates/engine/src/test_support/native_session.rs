@@ -59,7 +59,7 @@ impl Graphics {
     pub fn start() -> Self {
         std::env::set_var("SDL_VIDEODRIVER", "dummy");
         std::env::set_var("SDL_AUDIODRIVER", "dummy");
-        init_graphics(1, 0, GraphicsOptions::default(), 320, 240);
+        init_graphics(1, 0, GraphicsOptions::default(), 320, 240).unwrap_or_else(|error| panic!("fixture display: {error}"));
         Self(())
     }
 }

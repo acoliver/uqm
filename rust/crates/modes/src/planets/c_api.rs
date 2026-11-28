@@ -3,7 +3,6 @@
 use crate::comm::dispatch::{CPoint, ONE_SECOND};
 pub use crate::planets::orbit::live::{free_planet, load_planet};
 use crate::planets::universe_units::{universe_to_logx, universe_to_logy};
-pub use uqm_engine::log_abi::log_init;
 use uqm_engine::species::ship;
 
 /// Clear the guard encounter so the interplanetary groups do not chase.

@@ -6,15 +6,11 @@
 #![forbid(unsafe_code)]
 
 pub mod automation;
-pub mod cli;
-pub mod config;
 pub mod game_init;
 pub mod mainloop;
 pub mod savegame;
 pub mod time;
 
-pub use cli::Cli;
-pub use config::Options;
 
 pub mod app;
 

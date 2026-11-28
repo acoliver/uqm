@@ -1,12 +1,12 @@
 # Logging
 
-The Rust entry point initializes tracing through `mainloop::logging`.
-`--logfile` selects a file for that output. Runtime modules also use stderr
-and the game logger in `log_abi.rs`.
-
-`bridge_log.rs` retains a separate `rust-bridge.log` diagnostic file in the
-working directory. Its name comes from the migration, but its current producers
-and initialization are Rust. It is independent of `--logfile`.
+The Rust entry point initializes one tracing subscriber through
+`mainloop::logging`. `--logfile` redirects stderr once in the platform crate,
+so tracing, log records and process stderr share the same file. Runtime bridge
+diagnostics use the ordinary debug filter; there is no separate bridge log.
+Repository consumers of that file were limited to this document and ignore
+rules. Service workers stop before observer finalization and the final stderr
+flush. A finalization or flush error makes the executable return failure.
 
 Automation writes structured trace records into its output directory. Inspect
 those records with the native run result when diagnosing failed assertions;

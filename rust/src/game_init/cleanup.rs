@@ -32,10 +32,7 @@ pub fn free_game_data(cx: &mut uqm_engine::battle::Cx<'_>) {
 
 /// Tear the kernel down if it was initialized, after the active game stopped.
 pub fn uninit_game_kernel(cx: &mut uqm_engine::battle::Cx<'_>) {
-    let initialized = !cx.kernel.activity_frame.is_null();
-    if initialized {
-        free_game_data(cx);
-        uninit_kernel(cx.kernel);
-        uninit_contexts(cx.kernel);
-    }
+    free_game_data(cx);
+    uninit_kernel(cx.kernel);
+    uninit_contexts(cx.kernel);
 }

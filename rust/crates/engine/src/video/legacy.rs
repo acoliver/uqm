@@ -2,7 +2,7 @@
 
 use super::descriptor::Descriptor;
 use super::player::VideoPlayer;
-use crate::bridge_log::rust_bridge_log_msg;
+use crate::logging::diagnostic;
 use crate::io::Dir;
 use crate::resource::{AssetContext, AssetLoadError, FileError};
 use crate::sound::audio_device::{self, PcmClip};
@@ -47,7 +47,7 @@ impl Current {
         let audio = std::mem::take(&mut self.audio);
         if audio != 0 {
             audio_device::stop(audio);
-            rust_bridge_log_msg(&format!("RUST_VIDEO: stopped audio handle={audio}"));
+            diagnostic(&format!("RUST_VIDEO: stopped audio handle={audio}"));
         }
         self.player = None;
     }
@@ -123,7 +123,7 @@ impl Clip {
         let mut player = VideoPlayer::new(decoder);
         player.set_position(x, y);
         player.set_loop(looping);
-        rust_bridge_log_msg(&format!(
+        diagnostic(&format!(
             "RUST_VIDEO: play {} ({width}x{height}), scale=1, dst=({x}, {y}), looping={looping}",
             self.filename
         ));
@@ -139,7 +139,7 @@ impl Clip {
         let duk = super::files::read(&self.dir, &format!("{basename}.duk"));
         let frm = super::files::read(&self.dir, &format!("{basename}.frm"));
         let (Ok(duk), Ok(frm)) = (duk, frm) else {
-            rust_bridge_log_msg(&format!(
+            diagnostic(&format!(
                 "RUST_VIDEO: could not read .duk/.frm for audio from {}",
                 self.filename
             ));
@@ -147,7 +147,7 @@ impl Clip {
         };
         let mut decoder = DukAudDecoder::new();
         if decoder.open_from_data(&duk, &frm).is_err() {
-            rust_bridge_log_msg("RUST_VIDEO: DukAudDecoder failed to open");
+            diagnostic("RUST_VIDEO: DukAudDecoder failed to open");
             return 0;
         }
         let mut pcm = Vec::new();
@@ -156,13 +156,13 @@ impl Clip {
             pcm.extend_from_slice(&chunk[..count]);
         }
         if pcm.is_empty() {
-            rust_bridge_log_msg("RUST_VIDEO: no audio decoded from .duk");
+            diagnostic("RUST_VIDEO: no audio decoded from .duk");
             return 0;
         }
         let bytes = pcm.len();
         // DukAud is 22,050 Hz 16-bit stereo.
         let handle = PcmClip::from_bytes(&pcm, 22050, 2, 16, looping).map_or(0, audio_device::play);
-        rust_bridge_log_msg(&format!(
+        diagnostic(&format!(
             "RUST_VIDEO: playing embedded audio, {bytes} bytes PCM, handle={handle}"
         ));
         handle
@@ -216,7 +216,7 @@ impl LoadedVideo {
         let (width, height) = crate::graphics::state::screen_dimensions();
         let x = (width as u32).wrapping_sub(clip.w) / 2;
         let y = (height as u32).wrapping_sub(clip.h) / 2;
-        rust_bridge_log_msg(&format!("RUST_VIDEO: TFB_PlayVideo {}", clip.filename));
+        diagnostic(&format!("RUST_VIDEO: TFB_PlayVideo {}", clip.filename));
         let looping = self.0.loop_frame != NO_LOOP;
         clip.start_player(&mut current, x as i32, y as i32, looping)
             .map_err(|error| self.2.error(error))?;
@@ -254,7 +254,7 @@ impl VideoPlayback {
             return false;
         }
         let playing = process_frame(&mut current);
-        rust_bridge_log_msg(&format!(
+        diagnostic(&format!(
             "RUST_VIDEO: rust_process_video_frame -> {}",
             i32::from(playing)
         ));
@@ -265,11 +265,11 @@ impl VideoPlayback {
 fn process_frame(current: &mut Current) -> bool {
     use crate::graphics::{dcq::Screen, present, state};
     if !state::initialized() {
-        rust_bridge_log_msg("RUST_VIDEO: the main screen is not initialized");
+        diagnostic("RUST_VIDEO: the main screen is not initialized");
         return false;
     }
     let Some(player) = current.player.as_mut() else {
-        rust_bridge_log_msg("RUST_VIDEO: process_frame called with no active player");
+        diagnostic("RUST_VIDEO: process_frame called with no active player");
         return false;
     };
     let playing = player.process_frame(&mut |frame, x, y| {

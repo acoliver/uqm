@@ -32,6 +32,7 @@ pub fn init_game_thread() {
 /// (C: `UnInitThreadSystem`).
 pub fn uninit_game_thread() {
     INITIALIZED.store(false, Ordering::SeqCst);
+    *GAME_THREAD.lock().unwrap_or_else(|error| panic!("thread owner lock: {error}")) = None;
 }
 
 /// C: `TaskSwitch`: let pending window events run on the game thread, then

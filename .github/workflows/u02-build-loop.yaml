@@ -1,0 +1,37 @@
+name: U02 focused build loop
+on:
+  push:
+    branches: [ir/redesign-u02]
+jobs:
+  focused:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: sudo apt-get update && sudo apt-get install --yes libsdl2-dev libasound2-dev pkg-config
+      - uses: dtolnay/rust-toolchain@1.98.0
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          key: u02-focused
+      - name: Export formatting patch without changing the submitted source
+        run: |
+          cargo fmt --all
+          git diff --binary > ../format.patch
+          git reset --hard HEAD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: u02-format-${{ github.sha }}
+          path: format.patch
+      - run: cargo test --locked -p uqm --lib --features test-support mainloop::launch_probe -- --nocapture --test-threads=1
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+      - run: cargo test --locked -p uqm-platform --lib -- --test-threads=1
+      - run: cargo test --locked -p uqm --lib mainloop::options

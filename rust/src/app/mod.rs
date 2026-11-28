@@ -61,3 +61,5 @@ mod catalog_tests {
         assert!(app.game.world.selected_star().is_none());
     }
 }
+
+pub(crate) mod services;
