@@ -125,7 +125,7 @@ pub fn mixer_gen_sources(n: u32) -> Result<Vec<usize>, MixerError> {
 
 /// Delete source objects
 ///
-/// Removes sources from the pool. All sources must be valid and stopped.
+/// Stops valid sources, releases their queued buffers, and removes them from the pool.
 pub fn mixer_delete_sources(handles: &[usize]) -> Result<(), MixerError> {
     if handles.is_empty() {
         return Ok(());
@@ -142,17 +142,14 @@ pub fn mixer_delete_sources(handles: &[usize]) -> Result<(), MixerError> {
         let source = pool.get(handle).and_then(|s| s.as_ref());
         match source {
             None => return Err(MixerError::InvalidName),
-            Some(src) => {
-                let src_guard = src.lock();
-                if !src_guard.is_valid() {
-                    return Err(MixerError::InvalidName);
-                }
-            }
+            Some(src) => src.lock().check_state()?,
         }
     }
 
-    // Second pass: delete all sources
+    // Release queues before dropping their source owner, so samples can retire.
     for &handle in handles {
+        let source = pool[handle].as_ref().ok_or(MixerError::InvalidName)?;
+        stop_source(&mut source.lock())?;
         pool[handle] = None;
     }
 
@@ -393,8 +390,11 @@ pub fn mixer_source_pause(handle: usize) -> Result<(), MixerError> {
 pub fn mixer_source_stop(handle: usize) -> Result<(), MixerError> {
     let source = mixer_get_source(handle).ok_or(MixerError::InvalidName)?;
     let mut src = source.lock();
+    stop_source(&mut src)
+}
 
-    native::sync(&mut src);
+fn stop_source(src: &mut MixerSource) -> Result<(), MixerError> {
+    native::sync(src);
     src.check_state()?;
 
     // Reset buffer states back to Filled before clearing queue
@@ -421,7 +421,7 @@ pub fn mixer_source_stop(handle: usize) -> Result<(), MixerError> {
     src.count = 0;
 
     src.state = SourceState::Stopped;
-    native::clear(&mut src);
+    native::clear(src);
     Ok(())
 }
 
@@ -604,6 +604,35 @@ mod tests {
         mixer_delete_sources(&handles).unwrap();
         assert!(!mixer_is_source(handles[0]));
         assert!(!mixer_is_source(handles[1]));
+    }
+
+    #[test]
+    fn deleting_a_playing_source_releases_its_buffers_for_sample_retirement() {
+        let handle = mixer_gen_sources(1).unwrap()[0];
+        let buffers = mixer_gen_buffers(2).unwrap();
+        for &buffer in &buffers {
+            mixer_buffer_data(
+                buffer,
+                MixerFormat::Stereo16 as u32,
+                &[1; 16],
+                44100,
+                44100,
+                MixerFormat::Stereo16,
+            )
+            .unwrap();
+        }
+        mixer_source_queue_buffers(handle, &buffers).unwrap();
+        mixer_source_play(handle).unwrap();
+
+        mixer_delete_sources(&[handle]).unwrap();
+
+        assert!(!mixer_is_source(handle));
+        for &buffer in &buffers {
+            let buffer = mixer_get_buffer(buffer).unwrap();
+            assert_eq!(buffer.lock().state, BufferState::Filled as u32);
+            assert!(buffer.lock().next.is_none());
+        }
+        crate::sound::mixer::mixer_delete_buffers(&buffers).unwrap();
     }
 
     #[test]

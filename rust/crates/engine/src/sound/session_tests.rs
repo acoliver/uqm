@@ -138,5 +138,35 @@ fn session_shutdown_retires_playback_and_old_assets_cannot_delete_new_buffers() 
     super::music::plr_stop(&retained_source).unwrap();
     assert!(stream::playing_stream(super::types::SPEECH_SOURCE));
     super::music::snd_stop_speech().unwrap();
+    assert_retried_session_plays_to_completion(&second);
     second.finish().unwrap();
+}
+
+fn assert_retried_session_plays_to_completion(session: &super::audio_init::AudioSession) {
+    let pcm = (0..8).flat_map(|_| 16000i16.to_le_bytes()).collect();
+    let sample = super::sample::DecodedSample::new(pcm, 44100, super::AudioFormat::Stereo16, 0.0);
+    session.effects().set_volume(super::types::MAX_VOLUME);
+    session
+        .effects()
+        .set_channel_volume(0, super::types::MAX_VOLUME, 0);
+    session
+        .effects()
+        .play_sample(
+            0,
+            &sample,
+            super::types::SoundPosition::non_positional(),
+            0,
+            0,
+        )
+        .unwrap();
+    assert!(super::sfx::channel_playing(0));
+    drop(sample);
+
+    let mut output = [0; 20];
+    mixer::mixer_mix_channels(&mut output).unwrap();
+    let expected = (16000.0 * mixer::MIX_GAIN_ADJ) as i16;
+    let expected: Vec<_> = (0..8).flat_map(|_| expected.to_le_bytes()).collect();
+    assert_eq!(&output[..16], expected);
+    assert_eq!(&output[16..], &[0; 4]);
+    assert!(!super::sfx::channel_playing(0));
 }
