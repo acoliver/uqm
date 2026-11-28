@@ -116,12 +116,13 @@ fn run_game(
     crate::mainloop::lifecycle_abi::uqm_splash_with_bg_init_kernel(&mut cx, &mut io);
     let mut ordinal = 0_u32;
     loop {
-        let mut menu = crate::mainloop::restart_menu::restart_ops::RestartMenu::default();
-        let mut host = RestartServices { prepared };
-        let mut operations = menu.operations(&mut cx, &mut io, &mut host);
-        let Some(start) =
+        let start = {
+            let mut menu = crate::mainloop::restart_menu::restart_ops::RestartMenu::default();
+            let mut host = RestartServices { prepared };
+            let mut operations = menu.operations(&mut cx, &mut io, &mut host);
             crate::mainloop::restart_menu::orchestration::start_game_impl(&mut operations)
-        else {
+        };
+        let Some(start) = start else {
             break;
         };
         ordinal = ordinal

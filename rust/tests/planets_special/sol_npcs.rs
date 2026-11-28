@@ -15,7 +15,8 @@ pub fn check(h: &mut Harness) {
         uqm_engine::StoryKey::GLOBAL_FLAGS_AND_DATA,
     ];
     let story = keys.map(|key| crate::battle_context::with(|cx| cx.world.story_state(key)));
-    let word = crate::battle_context::with(|cx| cx.world.word(StoryKey::URQUAN_PROBE_GRPOFFS0));
+    let word =
+        crate::battle_context::with(|cx| cx.world.word(StoryKey::URQUAN_PROBE_GRPOFFS0.word()));
     let activity = crate::battle_context::with(|cx| cx.world.activity());
     let saved = crate::battle_context::with(|cx| {
         let saved = (
@@ -54,7 +55,7 @@ pub fn check(h: &mut Harness) {
             .unwrap_or_else(|| panic!("Sol is in the star catalog"));
         cx.world.current_star = Some(uqm_engine::StarId(sol));
     });
-    crate::battle_context::with(|cx| cx.world.set_word(StoryKey::URQUAN_PROBE_GRPOFFS0, 0));
+    crate::battle_context::with(|cx| cx.world.set_word(StoryKey::URQUAN_PROBE_GRPOFFS0.word(), 0));
     crate::battle_context::with(|cx| {
         cx.world
             .set_story_state(uqm_engine::StoryKey::CHMMR_BOMB_STATE, 0)
@@ -69,7 +70,7 @@ pub fn check(h: &mut Harness) {
     let probe_ref = crate::battle_context::with(|cx| cx.world.data.game.battle_group_ref);
     assert_ne!(probe_ref, 0);
     assert_eq!(
-        crate::battle_context::with(|cx| cx.world.word(StoryKey::URQUAN_PROBE_GRPOFFS0)),
+        crate::battle_context::with(|cx| cx.world.word(StoryKey::URQUAN_PROBE_GRPOFFS0.word())),
         probe_ref
     );
     assert!(crate::battle_context::with(|cx| cx
@@ -134,7 +135,7 @@ pub fn check(h: &mut Harness) {
         probe_ref
     );
     assert_eq!(
-        crate::battle_context::with(|cx| cx.world.word(StoryKey::URQUAN_PROBE_GRPOFFS0)),
+        crate::battle_context::with(|cx| cx.world.word(StoryKey::URQUAN_PROBE_GRPOFFS0.word())),
         probe_ref
     );
     let probe = crate::battle_context::with(|cx| {
@@ -194,7 +195,7 @@ pub fn check(h: &mut Harness) {
                     .is_none())
         );
         assert_eq!(
-            crate::battle_context::with(|cx| cx.world.word(StoryKey::URQUAN_PROBE_GRPOFFS0)),
+            crate::battle_context::with(|cx| cx.world.word(StoryKey::URQUAN_PROBE_GRPOFFS0.word())),
             probe_ref
         );
     }
@@ -211,7 +212,10 @@ pub fn check(h: &mut Harness) {
     for (key, value) in keys.into_iter().zip(story) {
         crate::battle_context::with(|cx| cx.world.set_story_state(key, value));
     }
-    crate::battle_context::with(|cx| cx.world.set_word(StoryKey::URQUAN_PROBE_GRPOFFS0, word));
+    crate::battle_context::with(|cx| {
+        cx.world
+            .set_word(StoryKey::URQUAN_PROBE_GRPOFFS0.word(), word)
+    });
     crate::battle_context::with(|cx| cx.world.set_activity(activity));
     println!("Sol NPC ABI: real probe file creation/reload/persistence, queue init/uninit/reinit, starbase save/reset, abort/load bits retained");
 }

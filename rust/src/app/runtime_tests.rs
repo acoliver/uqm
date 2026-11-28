@@ -34,14 +34,17 @@ fn required_navigation_failure_returns_before_clock_events_or_dispatch_and_allow
     let mut io = Io {
         observer: &mut observer,
     };
-    for _ in 0..2 {
-        let error = run_campaign(&mut cx, &mut io, None).unwrap_err();
+    for ordinal in 1..=2 {
+        let error = run_campaign(&mut cx, &mut io, None, ordinal).unwrap_err();
         assert!(
             matches!(error, MainLoopError::Navigation(error) if error.resource == "graphics.miscdata")
         );
         assert_eq!(cx.world.clock.phase.year_index, 0);
+        assert!(!cx.world.clock.initialized());
+        assert_eq!(cx.world.clock.events_ref().count(), 0);
         assert_eq!(cx.world.activity(), 0);
         assert_eq!(cx.world.built_ships_ref().count(), 0);
+        assert!(cx.kernel.player_input.iter().all(Option::is_none));
         assert!(cx.kernel.play_frame.is_null());
         assert!(cx.kernel.misc_data_frame.is_null());
     }

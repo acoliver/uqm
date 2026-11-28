@@ -57,8 +57,11 @@ fn npc_story_and_groups_use_the_supplied_world_without_a_published_context() {
         });
         assert_eq!(visited, [7, 8]);
         assert_eq!(host.flag(StoryKey::YEHAT_CIVIL_WAR), 1);
-        host.set_word(StoryKey::URQUAN_PROBE_GRPOFFS0, 0xdeca_fbad);
-        assert_eq!(host.word(StoryKey::URQUAN_PROBE_GRPOFFS0), 0xdeca_fbad);
+        host.set_word(StoryKey::URQUAN_PROBE_GRPOFFS0.word(), 0xdeca_fbad);
+        assert_eq!(
+            host.word(StoryKey::URQUAN_PROBE_GRPOFFS0.word()),
+            0xdeca_fbad
+        );
         assert!(
             uqm_modes::planets::generate::special::FleetGroups::head_ip_group(host, &mut |group| {
                 group.group_counter = 17
