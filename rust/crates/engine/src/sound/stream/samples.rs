@@ -1,3 +1,4 @@
+use super::{get_source, stop_stream};
 use crate::sound::{
     decoder::Decoder, mixer::buffer as mixer_buffer, session::state as session, types::*,
 };
@@ -28,6 +29,7 @@ pub fn create_sound_sample(
         length: 0.0,
         buffers,
         storage: Some(session().mixer_buffers.clone()),
+        release_on_stop: false,
         num_buffers,
         buffer_tags,
         offset: 0,
@@ -37,11 +39,30 @@ pub fn create_sound_sample(
     })
 }
 
+pub(in crate::sound) fn create_stream_cursor(
+    decoder: Box<dyn Decoder>,
+    source_index: usize,
+) -> AudioResult<Arc<Mutex<SoundSample>>> {
+    stop_stream(source_index)?;
+    let mut source = get_source(source_index)?;
+    let mut cursor = match source.spare_stream.take() {
+        Some(cursor) => cursor,
+        None => create_sound_sample(None, 64, None)?,
+    };
+    cursor.decoder = Some(decoder);
+    cursor.release_on_stop = true;
+    cursor.offset = 0;
+    cursor.looping = false;
+    cursor.buffer_tags.fill(None);
+    Ok(Arc::new(Mutex::new(cursor)))
+}
+
 /// Destroy a sound sample, releasing all mixer buffers.
 pub fn destroy_sound_sample(sample: &mut SoundSample) -> AudioResult<()> {
-    if let Some(storage) = sample.storage.take() {
-        mixer_buffer::delete_buffers_from(&storage, &sample.buffers)?;
+    if let Some(storage) = sample.storage.as_ref() {
+        mixer_buffer::delete_buffers_from(storage, &sample.buffers)?;
     }
+    sample.storage = None;
     sample.buffers.clear();
     sample.num_buffers = 0;
     sample.buffer_tags.clear();
@@ -81,4 +102,18 @@ pub fn set_sound_sample_callbacks(
 /// Get a reference to the sample's decoder.
 pub fn get_sound_sample_decoder(sample: &SoundSample) -> Option<&dyn Decoder> {
     sample.decoder.as_deref()
+}
+
+pub(super) fn start(sample: &Arc<Mutex<SoundSample>>) -> AudioResult<()> {
+    let mut sample = sample.lock();
+    let mut callbacks = sample.callbacks.take();
+    let accepted = callbacks
+        .as_mut()
+        .is_none_or(|callback| callback.on_start_stream(&mut sample));
+    sample.callbacks = callbacks;
+    if accepted {
+        Ok(())
+    } else {
+        Err(AudioError::EndOfStream)
+    }
 }

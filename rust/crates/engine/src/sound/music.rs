@@ -8,8 +8,6 @@
 use crate::sound::session::state as session;
 use std::sync::Arc;
 
-use parking_lot::Mutex;
-
 use super::mixer::source as mixer_source;
 use super::mixer::types::SourceProp;
 use super::stream;
@@ -118,7 +116,7 @@ pub fn resume_requested_music() {
 
 /// Play a music track on MUSIC_SOURCE.
 pub fn plr_play_song(music_ref: &MusicRef, continuous: bool, _priority: i32) -> AudioResult<()> {
-    let sample_arc = Arc::clone(&music_ref.0);
+    let sample_arc = music_ref.0.cursor(MUSIC_SOURCE)?;
 
     stream::play_stream(sample_arc, MUSIC_SOURCE, continuous, true, true)?;
 
@@ -224,7 +222,7 @@ pub fn plr_resume() -> AudioResult<()> {
 
 /// Play speech on SPEECH_SOURCE.
 pub fn snd_play_speech(music_ref: &MusicRef) -> AudioResult<()> {
-    let sample_arc = Arc::clone(&music_ref.0);
+    let sample_arc = music_ref.0.cursor(SPEECH_SOURCE)?;
     stream::play_stream(sample_arc, SPEECH_SOURCE, false, false, true)?;
     let mut state = session().music.lock_arc();
     state.cur_speech_ref = Some(music_ref.clone());
@@ -242,17 +240,6 @@ pub fn snd_stop_speech() -> AudioResult<()> {
 // =============================================================================
 // Music Loading / Release
 // =============================================================================
-
-/// Load music data from a resource and return a MusicRef.
-pub fn get_music_data(filename: &str) -> AudioResult<MusicRef> {
-    if filename.is_empty() {
-        return Err(AudioError::NullPointer);
-    }
-
-    // Create sample with 64 buffers, no callbacks
-    let sample = stream::create_sound_sample(None, 64, None)?;
-    Ok(MusicRef(Arc::new(Mutex::new(sample))))
-}
 
 /// Release a music reference.
 pub fn release_music_data(music_ref: MusicRef) -> AudioResult<()> {
@@ -272,21 +259,18 @@ pub fn release_music_data(music_ref: MusicRef) -> AudioResult<()> {
         }
     }
 
-    // Cleanup: destroy the sample's mixer resources
-    {
-        let mut sample = music_ref.0.lock();
-        sample.decoder = None;
-        stream::destroy_sound_sample(&mut sample)?;
+    if let Some(session) = super::session::installed() {
+        let matches_speech = session
+            .music
+            .lock_arc()
+            .cur_speech_ref
+            .as_ref()
+            .is_some_and(|cur| Arc::ptr_eq(&cur.0, &music_ref.0));
+        if matches_speech {
+            snd_stop_speech()?;
+        }
     }
-
-    // Drop music_ref, decrementing Arc refcount
-    drop(music_ref);
     Ok(())
-}
-
-/// Check a music resource name for validity.
-pub fn check_music_res_name(filename: &str) -> bool {
-    !filename.is_empty()
 }
 
 // =============================================================================
@@ -343,9 +327,7 @@ mod tests {
     #[test]
     fn remembered_music_retains_its_sample_until_the_request_is_stopped() {
         let _serial = ENGINE_TEST_LOCK.lock();
-        let track = MusicRef(Arc::new(
-            Mutex::new(crate::sound::types::SoundSample::new()),
-        ));
+        let track = MusicRef::silent(0.0);
         let sample = Arc::downgrade(&track.0);
         remember_music(MusicRequest::Track(track), true, 2, false);
         assert!(sample.upgrade().is_some());
@@ -381,17 +363,14 @@ mod tests {
 
     fn test_plr_stop_no_match_noop() {
         // Stopping with a non-matching ref should be a no-op
-        let result = plr_stop(&MusicRef(Arc::new(Mutex::new(
-            stream::create_sound_sample(None, 4, None).unwrap(),
-        ))));
+        let result = plr_stop(&MusicRef::silent(0.0));
         assert!(result.is_ok() || result.is_err());
     }
 
     #[test]
 
     fn test_plr_playing_false_when_none() {
-        let sample = stream::create_sound_sample(None, 4, None).unwrap();
-        let music_ref = MusicRef(Arc::new(Mutex::new(sample)));
+        let music_ref = MusicRef::silent(0.0);
         assert!(!plr_playing(&music_ref));
     }
 
@@ -408,8 +387,7 @@ mod tests {
 
     fn test_snd_play_speech_uses_speech_source() {
         let _serial = ENGINE_TEST_LOCK.lock();
-        let sample = stream::create_sound_sample(None, 4, None).unwrap();
-        let music_ref = MusicRef(Arc::new(Mutex::new(sample)));
+        let music_ref = MusicRef::silent(0.0);
         let result = snd_play_speech(&music_ref);
         assert!(result.is_ok() || result.is_err());
     }
@@ -423,27 +401,12 @@ mod tests {
     }
 
     // REQ-MUSIC-LOAD-01..06
-    #[test]
-
-    fn test_get_music_data_empty_filename_error() {
-        let result = get_music_data("");
-        assert!(result.is_err());
-    }
-
-    #[test]
-
-    fn test_check_music_res_name_returns_bool() {
-        let result = check_music_res_name("test.ogg");
-        // Should return a bool
-        assert!(result || !result);
-    }
 
     // REQ-MUSIC-RELEASE-01..03
     #[test]
 
     fn test_release_music_data_ok() {
-        let sample = stream::create_sound_sample(None, 4, None).unwrap();
-        let music_ref = MusicRef(Arc::new(Mutex::new(sample)));
+        let music_ref = MusicRef::silent(0.0);
         let result = release_music_data(music_ref);
         assert!(result.is_ok());
     }
@@ -478,9 +441,7 @@ mod tests {
 
     #[test]
     fn test_music_ref_clone() {
-        let sample =
-            stream::create_sound_sample(None, 4, None).expect("create_sound_sample should succeed");
-        let music_ref = MusicRef(Arc::new(Mutex::new(sample)));
+        let music_ref = MusicRef::silent(0.0);
         let cloned = music_ref.clone();
         assert!(Arc::ptr_eq(&music_ref.0, &cloned.0));
     }

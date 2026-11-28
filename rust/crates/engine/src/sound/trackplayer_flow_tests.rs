@@ -1013,3 +1013,21 @@ fn a_chunk_caches_one_nul_terminated_copy_of_its_text() {
     chunk.ensure_text_cstr();
     assert!(chunk.text_cstr.is_none());
 }
+
+#[test]
+fn a_page_callback_can_stop_playback_without_the_start_resurrecting_it() {
+    let _engine = engine();
+    splice_track(
+        Some("voice"),
+        Some("Page"),
+        None,
+        Some(Arc::new(|_| stop_track().unwrap())),
+        vec![long_voice(1.0)],
+    )
+    .unwrap();
+    assert!(matches!(play_track(false), Err(AudioError::EndOfStream)));
+    assert!(!stream::playing_stream(SPEECH_SOURCE));
+    assert!(stream::with_source(SPEECH_SOURCE, |source| source.sample.is_none()).unwrap());
+    assert!(session().track.lock_arc().chunks.is_empty());
+    assert!(session().track.lock_arc().pending_tags.is_empty());
+}

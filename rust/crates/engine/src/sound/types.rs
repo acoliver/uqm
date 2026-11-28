@@ -167,6 +167,7 @@ pub struct SoundSample {
     /// Mixer buffer handles.
     pub buffers: Vec<usize>,
     pub(crate) storage: Option<Arc<super::mixer::buffer::BufferStorage>>,
+    pub(crate) release_on_stop: bool,
     /// Number of active buffers.
     pub num_buffers: u32,
     /// Per-buffer tags for subtitle synchronization.
@@ -195,6 +196,7 @@ impl SoundSample {
             length: 0.0,
             buffers: Vec::new(),
             storage: None,
+            release_on_stop: false,
             num_buffers: 0,
             buffer_tags: Vec::new(),
             offset: 0,
@@ -241,6 +243,8 @@ pub struct SoundSource {
     /// The sample currently attached to this source.
     pub sample: Option<Arc<Mutex<SoundSample>>>,
     pub(crate) effect: Option<SoundSample>,
+    pub(crate) spare_stream: Option<SoundSample>,
+    pub(crate) generation: u64,
     /// Mixer source handle.
     pub handle: usize,
     /// Whether this source should currently be streaming audio.
@@ -283,6 +287,8 @@ impl SoundSource {
         SoundSource {
             sample: None,
             effect: None,
+            spare_stream: None,
+            generation: 0,
             handle: 0,
             stream_should_be_playing: false,
             start_time: 0,
@@ -354,12 +360,14 @@ impl SoundPosition {
 
 /// Music reference — shared ownership wrapper for loaded music samples.
 #[repr(transparent)]
-pub struct MusicRef(pub Arc<Mutex<SoundSample>>);
+pub struct MusicRef(pub Arc<super::stream_source::StreamSource>);
 
 impl MusicRef {
-    /// Create a new MusicRef wrapping a sample.
-    pub fn new(sample: SoundSample) -> Self {
-        MusicRef(Arc::new(Mutex::new(sample)))
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn silent(duration: f32) -> Self {
+        Self(Arc::new(super::stream_source::StreamSource::silence(
+            duration,
+        )))
     }
 }
 
@@ -503,7 +511,7 @@ mod tests {
 
     #[test]
     fn test_music_ref_clone() {
-        let mref = MusicRef::new(SoundSample::new());
+        let mref = MusicRef::silent(0.0);
         let mref2 = mref.clone();
         assert!(Arc::ptr_eq(&mref.0, &mref2.0));
     }

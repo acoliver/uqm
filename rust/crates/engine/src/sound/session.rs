@@ -1,6 +1,6 @@
 //! The installed audio endpoint borrows a session; it never keeps workers alive.
 use parking_lot::{Mutex, RwLock};
-use std::sync::{Arc, Weak};
+use std::sync::{atomic::AtomicBool, Arc, Weak};
 
 use super::mixer::{mix::MixerState, source::MixerSource};
 use super::types::{SoundSource, NUM_SOUNDSOURCES};
@@ -18,6 +18,7 @@ pub(super) struct Playback {
     pub(super) music: Arc<Mutex<super::music::MusicState>>,
     pub(super) sfx: Arc<Mutex<super::sfx::SfxState>>,
     pub(super) volume: Arc<Mutex<super::control::VolumeState>>,
+    pub(super) tags_dispatching: AtomicBool,
     pub(super) agc: Arc<Mutex<super::stream::AgcState>>,
 }
 
@@ -35,6 +36,7 @@ impl Playback {
             music: Arc::new(Mutex::new(super::music::MusicState::new())),
             sfx: Arc::new(Mutex::new(super::sfx::SfxState::new())),
             volume: Arc::new(Mutex::new(super::control::VolumeState::new())),
+            tags_dispatching: AtomicBool::new(false),
             agc: Arc::new(Mutex::new(super::stream::AgcState::new())),
         }
     }

@@ -5,10 +5,8 @@ use std::ffi::{c_int, c_uint, CStr};
 use std::path::Path;
 use std::sync::Arc;
 
-use parking_lot::Mutex;
-
 use super::control;
-use super::decoder::{DecodeResult, Decoder, LimitedDecoder};
+use super::decoder::{Decoder, LimitedDecoder};
 use super::music;
 use super::null::NullDecoder;
 use super::sfx;
@@ -27,45 +25,7 @@ fn read_content_file(files: &dyn crate::host::Files, path: &str) -> Result<Vec<u
     Ok(data)
 }
 
-#[derive(Clone, Copy)]
-enum Kind {
-    Ogg,
-    Wav,
-    Mod,
-    Aiff,
-}
-
-impl Kind {
-    fn of(ext: &str) -> Option<Self> {
-        match ext {
-            "ogg" => Some(Self::Ogg),
-            "wav" => Some(Self::Wav),
-            "mod" => Some(Self::Mod),
-            "aif" | "aiff" => Some(Self::Aiff),
-            _ => {
-                eprintln!("Kind::of: unknown ext '{ext}'");
-                None
-            }
-        }
-    }
-
-    fn open(self, data: &[u8], name: &str) -> DecodeResult<Box<dyn Decoder>> {
-        macro_rules! open {
-            ($decoder:expr) => {{
-                let mut decoder = $decoder;
-                decoder.init();
-                decoder.open_from_bytes(data, name)?;
-                Ok(Box::new(decoder))
-            }};
-        }
-        match self {
-            Self::Ogg => open!(super::ogg::OggDecoder::new()),
-            Self::Wav => open!(super::wav::WavDecoder::new()),
-            Self::Mod => open!(super::mod_decoder::ModDecoder::new()),
-            Self::Aiff => open!(super::aiff::AiffDecoder::new()),
-        }
-    }
-}
+use super::stream_source::Kind;
 
 /// Get the file extension from a filename.
 fn file_extension(name: &str) -> Option<&str> {
@@ -543,10 +503,13 @@ pub fn load_sound_bank(
 
 /// Load a streaming music file with 64 buffers.
 pub fn load_music(files: &dyn crate::host::Files, name: &str) -> Result<MusicRef, FileError> {
-    let decoder = open_audio(files, name, name)?;
-    let sample = stream::create_sound_sample(Some(decoder), 64, None)
+    let kind = file_extension(name)
+        .and_then(Kind::of)
+        .ok_or_else(|| FileError::invalid(name, "unsupported audio extension"))?;
+    let data = read_content_file(files, name)?;
+    let source = super::stream_source::StreamSource::encoded(kind, data, name)
         .map_err(|error| FileError::at(name, error))?;
-    Ok(MusicRef(Arc::new(Mutex::new(sample))))
+    Ok(MusicRef(Arc::new(source)))
 }
 
 /// Release a loaded music reference and its stream buffers.

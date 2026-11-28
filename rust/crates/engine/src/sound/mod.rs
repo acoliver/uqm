@@ -35,6 +35,7 @@ pub mod heart_ffi;
 pub mod music;
 pub mod sfx;
 pub mod stream;
+pub mod stream_source;
 #[cfg(test)]
 mod test_support;
 pub mod trackplayer;

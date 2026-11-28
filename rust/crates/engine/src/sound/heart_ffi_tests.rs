@@ -478,12 +478,21 @@ fn loading_files_that_are_not_there_gives_nothing() {
 #[test]
 fn music_destruction_releases_the_sample_and_its_mixer_buffers() {
     let _engine = Engine::start();
-    let sample = stream::create_sound_sample(None, 1, None).unwrap();
-    let buffer = sample.buffers[0];
-    let sample = Arc::new(Mutex::new(sample));
+    let music = super::types::MusicRef::silent(1.0);
+    super::music::plr_play_song(&music, false, 0).unwrap();
+    let sample = stream::with_source(MUSIC_SOURCE, |source| source.sample.clone())
+        .unwrap()
+        .unwrap();
+    let buffer = sample.lock().buffers[0];
     let weak = Arc::downgrade(&sample);
-    destroy_music(super::types::MusicRef(sample));
+    drop(sample);
+    destroy_music(music);
     assert!(weak.upgrade().is_none());
+    assert!(
+        super::mixer::buffer::mixer_is_buffer(buffer),
+        "the session retains a reusable stream buffer, not the decoder"
+    );
+    stream::uninit_stream_decoder().unwrap();
     assert!(!super::mixer::buffer::mixer_is_buffer(buffer));
 }
 

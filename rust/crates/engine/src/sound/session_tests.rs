@@ -26,12 +26,22 @@ fn session_shutdown_retires_playback_and_old_assets_cannot_delete_new_buffers() 
         stream::create_sound_sample(None, 1, None).unwrap(),
     ));
     let first_buffer = sample.lock().buffers[0];
+    let retained_source = super::types::MusicRef::silent(1.0);
+    super::music::plr_play_song(&retained_source, false, 0).unwrap();
+    let first_voice = stream::with_source(super::types::MUSIC_SOURCE, |source| {
+        Arc::downgrade(source.sample.as_ref().unwrap())
+    })
+    .unwrap();
     first.finish().unwrap();
     assert!(
         retired.upgrade().is_none(),
         "assets do not retain workers or playback state"
     );
     first.finish().unwrap();
+    assert!(
+        first_voice.upgrade().is_none(),
+        "a retained source does not retain its retired voice"
+    );
 
     let mut second = init_audio(crate::host::platform()).unwrap();
     let mut live = stream::create_sound_sample(None, 1, None).unwrap();
@@ -101,5 +111,21 @@ fn session_shutdown_retires_playback_and_old_assets_cannot_delete_new_buffers() 
         super::sfx::channel_playing(0),
         "the voice retains its PCM after the asset drops"
     );
+    super::music::plr_play_song(&retained_source, false, 0).unwrap();
+    super::music::snd_play_speech(&retained_source).unwrap();
+    let music = stream::with_source(super::types::MUSIC_SOURCE, |source| source.sample.clone())
+        .unwrap()
+        .unwrap();
+    let speech = stream::with_source(super::types::SPEECH_SOURCE, |source| source.sample.clone())
+        .unwrap()
+        .unwrap();
+    assert!(
+        !Arc::ptr_eq(&music, &speech),
+        "a stream source opens independent per-play cursors"
+    );
+    drop((music, speech));
+    super::music::plr_stop(&retained_source).unwrap();
+    assert!(stream::playing_stream(super::types::SPEECH_SOURCE));
+    super::music::snd_stop_speech().unwrap();
     second.finish().unwrap();
 }

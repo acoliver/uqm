@@ -32,7 +32,7 @@ pub(super) use engine::StreamEngine;
 mod retirement;
 mod samples;
 use output::MixerPump;
-pub(super) use samples::assert_sample_session;
+pub(super) use samples::{assert_sample_session, create_stream_cursor};
 pub use samples::{
     create_sound_sample, destroy_sound_sample, get_sound_sample_data, get_sound_sample_decoder,
     set_sound_sample_callbacks, set_sound_sample_data,
@@ -95,23 +95,15 @@ pub fn play_stream_with_offset_override(
     assert_sample_session(&sample_arc.lock());
     // Stop any existing stream on this source
     stop_stream(source_index)?;
+    let generation = get_source(source_index)?.generation;
 
-    // on_start_stream callback (before acquiring source lock)
-    {
-        let mut sample_pre = sample_arc.lock();
-        // Take callbacks out to avoid double-borrow
-        let mut cbs = sample_pre.callbacks.take();
-        if let Some(ref mut cb) = cbs {
-            if !cb.on_start_stream(&mut sample_pre) {
-                sample_pre.callbacks = cbs;
-                return Err(AudioError::EndOfStream);
-            }
-        }
-        sample_pre.callbacks = cbs;
-    }
+    samples::start(&sample_arc)?;
 
     super::trackplayer::dispatch_tags();
     let mut source = get_source(source_index)?;
+    if source.generation != generation {
+        return Err(AudioError::EndOfStream);
+    }
     let mut sample = sample_arc.lock();
 
     // Clear tags
@@ -239,9 +231,23 @@ pub fn stop_stream(source_index: usize) -> AudioResult<()> {
         return Err(AudioError::InvalidSource(source_index));
     }
     let mut source = get_source(source_index)?;
+    source.generation = source
+        .generation
+        .checked_add(1)
+        .unwrap_or_else(|| panic!("stream generation exhausted"));
     let _ = mixer_source::mixer_source_stop(source.handle);
     source.stream_should_be_playing = false;
-    source.sample = None;
+    if let Some(sample) = source.sample.take() {
+        let mut sample = sample.lock();
+        if sample.release_on_stop {
+            assert!(source.spare_stream.is_none());
+            let mut cursor = std::mem::take(&mut *sample);
+            cursor.decoder = None;
+            cursor.callbacks = None;
+            cursor.data = None;
+            source.spare_stream = Some(cursor);
+        }
+    }
     if let Some(mut effect) = source.effect.take() {
         destroy_sound_sample(&mut effect)?;
     }
@@ -618,6 +624,10 @@ pub fn stop_source(source_index: usize) -> AudioResult<()> {
             .cloned()
             .ok_or(AudioError::InvalidChannel(source_index))?;
         let mut source = source.lock();
+        source.generation = source
+            .generation
+            .checked_add(1)
+            .unwrap_or_else(|| panic!("stream generation exhausted"));
         let handle = source.handle;
         source.sample = None;
         source.stream_should_be_playing = false;
@@ -1611,12 +1621,7 @@ mod replay {
             *source = SoundSource::new();
             source.handle = handle;
         });
-        let mut decoder = NullDecoder::with_duration(1.0);
-        assert!(decoder.init());
-        let sample = Arc::new(Mutex::new(
-            create_sound_sample(Some(Box::new(decoder)), 4, None).unwrap(),
-        ));
-        let reference = MusicRef(Arc::clone(&sample));
+        let reference = MusicRef::silent(1.0);
         music::plr_play_song(&reference, false, 0).unwrap();
         let mut time = crate::sound::replay_audio::ReplayMixer::default();
         for now in 1..=839 {
@@ -1632,8 +1637,11 @@ mod replay {
         consume_replay_frames(time.frames_until(840, 44100));
         let playing_at_end = music::plr_playing(&reference);
         music::plr_stop(&reference).unwrap();
-        with_source(MUSIC_SOURCE, |source| *source = SoundSource::new());
-        destroy_sound_sample(&mut sample.lock()).unwrap();
+        with_source(MUSIC_SOURCE, |source| {
+            let mut cursor = source.spare_stream.take().unwrap();
+            destroy_sound_sample(&mut cursor).unwrap();
+            *source = SoundSource::new();
+        });
         mixer::mixer_delete_sources(&[handle]).unwrap();
         mixer::mixer_uninit().unwrap();
         assert!(

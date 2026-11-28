@@ -2,7 +2,7 @@ use super::FadeState;
 use parking_lot::{Condvar, Mutex};
 use std::sync::{atomic::AtomicBool, Arc};
 
-/// Global streaming engine state.
+/// Decoder work and output owned by one audio session.
 pub(crate) struct StreamEngine {
     /// Fade state — protected by its own mutex, separate from sources.
     pub(super) fade: Arc<Mutex<FadeState>>,

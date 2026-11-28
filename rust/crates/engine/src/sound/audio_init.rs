@@ -78,7 +78,7 @@ impl AudioSession {
             .shutdown()
             .map_err(super::types::AudioError::DecoderError);
         let mixer = mixer_uninit().map_err(super::types::AudioError::from);
-        self.state.take();
+        self.state = None;
         decoder.and(clips).and(mixer)
     }
 }
