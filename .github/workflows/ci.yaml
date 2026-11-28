@@ -16,33 +16,6 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  u07-parent:
-    name: U07 parent Captain collision characterization
-    if: github.event_name == 'pull_request' && github.head_ref == 'ir/redesign-u07'
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: rust
-        shell: bash
-    env:
-      SDL_VIDEODRIVER: dummy
-      SDL_AUDIODRIVER: dummy
-    steps:
-      - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install --yes libasound2-dev libsdl2-dev pkg-config
-      - uses: dtolnay/rust-toolchain@1.98.0
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: rust
-      - name: Establish exact parent draw and queue assertions
-        run: |
-          set -euo pipefail
-          cargo test -p uqm --lib --locked --no-default-features --features audio_heart,debug-process \
-            savegame::runtime::queue_tests::restore_retries_a_captain_collision_with_an_installed_saved_escort \
-            -- --exact --nocapture 2>&1 | tee u07-parent.log
-          grep -F 'test result: ok. 1 passed; 0 failed;' u07-parent.log
-          echo 'Captain collision: draws [16807, 282475249, 1622650073]; next 984943658; restored captains [(3,6),(3,9)]'
-
   rust:
     # Toolchain is pinned so new stable lints do not fail unrelated pull requests.
     runs-on: ubuntu-latest
