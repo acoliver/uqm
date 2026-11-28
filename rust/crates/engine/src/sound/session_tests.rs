@@ -63,14 +63,14 @@ fn session_shutdown_retires_playback_and_old_assets_cannot_delete_new_buffers() 
         .is_err(),
         "a stale stream cannot bind replacement-session buffers"
     );
-    let replacement_buffer = mixer::mixer_get_buffer(second_buffer).unwrap();
+    let replacement_buffer = mixer::buffer::mixer_get_buffer(second_buffer).unwrap();
     stream::destroy_sound_sample(&mut sample.lock()).unwrap();
     stream::destroy_sound_sample(&mut sample.lock()).unwrap();
     drop(sample);
     assert!(mixer::mixer_is_buffer(second_buffer));
     assert!(Arc::ptr_eq(
         &replacement_buffer,
-        &mixer::mixer_get_buffer(second_buffer).unwrap()
+        &mixer::buffer::mixer_get_buffer(second_buffer).unwrap()
     ));
     stream::destroy_sound_sample(&mut live).unwrap();
     let effect =
