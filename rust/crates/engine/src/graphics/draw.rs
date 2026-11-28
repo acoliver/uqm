@@ -9,7 +9,7 @@ use super::dcq::{DrawCommand, Screen};
 use super::drawable::{FrameId, FrameKind};
 use super::font::{Font, Glyph, Text};
 use super::geometry::{Color, DrawMode, Line, Point, Rect};
-use super::image::{self, ImageId};
+use super::image::{self, ImageRef};
 use super::state::{Graphics, GSCALE_IDENTITY, STATUS_CONTEXT, STATUS_FRAME};
 
 fn scaled_extent(extent: i16, scale: i32) -> i32 {
@@ -17,10 +17,10 @@ fn scaled_extent(extent: i16, scale: i32) -> i32 {
 }
 
 /// Where a primitive lands: the main screen or an image.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Target {
     Screen,
-    Image(ImageId),
+    Image(ImageRef),
 }
 
 impl Graphics {
@@ -67,6 +67,7 @@ impl Graphics {
             Target::Image(
                 frame
                     .image
+                    .clone()
                     .unwrap_or_else(|| panic!("drawing onto a frame without an image")),
             )
         }
@@ -80,7 +81,7 @@ impl Graphics {
                 mode,
                 dest: Screen::Main,
             }),
-            Target::Image(target) => image::draw_into(&mut self.images, target, |_, canvas| {
+            Target::Image(target) => image::draw_into(&mut self.images, &target, |_, canvas| {
                 image::draw_rect(canvas, rect, color, mode);
             }),
         }
@@ -145,7 +146,7 @@ impl Graphics {
                 mode,
                 dest: Screen::Main,
             }),
-            Target::Image(target) => image::draw_into(&mut self.images, target, |_, canvas| {
+            Target::Image(target) => image::draw_into(&mut self.images, &target, |_, canvas| {
                 image::draw_line(canvas, points, color, mode);
             }),
         }
@@ -153,18 +154,18 @@ impl Graphics {
 
     /// The image a stamp draws, with its hot spot installed (C: the
     /// `NormalHs` assignment of `TFB_Prim_Stamp`), or `None` with a warning.
-    fn stamp_image(&mut self, frame: FrameId, what: &str) -> Option<ImageId> {
+    fn stamp_image(&mut self, frame: FrameId, what: &str) -> Option<ImageRef> {
         if frame.is_null() {
             log::warn!("{what}: Tried to draw a NULL frame");
             return None;
         }
         let source = self.frame(frame);
         let hot = source.hot_spot;
-        let Some(id) = source.image else {
+        let Some(id) = source.image.clone() else {
             log::warn!("Non-existent image to {what}()");
             return None;
         };
-        self.images.get_mut(id).normal_hs = hot;
+        self.images.get_mut(&id).normal_hs = hot;
         Some(id)
     }
 
@@ -175,9 +176,10 @@ impl Graphics {
         };
         let x = i32::from(at.x) + i32::from(origin.x);
         let y = i32::from(at.y) + i32::from(origin.y);
-        let source = self.images.get(id);
+        let source = self.images.get(&id);
         let colormap = (source.canvas().is_indexed() && source.colormap_index != -1)
             .then(|| self.color_map(source.colormap_index));
+        drop(source);
         let (scale, scale_mode) = (self.scale, self.scale_mode);
         match self.target() {
             Target::Screen => self.enqueue(DrawCommand::Image {
@@ -192,10 +194,10 @@ impl Graphics {
             }),
             Target::Image(target) => {
                 assert_ne!(id, target, "image stamped onto itself");
-                image::draw_into(&mut self.images, target, |images, canvas| {
+                image::draw_into(&mut self.images, &target, |images, canvas| {
                     image::draw(
                         images,
-                        id,
+                        &id,
                         image::Placement {
                             x,
                             y,
@@ -239,10 +241,10 @@ impl Graphics {
             }),
             Target::Image(target) => {
                 assert_ne!(id, target, "image stamped onto itself");
-                image::draw_into(&mut self.images, target, |images, canvas| {
+                image::draw_into(&mut self.images, &target, |images, canvas| {
                     image::draw_filled(
                         images,
-                        id,
+                        &id,
                         image::Placement {
                             x,
                             y,
@@ -263,7 +265,7 @@ impl Graphics {
         &mut self,
         at: Point,
         glyph: Glyph,
-        backing: ImageId,
+        backing: &ImageRef,
         mode: DrawMode,
         origin: Point,
     ) {
@@ -272,14 +274,14 @@ impl Graphics {
         match self.target() {
             Target::Screen => self.enqueue(DrawCommand::FontChar {
                 glyph,
-                backing,
+                backing: backing.clone(),
                 x,
                 y,
                 mode,
                 dest: Screen::Main,
             }),
             Target::Image(target) => {
-                image::draw_into(&mut self.images, target, |images, canvas| {
+                image::draw_into(&mut self.images, &target, |images, canvas| {
                     image::draw_font_char(images, &glyph, backing, x, y, mode, canvas);
                 });
             }
@@ -403,11 +405,11 @@ impl Graphics {
         };
         let context = self.current_context();
         let mode = context.mode;
-        let Some(backing) = context.font_backing else {
+        let Some(backing) = context.font_backing.clone() else {
             return;
         };
         for (at, glyph) in self.font(font).layout(text, clip) {
-            self.prim_font_char(at, glyph, backing, mode, origin);
+            self.prim_font_char(at, glyph, &backing, mode, origin);
         }
     }
 

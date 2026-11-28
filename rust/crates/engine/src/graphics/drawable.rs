@@ -5,13 +5,13 @@
 //! and, unless it is the screen, an image. Game state names frames with the
 //! copyable [`FrameId`]. A drawable lives while its owner ([`LoadedDrawable`])
 //! or any lease ([`DrawableLease`], [`ContextFrame`], a context's frame or
-//! font effect) holds it; its images are released through the draw queue
-//! when the last holder lets go, after every draw queued before.
+//! font effect) holds it. Frames and queued commands own live image storage;
+//! releasing a drawable does not invalidate an already queued draw.
 use super::canvas::scale::rescale_nearest;
 use super::context::ContextLease;
 use super::dcq::DrawCommand;
 use super::geometry::{Color, Extent, HotSpot, Point, Rect};
-use super::image::{Image, ImageId};
+use super::image::{Image, ImageRef};
 use super::state::{self, Graphics};
 use crate::collections::observation::Event;
 use std::num::NonZeroU64;
@@ -31,7 +31,7 @@ pub struct Frame {
     pub kind: FrameKind,
     pub hot_spot: HotSpot,
     pub bounds: Extent,
-    pub image: Option<ImageId>,
+    pub image: Option<ImageRef>,
 }
 
 /// C: `DRAWABLE_DESC`.
@@ -205,7 +205,7 @@ impl FrameId {
         let (_, index) = self.0?;
         let _ = index;
         state::with(|g| {
-            let image = g.frame(self).image?;
+            let image = g.frame(self).image.as_ref()?;
             Some((image.key(), g.images.get(image).mipmap_key()))
         })
     }
@@ -214,10 +214,10 @@ impl FrameId {
     /// `mipmap` as this frame's trilinear companion.
     pub fn set_mipmap(self, mipmap: Self) {
         state::with(|g| {
-            let image = g.frame(self).pixel_image();
+            let image = g.frame(self).pixel_image().clone();
             let source = g.frame(mipmap);
             let hot = source.hot_spot;
-            let mipmap = source.pixel_image();
+            let mipmap = source.pixel_image().clone();
             g.enqueue(DrawCommand::SetMipmap { image, mipmap, hot });
         });
     }
@@ -239,13 +239,14 @@ impl Frame {
         }
     }
 
-    fn pixel_image(&self) -> ImageId {
+    fn pixel_image(&self) -> &ImageRef {
         assert_ne!(
             self.kind,
             FrameKind::Screen,
             "screen frames require readback"
         );
         self.image
+            .as_ref()
             .unwrap_or_else(|| panic!("frame has no pixel image"))
     }
 }
@@ -367,26 +368,13 @@ impl Graphics {
         entry.leases += 1;
     }
 
-    /// Let go of a lease; the last one releases the drawable's images
-    /// through the returned queue commands (C: `release_cel_data`).
-    #[must_use]
-    pub(crate) fn release_drawable(&mut self, drawable: DrawableId) -> Vec<DrawCommand> {
+    /// Let go of a lease; frames release their images with their last holder.
+    pub(crate) fn release_drawable(&mut self, drawable: DrawableId) {
         let entry = self.drawable_mut(drawable);
         entry.leases -= 1;
-        if entry.leases != 0 {
-            return Vec::new();
+        if entry.leases == 0 {
+            self.drawables.entries.remove(&drawable.0);
         }
-        let entry = self
-            .drawables
-            .entries
-            .remove(&drawable.0)
-            .unwrap_or_else(|| unreachable!());
-        entry
-            .frames
-            .into_iter()
-            .filter_map(|frame| frame.image)
-            .map(DrawCommand::DeleteImage)
-            .collect()
     }
 
     pub(crate) fn retain_frame(&mut self, frame: FrameId) {
@@ -395,16 +383,14 @@ impl Graphics {
         }
     }
 
-    #[must_use]
-    pub(crate) fn release_frame(&mut self, frame: FrameId) -> Vec<DrawCommand> {
-        frame
-            .drawable()
-            .map_or_else(Vec::new, |drawable| self.release_drawable(drawable))
+    pub(crate) fn release_frame(&mut self, frame: FrameId) {
+        if let Some(drawable) = frame.drawable() {
+            self.release_drawable(drawable);
+        }
     }
 
     /// C: `DestroyDrawable`: the owner's release. Leases keep the frames.
-    #[must_use]
-    pub(crate) fn destroy_drawable(&mut self, drawable: DrawableId) -> Vec<DrawCommand> {
+    pub(crate) fn destroy_drawable(&mut self, drawable: DrawableId) {
         if self.current.frame.drawable() == Some(drawable) {
             self.set_context_fg_frame(FrameId::NULL);
         }
@@ -415,11 +401,11 @@ impl Graphics {
         self.release_drawable(drawable)
     }
 
-    pub(crate) fn frame_image(&self, frame: FrameId) -> &Image {
+    pub(crate) fn frame_image(&self, frame: FrameId) -> std::cell::Ref<'_, Image> {
         self.images.get(self.frame(frame).pixel_image())
     }
 
-    pub(crate) fn frame_image_mut(&mut self, frame: FrameId) -> &mut Image {
+    pub(crate) fn frame_image_mut(&self, frame: FrameId) -> std::cell::RefMut<'_, Image> {
         let id = self.frame(frame).pixel_image();
         self.images.get_mut(id)
     }
@@ -448,14 +434,14 @@ impl Graphics {
 
     /// C: `CopyFrameRect`.
     pub(crate) fn copy_frame_rect(&mut self, frame: FrameId, area: Rect) -> DrawableId {
-        let source = self.frame(frame).pixel_image();
+        let source = self.frame(frame).pixel_image().clone();
         let drawable = self.matching_drawable(
             frame,
             i32::from(area.extent.width),
             i32::from(area.extent.height),
         );
-        let target = self.frame(FrameId::new(drawable, 0)).pixel_image();
-        super::image::copy_image_rect(&mut self.images, source, area, target, Point::default());
+        let target = self.frame(FrameId::new(drawable, 0)).pixel_image().clone();
+        super::image::copy_image_rect(&mut self.images, &source, area, &target, Point::default());
         drawable
     }
 
@@ -468,8 +454,8 @@ impl Graphics {
             (i32::from(source.hot_spot.x) * width / i32::from(source.bounds.width)) as i16,
             (i32::from(source.hot_spot.y) * height / i32::from(source.bounds.height)) as i16,
         );
-        let target = self.frame(target).pixel_image();
-        let (from, to) = self.images.pair_mut(source.pixel_image(), target);
+        let target = self.frame(target).pixel_image().clone();
+        let (from, mut to) = self.images.pair_mut(source.pixel_image(), &target);
         let mut extent = Extent::zero();
         let mut hot = HotSpot::default();
         rescale_nearest(
@@ -568,8 +554,7 @@ impl Clone for DrawableLease {
 
 impl Drop for DrawableLease {
     fn drop(&mut self) {
-        let released = state::with(|g| g.release_drawable(self.0));
-        state::enqueue_all(released);
+        state::with(|g| g.release_drawable(self.0));
     }
 }
 
@@ -718,8 +703,7 @@ impl Drop for LoadedDrawable {
             .unwrap_or_else(|| unreachable!("owner lease is held until drop"));
         // the store's destroy below releases the owner's reference
         let drawable = std::mem::ManuallyDrop::new(lease).0;
-        let released = state::with(|g| g.destroy_drawable(drawable));
-        state::enqueue_all(released);
+        state::with(|g| g.destroy_drawable(drawable));
     }
 }
 
@@ -842,11 +826,12 @@ impl ContextFrame {
         state::with(|g| {
             let frame = g.frame(self.frame);
             let (width, height) = (frame.bounds.width, frame.bounds.height);
-            let image = frame.image?;
+            let image = frame.image.as_ref()?;
             if width <= 0 || height <= 0 {
                 return None;
             }
-            let canvas = g.images.get(image).canvas();
+            let image = g.images.get(image);
+            let canvas = image.canvas();
             let mut occupancy = Vec::with_capacity(width as usize * height as usize);
             for y in 0..i32::from(height) {
                 for x in 0..i32::from(width) {
@@ -940,30 +925,36 @@ mod tests {
             );
         });
         state::batch();
-        let captured = LoadedDrawable::capture(&context, Some(Rect::new(3, 4, 1, 1))).unwrap();
-        let image = state::with(|g| g.frame(captured.first_frame()).pixel_image());
+        let captured = LoadedDrawable::capture(&context, Some(Rect::new(3, 4, 1, 1)))
+            .unwrap_or_else(|| panic!("drawable fixture allocation"));
+        let before = state::with(|g| g.images.len());
+        let image = state::with(|g| g.frame(captured.first_frame()).pixel_image().downgrade());
         let actual = Rc::new(RefCell::new(None));
         let observed = actual.clone();
         state::callback(move || {
-            let pixel = state::with(|g| g.images.get(image).canvas().color_at(0, 0));
+            let image = image
+                .upgrade()
+                .unwrap_or_else(|| panic!("queued capture destination retired"));
+            let pixel = state::with(|g| g.images.get(&image).canvas().color_at(0, 0));
             *observed.borrow_mut() = Some(pixel);
         });
         drop(captured);
         drop(context);
         drop(owner);
         drop(display);
-        assert!(state::with(|g| g.images.contains(image)));
+        assert_eq!(state::with(|g| g.images.len()), before);
         assert_eq!(*actual.borrow(), None);
         state::reset_batch();
         state::flush_ex(true);
         assert_eq!(*actual.borrow(), Some(expected));
-        assert!(!state::with(|g| g.images.contains(image)));
+        assert_eq!(state::with(|g| g.images.len()), before - 1);
         state::uninit_headless();
     }
 
     #[test]
     fn frame_hotspot_and_bounds_preserve_signed_coordinates() {
-        let owner = LoadedDrawable::create(0, 7, 5, 1).unwrap();
+        let owner = LoadedDrawable::create(0, 7, 5, 1)
+            .unwrap_or_else(|| panic!("drawable fixture allocation"));
         let frame = owner.first_frame();
         assert_eq!(frame.set_hot_spot(HotSpot::new(-2, 3)), HotSpot::default());
         assert_eq!(frame.rect(), Some(Rect::new(2, -3, 7, 5)));
@@ -981,7 +972,8 @@ mod tests {
 
     #[test]
     fn frame_indexing_wraps_like_pixmap_c() {
-        let owner = LoadedDrawable::create(0, 1, 1, 3).unwrap();
+        let owner = LoadedDrawable::create(0, 1, 1, 3)
+            .unwrap_or_else(|| panic!("drawable fixture allocation"));
         let first = owner.first_frame();
         assert_eq!(first.count(), 3);
         assert_eq!(first.at(4).index(), 1);
@@ -997,7 +989,8 @@ mod tests {
 
     #[test]
     fn owner_release_keeps_leased_frames_until_the_last_lease_drops() {
-        let owner = LoadedDrawable::create(0, 4, 4, 2).unwrap();
+        let owner = LoadedDrawable::create(0, 4, 4, 2)
+            .unwrap_or_else(|| panic!("drawable fixture allocation"));
         let drawable = owner.drawable();
         let lease = owner.lease();
         let frame = lease.context_frame(1);

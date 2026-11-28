@@ -162,10 +162,7 @@ pub fn make_opaque(frame: FrameId) {
     canvas.write_indexes(&[1u8; 16], 4, 4);
     state::with(|g| {
         let image = g.images.insert(Image::new(canvas));
-        let previous = g.frame_mut(frame).image.replace(image);
-        if let Some(previous) = previous {
-            g.images.remove(previous);
-        }
+        g.frame_mut(frame).image = Some(image);
     });
 }
 
@@ -204,7 +201,8 @@ pub fn probe_frame(frame: FrameId) -> FrameProbe {
 /// The row `y` of an indexed frame's pixels, `width` entries long.
 pub fn frame_index_row(frame: FrameId, y: i32, width: i32) -> Vec<u8> {
     state::with(|g| {
-        let canvas = g.frame_image(frame).canvas();
+        let image = g.frame_image(frame);
+        let canvas = image.canvas();
         (0..width).map(|x| canvas.pixel(x, y) as u8).collect()
     })
 }

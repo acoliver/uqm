@@ -111,7 +111,8 @@ impl CapturedSurface {
         let result = Self::pixmap(0, 0, 1);
         state::with(|g| {
             let source = g.frame(frame).clone();
-            let canvas = g.frame_image(frame).canvas();
+            let image = g.frame_image(frame);
+            let canvas = image.canvas();
             let mut scaled = Canvas::new(
                 super::canvas::PixelFormat::Indexed,
                 i32::from(width),
@@ -131,6 +132,7 @@ impl CapturedSurface {
                 &mut extent,
                 &mut hot,
             );
+            drop(image);
             let image = g.images.insert(Image::new(scaled));
             let target = g.frame_mut(result.first_frame());
             target.kind = source.kind;

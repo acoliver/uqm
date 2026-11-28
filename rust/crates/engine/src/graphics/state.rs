@@ -19,7 +19,7 @@ use super::dcq::{DrawCommand, Queue, Screen};
 use super::drawable::{Drawables, FrameId, FrameKind};
 use super::font::{FontId, Fonts, Glyph};
 use super::geometry::{Color, DrawMode, Point, Rect};
-use super::image::{self, Image, ImageId};
+use super::image::{self, Image, ImageRef};
 use super::present::Presentation;
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -178,12 +178,6 @@ impl Graphics {
         self.pending.push(command);
     }
 
-    pub(crate) fn enqueue_all(&mut self, commands: Vec<DrawCommand>) {
-        for command in commands {
-            self.enqueue(command);
-        }
-    }
-
     pub(crate) fn screen(&mut self, screen: Screen) -> &mut Canvas {
         assert!(
             !self.screens.is_empty(),
@@ -216,13 +210,6 @@ pub(crate) fn with<R>(step: impl FnOnce(&mut Graphics) -> R) -> R {
         push(command);
     }
     result
-}
-
-/// Push commands released outside a step (lease drops).
-pub(crate) fn enqueue_all(commands: Vec<DrawCommand>) {
-    if !commands.is_empty() {
-        with(|g| g.enqueue_all(commands));
-    }
 }
 
 /// C: `TFB_DrawCommandQueue_Push`, flushing first when the queue is full.
@@ -523,7 +510,7 @@ fn compute_fps() {
 fn register_image(
     images: &Arena<Image>,
     bbox: &mut BoundingBox,
-    id: ImageId,
+    id: &ImageRef,
     x: i32,
     y: i32,
     scale: i32,
@@ -566,7 +553,7 @@ fn execute_drawing(g: &mut Graphics, command: DrawCommand) {
     } = g;
     match command {
         DrawCommand::SetMipmap { image, mipmap, hot } => {
-            image::set_mipmap(images, image, mipmap, hot);
+            image::set_mipmap(images, &image, &mipmap, hot);
         }
         DrawCommand::Line {
             points,
@@ -604,7 +591,7 @@ fn execute_drawing(g: &mut Graphics, command: DrawCommand) {
             rect,
             source,
         } => {
-            image::copy_screen_into(images, image, &screens[source.index()], rect);
+            image::copy_screen_into(images, &image, &screens[source.index()], rect);
         }
         DrawCommand::Copy { rect, source, dest } => {
             if dest == Screen::Main {
@@ -612,9 +599,6 @@ fn execute_drawing(g: &mut Graphics, command: DrawCommand) {
             }
             let (from, to) = pair(screens, source, dest);
             image::copy_rect(from, rect, to, rect.corner);
-        }
-        DrawCommand::DeleteImage(id) => {
-            images.remove(id);
         }
         DrawCommand::Image { .. }
         | DrawCommand::FilledImage { .. }
@@ -632,15 +616,15 @@ fn draw_glyph(
     images: &mut Arena<Image>,
     screens: &mut [Canvas],
     bbox: &mut BoundingBox,
-    (glyph, backing): (&Glyph, ImageId),
+    (glyph, backing): (Glyph, ImageRef),
     (x, y): (i32, i32),
     mode: DrawMode,
     dest: Screen,
 ) {
     image::draw_font_char(
         images,
-        glyph,
-        backing,
+        &glyph,
+        &backing,
         x,
         y,
         mode,
@@ -679,7 +663,7 @@ fn execute_image(g: &mut Graphics, command: DrawCommand) {
         } => {
             image::draw(
                 images,
-                id,
+                &id,
                 image::Placement {
                     x,
                     y,
@@ -691,7 +675,7 @@ fn execute_image(g: &mut Graphics, command: DrawCommand) {
                 &mut screens[dest.index()],
             );
             if dest == Screen::Main {
-                register_image(images, bbox, id, x, y, scale);
+                register_image(images, bbox, &id, x, y, scale);
             }
         }
         DrawCommand::FilledImage {
@@ -706,7 +690,7 @@ fn execute_image(g: &mut Graphics, command: DrawCommand) {
         } => {
             image::draw_filled(
                 images,
-                id,
+                &id,
                 image::Placement {
                     x,
                     y,
@@ -718,7 +702,7 @@ fn execute_image(g: &mut Graphics, command: DrawCommand) {
                 &mut screens[dest.index()],
             );
             if dest == Screen::Main {
-                register_image(images, bbox, id, x, y, scale);
+                register_image(images, bbox, &id, x, y, scale);
             }
         }
         DrawCommand::FontChar {
@@ -728,7 +712,7 @@ fn execute_image(g: &mut Graphics, command: DrawCommand) {
             y,
             mode,
             dest,
-        } => draw_glyph(images, screens, bbox, (&glyph, backing), (x, y), mode, dest),
+        } => draw_glyph(images, screens, bbox, (glyph, backing), (x, y), mode, dest),
         _ => unreachable!("not an image command"),
     }
 }
@@ -754,26 +738,66 @@ pub(crate) fn pixel_rect(rect: Rect) -> super::canvas::PixelRect {
     )
 }
 
-/// C: `TFB_PurgeDanglingGraphics`: drop queued drawing, releasing the images
-/// it was asked to delete.
+/// Discard visible and hidden work. Command-owned storage is released outside
+/// the state borrow because callbacks may hold contexts or drawable owners.
 pub fn purge() {
     loop {
         let commands: Vec<_> = with(|g| g.queue.drain().collect());
         if commands.is_empty() {
             break;
         }
-        for command in commands {
-            match command {
-                DrawCommand::DeleteImage(id) => drop(with(|g| g.images.remove(id))),
-                command => drop(command),
-            }
-        }
+        drop(commands);
     }
 }
 
 #[cfg(test)]
 mod thread_tests {
     use super::super::{context::LoadedContext, drawable::LoadedDrawable};
+
+    #[test]
+    fn command_owns_live_image_pixels_until_drain_or_hidden_purge() {
+        use super::*;
+        for discard in [false, true] {
+            init_headless(VideoMode::default());
+            let before = with(|g| g.images.len());
+            let image = with(|g| g.images.insert(Image::true_color(1, 1, false)));
+            let weak = image.downgrade();
+            batch();
+            with(|g| {
+                g.enqueue(DrawCommand::Image {
+                    image: image.clone(),
+                    x: 2,
+                    y: 3,
+                    colormap: None,
+                    mode: DrawMode::REPLACE,
+                    scale: 0,
+                    scale_mode: 1,
+                    dest: Screen::Main,
+                })
+            });
+            with(|g| {
+                g.images
+                    .get_mut(&image)
+                    .canvas_mut()
+                    .set_pixel(0, 0, 0x1f43_6300)
+            });
+            drop(image);
+            assert!(weak.upgrade().is_some());
+            if discard {
+                purge();
+            } else {
+                reset_batch();
+                flush_ex(true);
+            }
+            assert!(weak.upgrade().is_none());
+            assert_eq!(with(|g| g.images.len()), before);
+            assert_eq!(
+                draw_on_screen(Screen::Main, |canvas| canvas.pixel(2, 3)),
+                if discard { 0 } else { 0x1f43_6300 }
+            );
+            uninit_headless();
+        }
+    }
 
     #[test]
     fn purge_drops_callback_leases_without_holding_the_renderer_borrow() {
@@ -785,7 +809,8 @@ mod thread_tests {
         let owner = LoadedContext::create(c"purged callback");
         let context = owner.context();
         let lease = owner.lease();
-        let drawable = LoadedDrawable::create(0, 2, 2, 1).unwrap();
+        let drawable = LoadedDrawable::create(0, 2, 2, 1)
+            .unwrap_or_else(|| panic!("drawable fixture allocation"));
         lease.set_frame(drawable.lease().context_frame(0));
         batch();
         callback(move || drop(lease));

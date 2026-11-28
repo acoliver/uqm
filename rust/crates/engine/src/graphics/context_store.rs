@@ -249,18 +249,10 @@ impl Graphics {
             let font = self.font(font);
             (font.leading_width as i16, font.leading as i16)
         };
-        let (old, flags, effect, color) = {
+        let (flags, effect, color) = {
             let context = self.current_context();
-            (
-                context.font_backing,
-                context.backing_flags,
-                context.font_effect,
-                context.fg_color,
-            )
+            (context.backing_flags, context.font_effect, context.fg_color)
         };
-        if let Some(old) = old {
-            self.enqueue(DrawCommand::DeleteImage(old));
-        }
         let backing =
             self.images
                 .insert(Image::for_screen(i32::from(width), i32::from(height), true));
@@ -269,11 +261,12 @@ impl Graphics {
             let source = self
                 .frame(effect)
                 .image
+                .clone()
                 .unwrap_or_else(|| panic!("font effect frame has no image"));
-            image::draw_into(&mut self.images, backing, |images, target| {
+            image::draw_into(&mut self.images, &backing, |images, target| {
                 image::draw(
                     images,
-                    source,
+                    &source,
                     image::Placement::at(-i32::from(hot.x), -i32::from(hot.y)),
                     None,
                     DrawMode::REPLACE,
@@ -281,7 +274,7 @@ impl Graphics {
                 );
             });
         } else {
-            image::draw_into(&mut self.images, backing, |_, target| {
+            image::draw_into(&mut self.images, &backing, |_, target| {
                 image::draw_rect(
                     target,
                     Rect::new(0, 0, width, height),
@@ -328,6 +321,7 @@ impl Graphics {
         let image = self
             .frame(frame)
             .image
+            .clone()
             .unwrap_or_else(|| unreachable!("a RAM pixmap has an image"));
         self.enqueue(DrawCommand::CopyToImage {
             image,
@@ -365,9 +359,6 @@ impl Graphics {
             .remove(&context.0)
             .unwrap_or_else(|| unreachable!());
         self.contexts.order.retain(|&live| live != context);
-        if let Some(backing) = entry.font_backing {
-            self.enqueue(DrawCommand::DeleteImage(backing));
-        }
         self.release_held_frame(entry.held_target);
         self.release_held_font(entry.held_font);
         self.release_held_frame(entry.held_effect);
@@ -393,8 +384,7 @@ impl Graphics {
     }
 
     pub(super) fn release_held_frame(&mut self, frame: FrameId) {
-        let released = self.release_frame(frame);
-        self.enqueue_all(released);
+        self.release_frame(frame);
     }
 
     pub(super) fn release_held_font(&mut self, font: Option<FontId>) {

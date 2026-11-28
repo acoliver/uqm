@@ -10,7 +10,7 @@ use super::dcq::{DrawCommand, Screen};
 use super::drawable::{ContextFrame, DrawableId, FrameId, FrameKind};
 use super::font::{FontId, FontLease};
 use super::geometry::{Color, DrawMode, Extent, Line, Point, Rect, TextAlign};
-use super::image::{self, Image, ImageId};
+use super::image::{self, Image, ImageRef};
 use super::state::{self, Graphics, STATUS_ACTIVE, STATUS_CONTEXT, STATUS_FRAME};
 use std::ffi::CStr;
 use std::num::NonZeroU64;
@@ -36,7 +36,7 @@ pub struct Context {
     pub(crate) font: Option<FontId>,
     pub(crate) clip: Rect,
     font_effect: FrameId,
-    pub(crate) font_backing: Option<ImageId>,
+    pub(crate) font_backing: Option<ImageRef>,
     backing_flags: u16,
     #[cfg(feature = "debug-process")]
     name: &'static CStr,

@@ -1,7 +1,7 @@
 //! Fixed-point collision walker, ported from intersec.c (GPL-2.0-or-later).
 use super::drawable::FrameId;
 use super::geometry::{Extent, HotSpot, Point, Rect};
-use super::image::ImageId;
+use super::image::ImageRef;
 use super::state;
 
 /// A stamp: a frame at an origin (C: `STAMP`).
@@ -20,11 +20,11 @@ pub struct IntersectControl {
 }
 
 /// What the sweep reads of a stamp's frame.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 struct Shape {
     hot_spot: HotSpot,
     bounds: Extent,
-    image: Option<ImageId>,
+    image: Option<ImageRef>,
 }
 
 const TIME_SHIFT: u32 = 8;
@@ -32,7 +32,7 @@ const TIME_SCALE: i16 = 1 << TIME_SHIFT;
 const MAX_TIME_VALUE: u16 = TIME_SCALE as u16 + 1;
 
 type ImageIntersect<'a> =
-    dyn FnMut(Option<ImageId>, Point, Option<ImageId>, Point, &Rect) -> bool + 'a;
+    dyn FnMut(Option<&ImageRef>, Point, Option<&ImageRef>, Point, &Rect) -> bool + 'a;
 
 // SIZE and COUNT in the C algorithm are signed/unsigned 16-bit. Wrapping
 // operations preserve assignment narrowing, including the fast-forward COUNT.
@@ -196,9 +196,9 @@ fn frame_intersect(
             let mut overlap = Rect::default();
             if super::bbox::box_intersect(box0, box1, &mut overlap) != 0
                 && images_intersect(
-                    frame0.image,
+                    frame0.image.as_ref(),
                     box0.corner,
-                    frame1.image,
+                    frame1.image.as_ref(),
                     box1.corner,
                     &overlap,
                 )
@@ -239,7 +239,7 @@ pub fn drawables_intersect(
                 Shape {
                     hot_spot: frame.hot_spot,
                     bounds: frame.bounds,
-                    image: frame.image,
+                    image: frame.image.clone(),
                 }
             })
         };
@@ -255,10 +255,14 @@ pub fn drawables_intersect(
             max_time,
             active,
             &mut |a, ao, b, bo, area| {
-                let image = |id: Option<ImageId>| {
-                    id.unwrap_or_else(|| panic!("collision frame without an image"))
-                };
-                super::image::intersect(&g.images, image(a), ao, image(b), bo, *area)
+                super::image::intersect(
+                    &g.images,
+                    a.unwrap_or_else(|| panic!("collision frame without an image")),
+                    ao,
+                    b.unwrap_or_else(|| panic!("collision frame without an image")),
+                    bo,
+                    *area,
+                )
             },
         )
     })
@@ -504,7 +508,7 @@ mod tests {
     }
 
     fn intersect(a: &mut Probe<'_>, b: &mut Probe<'_>, max: u16) -> u16 {
-        let shapes = (a.shape.copied(), b.shape.copied());
+        let shapes = (a.shape.cloned(), b.shape.cloned());
         sweep(
             &mut a.control,
             &mut b.control,
@@ -620,7 +624,7 @@ mod tests {
                 sweep(
                     &mut IntersectControl::default(),
                     &mut IntersectControl::default(),
-                    (shape, shape),
+                    (shape.clone(), shape),
                     max,
                     active,
                     &mut |_, _, _, _, _| panic!("early exit must not test pixels"),
