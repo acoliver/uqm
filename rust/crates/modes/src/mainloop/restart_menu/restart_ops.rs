@@ -33,7 +33,9 @@ pub trait RestartMenuOps {
         Injected::default()
     }
     fn get_current_activity(&mut self) -> u16;
-    fn acknowledge_signals(&mut self) -> u16 { self.get_current_activity() }
+    fn acknowledge_signals(&mut self) -> u16 {
+        self.get_current_activity()
+    }
     fn set_current_activity(&mut self, value: u16);
     fn get_last_activity(&mut self) -> u16;
     fn set_last_activity(&mut self, value: u16);

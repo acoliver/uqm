@@ -135,7 +135,9 @@ pub use storage::{StoryState, StoryWordKey};
 
 /// Campaign story storage has not yet been admitted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GameStateOwnerError { NotInitialized }
+pub enum GameStateOwnerError {
+    NotInitialized,
+}
 impl std::fmt::Display for GameStateOwnerError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("campaign story is not initialized")

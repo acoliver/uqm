@@ -5,7 +5,10 @@ use std::sync::{
 
 // Low word: mode/flags. Next word: unacknowledged signals. High word: signal epoch.
 #[derive(Clone, Debug)]
-pub struct ActivitySnapshot { value: u64, owner: Arc<AtomicU64> }
+pub struct ActivitySnapshot {
+    value: u64,
+    owner: Arc<AtomicU64>,
+}
 impl ActivitySnapshot {
     pub fn activity(&self) -> u16 {
         self.value as u16
@@ -22,7 +25,10 @@ impl ActivityState {
         }
     }
     pub fn snapshot(&self) -> ActivitySnapshot {
-        ActivitySnapshot { value: self.value.load(Ordering::Relaxed), owner: self.value.clone() }
+        ActivitySnapshot {
+            value: self.value.load(Ordering::Relaxed),
+            owner: self.value.clone(),
+        }
     }
     pub fn activity(&self) -> u16 {
         self.snapshot().activity()
@@ -38,7 +44,10 @@ impl ActivityState {
     /// Consume only a request observed at this epoch. A later raise, including
     /// the same flag, remains pending and cannot be erased by a mode replacement.
     pub fn acknowledge(&mut self, seen: ActivitySnapshot, flags: u16) {
-        assert!(Arc::ptr_eq(&self.value, &seen.owner), "foreign campaign signal acknowledgement");
+        assert!(
+            Arc::ptr_eq(&self.value, &seen.owner),
+            "foreign campaign signal acknowledgement"
+        );
         self.value
             .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
                 let pending = if current >> 32 == seen.value >> 32 {
@@ -88,6 +97,13 @@ impl ActivityControl {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[should_panic(expected = "foreign campaign signal acknowledgement")]
+    fn acknowledgement_cannot_consume_another_campaigns_request() {
+        let first = ActivityState::new(4);
+        let mut second = ActivityState::new(4);
+        second.acknowledge(first.snapshot(), 0x4000);
+    }
     #[test]
     fn intervening_stop_survives_mode_commit_and_stale_acknowledgement() {
         let mut state = ActivityState::new(4);

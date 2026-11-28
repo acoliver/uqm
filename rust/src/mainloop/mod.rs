@@ -36,10 +36,6 @@ pub mod startup;
 pub mod types;
 
 pub use types::{activity_flags, ActivityKind, ActivityValue, CBoolean};
-pub use uqm_engine::world::campaign::{
-    check_break, evaluate, post_encounter_clear, pre_dispatch_mutate, resolve_load_activity,
-    should_continue, should_zero_velocity, ActivityDecision, BreakAction, GameStateInfo,
-};
 
 /// Errors that can occur in the main loop FFI bridge.
 ///

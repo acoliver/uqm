@@ -94,3 +94,47 @@ impl From<StoryWordKey> for StoryKey {
         Self::new(key.start, key.start + 7)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn bytes_including_padding_survive_independent_packing() {
+        let mut seed = 0x1234_abcd_u32;
+        for _ in 0..32 {
+            let mut bytes = [0; NUM_GAME_STATE_BYTES];
+            for byte in &mut bytes {
+                seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                *byte = (seed >> 24) as u8;
+            }
+            let mut story = StoryState::from_bytes(&bytes);
+            assert_eq!(story.packed(), bytes);
+            let key = crate::StoryKey::MELNORME0_GRPOFFS0.word();
+            story.set_word(key, 0x7856_3412);
+            let mut expected = bytes;
+            super::super::set_state_32_raw(
+                &mut expected,
+                crate::StoryKey::MELNORME0_GRPOFFS0.start(),
+                0x7856_3412,
+            );
+            assert_eq!(story.word(key), 0x7856_3412);
+            assert_eq!(story.packed(), expected);
+            assert_eq!(story.packed()[154] & 0xc0, bytes[154] & 0xc0);
+        }
+    }
+    #[test]
+    fn byte_and_word_keys_reject_ranges_outside_the_story() {
+        assert_eq!(
+            NUM_GAME_STATE_BITS,
+            crate::StoryKey::SAMATRA_GRPOFFS3.end() + 1
+        );
+        assert!(std::panic::catch_unwind(|| StoryKey::new(8, 7)).is_err());
+        assert!(std::panic::catch_unwind(|| StoryKey::new(0, 8)).is_err());
+        assert!(std::panic::catch_unwind(|| StoryKey::new(
+            NUM_GAME_STATE_BITS,
+            NUM_GAME_STATE_BITS
+        ))
+        .is_err());
+        assert!(std::panic::catch_unwind(|| StoryWordKey::new(usize::MAX)).is_err());
+    }
+}
