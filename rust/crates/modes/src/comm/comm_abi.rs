@@ -5,7 +5,6 @@ use super::locdata::CRect;
 use super::sis_graphics::suffix;
 use super::sis_graphics::Text;
 use super::Comm;
-use std::ffi::CString;
 use uqm_engine::graphics::{context::ContextLease, font::FontLease};
 use uqm_engine::sound::trackplayer::{SubtitleIdentity, SubtitleSnapshot};
 
@@ -69,15 +68,9 @@ fn layout_subtitle(comm: &Comm, cache: &ContextLease, font: &FontLease, text: &m
             text.text.to_bytes(),
             text.char_count as usize,
         );
-        let line = CString::from(
-            line.iter()
-                .copied()
-                .map_while(std::num::NonZeroU8::new)
-                .collect::<Vec<_>>(),
-        );
         cache.draw_traced_text(
             font,
-            &line,
+            line,
             text.baseline,
             uqm_engine::graphics::geometry::TextAlign::from_c(text.align),
             comm.data.definition.alien_text_fcolor,

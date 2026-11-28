@@ -61,7 +61,7 @@ fn check_scene(
             .unwrap_or_else(|| panic!("scene {report} typography"));
         let measured = typography
             .font()
-            .measure(c"A", Point { x: 0, y: 0 }, TextAlign::Left, 1);
+            .measure(b"A", Point { x: 0, y: 0 }, TextAlign::Left, 1);
         assert!(measured.visible);
         assert_eq!(measured.rect.extent.width, 1);
         assert_eq!(typography.effect().frame_rect(0).extent.width, 1);

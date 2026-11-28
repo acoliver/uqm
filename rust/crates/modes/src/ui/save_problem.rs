@@ -42,8 +42,13 @@ pub fn render_save_problem(
                 },
             }
         } else {
-            font.measure(text, Point { x: 0, y: 0 }, TextAlign::Center, u16::MAX)
-                .rect
+            font.measure(
+                text.to_bytes(),
+                Point { x: 0, y: 0 },
+                TextAlign::Center,
+                u16::MAX,
+            )
+            .rect
         };
         let size = context.target().rect().extent;
         let x =
@@ -67,7 +72,13 @@ pub fn render_save_problem(
             );
             context.set_foreground(color(20));
             if !text.is_empty() {
-                context.draw_text(font, text, Point { x, y }, TextAlign::Center, color(20));
+                context.draw_text(
+                    font,
+                    text.to_bytes(),
+                    Point { x, y },
+                    TextAlign::Center,
+                    color(20),
+                );
             }
         });
         context.flush();
@@ -123,7 +134,7 @@ pub fn render_save_confirmation(
             y: (clip.extent.height >> 1) + 3,
         };
         let mut rect = font
-            .measure(text, baseline, TextAlign::Center, u16::MAX)
+            .measure(text.to_bytes(), baseline, TextAlign::Center, u16::MAX)
             .rect;
         rect.corner.x -= 4;
         rect.corner.y -= 4;
@@ -144,7 +155,13 @@ pub fn render_save_confirmation(
             |color, rect| context.fill_rectangle(color, rect),
         );
         context.set_foreground(color(20));
-        context.draw_text(font, text, baseline, TextAlign::Center, color(20));
+        context.draw_text(
+            font,
+            text.to_bytes(),
+            baseline,
+            TextAlign::Center,
+            color(20),
+        );
         saved
     })
 }

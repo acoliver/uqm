@@ -253,7 +253,13 @@ pub(crate) fn draw_battle_crew_amount(
         .unwrap_or_else(|_| unreachable!("crew text is NUL-terminated"));
     let (baseline, background) = crew_counter_layout(y_offs, pc_menu);
     context.fill_rectangle(rgb15(0x0a, 0x0a, 0x0a), background);
-    context.draw_text(font, string, baseline, TextAlign::Left, rgb15(0, 0, 0));
+    context.draw_text(
+        font,
+        string.to_bytes(),
+        baseline,
+        TextAlign::Left,
+        rgb15(0, 0, 0),
+    );
 }
 
 pub mod engine {
@@ -340,7 +346,7 @@ pub mod engine {
                 });
                 context.draw_text(
                     &font,
-                    captain_name(&cx.world.data.flagship.commander_name),
+                    captain_name(&cx.world.data.flagship.commander_name).to_bytes(),
                     Point {
                         x: 32,
                         y: cy.wrapping_add(6),

@@ -137,7 +137,7 @@ pub(crate) mod live {
                 let c = take_character(&mut next);
                 self.context.draw_text_bounded(
                     &self.font,
-                    t.string,
+                    t.string.to_bytes(),
                     uqm_engine::graphics::geometry::Point {
                         x: t.baseline.x,
                         y: t.baseline.y,

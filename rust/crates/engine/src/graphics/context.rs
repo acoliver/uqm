@@ -588,7 +588,7 @@ impl ContextLease {
     pub fn draw_text(
         &self,
         font: &FontLease,
-        string: &CStr,
+        string: &[u8],
         baseline: Point,
         align: TextAlign,
         color: Color,
@@ -599,7 +599,7 @@ impl ContextLease {
     pub fn draw_text_bounded(
         &self,
         font: &FontLease,
-        string: &CStr,
+        string: &[u8],
         baseline: Point,
         align: TextAlign,
         color: Color,
@@ -613,7 +613,7 @@ impl ContextLease {
             g.set_foreground(color);
             g.draw_text(super::font::Text {
                 baseline,
-                bytes: string.to_bytes(),
+                bytes: string,
                 align,
                 char_count: characters,
             });
@@ -623,7 +623,7 @@ impl ContextLease {
     pub fn draw_traced_text(
         &self,
         font: &FontLease,
-        string: &CStr,
+        string: &[u8],
         baseline: Point,
         align: TextAlign,
         color: Color,
@@ -635,7 +635,7 @@ impl ContextLease {
             g.release_held_font(previous);
             g.set_context_font(Some(font.font()));
             g.draw_traced_text(
-                super::font::Text::new(baseline, string.to_bytes(), align),
+                super::font::Text::new(baseline, string, align),
                 color,
                 trace,
             );
@@ -645,7 +645,7 @@ impl ContextLease {
     pub fn draw_text_alpha(
         &self,
         font: &FontLease,
-        string: &CStr,
+        string: &[u8],
         baseline: Point,
         align: TextAlign,
         color: Color,

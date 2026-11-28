@@ -366,7 +366,13 @@ pub(crate) mod engine {
             y: 10,
         };
         let mut line = |text: &std::ffi::CStr| {
-            context.draw_text(&font, text, baseline, TextAlign::Center, rgb15(0, 0, 20));
+            context.draw_text(
+                &font,
+                text.to_bytes(),
+                baseline,
+                TextAlign::Center,
+                rgb15(0, 0, 20),
+            );
             baseline.y += 12;
         };
         if let Some(cluster) = cluster {

@@ -40,7 +40,7 @@ fn draw_confirmation(context: &ContextLease, font: &FontLease, kernel: &Kernel, 
                 );
                 context.draw_text(
                     font,
-                    kernel.game_text(QUITMENU_STRING_BASE),
+                    kernel.game_text(QUITMENU_STRING_BASE).to_bytes(),
                     Point {
                         x: rect.corner.x + (rect.extent.width >> 1),
                         y: rect.corner.y + 8,
@@ -58,7 +58,7 @@ fn draw_confirmation(context: &ContextLease, font: &FontLease, kernel: &Kernel, 
                 ] {
                     context.draw_text(
                         font,
-                        kernel.game_text(QUITMENU_STRING_BASE + index),
+                        kernel.game_text(QUITMENU_STRING_BASE + index).to_bytes(),
                         Point {
                             x,
                             y: rect.corner.y + 18,
@@ -198,7 +198,7 @@ fn draw_popup(context: &ContextLease, font: &FontLease, lines: &[CString]) -> Re
                 for (i, line) in lines.iter().enumerate() {
                     context.draw_text(
                         font,
-                        line,
+                        line.to_bytes(),
                         Point {
                             x: rect.corner.x + (rect.extent.width >> 1),
                             y: rect.corner.y + 16 + i as i16 * 8,

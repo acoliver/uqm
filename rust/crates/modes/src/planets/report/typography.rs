@@ -77,12 +77,12 @@ mod tests {
         assert!(second.snapshot().is_some());
         let font = retained.font();
         let effect = retained.effect();
-        let metrics = font.measure(c"A", Point { x: 0, y: 0 }, TextAlign::Left, 1);
+        let metrics = font.measure(b"A", Point { x: 0, y: 0 }, TextAlign::Left, 1);
         assert!(metrics.visible);
         assert_eq!(metrics.rect.extent.width, 1);
         drop(retained);
         assert!(
-            font.measure(c"A", Point { x: 0, y: 0 }, TextAlign::Left, 1)
+            font.measure(b"A", Point { x: 0, y: 0 }, TextAlign::Left, 1)
                 .visible
         );
         assert_eq!(effect.frame_rect(0).extent.width, 1);

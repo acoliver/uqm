@@ -5,7 +5,6 @@ use super::drawable::{ContextFrame, FrameId};
 use super::font::{FontId, FontLease};
 use super::geometry::{Color, Point, Rect, TextAlign};
 use super::state;
-use std::ffi::CStr;
 
 /// The selected context; panics when none is selected.
 fn current() -> ContextLease {
@@ -134,7 +133,7 @@ pub fn filled_stamp(frame: FrameId, origin: Point) {
     context.draw_filled_stamp(&ContextFrame::retain(frame), origin, context.foreground());
 }
 
-pub fn text(text: &CStr, baseline: Point, align: TextAlign, count: u16) {
+pub fn text(text: &[u8], baseline: Point, align: TextAlign, count: u16) {
     let context = current();
     context.draw_text_bounded(
         &selected_font().unwrap_or_else(|| panic!("selected menu context has no font")),

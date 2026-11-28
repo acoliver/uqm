@@ -117,7 +117,7 @@ fn real_report_presents_before_nested_input_and_restores_retained_background() {
         let typography = reports.snapshot().unwrap();
         let point = typography
             .font()
-            .measure(c"A", Point { x: 0, y: 2 }, TextAlign::Left, 1)
+            .measure(b"A", Point { x: 0, y: 2 }, TextAlign::Left, 1)
             .rect
             .corner;
         let background = Color {

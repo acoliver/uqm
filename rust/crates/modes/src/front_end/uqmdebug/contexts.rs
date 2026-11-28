@@ -117,7 +117,7 @@ fn draw_context(
         let name = source.diagnostic_name();
         context.draw_text_alpha(
             font,
-            &name,
+            name.to_bytes(),
             Point {
                 x: ((i32::from(p1.x) + i32::from(p2.x) + 1) / 2) as i16,
                 y: (i32::from(p1.y) + 8) as i16,

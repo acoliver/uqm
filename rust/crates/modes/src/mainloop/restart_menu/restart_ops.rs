@@ -315,7 +315,7 @@ impl RestartMenuOps for Operations<'_, '_, '_> {
                     .font
                     .as_ref()
                     .unwrap_or_else(|| panic!("restart tiny font")),
-                &version,
+                version.to_bytes(),
                 Point {
                     x: (width - 3) as i16,
                     y: (height - 2) as i16,

@@ -228,7 +228,7 @@ impl DialogResources {
             self.context.with_font_effect(None, || {
                 self.context.draw_text(
                     &self.button_font,
-                    &self.labels[label],
+                    self.labels[label].to_bytes(),
                     Point { x: 160, y },
                     TextAlign::Center,
                     Self::color(focused),
@@ -252,7 +252,7 @@ impl DialogResources {
             self.context.with_font_effect(None, || {
                 self.context.draw_text(
                     &self.player_font,
-                    &self.labels[5],
+                    self.labels[5].to_bytes(),
                     Point { x, y },
                     TextAlign::Left,
                     color,
@@ -284,11 +284,10 @@ impl DialogResources {
                         },
                     },
                 );
-                let value = CString::new(values.delay.to_string())
-                    .unwrap_or_else(|error| panic!("delay text: {error}"));
+                let value = values.delay.to_string();
                 self.context.draw_text(
                     &self.player_font,
-                    &value,
+                    value.as_bytes(),
                     Point { x: x + 7 * tick, y },
                     TextAlign::Center,
                     color,
@@ -304,7 +303,7 @@ impl DialogResources {
                 self.context.draw_batch(|| {
                     self.context.draw_text(
                         &self.player_font,
-                        label,
+                        label.to_bytes(),
                         Point { x, y },
                         TextAlign::Left,
                         color,
@@ -314,7 +313,7 @@ impl DialogResources {
                     } else {
                         self.context.draw_text(
                             &self.player_font,
-                            value.text(),
+                            value.text().to_bytes(),
                             Point { x: 160, y },
                             TextAlign::Center,
                             color,
@@ -334,7 +333,7 @@ impl DialogResources {
             .chars()
             .count();
         let measured = self.player_font.measure_bounded::<TEXT_WIDTH>(
-            value.text(),
+            value.text().to_bytes(),
             baseline,
             TextAlign::Left,
             count as u16,
@@ -368,7 +367,7 @@ impl DialogResources {
         self.context.fill_rectangle(MENU_CURSOR_COLOR, rect);
         self.context.draw_text_bounded(
             &self.player_font,
-            value.text(),
+            value.text().to_bytes(),
             baseline,
             TextAlign::Left,
             MENU_TEXT_COLOR,

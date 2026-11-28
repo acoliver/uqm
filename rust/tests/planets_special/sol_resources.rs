@@ -254,7 +254,7 @@ fn scenes(h: &mut Harness) {
         let font = typography.font();
         let effect = typography.effect();
         let measured = font.measure(
-            c"A",
+            b"A",
             uqm_engine::graphics::geometry::Point { x: 0, y: 0 },
             uqm_engine::graphics::geometry::TextAlign::Left,
             1,
@@ -276,7 +276,7 @@ fn scenes(h: &mut Harness) {
         drop(typography);
         assert!(
             font.measure(
-                c"A",
+                b"A",
                 uqm_engine::graphics::geometry::Point { x: 0, y: 0 },
                 uqm_engine::graphics::geometry::TextAlign::Left,
                 1

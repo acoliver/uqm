@@ -30,9 +30,7 @@ impl MenuAssets {
     }
 }
 pub(super) fn text(buffer: &str, baseline: Point, align: TextAlign) {
-    let text = std::ffi::CStr::from_bytes_until_nul(buffer.as_bytes())
-        .unwrap_or_else(|e| panic!("menu text is not terminated: {e}"));
-    uqm_engine::graphics::menu::text(text, baseline, align, u16::MAX);
+    uqm_engine::graphics::menu::text(buffer.as_bytes(), baseline, align, u16::MAX);
 }
 pub(super) fn draw_piece(
     kernel: &Kernel,

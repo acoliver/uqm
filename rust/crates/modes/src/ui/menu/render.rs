@@ -1,7 +1,6 @@
 //! Campaign menus rendered from retained display and text owners.
 use super::*;
 use crate::starbase::ids;
-use std::ffi::CString;
 use uqm_engine::graphics::{
     context::ContextLease, drawable::ContextFrame, font::FontLease, geometry::Color,
     geometry::Extent, geometry::Point, geometry::Rect, geometry::TextAlign,
@@ -83,8 +82,6 @@ fn draw_pc_menu(
                 255
             };
             label.truncate(limit);
-            let label =
-                CString::new(label).unwrap_or_else(|error| panic!("invalid menu label: {error}"));
             color = if highlight && selected_item == item {
                 rect.corner.y = baseline.y - ITEM_HEIGHT + 2;
                 rect.extent.height = ITEM_HEIGHT - 1;
@@ -124,14 +121,13 @@ fn draw_cost(kernel: &Kernel, world: &World, context: &ContextLease, begin: u8, 
     } else {
         world.data.game.fuel_cost
     };
-    let text = CString::new(value.to_string())
-        .unwrap_or_else(|error| panic!("invalid menu cost: {error}"));
+    let text = value.to_string();
     let font = kernel
         .tiny_font_lease()
         .unwrap_or_else(|| panic!("3DO menu requires its font"));
     context.draw_text(
         &font,
-        &text,
+        text.as_bytes(),
         Point {
             x: origin.x + 54,
             y: origin.y + 51,

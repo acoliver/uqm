@@ -111,7 +111,7 @@ impl SetupResources {
     fn text(&self, text: &CStr, x: i16, y: i16, color: Color, centered: bool) {
         self.context.draw_text(
             &self.font,
-            text,
+            text.to_bytes(),
             Point { x, y },
             if centered {
                 TextAlign::Center
@@ -277,7 +277,7 @@ impl SetupResources {
             return;
         }
         let measured = self.font.measure_bounded::<50>(
-            &entry.text,
+            entry.text.to_bytes(),
             Point { x: 90, y },
             TextAlign::Left,
             u16::MAX,

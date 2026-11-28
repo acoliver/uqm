@@ -202,11 +202,10 @@ pub(super) fn worth(
         .menu_font
         .as_ref()
         .unwrap_or_else(|| panic!("menu font not admitted"));
-    let value = CString::new(state.melee_setup.fleet_value[side as usize].to_string())
-        .unwrap_or_else(|_| panic!("a decimal number has no NUL byte"));
+    let value = state.melee_setup.fleet_value[side as usize].to_string();
     context.draw_text(
         font,
-        &value,
+        value.as_bytes(),
         Point {
             x: r.corner.x + r.extent.width,
             y: r.corner.y + r.extent.height - 3,
@@ -249,7 +248,7 @@ pub(super) fn name(
         if highlight & 1 == 0 {
             context.draw_text(
                 font,
-                value,
+                value.to_bytes(),
                 baseline,
                 TextAlign::Left,
                 if highlight & 2 == 0 {
@@ -260,7 +259,7 @@ pub(super) fn name(
             );
         } else {
             let measured = font.measure(
-                value,
+                value.to_bytes(),
                 baseline,
                 TextAlign::Left,
                 value.to_bytes().len() as u16,
@@ -287,7 +286,13 @@ pub(super) fn name(
             bounds.corner.y += 1;
             bounds.extent.height -= 2;
             context.fill_rectangle(rgb(31, 31, 31), bounds);
-            context.draw_text(font, value, baseline, TextAlign::Left, rgb(0, 0, 0));
+            context.draw_text(
+                font,
+                value.to_bytes(),
+                baseline,
+                TextAlign::Left,
+                rgb(0, 0, 0),
+            );
         }
         1
     })
@@ -319,7 +324,7 @@ pub(super) fn status(
             .unwrap_or_else(|| panic!("menu font not admitted"));
         context.set_font(font);
         let mut baseline = Point { x: 1, y: 0 };
-        let leading = font.measure(c"", baseline, TextAlign::Left, 0).leading;
+        let leading = font.measure(b"", baseline, TextAlign::Left, 0).leading;
         context.draw_batch(|| {
             context.with_clip(r, || {
                 let mut remaining = message;
@@ -331,13 +336,18 @@ pub(super) fn status(
                         r.extent.width - 1,
                         u16::MAX,
                         |count| {
-                            let bounds = font.measure(remaining, baseline, TextAlign::Left, count);
+                            let bounds = font.measure(
+                                remaining.to_bytes(),
+                                baseline,
+                                TextAlign::Left,
+                                count,
+                            );
                             (bounds.rect.extent.width, bounds.characters)
                         },
                     );
                     context.draw_text_bounded(
                         font,
-                        remaining,
+                        remaining.to_bytes(),
                         baseline,
                         TextAlign::Left,
                         rgb(0, 20, 0),
@@ -391,7 +401,7 @@ pub(super) fn connection_box(state: &MeleeSession, kernel: &uqm_engine::Kernel, 
             for (message, y) in [(first, rect.corner.y + 10), (second, rect.corner.y + 26)] {
                 context.draw_text(
                     &font,
-                    message,
+                    message.to_bytes(),
                     Point {
                         x: size.width >> 1,
                         y,
@@ -563,7 +573,7 @@ pub fn draw_ship_strings(cx: &mut uqm_engine::battle::Cx<'_>, state: &MeleeSessi
                     for (index, y) in [(base, 32), (base + 1, 32 + TINY_TEXT_HEIGHT as i16)] {
                         context.draw_text(
                             font,
-                            cx.kernel.game_text(index),
+                            cx.kernel.game_text(index).to_bytes(),
                             Point {
                                 x: STATUS_WIDTH as i16 >> 1,
                                 y,

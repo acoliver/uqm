@@ -40,7 +40,7 @@ fn retained_campaign_panels_clear_only_their_boxes_and_restore_selection_and_cli
         let font = uqm_engine::graphics::font::LoadedFont::load(&catalog, c"fixture.tiny").unwrap();
         let glyph = font
             .lease()
-            .measure(c"A", Point { x: 27, y: 6 }, TextAlign::Center, u16::MAX)
+            .measure(b"A", Point { x: 27, y: 6 }, TextAlign::Center, u16::MAX)
             .rect;
         drop(content);
         let context_owner = LoadedContext::create(c"campaign title");

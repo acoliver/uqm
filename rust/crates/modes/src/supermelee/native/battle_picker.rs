@@ -372,7 +372,7 @@ pub mod live {
                 .unwrap_or_else(|error| panic!("fleet worth: {error}"));
             context.draw_text(
                 &font,
-                &text,
+                text.to_bytes(),
                 uqm_engine::graphics::geometry::Point { x, y: 7 },
                 TextAlign::Right,
                 rgb(19, 0, 0),
@@ -451,7 +451,7 @@ pub mod live {
                 context.fill_rectangle(rgb(0, 1, 15), rect);
                 context.draw_text(
                     &font,
-                    setup.teams[side_i as usize].c_name(),
+                    setup.teams[side_i as usize].c_name().to_bytes(),
                     baseline,
                     TextAlign::Center,
                     rgb(10, 10, 31),
@@ -460,7 +460,7 @@ pub mod live {
                     .unwrap_or_else(|error| panic!("fleet value: {error}"));
                 context.draw_text(
                     &font,
-                    &text,
+                    text.to_bytes(),
                     uqm_engine::graphics::geometry::Point { x: 4, y: 7 },
                     TextAlign::Left,
                     rgb(4, 5, 31),

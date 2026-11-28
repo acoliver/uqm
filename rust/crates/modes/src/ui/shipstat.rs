@@ -74,7 +74,7 @@ pub fn draw_ship_name_text(
         ] {
             context.draw_text_bounded(
                 font,
-                text,
+                text.to_bytes(),
                 Point {
                     x: STATUS_WIDTH >> 1,
                     y: baseline_y,
@@ -203,7 +203,7 @@ impl StatusGraphics {
                         context.with_text_state(|| {
                             context.draw_text_bounded(
                                 &self.tiny_font,
-                                caption,
+                                caption.to_bytes(),
                                 Point {
                                     x: STATUS_WIDTH >> 1,
                                     y: y + GAUGE_YOFFS + 3,

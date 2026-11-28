@@ -104,7 +104,7 @@ pub fn draw_status_message(kernel: &Kernel, world: &World, text: Option<&CStr>) 
                 context.clear();
                 context.draw_text(
                     &font,
-                    &text,
+                    text.to_bytes(),
                     Point {
                         x: STATUS_MESSAGE_WIDTH >> 1,
                         y: STATUS_MESSAGE_HEIGHT - 1,

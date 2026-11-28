@@ -31,7 +31,7 @@ fn draw_salvage_line(
         ),
     };
     let font = font.unwrap_or_else(|| panic!("salvage requires its retained text font"));
-    context.draw_text(&font, string, baseline, align, color);
+    context.draw_text(&font, string.to_bytes(), baseline, align, color);
 }
 
 fn draw_salvage_captions(kernel: &uqm_engine::Kernel, name: &[std::ffi::c_char; 80], rect: &Rect) {
@@ -76,10 +76,10 @@ fn draw_fade_text(
         y: rect.corner.y.wrapping_add(45),
     };
     let render = |color| {
-        context.draw_text(&font, str1, baseline, TextAlign::Center, color);
+        context.draw_text(&font, str1.to_bytes(), baseline, TextAlign::Center, color);
         context.draw_text(
             &font,
-            str2,
+            str2.to_bytes(),
             Point {
                 y: baseline.y.wrapping_add(11),
                 ..baseline

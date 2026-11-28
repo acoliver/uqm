@@ -116,7 +116,7 @@ impl<'a> Text<'a> {
             max_chars,
             |count| {
                 let measured = font.measure(
-                    self.text,
+                    self.text.to_bytes(),
                     self.baseline,
                     uqm_engine::graphics::geometry::TextAlign::from_c(self.align),
                     count,
@@ -131,7 +131,7 @@ impl<'a> Text<'a> {
     pub fn draw(&self, context: &ContextLease, font: &FontLease, color: Color) {
         context.draw_text_bounded(
             font,
-            self.text,
+            self.text.to_bytes(),
             self.baseline,
             uqm_engine::graphics::geometry::TextAlign::from_c(self.align),
             color,
@@ -599,7 +599,7 @@ mod tests {
                 let font = player_font(comm);
                 let baseline = Point { x: 10, y: 135 };
                 let mut text = Text::new(c"AAA AAA", baseline, 0, u16::MAX);
-                let width = font.measure(text.text, baseline, uqm_engine::graphics::geometry::TextAlign::Left, u16::MAX).rect.extent.width;
+                let width = font.measure(text.text.to_bytes(), baseline, uqm_engine::graphics::geometry::TextAlign::Left, u16::MAX).rect.extent.width;
                 let line = text.fit(&font, width, u16::MAX);
                 assert!(!line.end_of_line);
                 assert_eq!((line.characters, line.next), (3, 4));

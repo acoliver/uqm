@@ -68,7 +68,7 @@ fn draw_number(context: &ContextLease, font: &FontLease, crew: bool, value: u16)
     context.fill_rectangle(rgb15(0, 0, 0), rect);
     context.draw_text(
         font,
-        &number(value),
+        number(value).to_bytes(),
         Point {
             x: 32,
             y: rect.corner.y + rect.extent.height,
@@ -96,7 +96,7 @@ pub fn draw_captains_name(kernel: &Kernel, world: &World) {
         );
         context.draw_text(
             &font(kernel),
-            name(&world.data.flagship.commander_name),
+            name(&world.data.flagship.commander_name).to_bytes(),
             Point { x: 31, y: 16 },
             TextAlign::Center,
             rgb15(22, 11, 31),
@@ -146,7 +146,7 @@ pub fn draw_flagship_name(kernel: &Kernel, world: &World, width: i32, status: bo
             context.with_font_effect(gradient.as_ref(), || {
                 context.draw_text(
                     &font,
-                    &text,
+                    text.to_bytes(),
                     Point {
                         x: rect.corner.x + (rect.extent.width >> 1),
                         y: rect.corner.y + 7 - i16::from(status),
@@ -275,7 +275,9 @@ fn draw_pc_sis(kernel: &Kernel, context: &ContextLease) {
         context.with_font_effect(Some(&gradients.indexed_frame(effect)), || {
             context.draw_text(
                 &font,
-                kernel.game_text((ids::STATUS_STRING_BASE + index) as usize),
+                kernel
+                    .game_text((ids::STATUS_STRING_BASE + index) as usize)
+                    .to_bytes(),
                 baseline,
                 TextAlign::Center,
                 rgb15(0, 0, 0),
@@ -295,7 +297,9 @@ fn draw_pc_sis(kernel: &Kernel, context: &ContextLease) {
     context.with_font_effect(None, || {
         context.draw_text(
             &font,
-            kernel.game_text((ids::STATUS_STRING_BASE + 5) as usize),
+            kernel
+                .game_text((ids::STATUS_STRING_BASE + 5) as usize)
+                .to_bytes(),
             Point { x: 32, y: 9 },
             TextAlign::Center,
             rgb15(2, 4, 30),

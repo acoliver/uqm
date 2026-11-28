@@ -199,13 +199,15 @@ impl Display {
             mount.load_index("fixture.rmp");
             (
                 mount.content(),
-                LoadedFont::load(&mount.content(), c"fixture.font").unwrap(),
-                LoadedFont::load(&mount.content(), c"fixture.font").unwrap(),
+                LoadedFont::load(&mount.content(), c"fixture.font")
+                    .unwrap_or_else(|error| panic!("connection fixture font: {error}")),
+                LoadedFont::load(&mount.content(), c"fixture.font")
+                    .unwrap_or_else(|error| panic!("connection fixture font: {error}")),
             )
         };
         let context = uqm_engine::graphics::context::LoadedContext::create(c"connection fixture");
-        let screen =
-            uqm_engine::graphics::drawable::LoadedDrawable::create(8, 320, 240, 1).unwrap();
+        let screen = uqm_engine::graphics::drawable::LoadedDrawable::create(8, 320, 240, 1)
+            .unwrap_or_else(|| panic!("connection fixture screen allocation failed"));
         context.lease().set_frame(screen.lease().context_frame(0));
         Self {
             content,
@@ -220,8 +222,16 @@ impl Display {
     fn resources(&self) -> DialogResources {
         DialogResources {
             context: self.context.lease(),
-            player_font: self.player.as_ref().unwrap().lease(),
-            button_font: self.button.as_ref().unwrap().lease(),
+            player_font: self
+                .player
+                .as_ref()
+                .unwrap_or_else(|| panic!("fixture player font absent"))
+                .lease(),
+            button_font: self
+                .button
+                .as_ref()
+                .unwrap_or_else(|| panic!("fixture button font absent"))
+                .lease(),
             labels: std::array::from_fn(|_| c"A".to_owned()),
             width: 320,
             height: 240,
@@ -244,7 +254,7 @@ fn renderer_draws_box_focus_slider_and_edit_cursor_pixels_after_font_release() {
     let measured =
         resources
             .button_font
-            .measure(c"A", Point { x: 160, y: 83 }, TextAlign::Center, 1);
+            .measure(b"A", Point { x: 160, y: 83 }, TextAlign::Center, 1);
     assert!(measured.visible);
     assert_eq!(
         (
@@ -321,7 +331,7 @@ impl uqm_engine::input::InputRuntime for Driver {
                 .keys
                 .borrow_mut()
                 .pop_front()
-                .expect("input script exhausted");
+                .unwrap_or_else(|| panic!("input script exhausted"));
             self.input.clear_menu_state();
             let mut pulse = uqm_engine::input::frames::InputState::default();
             if key == usize::MAX {

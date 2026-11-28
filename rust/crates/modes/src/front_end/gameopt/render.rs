@@ -117,7 +117,7 @@ impl PickerDisplay {
                 origin.y += 12;
                 self.context.draw_text(
                     &self.star,
-                    &text(sis.element_amounts[i].to_string(), 39),
+                    text(sis.element_amounts[i].to_string(), 39).to_bytes(),
                     baseline,
                     TextAlign::Right,
                     color,
@@ -132,7 +132,7 @@ impl PickerDisplay {
                 .draw_stamp(&self.misc.wrapped_frame(68), origin);
             self.context.draw_text(
                 &self.star,
-                &text(sis.total_bio_mass.to_string(), 39),
+                text(sis.total_bio_mass.to_string(), 39).to_bytes(),
                 Point {
                     x: 50 + SUMMARY_X_OFFS,
                     y: 71,
@@ -231,7 +231,7 @@ impl PickerDisplay {
             self.context.select();
             self.context.draw_text(
                 &self.star,
-                &text(summary.sis.res_units.to_string(), 255),
+                text(summary.sis.res_units.to_string(), 255).to_bytes(),
                 Point { x, y: 102 },
                 TextAlign::Center,
                 rgb15(16, 0, 16),
@@ -239,10 +239,11 @@ impl PickerDisplay {
         }
         self.context.draw_text(
             &self.star,
-            &text(
+            text(
                 (u32::from(summary.mcredit_lo) | u32::from(summary.mcredit_hi) << 8).to_string(),
                 255,
-            ),
+            )
+            .to_bytes(),
             Point { x, y: 126 },
             TextAlign::Center,
             rgb15(16, 0, 16),
@@ -251,14 +252,14 @@ impl PickerDisplay {
         self.context.set_font(&self.tiny);
         self.context.draw_text(
             &self.tiny,
-            &location,
+            location.to_bytes(),
             Point { x: 6, y: 145 },
             TextAlign::Left,
             rgb15(27, 0, 27),
         );
         self.context.draw_text(
             &self.tiny,
-            &title,
+            title.to_bytes(),
             Point {
                 x: (sis_width(dimensions) - 57 - 4 + (55 >> 1)) as i16,
                 y: 145,
@@ -323,7 +324,7 @@ impl PickerDisplay {
                 self.context.draw_rectangle(color, rect);
                 self.context.draw_text(
                     &self.tiny,
-                    &text(format!("{current:02}"), 255),
+                    text(format!("{current:02}"), 255).to_bytes(),
                     Point {
                         x: rect.corner.x + 3,
                         y: rect.corner.y + 8,
@@ -345,7 +346,7 @@ impl PickerDisplay {
                 let label = selection_label(kernel, preview);
                 self.context.draw_text(
                     &self.tiny,
-                    &label,
+                    label.to_bytes(),
                     Point {
                         x: rect.corner.x + 3,
                         y: rect.corner.y + 8,

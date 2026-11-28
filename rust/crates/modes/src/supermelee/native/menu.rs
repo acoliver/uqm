@@ -21,7 +21,6 @@ pub mod live {
     const FADE_ALL_TO_COLOR: u32 = 253;
     const FADE_ALL_TO_BLACK: u32 = 252;
     use crate::supermelee::native::load_teams::live::*;
-    use std::ffi::CString;
     mod battle;
     pub(crate) mod changes;
     pub(crate) mod drawing;

@@ -33,7 +33,7 @@ pub fn draw_title(kernel: &Kernel, screen_width: i32, text: &CStr) {
             context.clear();
             context.draw_text(
                 &font,
-                text,
+                text.to_bytes(),
                 Point {
                     x: SIS_TITLE_WIDTH >> 1,
                     y: SIS_TITLE_HEIGHT - 2,

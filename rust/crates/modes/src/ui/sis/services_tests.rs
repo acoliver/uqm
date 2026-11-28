@@ -15,8 +15,12 @@ fn rgba(color: Color) -> (u8, u8, u8, u8) {
 }
 
 fn gradient(game: &mut Game) -> LoadedDrawable {
-    let drawable = LoadedDrawable::create(8, 1, 1, 6).unwrap();
-    let first = drawable.lease().frame(0).unwrap();
+    let drawable = LoadedDrawable::create(8, 1, 1, 6)
+        .unwrap_or_else(|| panic!("equipment fixture gradient allocation failed"));
+    let first = drawable
+        .lease()
+        .frame(0)
+        .unwrap_or_else(|| panic!("fixture gradient frame absent"));
     let owner = LoadedContext::create(c"equipment gradient fixture");
     let context = owner.lease();
     let first = ContextFrame::retain(first);
@@ -34,15 +38,21 @@ fn gradient(game: &mut Game) -> LoadedDrawable {
         );
     }
     context.flush();
-    game.kernel.font_grad_frame = drawable.lease().frame(0).unwrap();
+    game.kernel.font_grad_frame = drawable
+        .lease()
+        .frame(0)
+        .unwrap_or_else(|| panic!("fixture gradient frame absent"));
     drawable
 }
 
 fn check_equipment(game: &Game, context: &ContextLease, screen: &ContextFrame) {
-    let font = game.kernel.battle_font().unwrap();
+    let font = game
+        .kernel
+        .battle_font()
+        .unwrap_or_else(|| panic!("fixture battle font absent"));
     let point = font
         .measure(
-            c"A",
+            b"A",
             Point {
                 x: 40,
                 y: 227 - 3 * font.leading(),
@@ -215,7 +225,7 @@ fn conversation_headers_use_the_campaign_display_resources() {
             .tiny_font_lease()
             .unwrap()
             .measure(
-                c"A",
+                b"A",
                 Point {
                     x: SIS_TITLE_WIDTH >> 1,
                     y: SIS_TITLE_HEIGHT - 2,

@@ -145,7 +145,7 @@ fn change_selection(cx: &mut Cx<'_>, state: &mut PickerState, io: &mut Io<'_>) {
             // Preserve the legacy empty flagship captain strip without its dangling pointer.
             context.draw_text_bounded(
                 &state.font,
-                c"",
+                b"",
                 baseline,
                 uqm_engine::graphics::geometry::TextAlign::Center,
                 color(Rgba::rgb15(20, 10, 0)),
@@ -166,7 +166,7 @@ fn change_selection(cx: &mut Cx<'_>, state: &mut PickerState, io: &mut Io<'_>) {
                 let (text, count) = resources.label(u16::from(ship.captain));
                 context.draw_text_bounded(
                     &state.font,
-                    text,
+                    text.to_bytes(),
                     baseline,
                     uqm_engine::graphics::geometry::TextAlign::Center,
                     color(Rgba::rgb15(20, 10, 0)),
@@ -187,7 +187,7 @@ fn change_selection(cx: &mut Cx<'_>, state: &mut PickerState, io: &mut Io<'_>) {
             .unwrap_or_else(|_| panic!("a crew count has no NUL byte"));
         context.draw_text(
             &state.font,
-            &text,
+            text.to_bytes(),
             uqm_engine::graphics::geometry::Point {
                 x: crew_area.x + (crew_area.width >> 1),
                 y: name.y + name.height - 1,
@@ -444,7 +444,7 @@ pub(crate) fn draw_armada_pick_ship_in(
             .unwrap_or_else(|error| panic!("unterminated flagship name: {error}"));
         context.draw_text(
             &font,
-            ship_name,
+            ship_name.to_bytes(),
             Point {
                 x: pick.corner.x + (pick.extent.width >> 1),
                 y: pick.corner.y + pick.extent.height - 5,

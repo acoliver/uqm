@@ -66,10 +66,9 @@ impl CargoDisplay {
     }
 
     fn text(&self, x: i16, y: i16, align: TextAlign, value: impl ToString, color: Color) {
-        let text =
-            CString::new(value.to_string()).unwrap_or_else(|_| panic!("cargo text contains a NUL"));
+        let text = value.to_string();
         self.context
-            .draw_text(&self.tiny, &text, Point { x, y }, align, color);
+            .draw_text(&self.tiny, text.as_bytes(), Point { x, y }, align, color);
     }
 
     fn amount(&self, world: &World, element: u8, selected: bool) {
@@ -128,7 +127,7 @@ impl CargoDisplay {
         );
         self.context.draw_text(
             &self.heading,
-            &self.title,
+            self.title.to_bytes(),
             Point { x: 31, y: 27 },
             TextAlign::Center,
             SELECTED,
@@ -175,7 +174,7 @@ impl CargoDisplay {
         self.fill(4, 117, 56, 1, WORTH);
         self.context.draw_text(
             &self.tiny,
-            &self.capacity_label,
+            self.capacity_label.to_bytes(),
             Point { x: 5, y: 113 },
             uqm_engine::graphics::geometry::TextAlign::Left,
             WORTH,

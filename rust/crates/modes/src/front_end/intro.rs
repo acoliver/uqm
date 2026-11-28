@@ -268,15 +268,14 @@ mod tests {
     }
     #[test]
     fn line_parser_preserves_empty_rows_and_ignores_trailing_newline() {
-        let lines = text::owned_lines(b"first\n\nlast\n\0", 5);
-        let result: Vec<_> = lines.iter().map(|line| line.to_bytes()).collect();
+        let result: Vec<_> = text::lines(b"first\n\nlast\n\0", 5).collect();
         assert_eq!(result, vec![b"first".as_slice(), b"", b"last"]);
     }
     #[test]
     fn line_parser_honors_capacity_and_empty_input() {
-        let lines = text::owned_lines(b"a\nb\nc\0", 2);
+        let lines: Vec<_> = text::lines(b"a\nb\nc\0", 2).collect();
         assert_eq!(lines.len(), 2);
-        assert_eq!(lines[1].as_c_str(), c"b");
-        assert!(text::owned_lines(b"\0", 2).is_empty());
+        assert_eq!(lines[1], b"b");
+        assert!(text::lines(b"\0", 2).next().is_none());
     }
 }

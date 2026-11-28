@@ -44,7 +44,7 @@ fn draw_edit(
         x: 3,
         y: SIS_MESSAGE_HEIGHT - 2,
     };
-    let measurement = font.measure(text, baseline, TextAlign::Left, u16::MAX);
+    let measurement = font.measure(text.to_bytes(), baseline, TextAlign::Left, u16::MAX);
     if i32::from(measurement.rect.extent.width) + i32::from(baseline.x) + 2 >= i32::from(width) {
         return false;
     }
@@ -54,7 +54,7 @@ fn draw_edit(
     if extra >= 0 && (extra as usize) < count {
         context.draw_text_bounded(
             font,
-            text,
+            text.to_bytes(),
             baseline,
             TextAlign::Left,
             rgb15(27, 0, 27),
@@ -63,13 +63,17 @@ fn draw_edit(
         baseline.x = measurement.deltas[..extra as usize]
             .iter()
             .fold(baseline.x, |x, &delta| x.wrapping_add(i16::from(delta)));
-        let (prefix, _) =
+        let (_, suffix) =
             uqm_engine::strings::unicode::split_utf8_prefix(text.to_bytes(), extra as usize);
-        let suffix = CStr::from_bytes_with_nul(&text.to_bytes_with_nul()[prefix.len()..])
-            .unwrap_or_else(|error| panic!("invalid message suffix: {error}"));
         context.draw_text(font, suffix, baseline, TextAlign::Left, rgb15(18, 0, 18));
     } else {
-        context.draw_text(font, text, baseline, TextAlign::Left, rgb15(27, 0, 27));
+        context.draw_text(
+            font,
+            text.to_bytes(),
+            baseline,
+            TextAlign::Left,
+            rgb15(27, 0, 27),
+        );
     }
     true
 }
@@ -121,7 +125,7 @@ pub fn draw_message(
             };
             if cursor < 0 && extra < 0 {
                 context.clear();
-                context.draw_text(&font, text, baseline, TextAlign::Center, color);
+                context.draw_text(&font, text.to_bytes(), baseline, TextAlign::Center, color);
             } else {
                 if !draw_edit(&context, &font, text, clip, (cursor, extra, flags)) {
                     return false;
@@ -216,7 +220,7 @@ mod tests {
             .kernel
             .tiny_font_lease()
             .unwrap_or_else(|| panic!("campaign panel fixture requires its tiny font"));
-        let measurement = font.measure(c"AA", Point { x: 3, y: 6 }, TextAlign::Left, u16::MAX);
+        let measurement = font.measure(b"AA", Point { x: 3, y: 6 }, TextAlign::Left, u16::MAX);
         let glyph = measurement.rect.corner;
         assert_eq!(measurement.characters, 2);
         let second = i16::from(measurement.deltas[0]);

@@ -416,7 +416,7 @@ impl FontLease {
 
     pub fn measure(
         &self,
-        string: &CStr,
+        string: &[u8],
         baseline: Point,
         align: TextAlign,
         characters: u16,
@@ -427,7 +427,7 @@ impl FontLease {
     /// C: `TextRect` with an `N`-entry delta buffer.
     pub fn measure_bounded<const N: usize>(
         &self,
-        string: &CStr,
+        string: &[u8],
         baseline: Point,
         align: TextAlign,
         characters: u16,
@@ -444,7 +444,7 @@ impl FontLease {
         };
         let mut text = Text {
             baseline,
-            bytes: string.to_bytes(),
+            bytes: string,
             align,
             char_count: measured.characters,
         };
@@ -591,6 +591,50 @@ mod tests {
     }
 
     #[test]
+    fn borrowed_text_draws_without_a_terminator_and_preserves_legacy_code_points() {
+        use super::super::{context::LoadedContext, drawable::LoadedDrawable, geometry::Color};
+
+        state::init_headless(state::VideoMode::default());
+        let owner = LoadedContext::create(c"borrowed byte text");
+        let context = owner.lease();
+        let target = LoadedDrawable::create(0, 4, 3, 1).unwrap();
+        context.set_frame(target.lease().context_frame(0));
+        let loaded = LoadedFont::adopt(Font::build(vec![
+            (65, glyph_canvas(1, 1)),
+            (0xd800, glyph_canvas(1, 1)),
+            (0x1fffff, glyph_canvas(1, 1)),
+        ]));
+        let font = loaded.lease();
+        let baseline = Point::new(1, 2);
+        let color = Color::rgb(31, 67, 99);
+        for bytes in [
+            &b"A"[..],
+            &b"A\0A"[..],
+            &b"\xed\xa0\x80"[..],
+            &b"\xf7\xbf\xbf\xbf"[..],
+        ] {
+            let measured = font.measure(bytes, baseline, TextAlign::Left, u16::MAX);
+            assert_eq!(measured.characters, 1);
+            assert_eq!(measured.rect, Rect::new(1, 1, 1, 2));
+            context.clear();
+            context.draw_text(&font, bytes, baseline, TextAlign::Left, color);
+            assert_eq!(context.target().pixel(Point::new(1, 1)), color);
+            assert_eq!(
+                context.target().pixel(Point::new(3, 1)),
+                Color::rgb(0, 0, 0)
+            );
+        }
+        context.clear();
+        context.draw_text_bounded(&font, b"AA", baseline, TextAlign::Left, color, 1);
+        assert_eq!(context.target().pixel(Point::new(1, 1)), color);
+        assert_eq!(
+            context.target().pixel(Point::new(3, 1)),
+            Color::rgb(0, 0, 0)
+        );
+        state::uninit_headless();
+    }
+
+    #[test]
     fn queued_glyph_owns_its_pixels_until_drain_or_purge() {
         use super::super::context::LoadedContext;
         use super::super::dcq::Screen;
@@ -611,7 +655,7 @@ mod tests {
             state::batch();
             context.draw_text(
                 &font.lease(),
-                c"A",
+                b"A",
                 Point::new(2, 3),
                 TextAlign::Left,
                 color,

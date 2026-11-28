@@ -187,7 +187,7 @@ fn text_command(cx: &mut Cx<'_>, state: &mut PresentationState, opcode: &[u8], s
             {
                 render::text(
                     state,
-                    &bounded(line, 255),
+                    line,
                     Point {
                         x: x as i16,
                         y: y as i16,
@@ -198,10 +198,9 @@ fn text_command(cx: &mut Cx<'_>, state: &mut PresentationState, opcode: &[u8], s
             }
         }
         b"TFI" => {
-            state.lines = text::owned_lines(bounded(source, 511).to_bytes(), 15)
-                .into_iter()
+            state.lines = text::lines(&source[..source.len().min(511)], 15)
                 .map(|text| text::TextLine {
-                    text,
+                    text: text.to_vec(),
                     baseline: Point { x: 0, y: 0 },
                 })
                 .collect();

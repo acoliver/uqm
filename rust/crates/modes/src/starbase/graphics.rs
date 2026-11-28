@@ -1,7 +1,7 @@
 //! A retained graphics view supplied by the running campaign.
 
 use super::gfx::*;
-use std::{ffi::CString, rc::Rc};
+use std::rc::Rc;
 use uqm_engine::graphics::{
     context::ContextLease, drawable::ContextFrame, font::FontLease, menu as draw,
 };
@@ -203,10 +203,8 @@ impl Gfx for Graphics {
         );
     }
     fn draw_text(&self, t: &TextDraw) {
-        let text =
-            CString::new(t.text.as_str()).unwrap_or_else(|e| panic!("invalid menu text: {e}"));
         draw::text(
-            &text,
+            t.text.as_bytes(),
             point(t.baseline),
             match t.align {
                 Align::Left => uqm_engine::graphics::geometry::TextAlign::Left,

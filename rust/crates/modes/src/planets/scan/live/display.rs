@@ -35,7 +35,7 @@ fn pc_value(g: &Graphics, x: i16, y: i16, label: i32, value: String) {
     let measured = drawing::selected_font()
         .unwrap_or_else(|| panic!("scan label font is not selected"))
         .measure(
-            &string,
+            string.to_bytes(),
             uqm_engine::graphics::geometry::Point { x, y },
             uqm_engine::graphics::geometry::TextAlign::Left,
             u16::MAX,

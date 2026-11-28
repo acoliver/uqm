@@ -95,7 +95,7 @@ pub(super) fn draw_name_string(
         x: rect.corner.x + (rect.extent.width >> 1) - i16::from(captain),
         y: rect.corner.y + rect.extent.height - 1,
     };
-    let measured = font.measure(text, baseline, TextAlign::Center, u16::MAX);
+    let measured = font.measure(text.to_bytes(), baseline, TextAlign::Center, u16::MAX);
     if i32::from(measured.rect.extent.width) + 2 >= i32::from(rect.extent.width) {
         return false;
     }
@@ -121,7 +121,13 @@ pub(super) fn draw_name_string(
     caret.corner.y = rect.corner.y;
     caret.extent.height = rect.extent.height;
     context.fill_rectangle(BLACK_COLOR, caret);
-    context.draw_text(&font, text, baseline, TextAlign::Center, foreground);
+    context.draw_text(
+        &font,
+        text.to_bytes(),
+        baseline,
+        TextAlign::Center,
+        foreground,
+    );
     kernel.sis_highlight.post_update_flash_rect();
     true
 }
@@ -168,14 +174,15 @@ pub(super) fn draw_save_name_string(
         context.fill_rectangle(BLACK_COLOR, rect);
         context.draw_text(
             &font,
-            &label.text,
+            label.text.to_bytes(),
             baseline,
             TextAlign::Left,
             CAPTAIN_NAME_TEXT_COLOR,
         );
         return true;
     }
-    let measured = font.measure_bounded::<256>(&label.text, baseline, TextAlign::Left, u16::MAX);
+    let measured =
+        font.measure_bounded::<256>(label.text.to_bytes(), baseline, TextAlign::Left, u16::MAX);
     if i32::from(measured.rect.extent.width) + 2 >= i32::from(rect.extent.width) {
         return false;
     }
@@ -200,7 +207,7 @@ pub(super) fn draw_save_name_string(
     context.fill_rectangle(BLACK_COLOR, caret);
     context.draw_text(
         &font,
-        &label.text,
+        label.text.to_bytes(),
         baseline,
         TextAlign::Left,
         rgb15(0, 0, 20),

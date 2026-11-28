@@ -40,13 +40,15 @@ fn with_game_options(
                 game.kernel.space_context = Some(space.context());
                 game.kernel.radar_context = Some(space.context());
                 space.set_font(&uqm_engine::graphics::font::FontLease::retain(
-                    game.kernel.tiny_font.unwrap(),
+                    game.kernel
+                        .tiny_font
+                        .unwrap_or_else(|| panic!("fixture tiny font absent")),
                 ));
                 run(game, &space);
             },
             options,
         )
-        .unwrap();
+        .unwrap_or_else(|error| panic!("conversation fixture: {error}"));
     fixture.finish(game);
 }
 
@@ -102,7 +104,7 @@ fn two_loaded_conversations_keep_kernel_scope_and_release_assets_after_leases() 
             assert!(comm.comm_data().is_none());
             assert!(space.font_lease().unwrap().same_font(&original));
             // Both queued glyph storage and sprite pixels remain usable after logical owner release.
-            retained.space.draw_text(&player, c"A", Point { x: 20, y: 20 }, uqm_engine::graphics::geometry::TextAlign::Left, Color { r: 255, g: 255, b: 255, a: 255 });
+            retained.space.draw_text(&player, b"A", Point { x: 20, y: 20 }, uqm_engine::graphics::geometry::TextAlign::Left, Color { r: 255, g: 255, b: 255, a: 255 });
             retained.space.draw_stamp(&frame, Point { x: 30, y: 30 });
             retained.space.flush();
             assert_eq!(space.target().pixel(Point { x: 31, y: 31 }).b, 180);
@@ -148,7 +150,7 @@ fn failed_loads_drop_partial_owners_and_duplicate_admission_is_rejected() {
             comm.data.uninit_encounter_func = Some(|comm, _| {
                 ContextLease::require(comm.presentation.space_context).draw_text(
                     &comm.assets().player.lease(),
-                    c"A",
+                    b"A",
                     Point { x: 100, y: 100 },
                     uqm_engine::graphics::geometry::TextAlign::Left,
                     Color {

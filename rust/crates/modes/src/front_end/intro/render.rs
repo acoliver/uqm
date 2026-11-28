@@ -7,7 +7,7 @@ use uqm_engine::graphics::{
 
 pub(super) fn text(
     state: &PresentationState,
-    string: &CStr,
+    string: &[u8],
     baseline: Point,
     fore: Color,
     back: Color,

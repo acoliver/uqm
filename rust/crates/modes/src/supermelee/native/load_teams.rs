@@ -67,7 +67,7 @@ pub(crate) mod live {
         };
         context.draw_text(
             font,
-            team.c_name(),
+            team.c_name().to_bytes(),
             origin,
             uqm_engine::graphics::geometry::TextAlign::Left,
             color,
@@ -83,7 +83,7 @@ pub(crate) mod live {
         .unwrap_or_else(|_| panic!("a decimal number has no NUL byte"));
         context.draw_text(
             font,
-            &value,
+            value.to_bytes(),
             uqm_engine::graphics::geometry::Point {
                 x: origin.x + 7 * 35 - 1,
                 y: origin.y,

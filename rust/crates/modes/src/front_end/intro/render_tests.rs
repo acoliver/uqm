@@ -134,7 +134,7 @@ fn commands_draw_retained_frames_and_preserve_wait_call_skip_and_restore_order()
     state.text_effect = b'T';
     render::text(
         &state,
-        c"A",
+        b"A",
         Point { x: 20, y: 20 },
         crate::ui::rgb15(31, 31, 31),
         BLACK_COLOR,

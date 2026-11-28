@@ -61,7 +61,7 @@ fn column(
     for (row, text) in labels.into_iter().enumerate() {
         context.draw_text(
             font,
-            text,
+            text.to_bytes(),
             Point {
                 x,
                 y: top + leading * row as i16,
