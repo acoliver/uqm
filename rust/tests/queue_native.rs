@@ -126,3 +126,49 @@ fn queued_stamp_commits_source_pixels_after_its_frame_and_owner_drop() {
     assert_eq!(queue_sizes(), (0, 0));
     assert_eq!(screen_pixels(), expected);
 }
+
+#[test]
+fn ram_drawing_is_immediate_and_queued_drawing_reads_the_live_source_at_drain() {
+    use uqm_engine::graphics::context::LoadedContext;
+    use uqm_engine::graphics::dcq::Screen;
+    use uqm_engine::graphics::drawable::LoadedDrawable;
+    use uqm_engine::graphics::geometry::{Color, Point};
+    use uqm_engine::graphics::state::{draw_on_screen, flush_ex};
+
+    let _queue = DrawQueue::init();
+    let display = LoadedDrawable::display(0);
+    let screen_owner = LoadedContext::create(c"live queued source");
+    let screen = screen_owner.lease();
+    screen.set_frame(display.lease().context_frame(0));
+    let ram_owner = LoadedContext::create(c"immediate RAM target");
+    let ram = ram_owner.lease();
+    let target_owner = LoadedDrawable::create(0, 1, 1, 1).unwrap();
+    let target = target_owner.lease().context_frame(0);
+    ram.set_frame(target.clone());
+    let source_owner = LoadedDrawable::create(0, 1, 1, 1).unwrap();
+    let source = source_owner.lease().context_frame(0);
+    let first = Color::rgb(31, 67, 99);
+    let changed = Color::rgb(113, 151, 193);
+    source.write_colors(&[first], 1, 1);
+    let pending = screen.batch();
+    ram.draw_stamp(&source, Point::default());
+    screen.draw_stamp(&source, Point::default());
+    let mut actual = [Color::default()];
+    target.read_colors(&mut actual, 1, 1);
+    assert_eq!(actual, [first]);
+    assert_eq!(
+        draw_on_screen(Screen::Main, |canvas| canvas.color_at(0, 0)),
+        Color::rgb(0, 0, 0)
+    );
+    source.write_colors(&[changed], 1, 1);
+    drop(source);
+    drop(source_owner);
+    drop(pending);
+    flush_ex(true);
+    assert_eq!(
+        draw_on_screen(Screen::Main, |canvas| canvas.color_at(0, 0)),
+        changed
+    );
+    target.read_colors(&mut actual, 1, 1);
+    assert_eq!(actual, [first]);
+}

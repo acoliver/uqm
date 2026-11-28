@@ -922,6 +922,46 @@ mod tests {
     use super::*;
 
     #[test]
+    fn queued_capture_keeps_its_destination_until_the_ordered_copy_finishes() {
+        use super::super::dcq::Screen;
+        use std::{cell::RefCell, rc::Rc};
+
+        state::init_headless(state::VideoMode::default());
+        let display = LoadedDrawable::display(0);
+        let owner = super::super::context::LoadedContext::create(c"retained capture");
+        let context = owner.lease();
+        context.set_frame(display.lease().context_frame(0));
+        let expected = Color::rgb(31, 67, 99);
+        state::draw_on_screen(Screen::Main, |canvas| {
+            canvas.set_pixel(
+                3,
+                4,
+                canvas.map_rgba(expected.r, expected.g, expected.b, 255),
+            );
+        });
+        state::batch();
+        let captured = LoadedDrawable::capture(&context, Some(Rect::new(3, 4, 1, 1))).unwrap();
+        let image = state::with(|g| g.frame(captured.first_frame()).pixel_image());
+        let actual = Rc::new(RefCell::new(None));
+        let observed = actual.clone();
+        state::callback(move || {
+            let pixel = state::with(|g| g.images.get(image).canvas().color_at(0, 0));
+            *observed.borrow_mut() = Some(pixel);
+        });
+        drop(captured);
+        drop(context);
+        drop(owner);
+        drop(display);
+        assert!(state::with(|g| g.images.contains(image)));
+        assert_eq!(*actual.borrow(), None);
+        state::reset_batch();
+        state::flush_ex(true);
+        assert_eq!(*actual.borrow(), Some(expected));
+        assert!(!state::with(|g| g.images.contains(image)));
+        state::uninit_headless();
+    }
+
+    #[test]
     fn frame_hotspot_and_bounds_preserve_signed_coordinates() {
         let owner = LoadedDrawable::create(0, 7, 5, 1).unwrap();
         let frame = owner.first_frame();
