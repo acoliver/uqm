@@ -18,7 +18,7 @@ use super::templates::bounded_template_name;
 use crate::{io::Dir, resource::settings::Bindings};
 
 pub(super) const ALTERNATES: usize = 2;
-const MENU_NAMES: &[&str] = &[
+const MENU_NAMES: [&str; MENU_KEYS] = [
     "pause",
     "exit",
     "abort",
@@ -42,13 +42,15 @@ const MENU_NAMES: &[&str] = &[
     "editcancel",
     "search",
     "next",
+    "any",
 ];
-const FLIGHT_NAMES: &[&str] = &["up", "down", "left", "right", "weapon", "special", "escape"];
+const FLIGHT_NAMES: [&str; FLIGHT_KEYS] =
+    ["up", "down", "left", "right", "weapon", "special", "escape"];
 
 /// The longest gesture text a resource value holds.
 const GESTURE_TEXT_MAX: usize = 38;
 
-pub fn input_templates(input: &InputSession) -> [CString; 6] {
+pub fn input_templates(input: &InputSession) -> [CString; TEMPLATES] {
     input
         .driver
         .borrow()
@@ -70,7 +72,7 @@ pub(super) struct DriverState {
     pub(super) configured: Vec<Option<Gesture>>,
     pub(super) devices: super::devices::Devices,
     pub(super) menu: super::menu_binding::MenuBindings,
-    names: [String; 6],
+    names: [String; TEMPLATES],
     mouse_button_down: bool,
     character_mode: bool,
     applied_character_mode: bool,
@@ -112,7 +114,7 @@ impl DriverState {
             configured: Vec::new(),
             menu: Default::default(),
             devices: Default::default(),
-            names: [const { String::new() }; 6],
+            names: [const { String::new() }; TEMPLATES],
             mouse_button_down: false,
             character_mode: false,
             applied_character_mode: false,
@@ -135,7 +137,7 @@ impl DriverState {
             let key = resource_key(format!("keys.{}.name", template + 1));
             let name = resource_gesture_name(bindings, &key);
             self.names[template] = bounded_template_name(&name).to_string_lossy().into_owned();
-            for (control, name) in FLIGHT_NAMES.iter().take(FLIGHT_KEYS).enumerate() {
+            for (control, name) in FLIGHT_NAMES.iter().enumerate() {
                 for alternate in 0..ALTERNATES {
                     let key = flight_key(template, name, alternate);
                     let index = (template * FLIGHT_KEYS + control) * ALTERNATES + alternate;
@@ -215,7 +217,7 @@ fn install_controls(
     state.configured = vec![None; TEMPLATES * FLIGHT_KEYS * ALTERNATES];
     load_index(bindings, content, c"menu.key", c"menu.");
     load_index(bindings, config, c"override.cfg", c"menu.");
-    state.menu = super::menu_binding::MenuBindings::load(bindings, &MENU_NAMES[..MENU_KEYS]);
+    state.menu = super::menu_binding::MenuBindings::load(bindings, &MENU_NAMES);
     state.menu.register(controls);
     load_index(bindings, config, c"flight.cfg", c"keys.");
     if !bindings.has_key("keys.1.name") {

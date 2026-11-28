@@ -2,6 +2,111 @@ use super::*;
 use serial_test::serial;
 
 #[test]
+#[serial]
+fn shipped_bindings_name_every_menu_slot_and_load_all_flight_templates() {
+    use super::super::frames::*;
+
+    let content = crate::io::fixture::TempMount::read_only();
+    content.write(
+        "menu.key",
+        include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../sc2/content/menu.key"
+        )),
+    );
+    content.write(
+        "uqm.key",
+        include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../sc2/content/uqm.key"
+        )),
+    );
+    let expected_menu = [
+        (KEY_PAUSE, "pause"),
+        (KEY_EXIT, "exit"),
+        (KEY_ABORT, "abort"),
+        (KEY_DEBUG, "debug"),
+        (KEY_FULLSCREEN, "fullscreen"),
+        (KEY_MENU_UP, "up"),
+        (KEY_MENU_DOWN, "down"),
+        (KEY_MENU_LEFT, "left"),
+        (KEY_MENU_RIGHT, "right"),
+        (KEY_MENU_SELECT, "select"),
+        (KEY_MENU_CANCEL, "cancel"),
+        (KEY_MENU_SPECIAL, "special"),
+        (KEY_MENU_PAGE_UP, "pageup"),
+        (KEY_MENU_PAGE_DOWN, "pagedown"),
+        (KEY_MENU_HOME, "home"),
+        (KEY_MENU_END, "end"),
+        (KEY_MENU_ZOOM_IN, "zoomin"),
+        (KEY_MENU_ZOOM_OUT, "zoomout"),
+        (KEY_MENU_DELETE, "delete"),
+        (KEY_MENU_BACKSPACE, "backspace"),
+        (KEY_MENU_EDIT_CANCEL, "editcancel"),
+        (KEY_MENU_SEARCH, "search"),
+        (KEY_MENU_NEXT, "next"),
+        (KEY_MENU_ANY, "any"),
+    ];
+    assert_eq!(MENU_NAMES.len(), MENU_KEYS);
+    assert_eq!(NUM_MENU_KEYS as usize, MENU_KEYS);
+    assert_eq!(expected_menu.len(), MENU_KEYS);
+    let input = InputSession::default();
+    let mut bindings = Bindings::default();
+    install_controls(&input, &mut bindings, Some(&content.dir()), None);
+    for (index, name) in expected_menu {
+        assert_eq!(MENU_NAMES[index as usize], name);
+        let result = input.driver.borrow().menu.query(name);
+        if [KEY_ABORT, KEY_DEBUG, KEY_MENU_ANY].contains(&index) {
+            assert_eq!(result, Default::default(), "unbound shipped menu.{name}");
+            continue;
+        }
+        assert!(result.found, "menu.{name} must have a keyboard alternate");
+        assert_eq!(result.binding_id, 1, "menu.{name} keyboard alternate order");
+        for alternate in 1..=result.num_alternates {
+            let spec = bindings
+                .string(&format!("menu.{name}.{alternate}"))
+                .unwrap();
+            assert!(Gesture::parse(&spec).is_some(), "menu.{name}: {spec}");
+        }
+        assert!(!bindings.has_key(&format!("menu.{name}.{}", result.num_alternates + 1)));
+        input.vcontrol(|vc| {
+            vc.reset_states();
+            apply_event(vc, &key_event(true, result.key_code, false, false));
+        });
+        assert_ne!(input.immediate().menu[index as usize], 0, "menu.{name}");
+    }
+    assert_eq!(input.driver.borrow().menu.query("cancel").num_alternates, 6);
+    assert_eq!(input.driver.borrow().menu.query("select").num_alternates, 5);
+    let names = input_templates(&input);
+    for (template, expected) in [
+        "Arrows",
+        "WASD",
+        "Arrows (2)",
+        "ESDF",
+        "Joystick 1",
+        "Joystick 2",
+    ]
+    .iter()
+    .enumerate()
+    {
+        assert_eq!(names[template].to_str().unwrap(), *expected);
+        for (control, name) in FLIGHT_NAMES.iter().enumerate() {
+            assert!(bindings.has_key(flight_key(template, name, 0).to_str().unwrap()));
+            for alternate in 0..ALTERNATES {
+                let key = flight_key(template, name, alternate);
+                let expected = bindings
+                    .string(key.to_str().unwrap())
+                    .map(|spec| Gesture::parse(&spec).unwrap_or_else(|| panic!("{key:?}: {spec}")));
+                let index =
+                    DriverState::control_index(template as i32, control as i32, alternate as i32)
+                        .unwrap();
+                assert_eq!(input.driver.borrow().configured[index], expected);
+            }
+        }
+    }
+}
+
+#[test]
 fn character_buffer_decodes_the_original_sdl2_sequences() {
     let mut buffer = CharacterBuffer::new();
     buffer.text_input("Aé水😀B\0".as_bytes());
