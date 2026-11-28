@@ -329,12 +329,14 @@ fn production_intro_modes_release_the_batch_reset_mode_and_complete_the_selected
                 slider: false,
                 ..Default::default()
             });
-            comm.data.definition = uqm_modes::comm::races::descriptor::CommDescriptor {
-                alien_frame_res: Some(c"fixture.comm.graphics"),
-                alien_font_res: Some(c"fixture.comm.font"),
-                alien_text_width: 100,
-                ..Default::default()
-            };
+            comm.install_descriptor(SessionData::new(
+                uqm_modes::comm::races::descriptor::CommDescriptor {
+                    alien_frame_res: Some(c"fixture.comm.graphics"),
+                    alien_font_res: Some(c"fixture.comm.font"),
+                    alien_text_width: 100,
+                    ..Default::default()
+                },
+            ));
             comm.set_intro_transition(uqm_modes::comm::CommIntroMode::from(mode), 84);
             uqm_modes::comm::hail::prepare(&mut comm, cx.world, cx.kernel, (320, 240)).unwrap();
             assert_eq!(engine::test_support::native_probe::batch_depth(), 1);
@@ -343,12 +345,12 @@ fn production_intro_modes_release_the_batch_reset_mode_and_complete_the_selected
                 graphics::state::fade_screen(254, 0);
                 assert_eq!(graphics::state::fade_amount(), 0);
             }
-            cx.kernel.last_activity |= 0x1000;
+            cx.world.last_activity |= 0x1000;
             let started = engine::host::now_ticks();
             uqm_modes::comm::talk_segue::alien_talk_first_call_init(&mut comm, &mut cx);
             assert_eq!(engine::test_support::native_probe::batch_depth(), 0);
             assert_eq!(comm.intro_mode(), uqm_modes::comm::CommIntroMode::Default);
-            assert_eq!(cx.kernel.last_activity & 0x1000, 0);
+            assert_eq!(cx.world.last_activity & 0x1000, 0);
             assert!(comm.speech_graphics().is_initialized());
             if mode == 3 {
                 assert_eq!(graphics::state::fade_amount(), 0);

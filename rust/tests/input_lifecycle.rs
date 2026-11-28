@@ -18,24 +18,35 @@ impl uqm_modes::input::InputObserver for Port {
     }
 
     fn complete_save_capture(&self, _: &mut Cx<'_>) {
-        self.0.lock().unwrap().push("capture");
+        self.0
+            .lock()
+            .unwrap_or_else(|error| panic!("input observation lock poisoned: {error}"))
+            .push("capture");
     }
 }
 
 struct Handle(Arc<Port>);
 impl Observer for Handle {
     fn input_admitted(&mut self, view: &InputView, _: &mut Cx<'_>) -> Injected {
-        self.0 .0.lock().unwrap().push(match view {
-            InputView::BeforeUpdate => "before",
-            InputView::AfterUpdate(0) => "after",
-            _ => panic!("unexpected admission {view:?}"),
-        });
+        self.0
+             .0
+            .lock()
+            .unwrap_or_else(|error| panic!("input observation lock poisoned: {error}"))
+            .push(match view {
+                InputView::BeforeUpdate => "before",
+                InputView::AfterUpdate(0) => "after",
+                _ => panic!("unexpected admission {view:?}"),
+            });
         Injected::default()
     }
 
     fn simulation(&mut self, _: &Cx<'_>, boundary: &str) {
         assert_eq!(boundary, "input-loop");
-        self.0 .0.lock().unwrap().push("complete");
+        self.0
+             .0
+            .lock()
+            .unwrap_or_else(|error| panic!("input observation lock poisoned: {error}"))
+            .push("complete");
     }
 
     fn checkpoint(&mut self, _: &CheckpointView<'_>) {}
