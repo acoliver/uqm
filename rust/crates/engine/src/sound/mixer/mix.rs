@@ -437,7 +437,7 @@ fn accumulate_playing_sources(
 }
 
 /// Read the next sample for one source, advancing its position.
-fn next_source_sample(
+pub(super) fn next_source_sample(
     src_guard: &mut MixerSource,
     buf_guard: &MixerBuffer,
     left: bool,
@@ -461,8 +461,6 @@ fn next_source_sample(
     let buf_sampsize = buf_guard.sampsize;
     let buf_high = buf_guard.high;
     let buf_low = buf_guard.low;
-
-    log_music_buffer_once(buf_guard, chansize, channels, mixer_freq);
 
     // Capture pos BEFORE any modifications
     let pos_before = src_guard.pos as usize;
@@ -515,24 +513,6 @@ fn next_source_sample(
     };
 
     s as f32 * src_guard.gain
-}
-
-/// One-time note when the first 44.1kHz stereo music buffer is seen.
-fn log_music_buffer_once(buf_guard: &MixerBuffer, chansize: u32, channels: u32, mixer_freq: u32) {
-    static LOGGED_MUSIC: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    if buf_guard.org_freq == 44100
-        && buf_guard.org_channels == 2
-        && !LOGGED_MUSIC.load(std::sync::atomic::Ordering::Relaxed)
-    {
-        LOGGED_MUSIC.store(true, std::sync::atomic::Ordering::Relaxed);
-        if let Some(ref data) = buf_guard.data {
-            crate::logging::diagnostic(&format!(
-                "MUSIC_BUF_DEBUG: org_freq={} org_chans={} chansize={} sampsize={} size={} data.len={} high={} low={} mixer_freq={} mixer_chans={}",
-                buf_guard.org_freq, buf_guard.org_channels, chansize, buf_guard.sampsize,
-                buf_guard.size, data.len(), buf_guard.high, buf_guard.low, mixer_freq, channels
-            ));
-        }
-    }
 }
 
 /// Advance to the next queued buffer once this one is spent.

@@ -670,10 +670,14 @@ pub fn init_stream_decoder(platform: &dyn crate::host::Platform) -> AudioResult<
         return Ok(());
     }
 
-    // The output device pulls 44.1 kHz stereo from the mixer.
-    let mut pump = MixerPump::default();
-    *session().stream.output.lock_arc() =
-        platform.audio_output(Box::new(move |output| pump.fill(output)));
+    // Only an admitted device acquires native cursors; replay keeps its own clock.
+    let handles = session().stream.source_handles.lock_arc().clone();
+    let (controls, mut pump) = MixerPump::prepare(&handles);
+    let output = platform.audio_output(Box::new(move |output| pump.fill(output)));
+    if output.is_some() {
+        MixerPump::attach(&handles, controls);
+    }
+    *session().stream.output.lock_arc() = output;
 
     session().stream.shutdown.store(false, Ordering::Release);
     *guard = Some(

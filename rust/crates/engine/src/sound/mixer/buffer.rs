@@ -13,7 +13,7 @@ use std::sync::Arc;
 pub(crate) type BufferStorage = Mutex<Vec<Option<Arc<Mutex<MixerBuffer>>>>>;
 
 /// Audio buffer containing PCM data
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct MixerBuffer {
     /// Magic number for validation (MIXB)
     pub magic: u32,
@@ -22,7 +22,7 @@ pub struct MixerBuffer {
     /// Current buffer state
     pub state: u32,
     /// Internal audio data (converted format)
-    pub data: Option<Vec<u8>>,
+    pub data: Option<Arc<[u8]>>,
     /// Size of data in bytes
     pub size: u32,
     /// Size of one sample in internal format
@@ -34,7 +34,7 @@ pub struct MixerBuffer {
 
     // Original buffer values for OpenAL compatibility
     /// Original data pointer (for FFI compatibility)
-    pub org_data: Option<Vec<u8>>,
+    pub org_data: Option<Arc<[u8]>>,
     /// Original frequency
     pub org_freq: u32,
     /// Original size
@@ -242,7 +242,7 @@ pub fn mixer_buffer_data(
 
     // Store original buffer values for OpenAL compatibility, once the
     // upload is known to be acceptable.
-    buf.org_data = Some(data.to_vec());
+    buf.org_data = Some(data.into());
     buf.org_freq = freq;
     buf.org_size = data.len() as u32;
     buf.org_channels = src_chans;
@@ -370,7 +370,7 @@ pub fn mixer_buffer_data(
         );
     }
 
-    buf.data = Some(converted_data);
+    buf.data = Some(converted_data.into());
     buf.size = final_size;
     buf.state = BufferState::Filled as u32;
 
@@ -572,7 +572,7 @@ mod tests {
 
     /// What the mixer will play from a loaded buffer.
     struct Loaded {
-        data: Option<Vec<u8>>,
+        data: Option<Arc<[u8]>>,
         size: u32,
         sampsize: u32,
         high: u32,

@@ -5,6 +5,7 @@
 //! Sources represent playback instances that can have buffers queued to them.
 //! They support playing, pausing, stopping, and gain control.
 
+use super::native::{self, Operation};
 use crate::sound::mixer::buffer::mixer_get_buffer;
 use crate::sound::mixer::types::*;
 use crate::sound::session::state as session;
@@ -14,6 +15,7 @@ use std::sync::Arc;
 /// Audio source for playback
 #[derive(Debug)]
 pub struct MixerSource {
+    pub(crate) native: Option<native::NativeSource>,
     /// Magic number for validation (MIXS)
     pub magic: u32,
     /// Whether the source is locked
@@ -56,6 +58,7 @@ impl MixerSource {
     /// Create a new uninitialized source
     pub fn new() -> Self {
         MixerSource {
+            native: None,
             magic: MIXER_SRC_MAGIC,
             locked: false,
             state: SourceState::Initial,
@@ -199,6 +202,7 @@ pub fn get_all_sources() -> Vec<(usize, Arc<Mutex<MixerSource>>)> {
 pub fn mixer_set_looping(handle: usize, looping: bool) -> Result<(), MixerError> {
     let source = mixer_get_source(handle).ok_or(MixerError::InvalidName)?;
     let mut src = source.lock();
+    native::sync(&mut src);
     src.check_state()?;
     src.looping = looping;
     Ok(())
@@ -208,6 +212,7 @@ pub fn mixer_set_looping(handle: usize, looping: bool) -> Result<(), MixerError>
 pub fn mixer_set_buffer(handle: usize, buffer: Option<usize>) -> Result<(), MixerError> {
     let source = mixer_get_source(handle).ok_or(MixerError::InvalidName)?;
     let mut src = source.lock();
+    native::sync(&mut src);
     src.check_state()?;
     // Unqueue all existing buffers (matches C mixer_Sourcei MIX_BUFFER)
     if src.queued_count > 0 {
@@ -253,6 +258,7 @@ pub fn mixer_set_buffer(handle: usize, buffer: Option<usize>) -> Result<(), Mixe
         src.last_queued = Some(buf_handle);
         src.queued_count = 1;
     }
+    native::rewind(&mut src);
     Ok(())
 }
 
@@ -261,11 +267,12 @@ pub fn mixer_source_f(handle: usize, prop: SourceProp, value: f32) -> Result<(),
     let source = mixer_get_source(handle).ok_or(MixerError::InvalidName)?;
     let mut src = source.lock();
 
+    native::sync(&mut src);
     src.check_state()?;
 
     match prop {
         SourceProp::Gain => {
-            src.gain = value * MIX_GAIN_ADJ;
+            native::gain(&mut src, value * MIX_GAIN_ADJ);
             Ok(())
         }
         SourceProp::PositionX => {
@@ -306,7 +313,8 @@ pub struct SourceStatus {
 
 pub fn mixer_source_status(handle: usize) -> Result<SourceStatus, MixerError> {
     let source = mixer_get_source(handle).ok_or(MixerError::InvalidName)?;
-    let src = source.lock();
+    let mut src = source.lock();
+    native::sync(&mut src);
     src.check_state()?;
     Ok(SourceStatus {
         looping: src.looping,
@@ -319,8 +327,9 @@ pub fn mixer_source_status(handle: usize) -> Result<SourceStatus, MixerError> {
 /// Get a float property from a source
 pub fn mixer_get_source_f(handle: usize, prop: SourceProp) -> Result<f32, MixerError> {
     let source = mixer_get_source(handle).ok_or(MixerError::InvalidName)?;
-    let src = source.lock();
+    let mut src = source.lock();
 
+    native::sync(&mut src);
     src.check_state()?;
 
     match prop {
@@ -343,6 +352,7 @@ pub fn mixer_source_play(handle: usize) -> Result<(), MixerError> {
     };
     let mut src = source.lock();
 
+    native::sync(&mut src);
     src.check_state()?;
 
     if matches!(src.state, SourceState::Initial | SourceState::Stopped)
@@ -353,9 +363,11 @@ pub fn mixer_source_play(handle: usize) -> Result<(), MixerError> {
         src.count = 0;
         src.next_queued = src.first_queued;
         src.prev_queued = None;
+        native::rewind(&mut src);
     }
 
     src.state = SourceState::Playing;
+    native::command(&mut src, Operation::Play);
     eprintln!(
         "[mixer] source_play: handle={} state=Playing next_queued={:?} first_queued={:?} gain={}",
         handle, src.next_queued, src.first_queued, src.gain
@@ -369,9 +381,11 @@ pub fn mixer_source_pause(handle: usize) -> Result<(), MixerError> {
     let source = mixer_get_source(handle).ok_or(MixerError::InvalidName)?;
     let mut src = source.lock();
 
+    native::sync(&mut src);
     src.check_state()?;
 
     src.state = SourceState::Paused;
+    native::command(&mut src, Operation::Pause);
     Ok(())
 }
 
@@ -380,6 +394,7 @@ pub fn mixer_source_stop(handle: usize) -> Result<(), MixerError> {
     let source = mixer_get_source(handle).ok_or(MixerError::InvalidName)?;
     let mut src = source.lock();
 
+    native::sync(&mut src);
     src.check_state()?;
 
     // Reset buffer states back to Filled before clearing queue
@@ -406,6 +421,7 @@ pub fn mixer_source_stop(handle: usize) -> Result<(), MixerError> {
     src.count = 0;
 
     src.state = SourceState::Stopped;
+    native::clear(&mut src);
     Ok(())
 }
 
@@ -414,6 +430,7 @@ pub fn mixer_source_rewind(handle: usize) -> Result<(), MixerError> {
     let source = mixer_get_source(handle).ok_or(MixerError::InvalidName)?;
     let mut src = source.lock();
 
+    native::sync(&mut src);
     src.check_state()?;
 
     // Reset processed buffers back to Queued (matches C mixer_SourceRewind_internal)
@@ -436,6 +453,7 @@ pub fn mixer_source_rewind(handle: usize) -> Result<(), MixerError> {
     src.next_queued = src.first_queued;
     src.prev_queued = None;
     src.state = SourceState::Initial;
+    native::rewind(&mut src);
     Ok(())
 }
 
@@ -468,6 +486,7 @@ pub fn mixer_source_queue_buffers(
 
     // Second pass: queue all buffers
     let mut src = source.lock();
+    native::sync(&mut src);
 
     for &buf_handle in buffer_handles {
         let buffer = mixer_get_buffer(buf_handle).ok_or(MixerError::InvalidName)?;
@@ -493,6 +512,8 @@ pub fn mixer_source_queue_buffers(
         }
 
         src.queued_count += 1;
+        drop(buf);
+        native::queue(&mut src, buf_handle);
     }
 
     Ok(())
@@ -503,6 +524,7 @@ pub fn mixer_source_unqueue_buffers(handle: usize, n: u32) -> Result<Vec<usize>,
     let source = mixer_get_source(handle).ok_or(MixerError::InvalidName)?;
     let mut src = source.lock();
 
+    native::sync(&mut src);
     if n > src.queued_count {
         return Err(MixerError::InvalidOperation);
     }

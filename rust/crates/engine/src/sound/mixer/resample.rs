@@ -237,7 +237,7 @@ mod tests {
         let source = MixerSource::new();
         let mut buffer = MixerBuffer::new();
         // Create test data: silent samples
-        buffer.data = Some(vec![128u8 ^ 0x80; 10]); // Converted to signed
+        buffer.data = Some(vec![128u8 ^ 0x80; 10].into()); // Converted to signed
         buffer.size = 10;
         buffer.high = 1;
         buffer.low = 0;
@@ -252,7 +252,7 @@ mod tests {
         let mut buffer = MixerBuffer::new();
         // Create test data: value 100
         let data: [u8; 2] = [100, 0]; // i16::to_le(100)
-        buffer.data = Some(data.to_vec());
+        buffer.data = Some(data.as_slice().into());
         buffer.size = 2;
         buffer.high = 2;
         buffer.low = 0;
@@ -265,7 +265,7 @@ mod tests {
     fn test_resample_nearest() {
         let source = MixerSource::new();
         let mut buffer = MixerBuffer::new();
-        buffer.data = Some(vec![10, 20, 30, 40, 50]);
+        buffer.data = Some(vec![10, 20, 30, 40, 50].into());
         buffer.size = 5;
         buffer.high = 2; // Skip one sample
         buffer.low = 0;
@@ -279,7 +279,7 @@ mod tests {
         let mut source = MixerSource::new();
         source.count = 32768; // t = 0.5
         let mut buffer = MixerBuffer::new();
-        buffer.data = Some(vec![0, 10, 20, 30, 40]);
+        buffer.data = Some(vec![0, 10, 20, 30, 40].into());
         buffer.size = 5;
         buffer.high = 1;
         buffer.low = 0;
@@ -294,7 +294,7 @@ mod tests {
         let mut source = MixerSource::new();
         source.count = 16384; // t = 0.25
         let mut buffer = MixerBuffer::new();
-        buffer.data = Some(vec![0, 10, 20, 30, 40, 50]);
+        buffer.data = Some(vec![0, 10, 20, 30, 40, 50].into());
         buffer.size = 6;
         buffer.high = 1;
         buffer.low = 0;
@@ -369,7 +369,7 @@ mod tests {
     fn test_resample_at_end() {
         let source = MixerSource::new();
         let mut buffer = MixerBuffer::new();
-        buffer.data = Some(vec![10, 20, 30]);
+        buffer.data = Some(vec![10, 20, 30].into());
         buffer.size = 3;
         buffer.high = 1;
         buffer.low = 0;

@@ -1,29 +1,45 @@
-/// Mixed samples waiting to be handed to the output device.
-#[derive(Default)]
+use crate::sound::mixer::{native, source::mixer_get_source};
+
+/// Device-owned cursors and preallocated handoff queues. The callback consumes
+/// exactly its requested samples, never a speculative mixer block.
 pub(super) struct MixerPump {
-    /// Interleaved stereo samples from the last mix.
-    buf: Vec<i16>,
-    pos: usize,
+    voices: Vec<native::Voice>,
+    left: bool,
 }
 
 impl MixerPump {
-    /// Fill `output` with mixer samples scaled to [-1, 1), mixing 1024
-    /// stereo frames at a time.
+    pub(super) fn prepare(handles: &[usize]) -> (Vec<native::NativeSource>, Self) {
+        let (controls, voices) = handles.iter().map(|_| native::voice()).unzip();
+        (controls, Self { voices, left: true })
+    }
+
+    pub(super) fn attach(handles: &[usize], controls: Vec<native::NativeSource>) {
+        for (&handle, control) in handles.iter().zip(controls) {
+            let source =
+                mixer_get_source(handle).unwrap_or_else(|| panic!("output source missing"));
+            let mut source = source.lock();
+            assert!(source.native.is_none(), "output source already acquired");
+            source.native = Some(control);
+            let gain = source.gain;
+            native::command(&mut source, native::Operation::Gain(gain));
+        }
+    }
+
     pub(super) fn fill(&mut self, output: &mut [f32]) {
+        for voice in &mut self.voices {
+            voice.commands();
+        }
         for sample in output {
-            if self.pos >= self.buf.len() {
-                let mut raw = vec![0u8; 4096];
-                let _ = crate::sound::mixer::mix::mixer_mix_channels(&mut raw);
-                self.buf = raw
-                    .as_chunks::<2>()
-                    .0
-                    .iter()
-                    .map(|bytes| i16::from_le_bytes(*bytes))
-                    .collect();
-                self.pos = 0;
-            }
-            *sample = f32::from(self.buf[self.pos]) / 32768.0;
-            self.pos += 1;
+            let mixed: f32 = self
+                .voices
+                .iter_mut()
+                .map(|voice| voice.sample(self.left))
+                .sum();
+            *sample = (mixed.clamp(-32768.0, 32767.0) as i32) as f32 / 32768.0;
+            self.left = !self.left;
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -1,96 +1,143 @@
-//! The default output device through cpal, pulling 44.1 kHz stereo from the
-//! engine's mixer.
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
-use std::time::Duration;
+//! The default output device pulls 44.1 kHz stereo from device-owned cursors.
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{mpsc, Arc};
+use std::time::{Duration, Instant};
 
 use uqm_engine::host::{AudioOutput, FillAudio};
 
-/// A cpal stream kept alive on its own thread (cpal streams are not `Send`).
+#[derive(Default)]
+struct CallbackStats {
+    calls: AtomicU64,
+    overruns: AtomicU64,
+    longest_ns: AtomicU64,
+}
+
+impl CallbackStats {
+    fn record(&self, samples: usize, elapsed: Duration) {
+        self.calls.fetch_add(1, Ordering::Relaxed);
+        let nanos = elapsed.as_nanos().min(u128::from(u64::MAX)) as u64;
+        self.longest_ns.fetch_max(nanos, Ordering::Relaxed);
+        if elapsed.as_secs_f64() > samples as f64 / 88200.0 {
+            self.overruns.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+}
+
+/// The cpal stream stays on its acquiring thread because it is not Send.
 struct CpalOutput {
-    shutdown: Arc<AtomicBool>,
+    shutdown: mpsc::Sender<()>,
     thread: std::thread::JoinHandle<()>,
     failed: Arc<AtomicBool>,
+    stats: Arc<CallbackStats>,
 }
 
 impl AudioOutput for CpalOutput {
     fn stop(self: Box<Self>) -> Result<(), String> {
-        self.shutdown.store(true, Ordering::Release);
+        let _ = self.shutdown.send(());
         self.thread
             .join()
             .map_err(|_| "mixer output worker panicked".to_owned())?;
+        eprintln!(
+            "[mixer_pump] callbacks={} overruns={} longest_ns={}",
+            self.stats.calls.load(Ordering::Relaxed),
+            self.stats.overruns.load(Ordering::Relaxed),
+            self.stats.longest_ns.load(Ordering::Relaxed)
+        );
         if self.failed.load(Ordering::Acquire) {
-            return Err("mixer output callback panicked".into());
+            return Err("mixer output callback failed".into());
         }
         Ok(())
     }
 }
 
-/// Start the default output device; `None` when the thread cannot start.
-/// A device that fails to open is logged and plays nothing.
+/// Failed acquisition returns no output owner. It cannot leave an idle worker
+/// pretending to own a working device.
 pub fn start(fill: FillAudio) -> Option<Box<dyn AudioOutput>> {
-    let shutdown = Arc::new(AtomicBool::new(false));
-    let stop = shutdown.clone();
+    start_with(fill, open)
+}
+
+fn start_with<R: 'static>(
+    fill: FillAudio,
+    open: impl FnOnce(FillAudio, Arc<AtomicBool>, Arc<CallbackStats>) -> Result<R, String>
+        + Send
+        + 'static,
+) -> Option<Box<dyn AudioOutput>> {
+    let (shutdown, stop) = mpsc::channel();
+    let (admitted, admission) = mpsc::channel();
     let failed = Arc::new(AtomicBool::new(false));
     let callback_failed = failed.clone();
+    let stats = Arc::new(CallbackStats::default());
+    let callback_stats = stats.clone();
     let thread = std::thread::Builder::new()
         .name("mixer pump".into())
-        .spawn(move || run(fill, &stop, callback_failed))
+        .spawn(move || {
+            let stream = match open(fill, callback_failed, callback_stats) {
+                Ok(stream) => stream,
+                Err(error) => {
+                    eprintln!("[mixer_pump] {error}");
+                    return;
+                }
+            };
+            if admitted.send(()).is_ok() {
+                let _ = stop.recv();
+            }
+            drop(stream);
+        })
         .ok()?;
+    if admission.recv().is_err() {
+        if thread.join().is_err() {
+            eprintln!("[mixer_pump] device acquisition worker panicked");
+        }
+        return None;
+    }
     Some(Box::new(CpalOutput {
         shutdown,
         thread,
         failed,
+        stats,
     }))
 }
 
-/// Keep the stream alive until stopped. Without a device the pump idles the
-/// same way, so stopping it is the same either way.
-fn run(fill: FillAudio, shutdown: &AtomicBool, failed: Arc<AtomicBool>) {
-    let stream = open(fill, failed)
-        .inspect_err(|error| eprintln!("[mixer_pump] {error}"))
-        .ok();
-    while !shutdown.load(Ordering::Acquire) {
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    drop(stream);
-}
-
-/// The mixer's output format: 44.1 kHz stereo.
 const MIXER_FORMAT: cpal::StreamConfig = cpal::StreamConfig {
     channels: 2,
     sample_rate: cpal::SampleRate(44100),
     buffer_size: cpal::BufferSize::Default,
 };
 
-/// Open and start the default device in the mixer's format.
-fn open(mut fill: FillAudio, failed: Arc<AtomicBool>) -> Result<cpal::Stream, String> {
+fn open(
+    mut fill: FillAudio,
+    failed: Arc<AtomicBool>,
+    stats: Arc<CallbackStats>,
+) -> Result<cpal::Stream, String> {
     use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-
     let device = cpal::default_host()
         .default_output_device()
         .ok_or("no output audio device found")?;
+    let device_failed = failed.clone();
     let stream = device
         .build_output_stream(
             &MIXER_FORMAT,
             move |output: &mut [f32], _: &cpal::OutputCallbackInfo| {
+                let start = Instant::now();
                 if failed.load(Ordering::Acquire) {
                     output.fill(0.0);
                 } else if !fill_output(&mut fill, output) {
                     failed.store(true, Ordering::Release);
                 }
+                stats.record(output.len(), start.elapsed());
             },
-            |err| eprintln!("[mixer_pump] audio stream error: {err}"),
+            move |_err| {
+                device_failed.store(true, Ordering::Release);
+            },
             None,
         )
-        .map_err(|e| format!("failed to build output stream: {e}"))?;
+        .map_err(|error| format!("failed to build output stream: {error}"))?;
     stream
         .play()
-        .map_err(|e| format!("failed to start playback: {e}"))?;
+        .map_err(|error| format!("failed to start playback: {error}"))?;
     Ok(stream)
 }
 
-/// One device callback: the mixer fills `output`, or silence when it panics.
 fn fill_output(fill: &mut FillAudio, output: &mut [f32]) -> bool {
     use std::panic::{catch_unwind, AssertUnwindSafe};
     if catch_unwind(AssertUnwindSafe(|| fill(output))).is_err() {
@@ -101,44 +148,4 @@ fn fill_output(fill: &mut FillAudio, output: &mut [f32]) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_panicking_mixer_leaves_silence_and_a_working_one_fills_the_buffer() {
-        let mut working: FillAudio = Box::new(|output: &mut [f32]| output.fill(0.5));
-        let mut output = [0.0; 4];
-        assert!(fill_output(&mut working, &mut output));
-        assert_eq!(output, [0.5; 4]);
-        let mut broken: FillAudio = Box::new(|_: &mut [f32]| panic!("mixer"));
-        assert!(!fill_output(&mut broken, &mut output));
-        assert_eq!(output, [0.0; 4]);
-    }
-
-    #[test]
-    fn the_pump_starts_and_stops_with_or_without_a_device() {
-        let output = start(Box::new(|output: &mut [f32]| output.fill(0.0)))
-            .unwrap_or_else(|| panic!("pump thread"));
-        output.stop().unwrap();
-    }
-    #[test]
-    fn worker_and_callback_panics_are_reported_after_join() {
-        for worker_panics in [false, true] {
-            let shutdown = Arc::new(AtomicBool::new(false));
-            let output = Box::new(CpalOutput {
-                shutdown: shutdown.clone(),
-                thread: std::thread::spawn(move || {
-                    assert!(!worker_panics, "worker failure");
-                }),
-                failed: Arc::new(AtomicBool::new(!worker_panics)),
-            });
-            let error = output.stop().unwrap_err();
-            assert!(shutdown.load(Ordering::Acquire));
-            assert!(error.contains(if worker_panics {
-                "worker panicked"
-            } else {
-                "callback panicked"
-            }));
-        }
-    }
-}
+mod tests;

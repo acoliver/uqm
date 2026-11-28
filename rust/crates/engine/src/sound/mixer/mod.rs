@@ -32,6 +32,7 @@
 
 pub mod buffer;
 pub mod mix;
+pub(crate) mod native;
 pub mod resample;
 pub mod source;
 pub mod types;
