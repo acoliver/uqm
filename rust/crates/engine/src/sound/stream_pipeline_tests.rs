@@ -1090,6 +1090,24 @@ fn a_mixer_test_waits_while_a_stream_test_is_playing_on_the_pool() {
 }
 
 #[test]
+fn a_reused_stream_cursor_clears_tags_from_its_previous_play() {
+    let _guard = lock_test();
+    let mut spare = create_sound_sample(None, 2, None).unwrap();
+    let buffers = spare.buffers.clone();
+    assert!(tag_buffer(&mut spare, buffers[0], 77));
+    assert!(tag_buffer(&mut spare, buffers[1], 88));
+    get_source(TEST_SOURCE).unwrap().spare_stream = Some(spare);
+
+    let cursor =
+        create_stream_cursor(Box::new(ScriptedDecoder::new(chunks(1))), TEST_SOURCE).unwrap();
+    let mut cursor = cursor.lock();
+    assert_eq!(cursor.buffers, buffers);
+    assert_eq!(cursor.buffer_tags.len(), 2);
+    assert!(cursor.buffer_tags.iter().all(Option::is_none));
+    destroy_sound_sample(&mut cursor).unwrap();
+}
+
+#[test]
 fn seeking_a_per_play_cursor_preserves_its_decoder_until_an_explicit_stop() {
     let _guard = lock_test();
     let decoder = ScriptedDecoder::new(chunks(100));

@@ -111,8 +111,8 @@ impl World {
         priority: u8,
     ) {
         if self.data.game.glob_flags & SOUND_DISABLED == 0 {
-            crate::sound::sfx::set_channel_volume(
-                channel,
+            crate::sound::heart_ffi::set_channel_volume(
+                channel as u32,
                 crate::sound::types::MAX_VOLUME >> 1,
                 i32::from(priority),
             );

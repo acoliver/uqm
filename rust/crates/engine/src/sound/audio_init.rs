@@ -66,6 +66,14 @@ pub fn init_audio(
 }
 
 impl AudioSession {
+    pub fn effects(&self) -> &super::sfx::Effects {
+        &self
+            .state
+            .as_ref()
+            .unwrap_or_else(|| panic!("effect playback outside its acquired session"))
+            .sfx
+    }
+
     pub fn finish(&mut self) -> Result<(), super::types::AudioError> {
         if self.state.is_none() {
             return Ok(());

@@ -1,6 +1,6 @@
 //! Sound entries retaining the detached bank that owns their decoded samples.
 
-use super::{sample::DecodedSample, sfx, types::SoundPosition};
+use super::{sample::DecodedSample, types::SoundPosition};
 use crate::strings::owned_table::EntryRef;
 use std::rc::Rc;
 
@@ -74,7 +74,13 @@ impl SoundClip {
 
     pub fn play(&self, channel: usize, position: SoundPosition, object: usize, priority: u8) {
         let sample = &self.bank.0.samples[self.index];
-        let _ = sfx::play_sample(channel, sample, position, object, i32::from(priority));
+        let _ = super::session::state().sfx.play_sample(
+            channel,
+            sample,
+            position,
+            object,
+            i32::from(priority),
+        );
     }
 }
 

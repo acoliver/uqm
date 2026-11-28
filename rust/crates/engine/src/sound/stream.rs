@@ -1240,7 +1240,7 @@ mod tests {
 
     #[test]
     fn test_engine_exists() {
-        let _ = &*session().stream;
+        let _ = &session().stream;
     }
 
     #[test]

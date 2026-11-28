@@ -53,7 +53,7 @@ pub(in crate::sound) fn create_stream_cursor(
     cursor.release_on_stop = true;
     cursor.offset = 0;
     cursor.looping = false;
-    cursor.buffer_tags.fill(None);
+    cursor.buffer_tags.iter_mut().for_each(|tag| *tag = None);
     Ok(Arc::new(Mutex::new(cursor)))
 }
 

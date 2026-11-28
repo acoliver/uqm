@@ -349,7 +349,10 @@ fn channel_playback_retains_the_full_object_address_on_the_selected_channel() {
     );
     let object = usize::MAX - 0xABCD;
     set_positional_object(2, 42);
-    super::sfx::play_sample(1, &sample, SoundPosition::non_positional(), object, 255).unwrap();
+    super::session::state()
+        .sfx
+        .play_sample(1, &sample, SoundPosition::non_positional(), object, 255)
+        .unwrap();
     assert_eq!(channel_playing(1), 1);
     assert_eq!(get_positional_object(1), object);
     assert_eq!(get_positional_object(2), 42);

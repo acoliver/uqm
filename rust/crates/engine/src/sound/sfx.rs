@@ -12,8 +12,6 @@
 //! calls to set X, Y, Z position components individually via the
 //! PositionX/Y/Z source properties added in P02b.
 
-#[cfg(test)]
-use crate::sound::session::state as session;
 use parking_lot::Mutex;
 
 use super::mixer::source as mixer_source;
@@ -37,7 +35,7 @@ pub const MAX_FX: usize = NUM_SFX_CHANNELS;
 // =============================================================================
 
 /// SFX subsystem state.
-pub(crate) struct SfxState {
+struct SfxState {
     /// Whether stereo SFX positioning is enabled.
     opt_stereo_sfx: bool,
     /// SFX master volume (0..MAX_VOLUME).
@@ -56,69 +54,101 @@ impl SfxState {
     }
 }
 
+/// Effect playback controls owned by one acquired audio session.
+pub struct Effects {
+    settings: Mutex<SfxState>,
+}
+
+impl Effects {
+    pub(super) fn new() -> Self {
+        Self {
+            settings: Mutex::new(SfxState::new()),
+        }
+    }
+
+    /// Play a single pre-decoded SoundSample on a channel (called from FFI).
+    pub fn play_sample(
+        &self,
+        channel: usize,
+        sample: &super::sample::DecodedSample,
+        pos: SoundPosition,
+        positional_object: usize,
+        _priority: i32,
+    ) -> AudioResult<()> {
+        if channel > LAST_SFX_SOURCE {
+            return Err(AudioError::InvalidChannel(channel));
+        }
+
+        stream::stop_source(channel)?;
+        check_finished_channels();
+
+        let state = self.settings.lock();
+        if state.opt_stereo_sfx {
+            update_sound_position(channel, pos);
+        } else {
+            update_sound_position(
+                channel,
+                SoundPosition {
+                    positional: false,
+                    x: 0,
+                    y: 0,
+                },
+            );
+        }
+        drop(state);
+
+        let mut cursor = match stream::with_source(channel, |source| source.effect.take()).flatten()
+        {
+            Some(cursor) => cursor,
+            None => stream::create_sound_sample(None, 1, None)?,
+        };
+        cursor.length = sample.length;
+        if !sample.pcm.is_empty() {
+            let buffer = cursor.buffers[0];
+            super::mixer::mixer_buffer_data(
+                buffer,
+                sample.format.to_mixer_format(),
+                &sample.pcm,
+                sample.frequency,
+                super::mixer::mixer_get_frequency(),
+                super::mixer::mixer_get_format(),
+            )?;
+        }
+        stream::with_source(channel, |source| -> AudioResult<()> {
+            source.positional_object = positional_object;
+            if !sample.pcm.is_empty() {
+                mixer_source::mixer_set_buffer(source.handle, Some(cursor.buffers[0]))?;
+            }
+            source.effect = Some(cursor);
+            mixer_source::mixer_source_play(source.handle)?;
+            Ok(())
+        })
+        .ok_or(AudioError::InvalidChannel(channel))??;
+
+        Ok(())
+    }
+
+    /// Set the volume for a specific channel.
+    pub fn set_channel_volume(&self, channel: usize, volume: i32, _priority: i32) {
+        let state = self.settings.lock();
+        let gain = (volume as f32 / MAX_VOLUME as f32) * state.sfx_volume_scale;
+        drop(state);
+        stream::with_source(channel, |source| {
+            let _ = mixer_source::mixer_source_f(source.handle, SourceProp::Gain, gain);
+        });
+    }
+
+    /// Set the SFX master volume (0..MAX_VOLUME).
+    pub fn set_volume(&self, volume: i32) {
+        let mut state = self.settings.lock();
+        state.sfx_volume = volume;
+        state.sfx_volume_scale = volume as f32 / MAX_VOLUME as f32;
+    }
+}
+
 // =============================================================================
 // SFX Playback (spec §3.4)
 // =============================================================================
-
-/// Play a single pre-decoded SoundSample on a channel (called from FFI).
-pub fn play_sample(
-    channel: usize,
-    sample: &super::sample::DecodedSample,
-    pos: SoundPosition,
-    positional_object: usize,
-    _priority: i32,
-) -> AudioResult<()> {
-    if channel > LAST_SFX_SOURCE {
-        return Err(AudioError::InvalidChannel(channel));
-    }
-
-    stream::stop_source(channel)?;
-    check_finished_channels();
-
-    let state = session().sfx.lock_arc();
-    if state.opt_stereo_sfx {
-        update_sound_position(channel, pos);
-    } else {
-        update_sound_position(
-            channel,
-            SoundPosition {
-                positional: false,
-                x: 0,
-                y: 0,
-            },
-        );
-    }
-    drop(state);
-
-    let mut cursor = match stream::with_source(channel, |source| source.effect.take()).flatten() {
-        Some(cursor) => cursor,
-        None => stream::create_sound_sample(None, 1, None)?,
-    };
-    cursor.length = sample.length;
-    if !sample.pcm.is_empty() {
-        let buffer = cursor.buffers[0];
-        super::mixer::mixer_buffer_data(
-            buffer,
-            sample.format.to_mixer_format(),
-            &sample.pcm,
-            sample.frequency,
-            super::mixer::mixer_get_frequency(),
-            super::mixer::mixer_get_format(),
-        )?;
-    }
-    stream::with_source(channel, |source| -> AudioResult<()> {
-        source.positional_object = positional_object;
-        if !sample.pcm.is_empty() {
-            mixer_source::mixer_set_buffer(source.handle, Some(cursor.buffers[0]))?;
-        }
-        source.effect = Some(cursor);
-        mixer_source::mixer_source_play(source.handle)?;
-        Ok(())
-    })
-    .ok_or(AudioError::InvalidChannel(channel))??;
-
-    Ok(())
-}
 
 /// Stop a sound effect channel.
 pub fn stop_channel(channel: usize, _priority: i32) -> AudioResult<()> {
@@ -134,16 +164,6 @@ pub fn channel_playing(channel: usize) -> bool {
             .unwrap_or(false)
     })
     .unwrap_or(false)
-}
-
-/// Set the volume for a specific channel.
-pub fn set_channel_volume(channel: usize, volume: i32, _priority: i32) {
-    let state = session().sfx.lock_arc();
-    let gain = (volume as f32 / MAX_VOLUME as f32) * state.sfx_volume_scale;
-    drop(state);
-    stream::with_source(channel, |source| {
-        let _ = mixer_source::mixer_source_f(source.handle, SourceProp::Gain, gain);
-    });
 }
 
 /// Check and clean up finished SFX channels.
@@ -213,17 +233,6 @@ pub fn set_positional_object(source_index: usize, object: usize) {
 }
 
 // =============================================================================
-// Volume Control
-// =============================================================================
-
-/// Set the SFX master volume (0..MAX_VOLUME).
-pub fn set_sfx_volume(volume: i32) {
-    let mut state = session().sfx.lock_arc();
-    state.sfx_volume = volume;
-    state.sfx_volume_scale = volume as f32 / MAX_VOLUME as f32;
-}
-
-// =============================================================================
 // Tests
 // =============================================================================
 
@@ -238,7 +247,7 @@ mod tests {
     #[test]
 
     fn test_play_sample_invalid_channel_error() {
-        let result = play_sample(
+        let result = Effects::new().play_sample(
             999,
             &super::super::sample::DecodedSample::default(),
             SoundPosition {
@@ -325,6 +334,26 @@ mod tests {
         let scale = 0.8f32;
         let gain = volume as f32 / MAX_VOLUME as f32 * scale;
         assert!((gain - 0.4016).abs() < 0.01);
+    }
+
+    #[test]
+    fn effect_controls_use_their_own_volume_settings() {
+        let _serial = ENGINE_TEST_LOCK.lock();
+        let first = Effects::new();
+        let second = Effects::new();
+        first.set_volume(128);
+        let source = mixer_source::mixer_gen_sources(1).unwrap()[0];
+        let previous =
+            stream::with_source(0, |channel| std::mem::replace(&mut channel.handle, source))
+                .unwrap();
+        first.set_channel_volume(0, 128, 0);
+        let first_gain = mixer_source::mixer_get_source_f(source, SourceProp::Gain).unwrap();
+        assert!((first_gain - (128.0 / 255.0) * (128.0 / 255.0)).abs() < f32::EPSILON);
+        second.set_channel_volume(0, 128, 0);
+        let second_gain = mixer_source::mixer_get_source_f(source, SourceProp::Gain).unwrap();
+        assert!((second_gain - 128.0 / 255.0).abs() < f32::EPSILON);
+        stream::with_source(0, |channel| channel.handle = previous);
+        mixer_source::mixer_delete_sources(&[source]).unwrap();
     }
 
     #[test]

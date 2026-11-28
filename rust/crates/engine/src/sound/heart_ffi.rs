@@ -395,7 +395,9 @@ pub fn channel_playing(channel: c_uint) -> c_int {
 }
 
 pub fn set_channel_volume(channel: c_uint, volume: c_int, priority: c_int) {
-    sfx::set_channel_volume(channel as usize, volume, priority);
+    super::session::state()
+        .sfx
+        .set_channel_volume(channel as usize, volume, priority);
 }
 
 pub fn update_sound_position(source_index: c_uint, pos: SoundPosition) {

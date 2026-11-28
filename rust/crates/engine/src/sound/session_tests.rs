@@ -69,14 +69,16 @@ fn session_shutdown_retires_playback_and_old_assets_cannot_delete_new_buffers() 
     let effect =
         super::sample::DecodedSample::new(vec![0; 128], 44100, super::AudioFormat::Mono16, 0.0);
     for channel in [0, 1] {
-        super::sfx::play_sample(
-            channel,
-            &effect,
-            super::types::SoundPosition::non_positional(),
-            0,
-            0,
-        )
-        .unwrap();
+        second
+            .effects()
+            .play_sample(
+                channel,
+                &effect,
+                super::types::SoundPosition::non_positional(),
+                0,
+                0,
+            )
+            .unwrap();
     }
     let cursors: Vec<_> = [0, 1]
         .map(|channel| {
@@ -93,14 +95,16 @@ fn session_shutdown_retires_playback_and_old_assets_cannot_delete_new_buffers() 
         super::sfx::channel_playing(1),
         "stopping one voice leaves the other playing"
     );
-    super::sfx::play_sample(
-        0,
-        &effect,
-        super::types::SoundPosition::non_positional(),
-        0,
-        0,
-    )
-    .unwrap();
+    second
+        .effects()
+        .play_sample(
+            0,
+            &effect,
+            super::types::SoundPosition::non_positional(),
+            0,
+            0,
+        )
+        .unwrap();
     assert_eq!(
         stream::with_source(0, |source| source.effect.as_ref().unwrap().buffers[0]).unwrap(),
         cursors[0],
