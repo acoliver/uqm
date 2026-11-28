@@ -484,12 +484,13 @@ fn hyperspace_movement_releases_world_before_fuel_queries() {
         &mut game.kernel,
         uqm_engine::math::random,
     );
-    uqm_modes::navigation::hyperspace::move_sis(
+    assert!(uqm_modes::navigation::hyperspace::move_sis(
         &mut cx,
         &mut dx,
         &mut dy,
         uqm_modes::navigation::hyper_units::Geometry::new((320, 240)),
-    );
+    )
+    .is_none());
     assert_eq!((dx, dy), (-4, -8));
     assert_eq!(
         (cx.world.data.flagship.log_x, cx.world.data.flagship.log_y),

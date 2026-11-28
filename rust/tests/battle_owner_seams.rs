@@ -20,7 +20,7 @@ fn movement_clips_displacement_from_an_unpublished_context() {
         uqm_engine::math::random,
     );
     let (mut dx, mut dy) = (1, 1);
-    move_sis(&mut cx, &mut dx, &mut dy, Geometry::new((320, 240)));
+    assert!(move_sis(&mut cx, &mut dx, &mut dy, Geometry::new((320, 240))).is_none());
     assert_eq!((dx, dy), (0, 0));
     assert_eq!(
         (cx.world.data.flagship.log_x, cx.world.data.flagship.log_y),
@@ -29,7 +29,7 @@ fn movement_clips_displacement_from_an_unpublished_context() {
     cx.world.data.flagship.log_x = 1;
     cx.world.data.flagship.log_y = 1;
     (dx, dy) = (2, 2);
-    move_sis(&mut cx, &mut dx, &mut dy, Geometry::new((320, 240)));
+    assert!(move_sis(&mut cx, &mut dx, &mut dy, Geometry::new((320, 240))).is_none());
     assert_eq!((dx, dy), (1, 1));
     assert_eq!(
         (cx.world.data.flagship.log_x, cx.world.data.flagship.log_y),

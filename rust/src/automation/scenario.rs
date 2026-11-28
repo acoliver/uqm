@@ -335,7 +335,6 @@ pub fn enter_scene(plan: &ScenePlan, ops: &mut impl SceneEntryOps) {
 
 pub(crate) struct LinkedSceneEntry<'a> {
     pub(crate) world: &'a mut uqm_engine::World,
-    pub(crate) kernel: &'a mut uqm_engine::Kernel,
     pub(crate) screen_context: Option<uqm_engine::graphics::context::ContextId>,
 }
 

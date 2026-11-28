@@ -289,12 +289,13 @@ mod tests {
         let other = cx.alloc_element().unwrap();
         cx.put(other);
         let (mut dx, mut dy) = (5, 6);
-        move_sis(
+        assert!(move_sis(
             &mut cx,
             &mut dx,
             &mut dy,
             super::super::hyper_units::Geometry::new((320, 240)),
-        );
+        )
+        .is_none());
         assert_eq!((dx, dy), (2, 3));
         assert_eq!(
             (cx.world.data.flagship.log_x, cx.world.data.flagship.log_y),

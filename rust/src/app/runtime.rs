@@ -215,7 +215,6 @@ fn activate_start_scene(
         &plan,
         &mut crate::automation::scenario::LinkedSceneEntry {
             world: cx.world,
-            kernel: cx.kernel,
             screen_context,
         },
     );
