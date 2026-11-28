@@ -63,7 +63,6 @@ use super::visual_adapter::CffiSurfaceVisuals;
 pub fn run_session(
     drawing: SurfaceDrawing<'_>,
     controls: &uqm_engine::input::InputSession,
-    activity: uqm_engine::world::activity::ActivityControl,
     cx: &mut uqm_engine::battle::Cx<'_>,
     io: &mut uqm_engine::observe::Io<'_>,
     solar: &mut SolarSystem,
@@ -74,9 +73,7 @@ pub fn run_session(
         "lander trip requires retained misc frames"
     );
     let admission = admit_trip(cx, io);
-    let result = run_retained_session(
-        drawing, controls, activity, cx, io, solar, &input, &admission,
-    );
+    let result = run_retained_session(drawing, controls, cx, io, solar, &input, &admission);
     complete_trip(&admission.telemetry, io, &result);
     result
 }
@@ -125,7 +122,6 @@ fn complete_trip(
 fn run_retained_session(
     drawing: SurfaceDrawing<'_>,
     controls: &uqm_engine::input::InputSession,
-    activity: uqm_engine::world::activity::ActivityControl,
     game: &mut uqm_engine::battle::Cx<'_>,
     observe: &mut uqm_engine::observe::Io<'_>,
     solar: &mut SolarSystem,
@@ -175,7 +171,7 @@ fn run_retained_session(
         drawing.planet.clone(),
     ));
     let adapters = RuntimeAdapters {
-        input: CffiPlanetSideInput::new(controls.controls().clone(), activity),
+        input: CffiPlanetSideInput::new(controls.controls().clone(), game.world.activity_control()),
         collision,
         graphics: CffiPlanetSideGraphics {
             drawing,

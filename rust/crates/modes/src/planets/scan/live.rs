@@ -258,7 +258,6 @@ fn dispatch_lander(
             radar: ContextLease::require(cx.kernel.radar_context),
         },
         runtime.input(),
-        cx.world.activity_control(),
         cx,
         io,
         solar,

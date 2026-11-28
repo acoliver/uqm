@@ -292,3 +292,5 @@ mod scenes;
 
 #[path = "planet_site_owner/pickup.rs"]
 mod pickup;
+mod registered;
+mod story_pickup;
