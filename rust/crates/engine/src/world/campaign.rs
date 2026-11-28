@@ -684,3 +684,6 @@ mod tests {
         assert!(!should_continue(activity));
     }
 }
+
+mod dispatch;
+pub use dispatch::{complete_encounter, finish_dispatch, prepare_dispatch};

@@ -1,4 +1,4 @@
-use super::{lifecycle, Application};
+use super::Application;
 use crate::mainloop::types::{activity_flags, ActivityValue};
 use crate::mainloop::MainLoopError;
 use std::sync::Arc;
@@ -236,11 +236,11 @@ fn run_campaign(
     activate_start_scene(cx, observer);
     loop {
         cx.kernel.set_status_message_mode(1);
-        let decision = lifecycle::prepare_dispatch(cx.world);
+        let decision = state_machine::prepare_dispatch(cx.world);
         dispatch(cx, io, decision);
-        lifecycle::complete_encounter(cx.world, decision);
+        state_machine::complete_encounter(cx.world, decision);
         uqm_modes::ui::sis::clear_flash(cx.kernel);
-        let action = lifecycle::finish_dispatch(cx.world, cx.kernel);
+        let action = state_machine::finish_dispatch(cx.world);
         if action != BreakAction::Continue && cx.world.data.flagship.crew_enlisted == u16::MAX {
             if let Some(observer) = observer {
                 crate::automation::observer::Handle(observer.clone())

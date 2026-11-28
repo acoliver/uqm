@@ -160,10 +160,16 @@ pub fn restart_menu_impl<O: RestartMenuOps + ?Sized>(
 //  TryStartGame — restart.c:355-387
 // ===========================================================================
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CampaignOrigin {
+    New,
+    Load,
+}
+
 /// Startup policy carried from the menu to campaign initialization.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CampaignStart {
-    pub choice: RestartChoice,
+    pub choice: CampaignOrigin,
     pub scene_replaces_introduction: bool,
 }
 
@@ -197,7 +203,11 @@ pub fn try_start_game_impl<O: RestartMenuOps + ?Sized>(ops: &mut O) -> StartOutc
         match restart_menu_impl(ops, &mut menu_state) {
             choice @ (RestartChoice::New | RestartChoice::Load) => {
                 return StartOutcome::Campaign(CampaignStart {
-                    choice,
+                    choice: if choice == RestartChoice::New {
+                        CampaignOrigin::New
+                    } else {
+                        CampaignOrigin::Load
+                    },
                     scene_replaces_introduction: menu_state.scene_replaces_introduction,
                 })
             }
@@ -254,7 +264,7 @@ pub fn start_game_impl<O: RestartMenuOps + ?Sized>(ops: &mut O) -> Option<Campai
 }
 
 fn play_campaign_introduction(ops: &mut (impl RestartMenuOps + ?Sized), start: CampaignStart) {
-    if start.choice == RestartChoice::New && !start.scene_replaces_introduction {
+    if start.choice == CampaignOrigin::New && !start.scene_replaces_introduction {
         ops.introduction();
     }
 }
@@ -662,7 +672,7 @@ mod tests {
         play_campaign_introduction(
             &mut ops,
             CampaignStart {
-                choice: RestartChoice::New,
+                choice: CampaignOrigin::New,
                 scene_replaces_introduction: true,
             },
         );

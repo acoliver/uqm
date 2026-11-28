@@ -1,4 +1,3 @@
-mod lifecycle;
 mod runtime;
 pub use runtime::run;
 
