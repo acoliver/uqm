@@ -606,6 +606,7 @@ fn fleet_infinity_reads_the_supplied_world_without_publication() {
 #[test]
 #[serial_test::serial]
 fn instant_move_selects_a_star_with_the_retained_world() {
+    use uqm_engine::world::activity::activity_flags::{IN_BATTLE, START_INTERPLANETARY};
     use uqm_engine::{
         world::{CStarDesc, CATALOG_LEN},
         StoryKey,
