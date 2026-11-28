@@ -102,6 +102,7 @@ pub(crate) struct TrackPlayerState {
     pub last_sub: Option<usize>,
     /// Index of the current playback chunk.
     pub cur_chunk: Option<usize>,
+    decoder_chunk: Option<usize>,
     /// Index of the current displayed subtitle chunk.
     pub cur_sub_chunk: Option<usize>,
     /// Shared sample for streaming.
@@ -125,6 +126,7 @@ impl TrackPlayerState {
             chunks: Vec::new(),
             last_sub: None,
             cur_chunk: None,
+            decoder_chunk: None,
             cur_sub_chunk: None,
             sound_sample: None,
             track_count: 0,
@@ -133,6 +135,20 @@ impl TrackPlayerState {
             tracks_length: AtomicU32::new(0),
             last_track_name: String::new(),
         }
+    }
+}
+
+fn return_decoder(state: &mut TrackPlayerState, sample: &mut SoundSample) {
+    if let Some(decoder) = sample.decoder.take() {
+        let index = state
+            .decoder_chunk
+            .take()
+            .unwrap_or_else(|| panic!("speech decoder has no owning chunk"));
+        assert!(
+            state.chunks[index].decoder.is_none(),
+            "speech decoder already returned"
+        );
+        state.chunks[index].decoder = Some(decoder);
     }
 }
 
@@ -174,6 +190,8 @@ impl StreamCallbacks for TrackCallbacks {
             return false;
         };
 
+        return_decoder(&mut state, sample);
+        state.decoder_chunk = Some(cur);
         // Move decoder from chunk to sample
         let chunk = &mut state.chunks[cur];
         if let Some(dec) = chunk.decoder.take() {
@@ -201,10 +219,8 @@ impl StreamCallbacks for TrackCallbacks {
             return false;
         }
 
-        // Return decoder to current chunk, take from next
-        if let Some(dec) = sample.decoder.take() {
-            state.chunks[cur].decoder = Some(dec);
-        }
+        return_decoder(&mut state, sample);
+        state.decoder_chunk = Some(next);
 
         state.cur_chunk = Some(next);
         if let Some(mut dec) = state.chunks[next].decoder.take() {
@@ -220,8 +236,9 @@ impl StreamCallbacks for TrackCallbacks {
         true
     }
 
-    fn on_end_stream(&mut self, _sample: &mut SoundSample) {
+    fn on_end_stream(&mut self, sample: &mut SoundSample) {
         let mut state = session().track.lock_arc();
+        return_decoder(&mut state, sample);
         state.cur_chunk = None;
         state.cur_sub_chunk = None;
     }
@@ -512,6 +529,7 @@ pub fn stop_track() -> AudioResult<()> {
         let _ = stream::destroy_sound_sample(sample);
     }
 
+    state.decoder_chunk = None;
     state.chunks.clear();
     state.pending_tags.clear();
     state.last_sub = None;
@@ -819,6 +837,7 @@ fn seek_to_position(pos: u32) -> AudioResult<()> {
     let has_chunk = stream::with_source(SPEECH_SOURCE, |source| {
         let mut sample = sample_arc.lock();
         let mut state = session().track.lock_arc();
+        return_decoder(&mut state, &mut sample);
         let target = resolve_seek_target(&mut state, pos);
         eprintln!(
             "[PARITY][SEEK] resolved clamped_ticks={} seek_time_ms={} has_chunk={}",
@@ -835,28 +854,18 @@ fn seek_to_position(pos: u32) -> AudioResult<()> {
             state.cur_chunk = None;
             state.cur_sub_chunk = None;
             source.stream_should_be_playing = false;
-            return false;
+            return Ok(false);
         };
         let seek_ms = target.seek_time_ms;
 
         {
-            // Return currently attached decoder back to old cur_chunk before switching.
-            if let Some(dec) = sample.decoder.take() {
-                if let Some(cur) = state.cur_chunk {
-                    let current = &mut state.chunks[cur];
-                    if current.decoder.is_none() {
-                        current.decoder = Some(dec);
-                    }
-                }
-            }
-
             // Attach target chunk decoder and seek within it.
             // C parity: seek target is milliseconds relative to chunk start,
             // but decoder seek API takes PCM sample position.
             let chunk = &mut state.chunks[index];
             if let Some(mut dec) = chunk.decoder.take() {
                 let pcm_pos = (seek_ms as u64 * dec.frequency() as u64 / 1000) as u32;
-                let _ = dec.seek(pcm_pos);
+                dec.seek(pcm_pos)?;
                 eprintln!(
                     "[PARITY][SEEK] decoder_freq={} pcm_pos={} (from seek_ms={})",
                     dec.frequency(),
@@ -873,10 +882,11 @@ fn seek_to_position(pos: u32) -> AudioResult<()> {
             );
         }
 
+        state.decoder_chunk = Some(index);
         state.cur_chunk = Some(index);
-        true
+        Ok::<bool, AudioError>(true)
     })
-    .ok_or(AudioError::InvalidSource(SPEECH_SOURCE))?;
+    .ok_or(AudioError::InvalidSource(SPEECH_SOURCE))??;
 
     dispatch_tags();
     if !has_chunk {

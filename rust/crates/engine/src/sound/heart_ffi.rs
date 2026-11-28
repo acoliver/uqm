@@ -307,11 +307,8 @@ pub fn splice_multi_track(
 }
 
 pub fn play_track() {
-    eprintln!("[PlayTrack] called");
-    match trackplayer::play_track(true) {
-        Ok(()) => eprintln!("[PlayTrack] OK"),
-        Err(e) => eprintln!("[PlayTrack] ERROR: {:?}", e),
-    }
+    trackplayer::play_track(true)
+        .unwrap_or_else(|error| panic!("speech play_track failed: {error}"));
 }
 
 pub fn stop_track() {
@@ -323,11 +320,12 @@ pub fn jump_track() {
 }
 
 pub fn pause_track() {
-    let _ = trackplayer::pause_track();
+    trackplayer::pause_track().unwrap_or_else(|error| panic!("speech pause_track failed: {error}"));
 }
 
 pub fn resume_track() {
-    let _ = trackplayer::resume_track();
+    trackplayer::resume_track()
+        .unwrap_or_else(|error| panic!("speech resume_track failed: {error}"));
 }
 
 pub fn playing_track() -> u16 {
@@ -335,19 +333,23 @@ pub fn playing_track() -> u16 {
 }
 
 pub fn fast_reverse_smooth() {
-    let _ = trackplayer::fast_reverse_smooth();
+    trackplayer::fast_reverse_smooth()
+        .unwrap_or_else(|error| panic!("speech fast_reverse_smooth failed: {error}"));
 }
 
 pub fn fast_forward_smooth() {
-    let _ = trackplayer::fast_forward_smooth();
+    trackplayer::fast_forward_smooth()
+        .unwrap_or_else(|error| panic!("speech fast_forward_smooth failed: {error}"));
 }
 
 pub fn fast_reverse_page() {
-    let _ = trackplayer::fast_reverse_page();
+    trackplayer::fast_reverse_page()
+        .unwrap_or_else(|error| panic!("speech fast_reverse_page failed: {error}"));
 }
 
 pub fn fast_forward_page() {
-    let _ = trackplayer::fast_forward_page();
+    trackplayer::fast_forward_page()
+        .unwrap_or_else(|error| panic!("speech fast_forward_page failed: {error}"));
 }
 
 pub fn get_track_position(in_units: c_int) -> c_int {

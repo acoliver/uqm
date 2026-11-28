@@ -101,9 +101,7 @@ pub fn play_stream_with_offset_override(
 
     super::trackplayer::dispatch_tags();
     let mut source = get_source(source_index)?;
-    if source.generation != generation {
-        return Err(AudioError::EndOfStream);
-    }
+    samples::check_generation(&source, generation)?;
     let mut sample = sample_arc.lock();
 
     // Clear tags
@@ -1648,6 +1646,61 @@ mod replay {
             !playing_at_end,
             "no additional device sample is due after 44100 replay frames"
         );
+    }
+
+    #[test]
+    fn speech_replay_and_rewind_after_eof_resume_and_complete() {
+        let _lease = crate::sound::test_support::ENGINE_TEST_LOCK.lock();
+        mixer::mixer_init(
+            44100,
+            mixer::MixerFormat::Stereo16,
+            mixer::MixerQuality::Medium,
+            mixer::MixerFlags::None,
+        )
+        .unwrap();
+        let handle = mixer::mixer_gen_sources(1).unwrap()[0];
+        with_source(SPEECH_SOURCE, |source| {
+            *source = SoundSource::new();
+            source.handle = handle;
+        });
+        let mut decoder = NullDecoder::with_duration(1.0);
+        assert!(decoder.init());
+        trackplayer::splice_track(
+            Some("replay"),
+            Some("Speech"),
+            None,
+            None,
+            vec![Box::new(decoder)],
+        )
+        .unwrap();
+        trackplayer::play_track(false).unwrap();
+        assert_ne!(trackplayer::playing_track_num(), 0);
+        let mut time = crate::sound::replay_audio::ReplayMixer::default();
+        consume_replay_frames(time.frames_until(420, 44100));
+        assert_ne!(trackplayer::playing_track_num(), 0);
+        std::thread::sleep(Duration::from_millis(2));
+        consume_replay_frames(time.frames_until(420, 44100));
+        assert_ne!(trackplayer::playing_track_num(), 0);
+        consume_replay_frames(time.frames_until(841, 44100));
+        assert_eq!(trackplayer::playing_track_num(), 0);
+        for reverse in [true, false] {
+            if reverse {
+                crate::sound::heart_ffi::fast_reverse_smooth();
+            } else {
+                trackplayer::play_track(false).unwrap();
+            }
+            assert_ne!(trackplayer::playing_track_num(), 0, "restart must resume");
+            assert!(playing_stream(SPEECH_SOURCE));
+            consume_replay_frames(44100);
+            assert_eq!(trackplayer::playing_track_num(), 0, "restart must finish");
+            assert!(!playing_stream(SPEECH_SOURCE));
+        }
+        assert!(session().stream.decoder_thread.lock_arc().is_none());
+        assert!(session().stream.output.lock_arc().is_none());
+        trackplayer::stop_track().unwrap();
+        with_source(SPEECH_SOURCE, |source| *source = SoundSource::new());
+        mixer::mixer_delete_sources(&[handle]).unwrap();
+        mixer::mixer_uninit().unwrap();
     }
 
     #[test]

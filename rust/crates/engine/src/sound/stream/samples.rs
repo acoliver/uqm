@@ -117,3 +117,11 @@ pub(super) fn start(sample: &Arc<Mutex<SoundSample>>) -> AudioResult<()> {
         Err(AudioError::EndOfStream)
     }
 }
+
+pub(super) fn check_generation(source: &SoundSource, generation: u64) -> AudioResult<()> {
+    if source.generation == generation {
+        Ok(())
+    } else {
+        Err(AudioError::EndOfStream)
+    }
+}
