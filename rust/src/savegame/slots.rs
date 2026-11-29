@@ -1,13 +1,12 @@
-//! Save slot storage through the Files port, with failed writes removed.
+//! Save slot storage through the Files port; a failed write keeps the old slot.
 
-use std::io::Write;
 use std::path::Path;
 
 use super::decode::{decode_save_from, decode_summary_from};
 use super::encode::encode_save;
-use super::error::SlotError;
+use super::error::{SlotError, WriteStage};
 use super::types::{SaveFile, Summary, MAX_SAVED_GAMES};
-use uqm_engine::host::{FileStream, Files};
+use uqm_engine::host::{FileStream, Files, ReplaceError, ReplaceStage};
 
 /// What one slot holds, as the slot list needs it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,8 +39,8 @@ impl<'a> SaveSlots<'a> {
         format!("starcon2.{slot:02}")
     }
 
-    /// Write the whole file, removing it if writing or finishing fails.
-    /// A failure to open leaves whatever was there untouched.
+    /// Stage and finish the whole file next to the slot, then replace the
+    /// slot with it. Any failure leaves the previous slot file as it was.
     pub fn write(&self, slot: usize, save: &SaveFile) -> Result<(), SlotError> {
         let name = Self::file_name(slot)?;
         let bytes = encode_save(save).map_err(|error| SlotError::Encode { slot, error })?;
@@ -49,30 +48,9 @@ impl<'a> SaveSlots<'a> {
         if self.is_directory(path) {
             return Err(SlotError::IsDirectory { slot });
         }
-        let mut stream = self
-            .files
-            .open_write(path)
-            .map_err(|_| SlotError::OpenFailed { slot })?;
-        let written = stream.write_all(&bytes).is_ok();
-        let closed = stream.finish().is_ok();
-        self.settle_write(slot, written, closed)
-    }
-
-    /// A failed write leaves no slot file behind. Only that slot is removed.
-    pub(super) fn settle_write(
-        &self,
-        slot: usize,
-        written: bool,
-        closed: bool,
-    ) -> Result<(), SlotError> {
-        if written && closed {
-            return Ok(());
-        }
-        let removed = self
-            .files
-            .remove(Path::new(&Self::file_name(slot)?))
-            .is_ok();
-        Err(SlotError::WriteFailed { slot, removed })
+        self.files
+            .replace(path, &bytes)
+            .map_err(|error| write_failed(slot, &error))
     }
 
     /// Read and decode a whole save.
@@ -127,6 +105,20 @@ impl<'a> SaveSlots<'a> {
             return Err(std::io::ErrorKind::IsADirectory.into());
         }
         self.files.open_read(path)
+    }
+}
+
+fn write_failed(slot: usize, error: &ReplaceError) -> SlotError {
+    SlotError::WriteFailed {
+        slot,
+        stage: match error.stage {
+            ReplaceStage::Open => WriteStage::Open,
+            ReplaceStage::Write => WriteStage::Write,
+            ReplaceStage::Finish => WriteStage::Finish,
+            ReplaceStage::Rename => WriteStage::Replace,
+        },
+        cause: error.source.kind(),
+        cleanup: error.cleanup.as_ref().map(std::io::Error::kind),
     }
 }
 

@@ -32,7 +32,10 @@ fn save_solar_location(
     let mut snapshot = state.snapshot((320, 240));
     snapshot.star = uqm_engine::StarId(star_index);
     let location = prepare_solar_location(&world.data.game, &snapshot)?;
-    uqm_engine::save::location::apply_solar_location(world, location)
+    // Observe the record the save captures: the saved position over the live one.
+    uqm_engine::save::location::apply_solar_location(world, location)?
+        .overlay(&mut world.data.game);
+    Ok(())
 }
 
 /// The frame at `index` of a drawable; only the index is read.

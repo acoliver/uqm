@@ -7,33 +7,30 @@ pub fn slots(directory: uqm_engine::io::Dir) -> uqm_engine::save::slots::SaveSlo
     uqm_engine::save::slots::SaveSlots::new(
         directory,
         load::load_game_descriptions,
-        |files, cx, solar, slot, summary, name| {
-            save::save_game(files, cx, solar, slot, summary, name) != 0
-        },
-        |files, cx, slot| load::load_game(files, slot, load::LoadRequest::Restore(cx)) != 0,
+        save::save_game,
+        load::load_game,
     )
 }
 
-fn complete(result: anyhow::Result<()>, operation: &str, witness: Option<(u16, bool)>) -> u32 {
-    match result {
-        Ok(()) => {
-            if let Some((slot, loading)) = witness {
-                uqm_engine::collections::observation::record_save(slot, loading);
-            }
-            1
-        }
-        Err(error) => {
-            log::error!("{operation}: {error}");
-            0
-        }
+/// Record the save/load witness for a completed operation, or log its failure.
+fn complete<T>(
+    result: anyhow::Result<T>,
+    operation: &str,
+    slot: u16,
+    loading: bool,
+) -> anyhow::Result<T> {
+    match &result {
+        Ok(_) => uqm_engine::collections::observation::record_save(slot, loading),
+        Err(error) => log::error!("{operation}: {error}"),
     }
+    result
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::savegame::slot_tests::SaveDirFixture;
-    use uqm_engine::{io::Vfs, save::summary_record::SummaryDesc};
+    use uqm_engine::{io::Vfs, save::slots::SlotPreview};
 
     #[test]
     #[serial_test::serial]
@@ -55,17 +52,15 @@ mod tests {
             (&second_service, 2158),
             (&first_service, 2156),
         ] {
-            let mut descriptions = std::array::from_fn(|_| SummaryDesc::default());
-            service.describe(&mut descriptions);
-            assert_eq!(descriptions[0].year_index, year);
+            let descriptions = service.describe();
+            assert_eq!(descriptions[0].summary().unwrap().year_index, year);
             assert!(descriptions[1..]
                 .iter()
-                .all(|description| description.year_index == 0));
+                .all(|description| *description == SlotPreview::Empty));
         }
         drop(first_service);
-        let mut descriptions = std::array::from_fn(|_| SummaryDesc::default());
-        second_service.describe(&mut descriptions);
-        assert_eq!(descriptions[0].year_index, 2158);
+        let descriptions = second_service.describe();
+        assert_eq!(descriptions[0].summary().unwrap().year_index, 2158);
     }
 }
 
@@ -77,7 +72,6 @@ mod profile_tests {
     use uqm_engine::{
         battle::{Battle, Cx},
         io::Vfs,
-        save::summary_record::SummaryDesc,
         world::queues::FleetInfo,
         Game,
     };
@@ -102,7 +96,7 @@ mod profile_tests {
     fn restore(game: &mut Game, battle: &mut Battle, slot: u16, year: u16, crew: u16) {
         let service = game.kernel.save_slots();
         let mut cx = Cx::new(battle, &mut game.world, &mut game.kernel);
-        assert!(service.load(&mut cx, slot));
+        service.load(&mut cx, slot).unwrap();
         assert_eq!(cx.world.clock.phase.year_index, year);
         assert_eq!(cx.world.data.flagship.crew_enlisted, crew);
         assert_eq!(cx.world.next_activity, 3);
@@ -137,13 +131,7 @@ mod profile_tests {
             game.world.data.flagship.crew_enlisted += 1;
             let service = game.kernel.save_slots();
             let mut cx = Cx::new(&mut battles[index], &mut game.world, &mut game.kernel);
-            assert!(service.save(
-                &mut cx,
-                None,
-                1,
-                &mut SummaryDesc::default(),
-                c"profile capture"
-            ));
+            service.save(&mut cx, None, 1, c"profile capture").unwrap();
             let written = profiles[index].slots().read(1).unwrap();
             assert_eq!(written.summary.year_index, year);
             assert_eq!(written.summary.sis.crew_enlisted, crew + 1);
@@ -170,5 +158,74 @@ mod profile_tests {
         for (profile, original) in profiles.iter().zip(originals) {
             assert_eq!(std::fs::read(profile.host("uqmsave.00")).unwrap(), original);
         }
+    }
+
+    fn campaign_state(game: &Game) -> impl PartialEq + std::fmt::Debug {
+        let world = &game.world;
+        (
+            (
+                world.data.game.in_orbit,
+                world.data.game.ship_facing,
+                world.data.game.ip_planet,
+                world.data.game.ip_location.x,
+                world.data.game.ip_location.y,
+            ),
+            world.story.as_ref().map(|story| story.packed().to_vec()),
+            [0, 1, 2].map(|file| world.files.contents(file).to_vec()),
+            world.clock.phase,
+            world.queues.ip_groups.count(),
+            world.last_encounter_group,
+        )
+    }
+
+    fn save(
+        game: &mut Game,
+        battle: &mut Battle,
+        slot: u16,
+    ) -> anyhow::Result<crate::savegame::Summary> {
+        let service = game.kernel.save_slots();
+        let mut cx = Cx::new(battle, &mut game.world, &mut game.kernel);
+        service.save(&mut cx, None, slot, c"transaction")
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn failed_capture_or_slot_write_leaves_the_campaign_and_slot_unchanged() {
+        let profile = SaveDirFixture::new();
+        let mut seed = crate::savegame::decode_save(include_bytes!(
+            "../../tests/fixtures/savegame/legacy-save.00"
+        ))
+        .unwrap();
+        seed.summary.year_index = 2156;
+        seed.global.clock.year_index = 2156;
+        seed.global.current_activity = 3;
+        seed.summary.sis.crew_enlisted = 17;
+        for slot in [0, 1, 2] {
+            profile.slots().write(slot, &seed).unwrap();
+        }
+        let occupied = std::fs::read(profile.host("uqmsave.01")).unwrap();
+        let mut game = game(&profile);
+        let mut battle = Battle::new();
+        restore(&mut game, &mut battle, 0, 2156, 17);
+        // Saving normalizes the live orbit marker; a failed save must not.
+        game.world.data.game.in_orbit = 2;
+        let before = campaign_state(&game);
+
+        let ship = game.world.built_ships_ref().head().unwrap();
+        let max_crew = game.world.built_ships_ref().get(ship).max_crew;
+        game.world.built_ships().get_mut(ship).crew_level = max_crew + 1;
+        assert!(save(&mut game, &mut battle, 1).is_err());
+        assert_eq!(campaign_state(&game), before);
+        assert_eq!(std::fs::read(profile.host("uqmsave.01")).unwrap(), occupied);
+
+        game.world.built_ships().get_mut(ship).crew_level = max_crew;
+        std::fs::create_dir(profile.host("uqmsave.02.tmp")).unwrap();
+        assert!(save(&mut game, &mut battle, 2).is_err());
+        assert_eq!(campaign_state(&game), before);
+        assert_eq!(std::fs::read(profile.host("uqmsave.02")).unwrap(), occupied);
+
+        assert_eq!(save(&mut game, &mut battle, 1).unwrap().year_index, 2156);
+        assert_eq!(game.world.data.game.in_orbit, 0);
+        assert_eq!(profile.slots().read(1).unwrap().global.in_orbit, 2);
     }
 }

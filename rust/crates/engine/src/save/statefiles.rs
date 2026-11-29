@@ -93,6 +93,15 @@ fn commit(plan: &RestorePlan, state: &mut StoryState, files: &mut StateFileManag
     }
 }
 
+/// Check `sections` against the defined-group offsets of the incoming game
+/// state; nothing changes.
+pub fn validate_restore(
+    game_state: &[u8; GAME_STATE_BYTES],
+    sections: &StateFileSections,
+) -> Result<(), StateSectionError> {
+    statefiles::plan_restore(sections, &defined_offsets(game_state)).map(|_| ())
+}
+
 /// Make the live state files, game-state singleton and `game` hold `sections`.
 ///
 /// Call after the game state of the save is installed (`restore_runtime`): the

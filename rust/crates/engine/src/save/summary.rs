@@ -185,27 +185,6 @@ pub fn inventory_devices(state: &StoryState, limit: usize) -> Vec<u8> {
     devices
 }
 
-/// The flagship state as `SummPtr->SS = GlobData.flagship` copies it.
-fn sis_state(sis: &CSisState) -> SisState {
-    SisState {
-        log_x: sis.log_x,
-        log_y: sis.log_y,
-        res_units: sis.res_units,
-        fuel_on_board: sis.fuel_on_board,
-        crew_enlisted: sis.crew_enlisted,
-        total_element_mass: sis.total_element_mass,
-        total_bio_mass: sis.total_bio_mass,
-        module_slots: sis.module_slots,
-        drive_slots: sis.drive_slots,
-        jet_slots: sis.jet_slots,
-        num_landers: sis.num_landers,
-        element_amounts: sis.element_amounts,
-        ship_name: sis.ship_name,
-        commander_name: sis.commander_name,
-        planet_name: sis.planet_name,
-    }
-}
-
 /// Port of the `strncpy` plus terminator that `utf8StringCopy` is, into a
 /// `PlanetName`-sized buffer.
 pub fn utf8_string_copy(source: &[u8]) -> [u8; SIS_NAME_SIZE] {
@@ -235,7 +214,7 @@ pub fn capture_summary(
 ) -> Result<Summary, SummaryError> {
     let state = story.as_ref().ok_or(GameStateOwnerError::NotInitialized)?;
 
-    let mut sis_copy = sis_state(sis);
+    let mut sis_copy = SisState::from(sis);
     let mut activity = (activity & 0x00ff) as u8;
     match u16::from(activity) {
         IN_HYPERSPACE => {

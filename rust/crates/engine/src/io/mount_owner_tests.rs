@@ -54,6 +54,10 @@ impl Files for ObservedDisk {
         self.assert_unlocked();
         self.disk.remove(path)
     }
+    fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
+        self.assert_unlocked();
+        self.disk.rename(from, to)
+    }
     fn list(&self, path: &Path) -> io::Result<Vec<String>> {
         self.assert_unlocked();
         self.disk.list(path)

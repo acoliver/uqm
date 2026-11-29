@@ -12,7 +12,6 @@ pub mod queues;
 pub mod slots;
 pub mod statefiles;
 pub mod summary;
-pub mod summary_record;
 
 use super::battle::schema::GameRecord as CGameState;
 use super::world::story::GameStateOwnerError;
@@ -126,14 +125,48 @@ pub fn restore_runtime(
     })
 }
 
+/// The campaign owners that preparing a save normalizes in place: location
+/// fields, story flags, scan masks and group state files, and departed
+/// interplanetary groups. A failed save puts them back.
+pub struct Preparation {
+    game: CGameState,
+    story: Option<StoryState>,
+    files: super::world::state_file::StateFileManager,
+    ip_groups: crate::collections::pool::OrderedPool<super::world::queues::IpGroup, 32>,
+    last_encounter_group: u8,
+}
+
+impl Preparation {
+    /// Record the owners before a save prepares them.
+    pub fn take(world: &super::World) -> Self {
+        Self {
+            game: world.data.game,
+            story: world.story.clone(),
+            files: world.files.clone(),
+            ip_groups: world.queues.ip_groups.clone(),
+            last_encounter_group: world.last_encounter_group,
+        }
+    }
+
+    /// Undo a save's preparation after its capture or its write failed.
+    pub fn reinstate(self, world: &mut super::World) {
+        world.data.game = self.game;
+        world.story = self.story;
+        world.files = self.files;
+        world.queues.ip_groups = self.ip_groups;
+        world.last_encounter_group = self.last_encounter_group;
+    }
+}
+
 /// Session-derived save fields prepared by the active mode.
 pub struct SessionView {
     pub solar: summary::SessionSummary,
     pub star: uqm_save::StarDesc,
-    pub ip_location: crate::graphics::geometry::Point,
+    pub position: location::SavedPosition,
 }
 
-/// Capture prepared state before restoring the live IP position and orbit marker.
+/// Capture the campaign with the session's saved position, then clear the live
+/// orbit marker as a completed save does.
 pub fn snapshot(
     world: &mut super::World,
     view: SessionView,
@@ -148,13 +181,9 @@ pub fn snapshot(
         view.solar,
         name,
     )?;
-    let runtime = capture_runtime(
-        &world.data.game,
-        world.activity(),
-        &world.story,
-        &world.clock,
-    )?;
-    world.data.game.ip_location = view.ip_location;
+    let mut saved = world.data.game;
+    view.position.overlay(&mut saved);
+    let runtime = capture_runtime(&saved, world.activity(), &world.story, &world.clock)?;
     world.data.game.in_orbit = 0;
     let queues = queues::capture_queues_for_activity(world)?;
     let groups = groups::capture_groups(world)?;
@@ -207,11 +236,42 @@ pub fn apply_legacy(
     )
 }
 
+/// Restore `save` as one transaction: every section is checked against the
+/// live campaign before the first owner changes, so a rejected save leaves the
+/// story, calendar, records, queues, groups, files, flagship and random stream
+/// as they were. Captain names are drawn only while installing.
 fn apply_with_files(
     save: uqm_save::SaveFile,
     world: &mut super::World,
     files: StateFiles,
 ) -> anyhow::Result<u16> {
+    let queues = queues::QueueSections {
+        race_queue: save.race_queue,
+        npc_ship_queue: save.npc_ship_queue,
+        ship_queue: save.ship_queue,
+    };
+    let groups = groups::GroupSections {
+        ip_group_queue: save.ip_group_queue,
+        encounters: save.encounters,
+    };
+    let sections = statefiles::StateFileSections {
+        scan: save.scan,
+        canned_nodes: save.canned_nodes,
+        group_list: save.group_list,
+        battle_groups: save.battle_groups,
+    };
+    events::validate_restore(&save.events).map_err(RuntimeError::from)?;
+    queues::validate_restore(world, &queues)?;
+    groups::validate_restore(world, &groups)?;
+    if matches!(files, StateFiles::Sections) {
+        statefiles::validate_restore(&save.game_state, &sections)
+            .map_err(RuntimeError::StateFiles)?;
+    }
+
+    // Nothing below can reject the save.
+    let checked = |section: &str, error: RuntimeError| -> ! {
+        panic!("checked restore rejected its {section} section: {error}")
+    };
     let restored = restore_runtime(
         &mut world.data.game,
         &mut world.story,
@@ -219,41 +279,26 @@ fn apply_with_files(
         &save.game_state,
         &save.events,
         &mut world.clock,
-    )?;
-    queues::restore_queues(
-        world,
-        &queues::QueueSections {
-            race_queue: save.race_queue,
-            npc_ship_queue: save.npc_ship_queue,
-            ship_queue: save.ship_queue,
-        },
-    )?;
-    groups::restore_loaded_groups(
-        world,
-        &groups::GroupSections {
-            ip_group_queue: save.ip_group_queue,
-            encounters: save.encounters,
-        },
-    )?;
+    )
+    .unwrap_or_else(|error| checked("runtime", error));
+    queues::restore_queues(world, &queues).unwrap_or_else(|error| checked("queue", error.into()));
+    groups::restore_loaded_groups(world, &groups)
+        .unwrap_or_else(|error| checked("group", error.into()));
     match files {
         StateFiles::Sections => statefiles::restore_state_files(
             &mut world.data.game,
             &mut world.story,
             &mut world.files,
-            &statefiles::StateFileSections {
-                scan: save.scan,
-                canned_nodes: save.canned_nodes,
-                group_list: save.group_list,
-                battle_groups: save.battle_groups,
-            },
-        )?,
+            &sections,
+        )
+        .unwrap_or_else(|error| checked("state-file", error)),
         StateFiles::Legacy {
             images,
             battle_group_ref,
         } => {
             world.files.canned_nodes.clear();
             for (index, image) in [0, 2, 1].into_iter().zip(&images) {
-                world.files.replace_contents(index, image)?;
+                world.files.replace(index, image);
             }
             world.data.game.battle_group_ref = battle_group_ref;
         }

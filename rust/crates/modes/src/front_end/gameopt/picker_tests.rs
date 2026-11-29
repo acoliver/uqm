@@ -1,12 +1,20 @@
 use super::picker::{PickerAction, PickerState, MAX_SAVED_GAMES};
-use uqm_engine::save::summary_record::SummaryDesc;
+use uqm_engine::save::slots::SlotPreview;
+
+fn empty() -> [SlotPreview; MAX_SAVED_GAMES] {
+    std::array::from_fn(|_| SlotPreview::Empty)
+}
 
 #[test]
 fn independent_pickers_use_prepared_summaries_and_remember_only_the_supplied_slot() {
-    let mut summaries = [SummaryDesc::default(); MAX_SAVED_GAMES];
-    summaries[7].year_index = 2155;
+    let mut summaries = empty();
+    summaries[7] = SlotPreview::Occupied(Box::new(uqm_save::Summary {
+        year_index: 2155,
+        ..Default::default()
+    }));
+    summaries[12] = SlotPreview::Unreadable;
     let mut loading = PickerState::new(summaries, false, 7);
-    let saving = PickerState::new([SummaryDesc::default(); MAX_SAVED_GAMES], true, 12);
+    let saving = PickerState::new(empty(), true, 12);
     assert_eq!(loading.action(false, false, true), PickerAction::Select);
     assert_eq!(saving.action(false, false, true), PickerAction::Select);
     assert_eq!(loading.slot, 7);
@@ -20,7 +28,7 @@ fn independent_pickers_use_prepared_summaries_and_remember_only_the_supplied_slo
 
 #[test]
 fn prepared_picker_preserves_cancel_abort_and_current_page_priority() {
-    let mut state = PickerState::new([SummaryDesc::default(); MAX_SAVED_GAMES], false, 49);
+    let mut state = PickerState::new(empty(), false, 49);
     assert_eq!(state.action(true, true, true), PickerAction::Abort);
     assert_eq!(state.action(false, true, true), PickerAction::Cancel);
     assert!(!state.navigate(false, false, false, false));

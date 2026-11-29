@@ -78,8 +78,9 @@ impl Request {
             "missing save {}",
             self.source.display()
         );
-        let loaded = cx.kernel.save_slots().load(cx, 0);
-        anyhow::ensure!(loaded, "LoadGame failed for {}", self.source.display());
+        cx.kernel.save_slots().load(cx, 0).map_err(|error| {
+            anyhow::anyhow!("LoadGame failed for {}: {error}", self.source.display())
+        })?;
         let activity = cx.world.next_activity;
         self.loaded_activity = Some(activity);
         self.loaded_tick = uqm_engine::host::now_ms();
@@ -103,7 +104,8 @@ impl Request {
         let tick = uqm_engine::host::now_ms();
         // The main loop has resolved CHECK_LOAD to NextActivity and initialized
         // the mode; its first admitted input has not been consumed.
-        let save = crate::savegame::live::save::capture(cx, cx.solar_frame, b"runtime-capture")?;
+        let save =
+            crate::savegame::live::save::capture(cx, cx.solar_frame, b"runtime-capture")?.accept();
         anyhow::ensure!(
             tick == uqm_engine::host::now_ms(),
             "capture advanced replay clock"

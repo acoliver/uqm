@@ -63,6 +63,7 @@ impl<T> Id<T> {
     }
 }
 
+#[derive(Clone)]
 struct Slot<T> {
     pred: Option<SlotIx>,
     succ: Option<SlotIx>,
@@ -73,6 +74,9 @@ struct Slot<T> {
     retired_address: usize,
 }
 
+/// A clone keeps every slot's generation, so a clone moved back into place
+/// accepts exactly the IDs the original accepted.
+#[derive(Clone)]
 pub struct OrderedPool<T, const N: usize> {
     slots: Box<[Slot<T>; N]>,
     identity: u64,

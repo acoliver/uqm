@@ -34,7 +34,7 @@ impl std::fmt::Display for StateFileError {
 impl std::error::Error for StateFileError {}
 
 /// In-memory state file handler
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct StateFile {
     name: &'static str,
     size_hint: usize,
@@ -205,6 +205,7 @@ pub enum SeekWhence {
 }
 
 /// State file manager - handles all state files
+#[derive(Clone)]
 pub struct StateFileManager {
     pub canned_nodes: Vec<uqm_save::CannedNode>,
     files: [StateFile; NUM_STATE_FILES],

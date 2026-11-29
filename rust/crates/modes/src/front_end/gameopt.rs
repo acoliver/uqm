@@ -13,7 +13,6 @@ mod render_tests;
 mod picker;
 #[cfg(test)]
 use picker::picker_slot;
-use picker::MAX_SAVED_GAMES;
 use picker::SAVES_PER_PAGE;
 pub use picker::{picker_action, PickerAction};
 pub use runtime::game_options;
@@ -24,7 +23,7 @@ pub(crate) mod runtime {
 
     mod save_load;
 
-    use super::{PickerAction, MAX_SAVED_GAMES, SAVES_PER_PAGE};
+    use super::{PickerAction, SAVES_PER_PAGE};
     use crate::starbase::ids::{NAMING_STRING_BASE, OPTION_STRING_BASE, SAFE_X};
     use crate::ui::menu_state::{PM_SAVE_GAME, PM_SOUND_ON};
     use crate::ui::settings::{play_menu_sound, OPT_PC};
@@ -417,6 +416,7 @@ pub(crate) mod runtime {
 
 #[cfg(test)]
 mod tests {
+    use super::picker::MAX_SAVED_GAMES;
     use super::*;
 
     #[test]

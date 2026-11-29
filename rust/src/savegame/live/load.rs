@@ -1,12 +1,8 @@
 //! Save-slot reads and installation through explicit campaign and battle owners.
-use super::super::{legacy, SaveSlots};
-use uqm_engine::{battle::Cx, save::summary_record::SummaryDesc};
+use super::super::{legacy, SaveSlots, SlotError};
+use uqm_engine::battle::Cx;
+use uqm_engine::save::slots::SlotPreview;
 use uqm_modes::comm::dispatch::{IN_INTERPLANETARY, START_ENCOUNTER, START_INTERPLANETARY};
-
-pub enum LoadRequest<'a, 'game> {
-    Summary(&'a mut SummaryDesc),
-    Restore(&'a mut Cx<'game>),
-}
 
 fn finish_load(cx: &mut Cx<'_>, star: &super::super::StarDesc, activity: u16) {
     uqm_modes::planets::c_api::reset_encounter(cx.world);
@@ -24,21 +20,11 @@ fn finish_load(cx: &mut Cx<'_>, star: &super::super::StarDesc, activity: u16) {
     }
 }
 
-pub fn load_game(files: &uqm_engine::io::Dir, slot: u16, request: LoadRequest<'_, '_>) -> u32 {
-    let loading = matches!(&request, LoadRequest::Restore(_));
+/// Restore `slot`: a slot whose current summary reads loads the current file,
+/// any other slot falls back to its pre-UMS file.
+pub fn load_game(files: &uqm_engine::io::Dir, cx: &mut Cx<'_>, slot: u16) -> anyhow::Result<()> {
     let result = (|| -> anyhow::Result<()> {
         let slots = SaveSlots::new(files);
-        let cx = match request {
-            LoadRequest::Summary(summary) => {
-                let decoded = match slots.read_summary(usize::from(slot)) {
-                    Ok(summary) => summary,
-                    Err(_) => legacy::read_legacy_summary(&slots, slot)?,
-                };
-                *summary = SummaryDesc::from(&decoded);
-                return Ok(());
-            }
-            LoadRequest::Restore(cx) => cx,
-        };
         let (star, activity) = if slots.read_summary(usize::from(slot)).is_ok() {
             let save = slots.read(usize::from(slot))?;
             (save.star, uqm_engine::save::apply(save, cx.world)?)
@@ -56,25 +42,41 @@ pub fn load_game(files: &uqm_engine::io::Dir, slot: u16, request: LoadRequest<'_
         finish_load(cx, &star, activity);
         Ok(())
     })();
-    super::complete(result, "LoadGame", loading.then_some((slot, true)))
+    super::complete(result, "LoadGame", slot, true)
+}
+
+/// The picker preview of `slot`: the current file's summary, else the
+/// pre-UMS file's summary, else empty when neither file exists.
+fn read_preview(slots: &SaveSlots, slot: u16) -> SlotPreview {
+    let modern = match slots.read_summary(usize::from(slot)) {
+        Ok(summary) => return SlotPreview::Occupied(Box::new(summary)),
+        Err(SlotError::Missing { .. }) => return SlotPreview::Empty,
+        Err(error) => error,
+    };
+    match legacy::read_legacy_summary(slots, slot) {
+        Ok(summary) => SlotPreview::Occupied(Box::new(summary)),
+        Err(error) => {
+            log::warn!("RUST_PICKER: slot={slot} unreadable: {modern}; legacy: {error}");
+            SlotPreview::Unreadable
+        }
+    }
 }
 
 /// Enumerate the original 50-slot picker list synchronously.
 pub fn load_game_descriptions(
     files: &uqm_engine::io::Dir,
-    summaries: &mut [SummaryDesc; super::super::types::MAX_SAVED_GAMES],
-) {
-    for (i, summary) in (0..super::super::types::MAX_SAVED_GAMES as u16).zip(summaries) {
-        if load_game(files, i, LoadRequest::Summary(summary)) == 0 {
-            summary.year_index = 0;
-        }
+) -> [SlotPreview; super::super::types::MAX_SAVED_GAMES] {
+    let slots = SaveSlots::new(files);
+    std::array::from_fn(|i| {
+        let preview = read_preview(&slots, i as u16);
         log::info!(
             "RUST_PICKER: enumerated slot={i} state={}",
-            if summary.year_index == 0 {
-                "unavailable"
-            } else {
+            if matches!(preview, SlotPreview::Occupied(_)) {
                 "occupied"
+            } else {
+                "unavailable"
             },
         );
-    }
+        preview
+    })
 }

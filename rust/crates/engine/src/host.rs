@@ -23,7 +23,7 @@ pub fn native_net() -> Box<dyn Net> {
 }
 
 mod files;
-pub use files::{File, FileStat, FileStream, Files};
+pub use files::{File, FileStat, FileStream, Files, ReplaceError, ReplaceStage};
 
 pub mod clock;
 mod display;

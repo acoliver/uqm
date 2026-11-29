@@ -3,19 +3,17 @@
 pub(super) const MAX_SAVED_GAMES: usize = 50;
 pub(super) const SAVES_PER_PAGE: u16 = 5;
 
+use uqm_engine::save::slots::SlotPreview;
+
 pub(super) struct PickerState {
-    pub summary: [uqm_engine::save::summary_record::SummaryDesc; MAX_SAVED_GAMES],
+    pub summary: [SlotPreview; MAX_SAVED_GAMES],
     pub saving: bool,
     pub success: bool,
     pub slot: u8,
 }
 
 impl PickerState {
-    pub fn new(
-        summary: [uqm_engine::save::summary_record::SummaryDesc; MAX_SAVED_GAMES],
-        saving: bool,
-        slot: u8,
-    ) -> Self {
+    pub fn new(summary: [SlotPreview; MAX_SAVED_GAMES], saving: bool, slot: u8) -> Self {
         assert!(
             usize::from(slot) < MAX_SAVED_GAMES,
             "invalid remembered save slot"
@@ -34,7 +32,10 @@ impl PickerState {
             cancel,
             select,
             self.saving,
-            self.summary[usize::from(self.slot)].year_index != 0,
+            matches!(
+                self.summary[usize::from(self.slot)],
+                SlotPreview::Occupied(_)
+            ),
         )
     }
 

@@ -49,6 +49,19 @@ pub enum SaveNameError {
     ContainsNul,
 }
 
+/// The step of a slot write that failed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WriteStage {
+    /// Creating the staged replacement next to the slot file.
+    Open,
+    /// Writing the encoded save into the staged replacement.
+    Write,
+    /// Finishing (flushing and closing) the staged replacement.
+    Finish,
+    /// Renaming the staged replacement over the slot file.
+    Replace,
+}
+
 /// Failures of slot storage.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SlotError {
@@ -63,11 +76,17 @@ pub enum SlotError {
     LegacyFormatUnsupported { slot: usize },
     /// The slot file name is a directory.
     IsDirectory { slot: usize },
-    /// The slot file could not be opened for writing.
+    /// The slot file could not be opened for reading.
     OpenFailed { slot: usize },
-    /// A write came up short or the close failed; the partial file was
-    /// removed (or removal itself failed, see `removed`).
-    WriteFailed { slot: usize, removed: bool },
+    /// Staging or publishing the replacement failed at `stage` with `cause`.
+    /// The previous slot file is untouched. `cleanup` is the cause of a
+    /// failure to remove the staged replacement, if that failed too.
+    WriteFailed {
+        slot: usize,
+        stage: WriteStage,
+        cause: std::io::ErrorKind,
+        cleanup: Option<std::io::ErrorKind>,
+    },
     /// The file is not a well-formed UMS save.
     Format { slot: usize, error: SaveFormatError },
     /// The save cannot be encoded.

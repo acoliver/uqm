@@ -2,7 +2,7 @@ use super::*;
 use crate::front_end::gameopt::{picker::PickerState, render::PickerDisplay};
 use crate::ui::settings::{pause_music, resume_music};
 use uqm_engine::graphics::{geometry::Extent, geometry::Point, geometry::Rect};
-use uqm_engine::save::summary_record::SummaryDesc;
+use uqm_engine::save::slots::SlotPreview;
 use uqm_engine::sound::heart_ffi::{fade_music, stop_sound};
 use uqm_engine::time::counter_abi::get_time_counter;
 
@@ -27,8 +27,11 @@ fn save_load_game(
 ) -> (bool, bool) {
     let slot = u16::from(state.slot);
     if state.saving {
-        let mut name =
-            super::super::naming::save_name_buffer(&state.summary[usize::from(slot)].save_name);
+        let mut name = super::super::naming::save_name_buffer(
+            state.summary[usize::from(slot)]
+                .summary()
+                .map_or(&[][..], |summary| summary.save_name.as_bytes()),
+        );
         if !name_save_game(cx, io, input, slot, &mut name) {
             return (false, true);
         }
@@ -37,15 +40,18 @@ fn save_load_game(
             crate::ui::save_problem::save_confirmation(cx.kernel, &display.context, true);
         let name = std::ffi::CStr::from_bytes_until_nul(&name)
             .unwrap_or_else(|error| panic!("invalid entered save name: {error}"));
-        let slots = cx.kernel.save_slots();
-        let success = slots.save(cx, solar, slot, &mut state.summary[usize::from(slot)], name);
+        let outcome = cx.kernel.save_slots().save(cx, solar, slot, name);
         if let Some(saved) = background {
             saved.restore();
+        }
+        let success = outcome.is_ok();
+        if let Ok(summary) = outcome {
+            state.summary[usize::from(slot)] = SlotPreview::Occupied(Box::new(summary));
         }
         (success, false)
     } else {
         crate::ui::save_problem::save_confirmation(cx.kernel, &display.context, false);
-        (cx.kernel.save_slots().load(cx, slot), false)
+        (cx.kernel.save_slots().load(cx, slot).is_ok(), false)
     }
 }
 
@@ -114,13 +120,12 @@ pub(super) fn pick_game(
         cx.world.activity()
     );
     let display = PickerDisplay::new(cx.kernel);
-    let mut summaries = [SummaryDesc::default(); MAX_SAVED_GAMES];
     let time_out = fade_music(0, (ONE_SECOND / 2) as i16);
     let restore = RestoreInput {
         input,
         callback: input.replace_callback(None),
     };
-    cx.kernel.save_slots().describe(&mut summaries);
+    let summaries = cx.kernel.save_slots().describe();
     let mut state = PickerState::new(summaries, saving != 0, cx.kernel.last_save_slot);
     display.context.with_selected(|| {
         display.context.with_text_state(|| {
@@ -197,7 +202,7 @@ fn run_picker(
         if state.saving && !cancelled {
             crate::ui::save_problem::save_problem(cx, io);
         }
-        cx.kernel.save_slots().describe(&mut state.summary);
+        state.summary = cx.kernel.save_slots().describe();
         display.redraw(cx.kernel, cx.world, cx.screen_dimensions(), state);
     }
 }

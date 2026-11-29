@@ -28,7 +28,7 @@ fn snapshot_derives_summary_from_owned_story_clock_and_escort_order() {
         save::SessionView {
             solar: save::summary::SessionSummary::None,
             star: saved.star,
-            ip_location: uqm_engine::graphics::geometry::Point { x: 0, y: 0 },
+            position: save::location::SavedPosition::default(),
         },
         &[b'x'; 80],
     )
@@ -123,13 +123,16 @@ fn snapshot_preserves_saved_location_and_normalizes_only_live_location() {
     let mut world = World::new();
     world.story = Some(uqm_engine::world::story::StoryState::new());
     world.data.flagship = (&summary.sis).into();
-    world.data.game.ip_location.x = 21;
-    world.data.game.ip_location.y = 31;
+    world.data.game.ip_location.x = 91;
+    world.data.game.ip_location.y = 92;
     world.data.game.in_orbit = 2;
     let view = save::SessionView {
         solar: save::summary::SessionSummary::None,
         star: saved.star,
-        ip_location: uqm_engine::graphics::geometry::Point { x: 91, y: 92 },
+        position: save::location::SavedPosition {
+            in_orbit: None,
+            ip_location: Some(uqm_engine::graphics::geometry::Point { x: 21, y: 31 }),
+        },
     };
     let captured = save::snapshot(&mut world, view, summary.save_name.as_bytes()).unwrap();
     assert_eq!(
@@ -160,7 +163,7 @@ fn solar_scan_save_uses_unpublished_story_and_files_and_clears_the_flag_after_wr
     world.files.replace_contents(0, &[0; 4]).unwrap();
     let mut moon_counts = [0; 16];
     moon_counts[..3].copy_from_slice(&[1, 2, 0]);
-    apply_solar_location(
+    let position = apply_solar_location(
         &mut world,
         SolarLocation::Orbit(OrbitLocation {
             in_orbit: 3,
@@ -173,7 +176,9 @@ fn solar_scan_save_uses_unpublished_story_and_files_and_clears_the_flag_after_wr
         }),
     )
     .unwrap();
-    assert_eq!(world.data.game.in_orbit, 3);
+    assert_eq!(position.in_orbit, Some(3));
+    assert_eq!(position.ip_location, None);
+    assert_eq!(world.data.game.in_orbit, 0);
     assert_eq!(world.data.game.ship_facing, 9);
     assert_eq!(world.story_state(StoryKey::PLANETARY_CHANGE), 0);
     let image = world.files.get_file(0).unwrap().contents();
@@ -195,4 +200,313 @@ fn hyper_save_uses_unpublished_owners_and_leaves_absent_flagship_state_unchanged
     assert_eq!(game.world.data.game.ship_facing, 42);
     assert_eq!(game.world.data.game.ip_location.x, 91);
     assert_eq!(game.world.data.game.in_orbit, 3);
+}
+
+mod late_restore_transaction {
+    use super::*;
+    use uqm_engine::{
+        battle::link_queue::{LinkId, LinkQueue, QueueRecord},
+        world::{queues::ShipFragment, story::get_state_32_raw},
+        StoryKey,
+    };
+
+    fn rows<T: QueueRecord, const N: usize, R>(
+        queue: LinkQueue<'_, T, N>,
+        project: impl Fn(&T::Record) -> R,
+    ) -> Vec<(LinkId<T>, R)> {
+        let mut result = Vec::new();
+        let mut next = queue.head();
+        while let Some(id) = next {
+            result.push((id, project(queue.record(id))));
+            next = queue.succ(id);
+        }
+        result
+    }
+
+    fn ship_entry(ship: &ShipFragment) -> uqm_save::ShipFragmentEntry {
+        uqm_save::ShipFragmentEntry {
+            race_index: u16::from(ship.race_id),
+            captains_name_index: ship.captains_name_index,
+            race_id: ship.race_id,
+            index: ship.index,
+            crew_level: ship.crew_level,
+            max_crew: ship.max_crew,
+            energy_level: ship.energy_level,
+            max_energy: ship.max_energy,
+        }
+    }
+
+    #[test]
+    fn late_section_rejection_leaves_every_owner_and_id_as_before() {
+        let saved =
+            uqm_save::decode_save(include_bytes!("fixtures/savegame/legacy-save.00")).unwrap();
+        let first = StoryKey::SHOFIXTI_GRPOFFS0.start();
+        let offsets: Vec<_> = (0..14)
+            .map(|slot| get_state_32_raw(&saved.game_state, first + slot * 32))
+            .collect();
+        assert_eq!(offsets, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0]);
+        assert_eq!(
+            saved
+                .battle_groups
+                .iter()
+                .map(|g| (g.encounter_id, g.current))
+                .collect::<Vec<_>>(),
+            [(0, false), (12, true)]
+        );
+        assert!(saved.group_list.is_some());
+        assert_eq!(saved.ship_queue.len(), 1);
+        assert_eq!(saved.ship_queue[0].race_id, 2);
+        assert!(saved.npc_ship_queue.is_empty());
+        assert!(saved.encounters.is_empty());
+
+        // Populate real owners with a valid, distinguishable fixture-derived save.
+        let mut occupied = saved.clone();
+        occupied.game_state[0] ^= 1;
+        occupied.global.crew_cost ^= 1;
+        occupied.global.clock.day_index = 1;
+        occupied.global.clock.month_index = 1;
+        occupied.global.clock.year_index = 2156;
+        occupied.global.clock.tick_count = 7;
+        occupied.global.ip_location = uqm_save::Point { x: 91, y: 92 };
+        occupied.events.truncate(1);
+        occupied.events[0].year_index = 2156;
+        occupied.race_queue[0].crew_level -= 1;
+        occupied.ship_queue[0].crew_level -= 1;
+        occupied.ip_group_queue[0].group_counter = 7;
+        occupied.summary.sis.crew_enlisted -= 1;
+        for group in &mut occupied.battle_groups {
+            group.year_index = 2156;
+            group.current = false;
+        }
+        occupied.canned_nodes.push(uqm_save::CannedNode {
+            star: 1,
+            planet: 0,
+            moon: 0,
+            node: 2,
+            value: 3,
+            x: 4,
+            y: 5,
+        });
+        let mut world = World::new();
+        world.set_activity(0x1000);
+        world.next_activity = 3;
+        world.current_star = Some(uqm_engine::world::StarId(0));
+        for _ in 0..24 {
+            let mut fleets = world.avail_races();
+            let id = fleets.alloc().unwrap();
+            *fleets.get_mut(id) = FleetInfo::default();
+            fleets.put(id);
+        }
+        assert_eq!(
+            save::apply(occupied, &mut world).unwrap(),
+            saved.global.current_activity
+        );
+        let old_npc = {
+            let mut queue = world.npc_built_ships();
+            let id = queue.alloc().unwrap();
+            *queue.get_mut(id) = ShipFragment {
+                race_id: 0,
+                crew_level: 1,
+                max_crew: 1,
+                ..Default::default()
+            };
+            queue.put(id);
+            id
+        };
+        let old_encounter = {
+            let mut queue = world.encounters();
+            let id = queue.alloc().unwrap();
+            *queue.get_mut(id) = uqm_engine::world::queues::EncounterRecord::default();
+            queue.put(id);
+            id
+        };
+
+        let clock = |world: &World| {
+            let clock = &world.clock.phase;
+            (
+                clock.day_index,
+                clock.month_index,
+                clock.year_index,
+                clock.tick_count,
+                clock.day_in_ticks,
+            )
+        };
+        let location =
+            |world: &World| (world.data.game.ip_location.x, world.data.game.ip_location.y);
+        let event = |event: &uqm_engine::clock::CEvent| uqm_save::EventEntry {
+            day_index: event.day_index,
+            month_index: event.month_index,
+            year_index: event.year_index,
+            func_index: event.func_index,
+        };
+        let fleet = |fleet: &FleetInfo| {
+            (
+                fleet.crew_level,
+                fleet.species_id,
+                fleet.race_strings,
+                fleet.icons,
+                fleet.melee_icon,
+            )
+        };
+        let group = |group: &uqm_engine::world::queues::IpGroup| {
+            (
+                group.group_counter,
+                group.race_id,
+                group.group_id,
+                group.loc.x,
+                group.loc.y,
+                group.melee_icon,
+            )
+        };
+        let files =
+            |world: &World| std::array::from_fn::<_, 3, _>(|i| world.files.contents(i).to_vec());
+        let sis = |world: &World| {
+            let sis = &world.data.flagship;
+            (
+                (
+                    sis.log_x,
+                    sis.log_y,
+                    sis.res_units,
+                    sis.fuel_on_board,
+                    sis.crew_enlisted,
+                    sis.total_element_mass,
+                    sis.total_bio_mass,
+                ),
+                (
+                    sis.module_slots,
+                    sis.drive_slots,
+                    sis.jet_slots,
+                    sis.num_landers,
+                    sis.element_amounts,
+                ),
+                (sis.ship_name, sis.commander_name, sis.planet_name),
+            )
+        };
+        let handoff = |world: &World| {
+            (
+                world.activity(),
+                world.next_activity,
+                world.current_star,
+                world.clock.initialized(),
+            )
+        };
+        let before_story = world.story.as_ref().unwrap().packed();
+        let before_clock = clock(&world);
+        let before_location = location(&world);
+        let before_cost = world.data.game.crew_cost;
+        let before_events = rows(world.clock.events_ref(), event);
+        let before_fleets = rows(world.avail_races_ref(), fleet);
+        let before_ships = rows(world.built_ships_ref(), ship_entry);
+        let before_groups = rows(world.ip_groups_ref(), group);
+        let before_files = files(&world);
+        let before_nodes = world.files.canned_nodes.clone();
+        let before_ref = world.data.game.battle_group_ref;
+        let before_sis = sis(&world);
+        let before_handoff = handoff(&world);
+        let before_seed = world.random.seed();
+        assert_ne!(before_story, saved.game_state);
+        assert_eq!(before_location, (91, 92));
+        assert_eq!(before_events.len(), 1);
+        assert_eq!(before_ships.len(), 1);
+        assert_eq!(before_groups.len(), 1);
+        assert_eq!(before_ref, 0);
+        assert!(!before_nodes.is_empty());
+        assert_ne!(
+            world.data.flagship.crew_enlisted,
+            saved.summary.sis.crew_enlisted
+        );
+
+        let mut rejected = saved.clone();
+        rejected
+            .battle_groups
+            .retain(|group| group.encounter_id != 12);
+        assert_eq!(rejected.battle_groups.len(), 1);
+        assert_eq!(rejected.battle_groups[0].encounter_id, 0);
+        let error = save::apply(rejected, &mut world).unwrap_err();
+        assert_eq!(
+            error.downcast_ref::<save::RuntimeError>(),
+            Some(&save::RuntimeError::StateFiles(
+                save::statefiles::StateSectionError::StaleDefinedGroupOffset {
+                    encounter_id: 12,
+                    offset: 1
+                }
+            ))
+        );
+
+        // A rejected late section leaves every owner, ID and handle as it was.
+        let unchanged = |world: &World| {
+            assert_eq!(world.story.as_ref().unwrap().packed(), before_story);
+            assert_eq!(clock(world), before_clock);
+            assert_eq!(location(world), before_location);
+            assert_eq!(world.data.game.crew_cost, before_cost);
+            assert_eq!(rows(world.clock.events_ref(), event), before_events);
+            assert_eq!(rows(world.avail_races_ref(), fleet), before_fleets);
+            assert_eq!(rows(world.built_ships_ref(), ship_entry), before_ships);
+            assert_eq!(rows(world.ip_groups_ref(), group), before_groups);
+            assert_eq!(world.npc_built_ships_ref().count(), 1);
+            assert!(world.npc_built_ships_ref().contains(old_npc));
+            assert_eq!(world.encounters_ref().count(), 1);
+            assert!(world.encounters_ref().contains(old_encounter));
+            assert_eq!(files(world), before_files);
+            assert_eq!(world.files.canned_nodes, before_nodes);
+            assert_eq!(world.data.game.battle_group_ref, before_ref);
+            assert_eq!(sis(world), before_sis);
+            assert_eq!(handoff(world), before_handoff);
+            assert_eq!(world.random.seed(), before_seed);
+        };
+        unchanged(&world);
+
+        // An escort in a slot past the last one fails in the queue section,
+        // before any captain name is drawn.
+        let mut bad_escort = saved.clone();
+        bad_escort.ship_queue[0].index = 12;
+        let error = save::apply(bad_escort, &mut world).unwrap_err();
+        assert!(matches!(
+            error.downcast_ref::<save::queues::QueueError>(),
+            Some(save::queues::QueueError::EscortSlotOutOfRange { index: 12, .. })
+        ));
+        unchanged(&world);
+
+        // An encounter naming a race with no fleet template fails in the
+        // group section, after the runtime and queue sections have passed.
+        let mut unknown_race = saved.clone();
+        unknown_race.encounters.push(uqm_save::EncounterEntry {
+            transition_state: 0,
+            origin: uqm_save::Point::default(),
+            radius: 0,
+            loc_pt: uqm_save::Point::default(),
+            race_id: 24,
+            num_ships: 0,
+            flags: 0,
+            ship_list: Default::default(),
+            log_x: 0,
+            log_y: 0,
+        });
+        let error = save::apply(unknown_race, &mut world).unwrap_err();
+        assert!(matches!(
+            error.downcast_ref::<save::groups::GroupError>(),
+            Some(save::groups::GroupError::UnknownRace { race: 24, .. })
+        ));
+        unchanged(&world);
+
+        // The corrected save restores on the same campaign.
+        assert_eq!(
+            save::apply(saved.clone(), &mut world).unwrap(),
+            saved.global.current_activity
+        );
+        assert_eq!(world.story.as_ref().unwrap().packed(), saved.game_state);
+        assert_eq!(
+            rows(world.built_ships_ref(), ship_entry)
+                .into_iter()
+                .map(|(_, ship)| ship)
+                .collect::<Vec<_>>(),
+            saved.ship_queue
+        );
+        assert_eq!(world.npc_built_ships_ref().count(), 0);
+        // The save carries no random seed: installing its one escort draws
+        // one captain name from the stream the rejected attempts left alone.
+        let mut expected = uqm_engine::math::RandomContext::with_seed(before_seed);
+        expected.next_random();
+        assert_eq!(world.random.seed(), expected.seed());
+    }
 }
