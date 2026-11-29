@@ -69,9 +69,12 @@ fn abandonment_keeps_allocation_rng_parent_and_target_order() {
             let frames = battle::NativeFrameSet::new(4);
             let old = crate::battle_context::with(|cx| cx.kernel.stars_in_space);
             crate::battle_context::with(|cx| cx.kernel.stars_in_space = frames.frame(0));
+            let crew =
+                crate::battle_context::with(|cx| cx.race_stats(a.ship_id).ship_info.crew_level);
+            battle::with_rng(1234, 4, || {
+                crate::battle_context::with(|cx| cx.abandon_ship(a.id, b.id, 3))
+            });
             crate::battle_context::with(|cx| {
-                let crew = cx.race_stats(a.ship_id).ship_info.crew_level;
-                battle::with_rng(1234, 4, || cx.abandon_ship(a.id, b.id, 3));
                 assert_eq!(cx.race_stats(a.ship_id).ship_info.crew_level, crew - 2);
                 let first = cx.elements().succ(b.id).unwrap();
                 let second = cx.elements().succ(first).unwrap();
@@ -191,9 +194,12 @@ fn abandonment_pool_exhaustion_keeps_crew_and_rng_unchanged() {
         {
             let a = Ship::new(&owner, SPECIES_ID_VUX_ID, 0);
             let b = Ship::new(&owner, SPECIES_ID_VUX_ID, 1);
+            let crew =
+                crate::battle_context::with(|cx| cx.race_stats(a.ship_id).ship_info.crew_level);
+            battle::with_rng(1234, 0, || {
+                crate::battle_context::with(|cx| cx.abandon_ship(a.id, b.id, 2))
+            });
             crate::battle_context::with(|cx| {
-                let crew = cx.race_stats(a.ship_id).ship_info.crew_level;
-                battle::with_rng(1234, 0, || cx.abandon_ship(a.id, b.id, 2));
                 assert_eq!(cx.race_stats(a.ship_id).ship_info.crew_level, crew);
                 assert_eq!(cx.elements().tail(), Some(b.id));
             });
