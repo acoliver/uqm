@@ -249,10 +249,18 @@ impl Graphics {
             let font = self.font(font);
             (font.leading_width as i16, font.leading as i16)
         };
-        let (flags, effect, color) = {
-            let context = self.current_context();
-            (context.backing_flags, context.font_effect, context.fg_color)
+        let (old, flags, effect, color) = {
+            let context = self.current_context_mut();
+            (
+                context.font_backing.take(),
+                context.backing_flags,
+                context.font_effect,
+                context.fg_color,
+            )
         };
+        if let Some(old) = old {
+            self.enqueue(DrawCommand::ReleaseImage(old));
+        }
         let backing =
             self.images
                 .insert(Image::for_screen(i32::from(width), i32::from(height), true));
@@ -359,6 +367,9 @@ impl Graphics {
             .remove(&context.0)
             .unwrap_or_else(|| unreachable!());
         self.contexts.order.retain(|&live| live != context);
+        if let Some(backing) = entry.font_backing {
+            self.enqueue(DrawCommand::ReleaseImage(backing));
+        }
         self.release_held_frame(entry.held_target);
         self.release_held_font(entry.held_font);
         self.release_held_frame(entry.held_effect);

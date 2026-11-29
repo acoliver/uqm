@@ -5,8 +5,9 @@
 //! and, unless it is the screen, an image. Game state names frames with the
 //! copyable [`FrameId`]. A drawable lives while its owner ([`LoadedDrawable`])
 //! or any lease ([`DrawableLease`], [`ContextFrame`], a context's frame or
-//! font effect) holds it. Frames and queued commands own live image storage;
-//! releasing a drawable does not invalidate an already queued draw.
+//! font effect) holds it. Frames and queued commands own live image storage.
+//! The last holder hands the drawable's images to the draw queue, which
+//! releases them after every draw queued before.
 use super::canvas::scale::rescale_nearest;
 use super::context::ContextLease;
 use super::dcq::DrawCommand;
@@ -368,12 +369,21 @@ impl Graphics {
         entry.leases += 1;
     }
 
-    /// Let go of a lease; frames release their images with their last holder.
+    /// Let go of a lease; the last one queues the release of the drawable's
+    /// images behind every draw queued before (C: `release_cel_data`).
     pub(crate) fn release_drawable(&mut self, drawable: DrawableId) {
         let entry = self.drawable_mut(drawable);
         entry.leases -= 1;
-        if entry.leases == 0 {
-            self.drawables.entries.remove(&drawable.0);
+        if entry.leases != 0 {
+            return;
+        }
+        let entry = self
+            .drawables
+            .entries
+            .remove(&drawable.0)
+            .unwrap_or_else(|| unreachable!());
+        for image in entry.frames.into_iter().filter_map(|frame| frame.image) {
+            self.enqueue(DrawCommand::ReleaseImage(image));
         }
     }
 
@@ -948,6 +958,22 @@ mod tests {
         state::flush_ex(true);
         assert_eq!(*actual.borrow(), Some(expected));
         assert_eq!(state::with(|g| g.images.len()), before - 1);
+        state::uninit_headless();
+    }
+
+    #[test]
+    fn released_owner_images_hold_a_queue_slot_until_drained() {
+        state::init_headless(state::VideoMode::default());
+        let owner = LoadedDrawable::create(0, 2, 2, 1)
+            .unwrap_or_else(|| panic!("drawable fixture allocation"));
+        let image = state::with(|g| g.frame(owner.first_frame()).pixel_image().downgrade());
+        let queued = state::with(|g| g.queue.visible());
+        drop(owner);
+        assert_eq!(state::with(|g| g.queue.visible()), queued + 1);
+        assert!(image.upgrade().is_some());
+        state::flush_ex(true);
+        assert_eq!(state::with(|g| g.queue.visible()), 0);
+        assert!(image.upgrade().is_none());
         state::uninit_headless();
     }
 

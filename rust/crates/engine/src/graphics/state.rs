@@ -602,6 +602,7 @@ fn execute_drawing(g: &mut Graphics, command: DrawCommand) {
             let (from, to) = pair(screens, source, dest);
             image::copy_rect(from, rect, to, rect.corner);
         }
+        DrawCommand::ReleaseImage(image) => drop(image),
         DrawCommand::Image { .. }
         | DrawCommand::FilledImage { .. }
         | DrawCommand::FontChar { .. } => {

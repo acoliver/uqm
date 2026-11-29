@@ -92,6 +92,10 @@ pub enum DrawCommand {
         mipmap: ImageRef,
         hot: HotSpot,
     },
+    /// C: `TFB_DrawScreen_DeleteImage`: a released owner's image, held by
+    /// the queue until every draw queued before it has run. Its queue slot is
+    /// observable through visibility, capacity and the flush's swap choice.
+    ReleaseImage(ImageRef),
     ReinitVideo(VideoMode),
     Callback(Callback),
 }
@@ -125,6 +129,7 @@ impl std::fmt::Debug for DrawCommand {
             Self::ScissorEnable(_) => "ScissorEnable",
             Self::ScissorDisable => "ScissorDisable",
             Self::SetMipmap { .. } => "SetMipmap",
+            Self::ReleaseImage(_) => "ReleaseImage",
             Self::ReinitVideo(_) => "ReinitVideo",
             Self::Callback(_) => "Callback",
         };
