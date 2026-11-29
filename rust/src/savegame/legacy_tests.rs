@@ -211,3 +211,45 @@ fn legacy_slot_reads_summary_and_compressed_payload_through_files() {
     .unwrap();
     assert!(read_legacy_game(&slots, 7).is_err());
 }
+
+#[test]
+fn legacy_payload_reads_npc_ships_in_encounters_and_rejects_a_stray_unused_queue() {
+    let tail = |p: &mut Vec<u8>| {
+        for _ in 0..3 {
+            p.extend(0u16.to_le_bytes()); // escorts, events, encounters
+        }
+        for _ in 0..3 {
+            p.extend(0u32.to_le_bytes()); // empty state-file images
+        }
+        p.extend([0; 8]);
+    };
+    let mut p = payload(0x400);
+    p.extend(1u16.to_le_bytes()); // npc ships
+    p.extend(5u16.to_le_bytes());
+    p.extend([
+        0xa5, 0xa5, 4, 0xa5, 0xa5, 0xa5, 5, 1, 7, 9, 2, 3, 0xa5, 0xa5, 0xa5, 0xa5,
+    ]);
+    tail(&mut p);
+    let decoded = decode_legacy_payload(&summary(), p.as_slice(), p.len() as u32).unwrap();
+    let npc = &decoded.save.npc_ship_queue;
+    assert_eq!(npc.len(), 1);
+    assert_eq!(
+        (
+            npc[0].race_index,
+            npc[0].captains_name_index,
+            npc[0].race_id,
+            npc[0].index,
+            npc[0].crew_level,
+            npc[0].max_crew
+        ),
+        (5, 4, 5, 1, 7, 9)
+    );
+    assert!(decoded.save.ip_group_queue.is_empty());
+
+    let mut p = payload(3);
+    p.extend(1u16.to_le_bytes()); // a queue hyperspace saves leave empty
+    tail(&mut p);
+    let error = decode_legacy_payload(&summary(), p.as_slice(), p.len() as u32).err();
+    assert!(matches!(error, Some(LegacyError::UnusedQueue { count: 1 })));
+    assert!(error.unwrap().to_string().contains("unused queue"));
+}
