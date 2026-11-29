@@ -183,13 +183,17 @@ pub struct Escort {
     pub alive: bool,
 }
 
-/// The position of the live escort with this `index`; dead escorts cannot be
-/// picked.
+/// The first live escort with this `index`, in roster order; dead escorts
+/// cannot be picked.
 #[must_use]
-pub fn find_escort(escorts: &[Escort], ship_index: u16) -> Option<usize> {
+pub fn find_escort<T>(
+    escorts: impl IntoIterator<Item = (T, Escort)>,
+    ship_index: u16,
+) -> Option<T> {
     escorts
-        .iter()
-        .position(|escort| escort.index == ship_index && escort.alive)
+        .into_iter()
+        .find(|(_, escort)| escort.index == ship_index && escort.alive)
+        .map(|(ship, _)| ship)
 }
 
 /// The crew text under the picker: nothing for no crew, the count when the
@@ -333,10 +337,11 @@ mod tests {
                 alive: true,
             },
         ];
-        assert_eq!(find_escort(&escorts, 4), Some(1));
-        assert_eq!(find_escort(&escorts, 5), Some(2));
-        assert_eq!(find_escort(&escorts, 6), None);
-        assert_eq!(find_escort(&escorts[..1], 4), None);
+        let roster = || escorts.into_iter().enumerate();
+        assert_eq!(find_escort(roster(), 4), Some(1));
+        assert_eq!(find_escort(roster(), 5), Some(2));
+        assert_eq!(find_escort(roster(), 6), None);
+        assert_eq!(find_escort(roster().take(1), 4), None);
     }
 
     #[test]

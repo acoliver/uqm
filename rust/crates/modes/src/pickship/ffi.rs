@@ -78,12 +78,11 @@ struct PickerState {
 
 /// Every `STARSHIP` of the player's queue before the flagship, which is the
 /// tail.
-fn escort_links(kernel: &KernelOwner) -> Vec<(ShipId, Escort)> {
+fn escorts(kernel: &KernelOwner) -> impl Iterator<Item = (ShipId, Escort)> + '_ {
     let tail = links::last_ship(kernel, RPG_PLAYER_NUM);
-    links::all_links(kernel)
-        .into_iter()
-        .filter(|id| Some(*id) != tail)
-        .map(|id| {
+    links::roster(kernel)
+        .filter(move |id| Some(*id) != tail)
+        .map(move |id| {
             let ship = links::ship_value(kernel, id);
             (
                 id,
@@ -93,7 +92,6 @@ fn escort_links(kernel: &KernelOwner) -> Vec<(ShipId, Escort)> {
                 },
             )
         })
-        .collect()
 }
 
 fn pulsed_directions(input: &uqm_engine::input::InputSession) -> (Direction, bool) {
@@ -114,11 +112,7 @@ fn pulsed_directions(input: &uqm_engine::input::InputSession) -> (Direction, boo
 fn selected_ship(kernel: &KernelOwner, cursor: Cursor) -> Option<ShipId> {
     match slot(cursor) {
         Slot::Flagship => links::last_ship(kernel, RPG_PLAYER_NUM),
-        Slot::Escort(ship_index) => {
-            let links = escort_links(kernel);
-            let escorts: Vec<Escort> = links.iter().map(|(_, escort)| *escort).collect();
-            find_escort(&escorts, ship_index).map(|at| links[at].0)
-        }
+        Slot::Escort(ship_index) => find_escort(escorts(kernel), ship_index),
     }
 }
 
@@ -453,7 +447,7 @@ pub(crate) fn draw_armada_pick_ship_in(
             uqm_engine::graphics::geometry::TextAlign::Center,
             color(Rgba::rgb15(0x12, 0x12, 0x12)),
         );
-        for id in links::all_links(kernel) {
+        for id in links::roster(kernel) {
             draw_escort_icon(kernel, &context, &status_frame, id, pick);
         }
         result
