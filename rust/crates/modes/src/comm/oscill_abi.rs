@@ -262,7 +262,7 @@ mod owner_tests {
 mod lifetime_tests {
     use super::runtime::*;
     use crate::comm::Comm;
-    use uqm_engine::collections::observation::{self, Event};
+    use uqm_engine::collections::observation::{Event, Sink};
     use uqm_engine::graphics::drawable::LoadedDrawable;
 
     #[test]
@@ -271,8 +271,8 @@ mod lifetime_tests {
         let _surfaces = uqm_engine::test_support::native_probe::SdlSurfaces::install(8, 6).unwrap();
         let background = LoadedDrawable::create(6, 8, 6, 1).unwrap();
         let frame = background.lease().context_frame(0);
-        observation::enable();
-        observation::drain();
+        let trace = Sink::recording();
+        uqm_engine::graphics::state::install_trace(trace.clone());
         let kernel = uqm_engine::Kernel::new();
         let mut comm = Comm::new();
         comm.presentation = crate::comm::presentation::Presentation::from(&kernel);
@@ -288,7 +288,7 @@ mod lifetime_tests {
         let moved = Box::new(comm);
         assert!(moved.scope.scope_work.is_some());
         drop(moved);
-        assert!(observation::inspect_pending(|events| events
+        assert!(trace.inspect_pending(|events| events
             .iter()
             .all(|event| !matches!(event, Event::DrawableFree(_)))));
         let mut next = Comm::new();
@@ -299,11 +299,11 @@ mod lifetime_tests {
         );
         assert_eq!(next_work, work);
         drop(next);
-        assert!(observation::inspect_pending(|events| events
+        assert!(trace.inspect_pending(|events| events
             .iter()
             .all(|event| !matches!(event, Event::DrawableFree(_)))));
         drop(kernel);
-        let frees = observation::inspect_pending(|events| {
+        let frees = trace.inspect_pending(|events| {
             events
                 .iter()
                 .filter_map(|event| match event {
@@ -313,6 +313,5 @@ mod lifetime_tests {
                 .collect::<Vec<_>>()
         });
         assert_eq!(frees, [work]);
-        observation::drain();
     }
 }

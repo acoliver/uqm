@@ -66,8 +66,14 @@ impl AutomationObserver {
             return Ok(None);
         }
         let journal = super::super::parity::Journal::create(output)?;
-        uqm_engine::collections::observation::enable();
         Ok(Some(Mutex::new(journal)))
+    }
+
+    /// The parity journal's event log, for the observed game to record into.
+    pub fn parity_sink(&self) -> Option<uqm_engine::collections::observation::Sink> {
+        self.parity
+            .as_ref()
+            .map(|journal| journal.lock().sink().clone())
     }
 
     pub(super) fn parity_present(

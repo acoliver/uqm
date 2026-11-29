@@ -14,7 +14,9 @@ pub fn invoke_collision(
     let parent = cx.element_parent_key(a);
     match hook {
         CollisionHook::Native(callback) => {
-            super::dispatch::invoke(callback as usize, parent, || callback(cx, a, pa, b, pb))
+            super::dispatch::invoke(cx, callback as usize, parent, |cx| {
+                callback(cx, a, pa, b, pb);
+            });
         }
     }
 }

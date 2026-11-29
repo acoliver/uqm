@@ -79,9 +79,13 @@ impl Ship {
 
 pub struct Descriptor(Option<uqm_engine::battle::RaceDesc>);
 impl Descriptor {
-    pub fn free(self, world: &mut uqm_engine::World) {
+    pub fn free(
+        self,
+        world: &mut uqm_engine::World,
+        trace: &uqm_engine::collections::observation::Sink,
+    ) {
         if let Some(descriptor) = self.0 {
-            descriptor.unload(world, true);
+            descriptor.unload(world, trace, true);
         }
     }
 }

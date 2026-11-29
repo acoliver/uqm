@@ -34,7 +34,7 @@ impl Kernel {
     /// count. Returns `false` when a graphic fails to load.
     pub fn init_space(&mut self, activity: u16) -> bool {
         use crate::battle::frames::{load_animation, load_graphic};
-        use crate::collections::observation::{observe_views, record, Event};
+        use crate::collections::observation::Event;
         let old = self.space_init_count;
         self.space_init_count = self.space_init_count.wrapping_add(1);
         if old == 0 && loads_space_graphics(activity) {
@@ -47,9 +47,10 @@ impl Kernel {
                     return false;
                 }
             };
-            observe_views(std::slice::from_ref(stars), "engine-global:stars", |f| {
-                f.bits()
-            });
+            self.trace
+                .observe_views(std::slice::from_ref(stars), "engine-global:stars", |f| {
+                    f.bits()
+                });
             if [&mut self.explosion, &mut self.blast, &mut self.asteroid]
                 .into_iter()
                 .zip(SPACE_ANIMATION_KEYS)
@@ -61,6 +62,7 @@ impl Kernel {
                 .any(|((frames, [big, medium, small]), role)| {
                     load_animation(
                         &content,
+                        &self.trace,
                         frames,
                         [Some(big), Some(medium), Some(small)],
                         role,
@@ -75,14 +77,14 @@ impl Kernel {
                 return false;
             }
         }
-        record(|| Event::SpaceActive(true));
+        self.trace.record(|| Event::SpaceActive(true));
         true
     }
 
     /// `UninitSpace`: the last user releases the space graphics.
     pub fn uninit_space(&mut self) {
         use crate::battle::frames::{free_image, FrameSelection};
-        use crate::collections::observation::{record, Event};
+        use crate::collections::observation::Event;
         if self.space_init_count == 0 {
             return;
         }
@@ -90,14 +92,15 @@ impl Kernel {
         if self.space_init_count != 0 {
             return;
         }
-        record(|| Event::SpaceActive(false));
-        free_image(&mut self.blast, "engine-global:blast");
-        free_image(&mut self.explosion, "engine-global:explosion");
-        free_image(&mut self.asteroid, "engine-global:asteroid");
+        self.trace.record(|| Event::SpaceActive(false));
+        free_image(&self.trace, &mut self.blast, "engine-global:blast");
+        free_image(&self.trace, &mut self.explosion, "engine-global:explosion");
+        free_image(&self.trace, &mut self.asteroid, "engine-global:asteroid");
         for plane in self.star_planes.iter_mut() {
             plane.frames.fill(FrameSelection::ABSENT);
         }
         free_image(
+            &self.trace,
             std::array::from_mut(&mut self.stars_in_space),
             "engine-global:stars",
         );

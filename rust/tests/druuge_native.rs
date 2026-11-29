@@ -12,7 +12,6 @@ use uqm_engine::battle::ai_constants::{
 };
 use uqm_engine::battle::flags::SHIP_AT_MAX_SPEED;
 use uqm_engine::battle::Concern;
-use uqm_engine::collections::observation;
 use uqm_engine::graphics::geometry::Point;
 use uqm_engine::species::species_id::SPECIES_ID_DRUUGE_ID;
 
@@ -109,10 +108,10 @@ fn furnace_burns_one_crew_and_adds_sixteen_energy_at_boundaries() {
             battle::get_mut(ship.id).state.hits = 2;
             ship.descriptor_mut().ship_info.energy_level = 15;
             ship.ship_mut().state.status = SPECIAL as u16;
-            observation::enable();
-            observation::drain();
+            battle_context::observe();
+            battle_context::events();
             ship.preprocess();
-            assert_eq!(special_hooks::count(&observation::drain(), "druuge"), 1);
+            assert_eq!(special_hooks::count(&battle_context::events(), "druuge"), 1);
             assert_eq!(battle::get(ship.id).state.hits, 1);
             assert_eq!(ship.descriptor_mut().ship_info.energy_level, 31);
             assert_eq!(ship.ship_mut().state.special_counter, 30);
@@ -122,7 +121,7 @@ fn furnace_burns_one_crew_and_adds_sixteen_energy_at_boundaries() {
             ship.ship_mut().state.special_counter = 0;
             ship.preprocess();
             // Full energy ends the burn before it starts, so nothing activates.
-            assert_eq!(special_hooks::count(&observation::drain(), "druuge"), 0);
+            assert_eq!(special_hooks::count(&battle_context::events(), "druuge"), 0);
             assert_eq!(battle::get(ship.id).state.hits, 1);
             assert_eq!(ship.ship_mut().state.status & SPECIAL as u16, 0);
         }

@@ -78,7 +78,9 @@ impl Cx<'_> {
             else {
                 return Vec::new();
             };
-            super::invoke(callback as usize, parent, || callback(cx, ship, origin))
+            super::invoke(cx, callback as usize, parent, |cx| {
+                callback(cx, ship, origin)
+            })
         } else {
             panic!("ship has no race");
         }
@@ -93,8 +95,8 @@ impl Cx<'_> {
                 desc.race_callbacks.pre.resolve(race.preprocess)
             };
             if let Some(callback) = callback {
-                super::invoke(callback as usize, Some(ship.slot_key()), || {
-                    callback(cx, ship)
+                super::invoke(cx, callback as usize, Some(ship.slot_key()), |cx| {
+                    callback(cx, ship);
                 });
                 true
             } else {

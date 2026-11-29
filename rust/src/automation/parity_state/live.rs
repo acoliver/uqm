@@ -154,7 +154,7 @@ fn visuals(fields: &mut Fields, prefix: &str, element: &ElementObservation, jour
 mod tests {
     use super::*;
     use uqm_engine::battle::{ElementId, ElementTable};
-    use uqm_engine::collections::observation::{self, ElementImage, Event};
+    use uqm_engine::collections::observation::{ElementImage, Event};
 
     fn observed_set(
         views: &[uqm_engine::graphics::drawable::FrameId],
@@ -252,12 +252,10 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn space_arrays_reload_all_views_with_fresh_and_reused_storage() {
-        use uqm_engine::collections::observation::observe_views;
-        observation::enable();
-        observation::drain();
         for reuse in [false, true] {
             let directory = super::super::test_directory();
             let mut journal = Journal::create(directory.path()).expect("journal");
+            let trace = journal.sink().clone();
             let mut views = [uqm_engine::graphics::drawable::FrameId::NULL; 3];
             let mut elements = ElementTable::with_capacity(1);
             let id = elements.alloc().unwrap();
@@ -269,8 +267,8 @@ mod tests {
                 for (view, frame) in views.iter_mut().enumerate() {
                     let owner = 100 + view + if reuse { 0 } else { cycle * 10 };
                     let address = (200 + view + if reuse { 0 } else { cycle * 10 }) << 16;
-                    observation::record(|| Event::Drawable(owner));
-                    observation::record(|| Event::Frame {
+                    trace.record(|| Event::Drawable(owner));
+                    trace.record(|| Event::Frame {
                         address,
                         owner,
                         index: 0,
@@ -278,17 +276,17 @@ mod tests {
                     *frame = uqm_engine::graphics::drawable::FrameId::from_bits(address);
                     owners.push(owner);
                 }
-                observe_views(&views, "engine-global:test-animation", |frame| frame.bits());
+                trace.observe_views(&views, "engine-global:test-animation", |frame| frame.bits());
                 elements.fixture_record_mut(id).state.current.image.frame =
                     observed_frame(views[0]);
-                observation::record(|| Event::ElementFrame {
+                trace.record(|| Event::ElementFrame {
                     element: key,
                     image: ElementImage::CurrentFrame,
                     frame: views[0].bits(),
                 });
                 if cycle == 0 {
                     let set = observed_set(&views);
-                    observation::record(|| Event::ElementSet {
+                    trace.record(|| Event::ElementSet {
                         element: key,
                         image: ElementImage::CurrentFrames,
                         frames: set.raw() as usize,
@@ -309,10 +307,10 @@ mod tests {
                         fields[&format!("element.current.farray.{view}.retired")],
                         "false"
                     );
-                    observation::record(|| Event::DrawableFree(owner));
+                    trace.record(|| Event::DrawableFree(owner));
                 }
                 views.fill(uqm_engine::graphics::drawable::FrameId::NULL);
-                observe_views(&views, "engine-global:test-animation", |frame| frame.bits());
+                trace.observe_views(&views, "engine-global:test-animation", |frame| frame.bits());
                 journal.drain_events(&[]);
                 visuals(&mut fields, "element", &elements, id, &mut journal);
                 assert_eq!(fields["element.current.frame.retired"], "true");

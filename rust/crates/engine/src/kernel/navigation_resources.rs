@@ -178,9 +178,9 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn failed_required_load_releases_staged_status_before_retry() {
-        use crate::collections::observation::{self, Event};
-        observation::enable();
-        observation::drain();
+        use crate::collections::observation::{Event, Sink};
+        let trace = Sink::recording();
+        crate::graphics::state::install_trace(trace.clone());
         let mut assets = NavigationResources::default();
         let error = assets
             .load_display_with(|key| {
@@ -194,7 +194,8 @@ mod tests {
         assert_eq!(error.resource, "graphics.miscdata");
         assert!(assets.display.is_none());
         assert_eq!(
-            observation::drain()
+            trace
+                .drain()
                 .iter()
                 .filter(|event| matches!(event, Event::DrawableFree(_)))
                 .count(),
@@ -293,9 +294,9 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn graphics_and_play_release_use_owners_not_mutable_projections() {
-        use crate::collections::observation::{self, Event};
-        observation::enable();
-        observation::drain();
+        use crate::collections::observation::{Event, Sink};
+        let trace = Sink::recording();
+        crate::graphics::state::install_trace(trace.clone());
         let mut kernel = crate::Kernel::new();
         kernel.assets.navigation.play = LoadedDrawable::create(2, 0, 0, 1);
         kernel
@@ -310,7 +311,7 @@ mod tests {
         let gradient = display.gradient.as_ref().unwrap().lease();
         let misc = display.misc.lease();
         let status = display.status.lease();
-        let allocations = observation::drain();
+        let allocations = trace.drain();
         let address = |lease: &crate::graphics::drawable::DrawableLease| {
             allocations
                 .iter()
@@ -326,9 +327,10 @@ mod tests {
         };
         let expected = [address(&gradient), address(&misc), address(&status)];
         // Projections are deliberately absent. They must never supply release authority.
-        observation::drain();
+        trace.drain();
         kernel.release_navigation_graphics();
-        let freed: Vec<_> = observation::drain()
+        let freed: Vec<_> = trace
+            .drain()
             .into_iter()
             .filter_map(|event| match event {
                 Event::DrawableFree(address) => Some(address),
@@ -350,11 +352,11 @@ mod tests {
         assert!(status.frame(0).is_some());
         kernel.release_navigation_play();
         assert!(
-            matches!(observation::drain().as_slice(), [Event::DrawableFree(value)] if *value == address(&play))
+            matches!(trace.drain().as_slice(), [Event::DrawableFree(value)] if *value == address(&play))
         );
         assert!(play.frame(0).is_some());
         kernel.release_navigation_graphics();
         kernel.release_navigation_play();
-        assert!(observation::drain().is_empty());
+        assert!(trace.drain().is_empty());
     }
 }

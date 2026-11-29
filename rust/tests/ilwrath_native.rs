@@ -18,7 +18,6 @@ use uqm_engine::battle::flags::{
 use uqm_engine::battle::Concern;
 use uqm_engine::battle::ElementId;
 use uqm_engine::battle::{EMPTY_PRIMITIVE, STAMP_PRIMITIVE};
-use uqm_engine::collections::observation;
 use uqm_engine::graphics::geometry::Color;
 use uqm_engine::graphics::geometry::Point;
 use uqm_engine::graphics::menu::frame_index as index_of;
@@ -309,12 +308,15 @@ fn special_key_starts_the_cloak_and_spends_energy() {
             let ship = avenger(&mut fleet);
             paint(ship, STAMP_PRIMITIVE, WHITE);
             fleet.ship_mut().state.status = SPECIAL as u16;
-            observation::enable();
-            observation::drain();
+            battle_context::observe();
+            battle_context::events();
 
             preprocess(&mut fleet, ship);
 
-            assert_eq!(special_hooks::count(&observation::drain(), "ilwrath"), 1);
+            assert_eq!(
+                special_hooks::count(&battle_context::events(), "ilwrath"),
+                1
+            );
             assert_eq!(prim_kind(ship), STAMPFILL_PRIMITIVE);
             assert_eq!(color_of(ship), WHITE);
             assert_eq!(fleet.descriptor_mut().ship_info.energy_level, 13);
@@ -338,10 +340,13 @@ fn cloak_needs_energy_and_a_ready_counter() {
         fleet.ship_mut().state.status = SPECIAL as u16;
 
         fleet.descriptor_mut().ship_info.energy_level = 2;
-        observation::enable();
-        observation::drain();
+        battle_context::observe();
+        battle_context::events();
         preprocess(&mut fleet, ship);
-        assert_eq!(special_hooks::count(&observation::drain(), "ilwrath"), 0);
+        assert_eq!(
+            special_hooks::count(&battle_context::events(), "ilwrath"),
+            0
+        );
         assert_eq!(prim_kind(ship), STAMP_PRIMITIVE);
         assert_eq!(fleet.descriptor_mut().ship_info.energy_level, 2);
         assert_eq!(fleet.ship_mut().state.special_counter, 0);
@@ -421,11 +426,14 @@ fn decloak_walks_back_up_and_ends_as_a_plain_stamp() {
 
             // Pressing special while cloaked starts the decloak at the darkest
             // blue; it neither recloaks nor spends energy.
-            observation::enable();
-            observation::drain();
+            battle_context::observe();
+            battle_context::events();
             preprocess(&mut fleet, ship);
             // Decloaking clears the local SPECIAL before the cloak check, so nothing activates.
-            assert_eq!(special_hooks::count(&observation::drain(), "ilwrath"), 0);
+            assert_eq!(
+                special_hooks::count(&battle_context::events(), "ilwrath"),
+                0
+            );
             assert_eq!(color_of(ship), BLUE_DARK);
             assert_eq!(prim_kind(ship), STAMPFILL_PRIMITIVE);
             assert_eq!(fleet.descriptor_mut().ship_info.energy_level, 16);

@@ -12,15 +12,17 @@ pub fn slots(directory: uqm_engine::io::Dir) -> uqm_engine::save::slots::SaveSlo
     )
 }
 
-/// Record the save/load witness for a completed operation, or log its failure.
+/// Record the save/load witness for a completed operation into the run's
+/// sink, or log its failure.
 fn complete<T>(
     result: anyhow::Result<T>,
+    trace: &uqm_engine::collections::observation::Sink,
     operation: &str,
     slot: u16,
     loading: bool,
 ) -> anyhow::Result<T> {
     match &result {
-        Ok(_) => uqm_engine::collections::observation::record_save(slot, loading),
+        Ok(_) => trace.record_save(slot, loading),
         Err(error) => log::error!("{operation}: {error}"),
     }
     result

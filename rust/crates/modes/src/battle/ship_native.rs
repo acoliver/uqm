@@ -59,6 +59,7 @@ fn install_ship_hooks(
     cx.element_mut(element).velocity.zero();
     cx.set_parent(element, Some(ship));
     crate::battle::process_native::dispatch::record_spawn(
+        cx.kernel.trace(),
         ship.slot_key(),
         cx.ship_state(ship).player,
         cx.ship(ship).species_id,
@@ -208,6 +209,7 @@ pub(crate) mod engine {
     pub fn spawn_ship(cx: &mut Cx<'_>, ship: ShipId) -> u32 {
         let Some(descriptor) = uqm_engine::battle::RaceDesc::load(
             &cx.kernel.content(),
+            cx.kernel.trace(),
             cx.world,
             cx.ship(ship).species_id,
             true,

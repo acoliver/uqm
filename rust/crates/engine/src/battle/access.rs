@@ -6,9 +6,9 @@ impl Cx<'_> {
             self.assign_primitive(id);
             self.primitive_style_mut(id).kind = 7;
         }
-        crate::collections::observation::record(|| {
-            crate::collections::observation::Event::Allocate(allocated.map(ElementId::slot_key))
-        });
+        self.kernel
+            .trace
+            .record(|| Event::Allocate(allocated.map(ElementId::slot_key)));
         allocated
     }
 
@@ -19,9 +19,7 @@ impl Cx<'_> {
         );
         let index = self.kernel.elements[id].prim_index;
         self.release_primitive(index);
-        crate::collections::observation::record(|| {
-            crate::collections::observation::Event::Free(id.slot_key())
-        });
+        self.kernel.trace.record(|| Event::Free(id.slot_key()));
         self.kernel.elements.free(id);
     }
 
@@ -152,7 +150,7 @@ impl Cx<'_> {
         } else {
             ElementImage::CurrentFrame
         };
-        observe_frame(id, image, frame.raw());
+        observe_frame(&self.kernel.trace, id, image, frame.raw());
         let record = self.kernel.elements.record_mut(id);
         if next {
             record.state.next.image.frame = frame;
@@ -161,7 +159,13 @@ impl Cx<'_> {
         }
     }
     pub fn set_single_frames(&mut self, id: ElementId, frames: Frames, frame: FrameSelection) {
-        observe_frames(id, ElementImage::CurrentFrames, &frames, Some(frame.raw()));
+        observe_frames(
+            &self.kernel.trace,
+            id,
+            ElementImage::CurrentFrames,
+            &frames,
+            Some(frame.raw()),
+        );
         self.kernel
             .elements
             .record_mut(id)
@@ -177,7 +181,7 @@ impl Cx<'_> {
         } else {
             ElementImage::CurrentFrames
         };
-        observe_frames(id, image, &frames, None);
+        observe_frames(&self.kernel.trace, id, image, &frames, None);
         let record = self.kernel.elements.record_mut(id);
         if next {
             record.state.next.image.frames = frames;
@@ -187,19 +191,25 @@ impl Cx<'_> {
     }
 }
 
-use crate::collections::observation::{ElementImage, Event, ImageCopy};
+use crate::collections::observation::{ElementImage, Event, ImageCopy, Sink, SlotKey};
 
 /// Assignments are observed even when the frame does not change.
-fn observe_frame(id: ElementId, image: ElementImage, frame: FrameId) {
-    crate::collections::observation::record(|| Event::ElementFrame {
+fn observe_frame(trace: &Sink, id: ElementId, image: ElementImage, frame: FrameId) {
+    trace.record(|| Event::ElementFrame {
         element: id.slot_key(),
         image,
         frame: frame.bits(),
     });
 }
 
-fn observe_frames(id: ElementId, image: ElementImage, frames: &Frames, single: Option<FrameId>) {
-    crate::collections::observation::record(|| Event::ElementSet {
+fn observe_frames(
+    trace: &Sink,
+    id: ElementId,
+    image: ElementImage,
+    frames: &Frames,
+    single: Option<FrameId>,
+) {
+    trace.record(|| Event::ElementSet {
         element: id.slot_key(),
         image,
         frames: frames.raw() as usize,
@@ -207,8 +217,8 @@ fn observe_frames(id: ElementId, image: ElementImage, frames: &Frames, single: O
     });
 }
 
-fn observe_copy(target: ElementId, source: ElementId, images: ImageCopy) {
-    crate::collections::observation::record(|| Event::ElementCopy {
+fn observe_copy(trace: &Sink, target: ElementId, source: ElementId, images: ImageCopy) {
+    trace.record(|| Event::ElementCopy {
         target: target.slot_key(),
         source: source.slot_key(),
         images,
@@ -232,7 +242,12 @@ impl Cx<'_> {
         image.frames.view(0)
     }
     pub fn set_intersect_frame(&mut self, id: ElementId, frame: FrameSelection) {
-        observe_frame(id, ElementImage::IntersectFrame, frame.raw());
+        observe_frame(
+            &self.kernel.trace,
+            id,
+            ElementImage::IntersectFrame,
+            frame.raw(),
+        );
         let record = self.kernel.elements.record_mut(id);
         record.intersect_control.intersect_stamp.frame = frame.raw();
         record.intersect_frame = frame;
@@ -279,18 +294,21 @@ impl Cx<'_> {
     /// Records a SPECIAL activation that runs inline in a race callback under
     /// that race's `special` hook. `marker` only names the hook; it is not called.
     pub fn observe_special(&self, ship: ShipId, marker: fn(&mut Cx<'_>, ShipId)) {
-        crate::collections::observation::observe(marker as usize, Some(ship.slot_key()));
+        self.kernel
+            .trace
+            .observe(marker as usize, Some(ship.slot_key()));
     }
 }
 
 /// Observe a hook call, then make it; `parent` is the journal key of its owner.
 pub fn invoke<R>(
+    cx: &mut Cx<'_>,
     callback: usize,
-    parent: Option<crate::collections::observation::SlotKey>,
-    call: impl FnOnce() -> R,
+    parent: Option<SlotKey>,
+    call: impl FnOnce(&mut Cx<'_>) -> R,
 ) -> R {
-    crate::collections::observation::observe(callback, parent);
-    call()
+    cx.kernel.trace.observe(callback, parent);
+    call(cx)
 }
 
 impl Cx<'_> {
@@ -439,7 +457,7 @@ impl Cx<'_> {
     ) {
         assert!(resolution < 3, "invalid frame resolution {resolution}");
         let array = self.ship_array(ship, role);
-        array.replace_view(resolution, frame.view());
+        array.replace_view(&self.kernel.trace, resolution, frame.view());
     }
     pub fn captain_special(&self, ship: ShipId) -> FrameRef<'_> {
         self.desc(ship).ship_data.captain_control.special.view()
@@ -466,7 +484,7 @@ impl Cx<'_> {
         let source_index = usize::from(self.kernel.elements[source].prim_index);
         let primitive = self.kernel.display.get(source_index as u16).clone();
         let value = self.kernel.elements[source].clone();
-        observe_copy(destination, source, ImageCopy::Whole);
+        observe_copy(&self.kernel.trace, destination, source, ImageCopy::Whole);
         *self.kernel.elements.record_mut(destination) = value;
         self.kernel.elements.record_mut(destination).prim_index = index;
         *self.primitive(destination) = primitive;
@@ -568,13 +586,13 @@ impl Cx<'_> {
     }
 
     pub fn copy_current_to_next(&mut self, id: ElementId) {
-        observe_copy(id, id, ImageCopy::CurrentToNext);
+        observe_copy(&self.kernel.trace, id, id, ImageCopy::CurrentToNext);
         let record = self.kernel.elements.record_mut(id);
         record.state.next = record.state.current.clone();
     }
 
     pub fn copy_next_to_current(&mut self, id: ElementId) {
-        observe_copy(id, id, ImageCopy::NextToCurrent);
+        observe_copy(&self.kernel.trace, id, id, ImageCopy::NextToCurrent);
         let record = self.kernel.elements.record_mut(id);
         record.state.current = record.state.next.clone();
     }
@@ -599,7 +617,12 @@ impl Cx<'_> {
 
     pub fn copy_next_frame_set(&mut self, destination: ElementId, source: ElementId) {
         let frames = self.kernel.elements[source].state.next.image.frames.clone();
-        observe_copy(destination, source, ImageCopy::NextFramesToCurrent);
+        observe_copy(
+            &self.kernel.trace,
+            destination,
+            source,
+            ImageCopy::NextFramesToCurrent,
+        );
         self.kernel
             .elements
             .record_mut(destination)
@@ -658,7 +681,7 @@ impl Cx<'_> {
         let raw = first.raw().equal_index(e.state.next.image.frame.raw());
         e.intersect_frame = first.with_raw(raw);
         e.intersect_control.intersect_stamp.frame = raw;
-        observe_frame(id, ElementImage::IntersectFrame, raw);
+        observe_frame(&self.kernel.trace, id, ElementImage::IntersectFrame, raw);
     }
 }
 

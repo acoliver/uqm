@@ -6,7 +6,7 @@ use std::io::{BufWriter, Write};
 use std::path::Path;
 
 use sha2::{Digest, Sha256};
-use uqm_engine::collections::observation::SlotKey;
+use uqm_engine::collections::observation::{Sink, SlotKey};
 mod bindings;
 mod frames;
 
@@ -40,6 +40,8 @@ pub struct Journal {
     frame_roles: BTreeMap<usize, String>,
     retired_drawables: std::collections::BTreeSet<String>,
     bindings: bindings::Bindings,
+    /// The run's event log, lent to the observed game.
+    sink: Sink,
 }
 
 impl Journal {
@@ -76,7 +78,13 @@ impl Journal {
             frame_roles: BTreeMap::new(),
             retired_drawables: std::collections::BTreeSet::new(),
             bindings: bindings::Bindings::default(),
+            sink: Sink::recording(),
         })
+    }
+
+    /// The event log this journal reads; the observed game records into it.
+    pub fn sink(&self) -> &Sink {
+        &self.sink
     }
 
     fn boundary(&mut self) {
@@ -192,8 +200,8 @@ impl Journal {
     }
 
     pub fn drain_events(&mut self, registry: &[(usize, &'static str)]) {
-        use uqm_engine::collections::observation::{drain, Event};
-        for event in drain() {
+        use uqm_engine::collections::observation::Event;
+        for event in self.sink.drain() {
             match event {
                 Event::Allocate(element) => self.allocate(element),
                 Event::Free(element) => {

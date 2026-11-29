@@ -42,7 +42,7 @@ pub fn load_game(files: &uqm_engine::io::Dir, cx: &mut Cx<'_>, slot: u16) -> any
         finish_load(cx, &star, activity);
         Ok(())
     })();
-    super::complete(result, "LoadGame", slot, true)
+    super::complete(result, cx.kernel.trace(), "LoadGame", slot, true)
 }
 
 /// The picker preview of `slot`: the current file's summary, else the

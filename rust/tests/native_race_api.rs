@@ -7,7 +7,7 @@ mod battle_context;
 use battle::{Battle, Ship};
 use uqm_engine::battle::flags::PLAYER_SHIP;
 use uqm_engine::battle::{Cx, Selection, ShipId, WeaponOrigin, WeaponSpawn};
-use uqm_engine::collections::observation::{self, Event};
+use uqm_engine::collections::observation::Event;
 use uqm_engine::graphics::geometry::Point;
 use uqm_engine::species::species_id::{SPECIES_ID_ARILOU_ID, SPECIES_ID_VUX_ID};
 use uqm_engine::world::activity::activity_flags::IN_BATTLE;
@@ -83,11 +83,14 @@ fn callback_modes_control_dispatch_metadata_and_observations() {
         let ship = Ship::bare(&owner, SPECIES_ID_VUX_ID, 0);
         {
             crate::battle_context::with(|cx| {
-                observation::enable();
+                cx.kernel.ensure_trace();
                 cx.set_preprocess(ship.ship_id, Selection::Disabled);
-                observation::drain();
+                cx.kernel.trace().drain();
                 assert!(!cx.invoke_ship_process(ship.ship_id, false));
-                assert!(!observation::drain()
+                assert!(!cx
+                    .kernel
+                    .trace()
+                    .drain()
                     .iter()
                     .any(|e| matches!(e, Event::Hook { .. })));
                 cx.set_preprocess(ship.ship_id, Selection::Override(alternate_pre));

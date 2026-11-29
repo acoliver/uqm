@@ -129,9 +129,9 @@ fn gravity_uses_next_positions_and_preserves_order_for_unpublished_owners() {
     });
 }
 
-fn assert_dispatched(ship: ShipId, callback: usize) {
-    use uqm_engine::collections::observation::{self, Event};
-    observation::inspect_pending(|events| {
+fn assert_dispatched(cx: &Cx<'_>, ship: ShipId, callback: usize) {
+    use uqm_engine::collections::observation::Event;
+    cx.kernel.trace().inspect_pending(|events| {
         assert!(events.iter().any(|event| matches!(
             event, Event::Hook { parent, callback: observed }
             if *parent == Some(ship.slot_key()) && *observed == callback
@@ -140,13 +140,13 @@ fn assert_dispatched(ship: ShipId, callback: usize) {
 }
 
 fn pre(cx: &mut Cx<'_>, ship: ShipId) {
-    assert_dispatched(ship, pre as *const () as usize);
+    assert_dispatched(cx, ship, pre as *const () as usize);
     cx.ship_state_mut(ship).energy_counter = 7;
     cx.set_postprocess(ship, uqm_engine::battle::Selection::Override(post));
 }
 
 fn post(cx: &mut Cx<'_>, ship: ShipId) {
-    assert_dispatched(ship, post as *const () as usize);
+    assert_dispatched(cx, ship, post as *const () as usize);
     cx.ship_state_mut(ship).weapon_counter = 9;
 }
 
@@ -155,7 +155,7 @@ fn spawn(
     ship: ShipId,
     origin: uqm_engine::battle::WeaponOrigin,
 ) -> uqm_engine::battle::WeaponSpawn {
-    assert_dispatched(ship, spawn as *const () as usize);
+    assert_dispatched(cx, ship, spawn as *const () as usize);
     let element = cx
         .alloc_element()
         .unwrap_or_else(|| panic!("fixture allocation must succeed"));
@@ -183,21 +183,24 @@ fn attach_race(cx: &mut Cx<'_>, ship: ShipId) {
 #[test]
 #[serial_test::serial]
 fn record_dispatch_observes_before_call_and_reloads_callback_selection() {
-    use uqm_engine::collections::observation::{self, Event};
-    observation::enable();
+    use uqm_engine::collections::observation::Event;
     with_context(0, "dispatch does not draw RNG", |cx| {
+        cx.kernel.ensure_trace();
         let (ship, _) = owner(cx, 0, Point { x: 10, y: 20 });
         attach_race(cx, ship);
-        observation::drain();
+        cx.kernel.trace().drain();
         assert!(!cx.invoke_ship_process(ship, true));
-        assert!(observation::drain().is_empty());
+        assert!(cx.kernel.trace().drain().is_empty());
         assert!(cx.invoke_ship_process(ship, false));
         assert_eq!(cx.ship_state(ship).energy_counter, 7);
         assert!(cx.invoke_ship_process(ship, true));
         assert_eq!(cx.ship_state(ship).weapon_counter, 9);
         cx.set_preprocess(ship, uqm_engine::battle::Selection::Disabled);
         assert!(!cx.invoke_ship_process(ship, false));
-        let callbacks: Vec<_> = observation::drain()
+        let callbacks: Vec<_> = cx
+            .kernel
+            .trace()
+            .drain()
             .into_iter()
             .filter_map(|event| match event {
                 Event::Hook { parent, callback } => Some((parent, callback)),
@@ -218,15 +221,15 @@ fn record_dispatch_observes_before_call_and_reloads_callback_selection() {
 #[test]
 #[serial_test::serial]
 fn weapon_dispatch_keeps_failed_slots_and_supplied_origin_without_linking() {
-    use uqm_engine::collections::observation::{self, Event};
-    observation::enable();
+    use uqm_engine::collections::observation::Event;
     with_context(0, "dispatch does not draw RNG", |cx| {
+        cx.kernel.ensure_trace();
         let (ship, source) = owner(cx, 0, Point { x: 10, y: 20 });
         attach_race(cx, ship);
         let mut origin = cx.weapon_origin(source);
         origin.current.location.x = 123;
         let head = cx.elements().head();
-        observation::drain();
+        cx.kernel.trace().drain();
         let weapons = cx.spawn_weapons(ship, origin.clone());
         assert_eq!(weapons.len(), 2);
         assert!(weapons[0].is_none());
@@ -235,16 +238,19 @@ fn weapon_dispatch_keeps_failed_slots_and_supplied_origin_without_linking() {
         assert_eq!(cx.element(source).current.location.x, 10);
         assert_eq!(cx.elements().head(), head);
         assert!(!cx.elements().linked(weapon));
-        let hooks = observation::drain()
+        let hooks = cx
+            .kernel
+            .trace()
+            .drain()
             .into_iter()
             .filter(|event| matches!(event, Event::Hook { .. }))
             .count();
         assert_eq!(hooks, 1);
         cx.dispose(weapon);
         cx.set_weapon(ship, uqm_engine::battle::Selection::Disabled);
-        observation::drain();
+        cx.kernel.trace().drain();
         assert!(cx.spawn_weapons(ship, origin).is_empty());
-        assert!(observation::drain().is_empty());
+        assert!(cx.kernel.trace().drain().is_empty());
     });
 }
 

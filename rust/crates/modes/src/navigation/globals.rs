@@ -61,12 +61,16 @@ fn initialize_races(cx: &mut uqm_engine::battle::Cx<'_>) {
         },
         |world, species| {
             if species == SpeciesId::UrQuanProbe as u32 {
-                if let Some(desc) =
-                    uqm_engine::battle::RaceDesc::load(&content, world, species, false)
-                {
+                if let Some(desc) = uqm_engine::battle::RaceDesc::load(
+                    &content,
+                    kernel.trace(),
+                    world,
+                    species,
+                    false,
+                ) {
                     let template = fleet_template(desc.info(), desc.fleet());
                     world.retain_fleet_resources(species, desc.picker_resources());
-                    let assets = desc.into_campaign_probe(world);
+                    let assets = desc.into_campaign_probe(world, kernel.trace());
                     world.retain_campaign_probe(assets);
                     template
                 } else {

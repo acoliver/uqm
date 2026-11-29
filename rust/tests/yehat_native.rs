@@ -20,7 +20,6 @@ use uqm_engine::battle::flags::FINITE_LIFE;
 use uqm_engine::battle::flags::NONSOLID;
 use uqm_engine::battle::Concern;
 use uqm_engine::battle::ElementId;
-use uqm_engine::collections::observation;
 use uqm_engine::species::species_id::SPECIES_ID_YEHAT_ID;
 #[test]
 fn descriptor_and_twin_missile_launch() {
@@ -86,10 +85,10 @@ fn shield_uses_equivalent_facing_expires_and_recharges_on_postprocess() {
             let e = ship.id;
             battle::get_mut(e).state.next.image.frame = ship.frame(0, 7);
             ship.ship_mut().state.status = SPECIAL as u16;
-            observation::enable();
-            observation::drain();
+            battle_context::observe();
+            battle_context::events();
             with_rng(2, 0, || ship.preprocess());
-            assert_eq!(special_hooks::count(&observation::drain(), "yehat"), 1);
+            assert_eq!(special_hooks::count(&battle_context::events(), "yehat"), 1);
             assert_eq!(battle::get(e).state.life, 11);
             assert_eq!(ship.ship_mut().state.special_counter, 2);
             assert_eq!(ship.descriptor_mut().ship_info.energy_level, 10);
@@ -99,7 +98,7 @@ fn shield_uses_equivalent_facing_expires_and_recharges_on_postprocess() {
             assert_eq!(ship.descriptor_mut().ship_info.energy_level, 7);
             ship.ship_mut().state.special_counter = 0;
             ship.preprocess();
-            assert_eq!(special_hooks::count(&observation::drain(), "yehat"), 1);
+            assert_eq!(special_hooks::count(&battle_context::events(), "yehat"), 1);
             assert_eq!(battle::get(e).state.life, 11);
             assert_eq!(ship.ship_mut().state.special_counter, 2);
             ship.postprocess();
@@ -125,8 +124,8 @@ fn low_energy_flashes_without_shield_and_appearing_or_nonsolid_skips_callbacks()
             let mut ship = Ship::new(&_battle, SPECIES_ID_YEHAT_ID, 0);
             ship.descriptor_mut().ship_info.energy_level = 2;
             ship.ship_mut().state.status = SPECIAL as u16;
-            observation::enable();
-            observation::drain();
+            battle_context::observe();
+            battle_context::events();
             ship.preprocess();
             assert_eq!(battle::get(ship.id).state.life, 1);
             assert_eq!(ship.ship_mut().state.special_counter, 0);
@@ -135,7 +134,7 @@ fn low_energy_flashes_without_shield_and_appearing_or_nonsolid_skips_callbacks()
             battle::get_mut(ship.id).state.flags |= APPEARING as u16;
             ship.preprocess();
             // Low energy only flashes, and an appearing ship skips the shield.
-            assert_eq!(special_hooks::count(&observation::drain(), "yehat"), 0);
+            assert_eq!(special_hooks::count(&battle_context::events(), "yehat"), 0);
             assert_eq!(ship.ship_mut().state.special_counter, 0);
             ship.ship_mut().state.special_counter = 2;
             battle::get_mut(ship.id).state.flags |= NONSOLID as u16;

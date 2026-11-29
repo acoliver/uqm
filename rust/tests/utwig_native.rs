@@ -23,7 +23,6 @@ use uqm_engine::battle::flags::STAMPFILL_PRIMITIVE;
 use uqm_engine::battle::Concern;
 use uqm_engine::battle::ElementId;
 use uqm_engine::battle::STAMP_PRIMITIVE;
-use uqm_engine::collections::observation;
 use uqm_engine::graphics::geometry::Point;
 use uqm_engine::math::battle_types::ONE_SHIFT;
 use uqm_engine::math::battle_types::QUADRANT;
@@ -125,10 +124,10 @@ fn shield_absorbs_damage_before_collision_and_recharges_on_next_preprocess() {
             let e = ship.id;
             battle::get_mut(e).state.flags |= APPEARING as u16;
             ship.ship_mut().state.status = SPECIAL as u16;
-            observation::enable();
-            observation::drain();
+            battle_context::observe();
+            battle_context::events();
             with_rng(1, 0, || ship.preprocess());
-            assert_eq!(special_hooks::count(&observation::drain(), "utwig"), 1);
+            assert_eq!(special_hooks::count(&battle_context::events(), "utwig"), 1);
             assert_eq!(ship.descriptor_mut().ship_info.energy_level, 9);
             assert_eq!(ship.ship_mut().state.special_counter, 12);
             assert_eq!(battle::get(e).state.life, 2);
@@ -155,7 +154,7 @@ fn shield_absorbs_damage_before_collision_and_recharges_on_next_preprocess() {
             ship.ship_mut().state.special_counter = 11;
             ship.preprocess();
             // The shield is already running, so its pulse does not start again.
-            assert_eq!(special_hooks::count(&observation::drain(), "utwig"), 0);
+            assert_eq!(special_hooks::count(&battle_context::events(), "utwig"), 0);
             assert_eq!(ship.descriptor_mut().ship_info.energy_level, 15);
             assert_eq!(battle::get(e).state.life, 2);
             for index in [3, 4, 5, 6, 7, 1] {
@@ -179,8 +178,8 @@ fn failed_shield_removes_defense_flags_and_half_period_drains_energy() {
             let mut ship = Ship::new(&_battle, SPECIES_ID_UTWIG_ID, 0);
             ship.ship_mut().state.status = SPECIAL as u16;
             ship.descriptor_mut().ship_info.energy_level = 0;
-            observation::enable();
-            observation::drain();
+            battle_context::observe();
+            battle_context::events();
             ship.preprocess();
             assert_eq!(
                 ship.descriptor_mut().ship_info.ship_flags,
@@ -191,7 +190,7 @@ fn failed_shield_removes_defense_flags_and_half_period_drains_energy() {
             ship.ship_mut().state.special_counter = 6;
             ship.preprocess();
             // Neither a failed payment nor a half-period drain activates the shield.
-            assert_eq!(special_hooks::count(&observation::drain(), "utwig"), 0);
+            assert_eq!(special_hooks::count(&battle_context::events(), "utwig"), 0);
             assert_eq!(ship.descriptor_mut().ship_info.energy_level, 2);
             assert_eq!(ship.ship_mut().state.special_counter, 6);
             assert_eq!(ship.ship_mut().state.weapon_counter, 1);

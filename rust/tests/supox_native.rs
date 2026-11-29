@@ -20,7 +20,6 @@ use uqm_engine::battle::ai_constants::{
 use uqm_engine::battle::flags::{SHIP_AT_MAX_SPEED, SHIP_BEYOND_MAX_SPEED, SHIP_IN_GRAVITY_WELL};
 use uqm_engine::battle::motion::inertial_thrust;
 use uqm_engine::battle::Concern;
-use uqm_engine::collections::observation;
 use uqm_engine::graphics::geometry::Point;
 use uqm_engine::math::arctan;
 use uqm_engine::math::velocity::VelocityDesc;
@@ -167,7 +166,7 @@ fn thrust_heading(_battle: &Battle, heading: u16, flags: u16) -> ([i32; 9], u16)
 fn special_thrusts_laterally_and_in_reverse_then_restores_the_facing() {
     battle_context::run(|_| {
         let _battle = Battlefield::new(8);
-        observation::enable();
+        battle_context::observe();
         {
             // (held controls, ship facing, heading the thrust is applied along)
             let cases: [(u32, u16, u16); 8] = [
@@ -184,9 +183,9 @@ fn special_thrusts_laterally_and_in_reverse_then_restores_the_facing() {
                 let mut ship = Ship::bare(&_battle, SPECIES_ID_SUPOX_ID, 0);
                 ship.ship_mut().state.facing = facing;
                 ship.ship_mut().state.status = held as u16;
-                observation::drain();
+                battle_context::events();
                 ship.preprocess();
-                assert_eq!(special_hooks::count(&observation::drain(), "supox"), 1);
+                assert_eq!(special_hooks::count(&battle_context::events(), "supox"), 1);
 
                 let (velocity, status) = thrust_heading(&_battle, heading, held as u16);
                 assert_ne!(velocity, [0; 9], "case {held:#x}/{facing}");
@@ -213,7 +212,7 @@ fn special_thrusts_laterally_and_in_reverse_then_restores_the_facing() {
 fn special_arms_the_wait_counters_and_normal_flight_is_untouched() {
     battle_context::run(|_| {
         let _battle = Battlefield::new(8);
-        observation::enable();
+        battle_context::observe();
         {
             let mut ship = Ship::bare(&_battle, SPECIES_ID_SUPOX_ID, 0);
             ship.ship_mut().state.facing = 4;
@@ -235,11 +234,11 @@ fn special_arms_the_wait_counters_and_normal_flight_is_untouched() {
                 let mut ship = Ship::bare(&_battle, SPECIES_ID_SUPOX_ID, 0);
                 ship.ship_mut().state.facing = 4;
                 ship.ship_mut().state.status = held as u16;
-                observation::drain();
+                battle_context::events();
                 ship.preprocess();
                 let activated = usize::from(held == SPECIAL);
                 assert_eq!(
-                    special_hooks::count(&observation::drain(), "supox"),
+                    special_hooks::count(&battle_context::events(), "supox"),
                     activated
                 );
                 assert_eq!(velocity_fields(&ship.element_mut().state.velocity), [0; 9]);

@@ -55,8 +55,7 @@ pub fn select_palette(kernel: &Kernel, quasispace: bool) {
 }
 
 pub fn free_hyperspace(kernel: &mut Kernel) {
-    crate::collections::observation::swap_image_view(
-        &mut kernel.hyperstars[0],
-        &mut kernel.stars_in_space,
-    );
+    kernel
+        .trace
+        .swap_image_view(&mut kernel.hyperstars[0], &mut kernel.stars_in_space);
 }

@@ -333,7 +333,7 @@ pub mod engine {
         let descriptor = cx
             .take_descriptor(ship)
             .unwrap_or_else(|| panic!("dead ship descriptor"));
-        descriptor.unload(cx.world, true);
+        descriptor.unload(cx.world, cx.kernel.trace(), true);
 
         let _pause = cx.kernel.space_context.map(|context| {
             uqm_engine::graphics::context::ContextLease::retain(context).pause_batch()

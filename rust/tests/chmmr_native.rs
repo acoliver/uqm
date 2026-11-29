@@ -35,7 +35,6 @@ use uqm_engine::battle::ElementId;
 use uqm_engine::battle::EMPTY_PRIMITIVE;
 use uqm_engine::battle::LINE_PRIMITIVE;
 use uqm_engine::battle::STAMP_PRIMITIVE;
-use uqm_engine::collections::observation;
 use uqm_engine::graphics::geometry::Color;
 use uqm_engine::graphics::geometry::Point;
 use uqm_engine::math::arctan;
@@ -849,11 +848,11 @@ fn tractor_applies_mass_division_speed_flags_and_head_inserted_blue_shadows() {
                 let mut ship = ship;
                 ship.ship_mut().state.status = SPECIAL as u16;
                 ship.ship_mut().state.special_counter = 3;
-                observation::enable();
-                observation::drain();
+                battle_context::observe();
+                battle_context::events();
                 seed_random(99);
                 ship.postprocess();
-                assert_eq!(special_hooks::count(&observation::drain(), "chmmr"), 1);
+                assert_eq!(special_hooks::count(&battle_context::events(), "chmmr"), 1);
                 let vx = initial_vx + (384 / i32::from(mass)) as i16;
                 assert_eq!(velocity(enemy.id), (vx, 0));
                 assert_eq!(
@@ -932,13 +931,13 @@ fn tractor_energy_target_gravity_and_allocation_boundaries() {
                 ship.ship_mut().state.special_counter = 3;
                 let held = if exhaust_queue { exhaust() } else { Vec::new() };
                 let tail = battle::tail();
-                observation::enable();
-                observation::drain();
+                battle_context::observe();
+                battle_context::events();
                 seed_random(22);
                 ship.postprocess();
                 // Energy is paid before TrackShip, so a targetless tractor still fires.
                 assert_eq!(
-                    special_hooks::count(&observation::drain(), "chmmr"),
+                    special_hooks::count(&battle_context::events(), "chmmr"),
                     usize::from(energy != 0)
                 );
                 assert_eq!(ship.ship_mut().state.special_counter, 0);

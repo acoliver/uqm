@@ -82,5 +82,5 @@ pub fn save_game(
         }
         Ok(preview)
     })();
-    super::complete(result, "SaveGame", slot, false)
+    super::complete(result, cx.kernel.trace(), "SaveGame", slot, false)
 }

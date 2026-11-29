@@ -17,7 +17,6 @@ use uqm_engine::battle::flags::{
 };
 use uqm_engine::battle::record::{CharacteristicRecord, RaceDescriptor};
 use uqm_engine::battle::RaceState;
-use uqm_engine::collections::observation;
 use uqm_engine::graphics::geometry::Point;
 use uqm_engine::species::species_id::SPECIES_ID_MMRNMHRM_ID;
 
@@ -92,10 +91,13 @@ fn special_transform_checks_appearance_energy_and_cooldown() {
             battle::get_mut(ship).state.next.image.frame = value;
 
             // Exactly enough energy is consumed, switching to Y form.
-            observation::enable();
-            observation::drain();
+            battle_context::observe();
+            battle_context::events();
             fixture.preprocess();
-            assert_eq!(special_hooks::count(&observation::drain(), "mmrnmhrm"), 1);
+            assert_eq!(
+                special_hooks::count(&battle_context::events(), "mmrnmhrm"),
+                1
+            );
             assert_eq!(
                 battle::get(ship).state.next.image.frames,
                 fixture.frame_set(2)
@@ -108,7 +110,10 @@ fn special_transform_checks_appearance_energy_and_cooldown() {
             battle::get_mut(ship).state.next.image.frames = fixture.frame_set(2);
             assert_eq!(fixture.descriptor_mut().ship_info.energy_level, 0);
             fixture.preprocess();
-            assert_eq!(special_hooks::count(&observation::drain(), "mmrnmhrm"), 0);
+            assert_eq!(
+                special_hooks::count(&battle_context::events(), "mmrnmhrm"),
+                0
+            );
             assert_eq!(
                 battle::get(ship).state.next.image.frames,
                 fixture.frame_set(2)
@@ -116,7 +121,10 @@ fn special_transform_checks_appearance_energy_and_cooldown() {
             fixture.ship_mut().state.special_counter = 0;
             battle::get_mut(ship).state.flags |= APPEARING as u16;
             fixture.preprocess();
-            assert_eq!(special_hooks::count(&observation::drain(), "mmrnmhrm"), 0);
+            assert_eq!(
+                special_hooks::count(&battle_context::events(), "mmrnmhrm"),
+                0
+            );
             assert_eq!(
                 battle::get(ship).state.next.image.frames,
                 fixture.frame_set(2)

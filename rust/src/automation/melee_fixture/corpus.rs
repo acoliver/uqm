@@ -1,7 +1,7 @@
 //! Fourteen bounded production engagements for each seven-ship fleet.
 
 use super::*;
-use uqm_engine::collections::observation::{inspect_pending, Event};
+use uqm_engine::collections::observation::{Event, Sink};
 use uqm_engine::species::species_id::SPECIES_ID_NO_ID;
 
 pub(super) struct Run {
@@ -20,11 +20,12 @@ struct Observations {
     parents: BTreeMap<uqm_engine::collections::observation::SlotKey, usize>,
     registry: Vec<(usize, &'static str)>,
     seen_pending: usize,
+    trace: Sink,
 }
 
 impl Observations {
     fn observe(&mut self, checkpoint: &dyn Fn()) -> Result<(), String> {
-        inspect_pending(|events| -> Result<(), String> {
+        self.trace.inspect_pending(|events| -> Result<(), String> {
             for event in &events[self.seen_pending..] {
                 match event {
                     Event::Spawn {
@@ -61,7 +62,7 @@ impl Observations {
             Ok(())
         })?;
         checkpoint();
-        self.seen_pending = inspect_pending(<[_]>::len);
+        self.seen_pending = self.trace.inspect_pending(<[_]>::len);
         Ok(())
     }
 }
@@ -70,6 +71,7 @@ impl Run {
     pub(super) fn new(
         request: CorpusRequest,
         registry: Vec<(usize, &'static str)>,
+        trace: Sink,
     ) -> Result<Self, String> {
         Ok(Self {
             request,
@@ -84,6 +86,7 @@ impl Run {
                 parents: BTreeMap::new(),
                 registry,
                 seen_pending: 0,
+                trace,
             },
         })
     }

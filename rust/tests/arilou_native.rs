@@ -24,7 +24,6 @@ use uqm_engine::battle::Concern;
 use uqm_engine::battle::ElementId;
 use uqm_engine::battle::LINE_PRIMITIVE;
 use uqm_engine::battle::STAMP_PRIMITIVE;
-use uqm_engine::collections::observation;
 use uqm_engine::graphics::drawable::FrameId;
 use uqm_engine::graphics::geometry::Point;
 use uqm_engine::species::species_id::SPECIES_ID_ARILOU_ID;
@@ -603,12 +602,12 @@ fn special_key_starts_the_teleport() {
         battle::get_mut(ship).state.thrust = 3;
         skiff.fleet.fixture.ship_mut().state.status =
             (SHIP_AT_MAX_SPEED | LEFT | RIGHT | THRUST | WEAPON | SPECIAL) as u16;
-        observation::enable();
-        observation::drain();
+        battle_context::observe();
+        battle_context::events();
 
         skiff.preprocess();
 
-        assert_eq!(special_hooks::count(&observation::drain(), "arilou"), 1);
+        assert_eq!(special_hooks::count(&battle_context::events(), "arilou"), 1);
         assert_eq!(
             skiff.fleet.fixture.descriptor_mut().ship_info.energy_level,
             17
@@ -642,16 +641,16 @@ fn teleport_needs_the_key_a_ready_counter_and_energy() {
         let mut skiff = Skiff::new(&_battle);
         let ship = skiff.ship;
 
-        observation::enable();
+        battle_context::observe();
         for (flags, counter, energy) in
             [(0, 0, 20), (SPECIAL as u16, 1, 20), (SPECIAL as u16, 0, 2)]
         {
             skiff.fleet.fixture.ship_mut().state.status = flags;
             skiff.fleet.fixture.ship_mut().state.special_counter = counter;
             skiff.fleet.fixture.descriptor_mut().ship_info.energy_level = energy;
-            observation::drain();
+            battle_context::events();
             skiff.preprocess();
-            assert_eq!(special_hooks::count(&observation::drain(), "arilou"), 0);
+            assert_eq!(special_hooks::count(&battle_context::events(), "arilou"), 0);
             assert_eq!(battle::get(ship).state.flags, PLAYER_SHIP as u16);
             assert_eq!(
                 skiff.fleet.fixture.descriptor_mut().ship_info.energy_level,

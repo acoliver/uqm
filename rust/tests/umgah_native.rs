@@ -43,7 +43,6 @@ use uqm_engine::species::species_id::SPECIES_ID_UMGAH_ID;
 mod special_hooks;
 
 use uqm_content::ships::native::{cosine, facing_to_angle, sine};
-use uqm_engine::collections::observation;
 
 // FRAME_DESC and DRAWABLE_DESC layouts from drawable.h.
 
@@ -610,10 +609,10 @@ fn retropropulsion_adds_the_exact_reverse_vector_for_every_facing_then_stops_all
                 let a = facing_to_angle(i32::from(facing)) + 32;
                 (expected)
                     .delta_components(i32::from(cosine(a, 160 * 32)), i32::from(sine(a, 160 * 32)));
-                observation::enable();
-                observation::drain();
+                battle_context::observe();
+                battle_context::events();
                 with_rng(8, 0, || ship.preprocess());
-                assert_eq!(special_hooks::count(&observation::drain(), "umgah"), 1);
+                assert_eq!(special_hooks::count(&battle_context::events(), "umgah"), 1);
                 assert_eq!(
                     velocity_fields(&battle::get(ship.id).state.velocity),
                     velocity_fields(&expected)
@@ -638,9 +637,9 @@ fn retropropulsion_adds_the_exact_reverse_vector_for_every_facing_then_stops_all
             }
             ship.ship_mut().state.facing = 0;
             ship.ship_mut().state.status = SPECIAL as u16;
-            observation::drain();
+            battle_context::events();
             ship.preprocess();
-            assert_eq!(special_hooks::count(&observation::drain(), "umgah"), 1);
+            assert_eq!(special_hooks::count(&battle_context::events(), "umgah"), 1);
             assert_eq!(velocity(ship.id), (0, 160 * 32));
         }
     })
@@ -669,10 +668,10 @@ fn retropropulsion_gates_on_appearance_thrust_wait_key_and_energy() {
                 ship.descriptor_mut().ship_info.energy_level = energy;
                 (battle::get_mut(ship.id).state.velocity).set_components(333, -555);
                 let before = velocity_fields(&battle::get(ship.id).state.velocity);
-                observation::enable();
-                observation::drain();
+                battle_context::observe();
+                battle_context::events();
                 with_rng(4, 0, || ship.preprocess());
-                assert_eq!(special_hooks::count(&observation::drain(), "umgah"), 0);
+                assert_eq!(special_hooks::count(&battle_context::events(), "umgah"), 0);
                 assert_eq!(
                     velocity_fields(&battle::get(ship.id).state.velocity),
                     before

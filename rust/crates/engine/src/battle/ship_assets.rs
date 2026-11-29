@@ -127,18 +127,19 @@ impl RaceDescriptor {
 
 fn load_animation_set(
     content: &crate::resource::Content,
+    trace: &Sink,
     keys: [Option<&'static std::ffi::CStr>; 3],
 ) -> Result<Option<FrameArray>, crate::resource::AssetLoadError> {
     let mut raw = [FrameId::NULL; 3];
-    match load_animation(content, &mut raw, keys, "animation") {
+    match load_animation(content, trace, &mut raw, keys, "animation") {
         Ok(true) => {}
         result => {
-            free_image(&mut raw, "animation");
+            free_image(trace, &mut raw, "animation");
             return result.map(|_| None);
         }
     }
     let array = FrameArray::from_native(raw);
-    array.observe("animation");
+    array.observe(trace, "animation");
     Ok(Some(array))
 }
 
@@ -146,11 +147,12 @@ impl RaceDesc {
     pub fn initialize_assets(
         &mut self,
         content: &crate::resource::Content,
+        trace: &Sink,
         battle: bool,
     ) -> Result<bool, crate::resource::AssetLoadError> {
         let navigation = self.initialize_icons(content);
         let loaded = if battle {
-            self.initialize_battle_assets(content)
+            self.initialize_battle_assets(content, trace)
         } else {
             Ok(true)
         };
@@ -190,9 +192,10 @@ impl RaceDesc {
     fn initialize_battle_assets(
         &mut self,
         content: &crate::resource::Content,
+        trace: &Sink,
     ) -> Result<bool, crate::resource::AssetLoadError> {
         let data = &mut self.raw.ship_data;
-        let Some(ship) = load_animation_set(content, self.raw.resources.ship)? else {
+        let Some(ship) = load_animation_set(content, trace, self.raw.resources.ship)? else {
             return Ok(false);
         };
         data.ship = ship;
@@ -201,7 +204,7 @@ impl RaceDesc {
             (self.raw.resources.special, &mut data.special),
         ] {
             if keys[0].is_some() {
-                let Some(loaded) = load_animation_set(content, keys)? else {
+                let Some(loaded) = load_animation_set(content, trace, keys)? else {
                     return Ok(false);
                 };
                 *frames = loaded;
@@ -242,28 +245,28 @@ impl RaceDesc {
         Ok(())
     }
 
-    pub fn unload(mut self, world: &mut crate::World, battle: bool) {
+    pub fn unload(mut self, world: &mut crate::World, trace: &Sink, battle: bool) {
         self.cleanup(world);
-        crate::collections::observation::record(|| {
-            crate::collections::observation::Event::ResourcesFree {
-                descriptor: self.address(),
-                icons: true,
-                battle,
-            }
+        trace.record(|| Event::ResourcesFree {
+            descriptor: self.address(),
+            icons: true,
+            battle,
         });
         if let Some(assets) = self.raw.assets.take() {
-            assets.release(battle);
+            assets.release(trace, battle);
         }
     }
 
-    pub fn into_campaign_probe(mut self, world: &mut crate::World) -> CampaignProbeAssets {
+    pub fn into_campaign_probe(
+        mut self,
+        world: &mut crate::World,
+        trace: &Sink,
+    ) -> CampaignProbeAssets {
         self.cleanup(world);
-        crate::collections::observation::record(|| {
-            crate::collections::observation::Event::ResourcesFree {
-                descriptor: self.address(),
-                icons: false,
-                battle: false,
-            }
+        trace.record(|| Event::ResourcesFree {
+            descriptor: self.address(),
+            icons: false,
+            battle: false,
         });
         let assets = self
             .raw
@@ -299,12 +302,12 @@ impl RaceDesc {
 }
 
 impl ShipAssets {
-    fn release(self, battle: bool) {
+    fn release(self, trace: &Sink, battle: bool) {
         if battle {
             for array in &self.animations {
                 let mut raw = array.views().map(|frame| frame.raw());
-                free_image(&mut raw, "animation");
-                array.retire_views();
+                free_image(trace, &mut raw, "animation");
+                array.retire_views(trace);
             }
         }
         if battle {
@@ -317,22 +320,22 @@ impl ShipAssets {
 }
 
 use crate::battle::frames::{free_image, load_animation};
+use crate::collections::observation::{Event, Sink};
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    #[serial_test::serial]
     fn campaign_owner_releases_melee_then_icons_and_keeps_retained_readers_alive() {
-        use crate::collections::observation::{self, Event};
-        observation::enable();
-        observation::drain();
+        let trace = Sink::recording();
+        crate::graphics::state::install_trace(trace.clone());
         let melee_icon = LoadedDrawable::create(2, 0, 0, 1).unwrap();
         let icons = LoadedDrawable::create(2, 0, 0, 2).unwrap();
         let melee = melee_icon.lease();
         let icon_frames = icons.lease();
-        let allocated: Vec<_> = observation::drain()
+        let allocated: Vec<_> = trace
+            .drain()
             .into_iter()
             .filter_map(|event| match event {
                 Event::Drawable(address) => Some(address),
@@ -364,9 +367,10 @@ mod tests {
         drop(descriptor);
         world.reset_game_data();
         other.release_campaign_probe();
-        assert!(observation::drain().is_empty());
+        assert!(trace.drain().is_empty());
         world.release_campaign_probe();
-        let released: Vec<_> = observation::drain()
+        let released: Vec<_> = trace
+            .drain()
             .into_iter()
             .filter_map(|event| match event {
                 Event::DrawableFree(address) => Some(address),
@@ -382,7 +386,7 @@ mod tests {
         assert!(melee.frame(0).is_some());
         assert!(icon_frames.frame(1).is_some());
         world.release_campaign_probe();
-        assert!(observation::drain().is_empty());
+        assert!(trace.drain().is_empty());
     }
 
     #[test]

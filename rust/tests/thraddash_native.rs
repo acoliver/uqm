@@ -41,7 +41,6 @@ use uqm_engine::battle::Concern;
 use uqm_engine::battle::ElementId;
 use uqm_engine::battle::EMPTY_PRIMITIVE;
 use uqm_engine::battle::STAMP_PRIMITIVE;
-use uqm_engine::collections::observation;
 use uqm_engine::graphics::geometry::Point;
 use uqm_engine::math::velocity::VelocityDesc;
 use uqm_engine::math::velocity::VELOCITY_SHIFT;
@@ -318,13 +317,19 @@ fn afterburner_inserts_owned_invisible_napalm_at_the_head_in_newest_first_order(
                 Ship::with_frames(&_battle, SPECIES_ID_THRADDASH_ID, 1, [16, 16, 10], [4, 4]);
             ship.ship_mut().state.facing = 7;
             battle::get_mut(ship.id).state.next.location = Point { x: -9, y: 13 };
-            observation::enable();
-            observation::drain();
+            battle_context::observe();
+            battle_context::events();
             let first = with_rng(31, 0, || burn(&mut ship));
-            assert_eq!(special_hooks::count(&observation::drain(), "thraddash"), 1);
+            assert_eq!(
+                special_hooks::count(&battle_context::events(), "thraddash"),
+                1
+            );
             assert_eq!(queued(), vec![first, ship.id]);
             let second = with_rng(31, 0, || burn(&mut ship));
-            assert_eq!(special_hooks::count(&observation::drain(), "thraddash"), 1);
+            assert_eq!(
+                special_hooks::count(&battle_context::events(), "thraddash"),
+                1
+            );
             assert_eq!(queued(), vec![second, first, ship.id]);
             for e in [first, second] {
                 assert_eq!(
@@ -502,7 +507,7 @@ fn no_key_and_exhausted_energy_leave_velocity_and_queue_alone() {
                 Ship::with_frames(&_battle, SPECIES_ID_THRADDASH_ID, 0, [16, 16, 10], [4, 4]);
             (battle::get_mut(ship.id).state.velocity).set_components(123, -456);
             let v = velocity_fields(&battle::get(ship.id).state.velocity);
-            observation::enable();
+            battle_context::observe();
             for (current, old, expected) in [
                 (0, SPECIAL, 0),
                 (SHIP_AT_MAX_SPEED, 0, SHIP_AT_MAX_SPEED),
@@ -514,19 +519,25 @@ fn no_key_and_exhausted_energy_leave_velocity_and_queue_alone() {
             ] {
                 ship.ship_mut().state.status = current as u16;
                 ship.ship_mut().state.old_status = old as u16;
-                observation::drain();
+                battle_context::events();
                 ship.preprocess();
-                assert_eq!(special_hooks::count(&observation::drain(), "thraddash"), 0);
+                assert_eq!(
+                    special_hooks::count(&battle_context::events(), "thraddash"),
+                    0
+                );
                 assert_eq!(ship.ship_mut().state.status, expected as u16);
                 assert_eq!(ship.descriptor_mut().ship_info.energy_level, 24);
             }
             ship.descriptor_mut().ship_info.energy_level = 0;
             ship.ship_mut().state.energy_counter = 17;
             ship.ship_mut().state.status = (SPECIAL | SHIP_AT_MAX_SPEED) as u16;
-            observation::drain();
+            battle_context::events();
             with_rng(8, 0, || ship.preprocess());
             // Held SPECIAL with no energy to pay for it does not activate the afterburner.
-            assert_eq!(special_hooks::count(&observation::drain(), "thraddash"), 0);
+            assert_eq!(
+                special_hooks::count(&battle_context::events(), "thraddash"),
+                0
+            );
             assert_eq!(
                 ship.ship_mut().state.status,
                 (SPECIAL | SHIP_AT_MAX_SPEED | (1 << 5)) as u16

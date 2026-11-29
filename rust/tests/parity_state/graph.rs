@@ -1,7 +1,6 @@
 //! Real queue pools, element fields and the no-journal fighter path.
 use super::*;
 use uqm_engine::battle::record::RaceDescriptor;
-use uqm_engine::collections::observation;
 use uqm_engine::collections::observation::Event;
 use uqm_engine::species::species_id::SPECIES_ID_EARTHLING_ID;
 use uqm_engine::world::activity::activity_flags::IN_BATTLE;
@@ -74,7 +73,7 @@ pub(super) fn elements_and_fighters(observer: &AutomationObserver, directory: &P
     assert!(fighters.enemy.is_none());
     second.record().state.pre = None;
     for element in [&*first, &*second, &*neutral] {
-        observation::record(|| Event::Allocate(Some(element.key())));
+        super::record(|| Event::Allocate(Some(element.key())));
     }
     let (before, line) = snapshot(observer, directory);
     let mut expected = CrcState::new();
@@ -162,13 +161,13 @@ pub(super) fn frame_fields(
         uqm_engine::battle::frames::SharedFrames::Fixture(0),
         array.clone(),
     );
-    observation::record(|| Event::Drawable(drawable));
-    observation::record(|| Event::Frame {
+    super::record(|| Event::Drawable(drawable));
+    super::record(|| Event::Frame {
         address: pointer.bits(),
         owner: drawable,
         index: pointer.index(),
     });
-    observation::record(|| Event::FrameSet {
+    super::record(|| Event::FrameSet {
         address: array.as_ptr() as usize,
         frames: vec![pointer.bits(); 3],
         role: "test-views".into(),
@@ -362,13 +361,13 @@ pub(super) fn non_ship_parent_fields(observer: &AutomationObserver, directory: &
         });
         element.record().parent = uqm_engine::battle::Parent::IpGroup(group_id);
         attach_elements(std::slice::from_mut(&mut element));
-        observation::record(|| Event::Allocate(Some(element.key())));
+        super::record(|| Event::Allocate(Some(element.key())));
         let callback = uqm_modes::battle::hook_registry::hooks()
             .into_iter()
             .find(|(_, name)| *name == "battle::ship_native::collision")
             .unwrap_or_else(|| panic!("collision callback is absent from the registry"))
             .0;
-        observation::record(|| Event::Hook {
+        super::record(|| Event::Hook {
             parent: Some(handle),
             callback,
         });
