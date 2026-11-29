@@ -72,10 +72,12 @@ pub(in crate::automation::melee_fixture) fn execute(
             .needed_species()
             .into_iter()
             .map(|index| {
-                let master =
-                    uqm_content::ships::master_native::master_in(cx.kernel, u16::from(index))
-                        .unwrap_or_else(|| panic!("loaded fixture catalog"));
-                (index, master.species)
+                let master = uqm_content::ships::catalog::master_in(
+                    cx.kernel,
+                    uqm_content::ships::catalog::CatalogIndex::new(u16::from(index)),
+                )
+                .unwrap_or_else(|| panic!("loaded fixture catalog"));
+                (index, master.species.id())
             })
             .collect();
         drive(cx, *task, &hooks, &catalog, report)
@@ -345,7 +347,7 @@ mod zoom_tests {
         let mut battle = Battle::new();
         let cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         let catalog = (0..25)
-            .map(|index| uqm_content::ships::master_native::ShipChoice {
+            .map(|index| uqm_content::ships::catalog::ShipChoice {
                 cost: index + 1,
                 icon: uqm_engine::battle::frames::FrameSelection::ABSENT,
                 melee_icon: uqm_engine::battle::frames::FrameSelection::ABSENT,

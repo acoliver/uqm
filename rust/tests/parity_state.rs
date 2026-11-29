@@ -461,7 +461,10 @@ fn race_custom_fields(observer: &AutomationObserver, directory: &Path) {
         ship.record().species_id = SPECIES_ID_MMRNMHRM_ID;
         let mut mmrnmhrm = Box::new(
             crate::battle_context::with(|cx| {
-                uqm_content::ships::races::descriptor(cx.world, SPECIES_ID_MMRNMHRM_ID)
+                uqm_content::ships::races::descriptor(
+                    cx.world,
+                    uqm_engine::species::Species::Mmrnmhrm,
+                )
             })
             .into_legacy(),
         );
@@ -499,7 +502,7 @@ fn sis_fields(observer: &AutomationObserver, directory: &Path, ship: &mut battle
     ship.record().species_id = SPECIES_ID_SIS_SHIP_ID;
     let descriptor = {
         crate::battle_context::with(|cx| {
-            uqm_content::ships::races::descriptor(cx.world, SPECIES_ID_SIS_SHIP_ID)
+            uqm_content::ships::races::descriptor(cx.world, uqm_engine::species::Species::SisShip)
         })
         .into_legacy()
     };
@@ -618,7 +621,9 @@ fn descriptor_assets(observer: &AutomationObserver, directory: &Path) {
     descriptor.ship_data.ship_sounds_rsc = Some(c"test.sounds");
     descriptor.ship_data.ship_sounds = strings;
     descriptor.ship_data.victory_ditty = &mut music;
-    descriptor.race = uqm_content::ships::races::race(SPECIES_ID_EARTHLING_ID);
+    descriptor.race = Some(uqm_content::ships::races::race(
+        uqm_engine::species::Species::Earthling,
+    ));
     ship.record().species_id = SPECIES_ID_EARTHLING_ID;
     install_descriptor(&mut ship, descriptor);
     ship.set_picker_resources(uqm_engine::battle::link_queue::ShipPickerResources::new(

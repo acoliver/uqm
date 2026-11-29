@@ -426,6 +426,8 @@ impl Drop for Ship<'_> {
     }
 }
 pub fn descriptor(species: u32) -> RaceDescriptor {
+    let species = uqm_engine::species::Species::from_id(species)
+        .unwrap_or_else(|| panic!("fixture species {species} has no definition"));
     crate::battle_context::with(|cx| {
         uqm_content::ships::races::descriptor(cx.world, species).into_legacy()
     })

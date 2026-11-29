@@ -4,7 +4,6 @@ use crate::battle::context_access::ContextOps;
 use crate::battle::tactrans_native::engine::{ship_death, ship_transition};
 use crate::starbase::ids::STATUS_WIDTH;
 use crate::supermelee::native::battle_picker::live::get_initial_melee_star_ships;
-use uqm_content::ships::DescriptorLoader;
 use uqm_engine::battle::ai_constants::{IGNORE_SIMILAR, LEFT, RIGHT, SPECIAL, THRUST, WEAPON};
 use uqm_engine::battle::flags::{
     APPEARING, CHANGING, IN_LAST_BATTLE, NORMAL_LIFE, NPC_PLAYER_NUM, PLAYER_SHIP,
@@ -207,11 +206,14 @@ pub(crate) mod engine {
     }
 
     pub fn spawn_ship(cx: &mut Cx<'_>, ship: ShipId) -> u32 {
-        let Some(descriptor) = uqm_engine::battle::RaceDesc::load(
+        let Some(species) = uqm_engine::species::Species::from_id(cx.ship(ship).species_id) else {
+            return 0;
+        };
+        let Some(descriptor) = uqm_content::ships::load_descriptor(
             &cx.kernel.content(),
             cx.kernel.trace(),
             cx.world,
-            cx.ship(ship).species_id,
+            species,
             true,
         ) else {
             return 0;

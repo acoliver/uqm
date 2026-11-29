@@ -227,16 +227,15 @@ fn dms_spin_ship(
         return false;
     };
     clear_flash(cx.kernel);
-    use uqm_content::ships::master_native::find;
-    let species = spin_ship.species_id;
-    let (context, index) = (
-        cx.kernel.screen_context,
-        find(&cx.kernel.master_queue, species),
-    );
+    let index = uqm_engine::species::Species::from_id(spin_ship.species_id)
+        .and_then(|species| uqm_content::ships::catalog::find(&cx.kernel.master_queue, species));
+    let context = cx.kernel.screen_context;
     let old = draw::select(context);
     let old_clip = draw::clip();
-    if index >= 0 && index < crate::supermelee::types::NUM_MELEE_SHIPS as i32 {
-        (services.ship_spin)(cx, io, index as u16, menu.assets.music.as_ref());
+    if let Some(index) =
+        index.filter(|index| usize::from(index.get()) < crate::supermelee::types::NUM_MELEE_SHIPS)
+    {
+        (services.ship_spin)(cx, io, index.get(), menu.assets.music.as_ref());
     }
     draw::set_clip(old_clip);
     draw::select(old);

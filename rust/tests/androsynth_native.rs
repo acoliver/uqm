@@ -66,7 +66,7 @@ fn descriptor_matches_the_c_race_data() {
             let desc = battle::descriptor(SPECIES_ID_ANDROSYNTH_ID);
             assert!(std::ptr::eq(
                 desc.race.unwrap(),
-                uqm_content::ships::races::race(SPECIES_ID_ANDROSYNTH_ID).unwrap()
+                uqm_content::ships::races::race(uqm_engine::species::Species::Androsynth)
             ));
             assert_eq!(
                 desc.ship_info.ship_flags,

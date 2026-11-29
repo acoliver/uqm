@@ -1,5 +1,7 @@
 //! Race callbacks used by the live battle engine.
 
+use uqm_engine::species::Species;
+
 pub mod androsynth_native;
 pub mod arilou_native;
 pub mod blackurq_native;
@@ -31,61 +33,44 @@ pub mod zoqfot_native;
 #[path = "samatra_native.rs"]
 pub mod samatra;
 
-pub fn race(species: u32) -> Option<&'static uqm_engine::battle::Race> {
-    use uqm_engine::species::species_id::{
-        SPECIES_ID_ANDROSYNTH_ID, SPECIES_ID_ARILOU_ID, SPECIES_ID_CHENJESU_ID,
-        SPECIES_ID_CHMMR_ID, SPECIES_ID_DRUUGE_ID, SPECIES_ID_EARTHLING_ID, SPECIES_ID_ILWRATH_ID,
-        SPECIES_ID_KOHR_AH_ID, SPECIES_ID_MELNORME_ID, SPECIES_ID_MMRNMHRM_ID, SPECIES_ID_MYCON_ID,
-        SPECIES_ID_ORZ_ID, SPECIES_ID_PKUNK_ID, SPECIES_ID_SA_MATRA_ID, SPECIES_ID_SHOFIXTI_ID,
-        SPECIES_ID_SIS_SHIP_ID, SPECIES_ID_SLYLANDRO_ID, SPECIES_ID_SPATHI_ID, SPECIES_ID_SUPOX_ID,
-        SPECIES_ID_SYREEN_ID, SPECIES_ID_THRADDASH_ID, SPECIES_ID_UMGAH_ID, SPECIES_ID_UR_QUAN_ID,
-        SPECIES_ID_UR_QUAN_PROBE_ID, SPECIES_ID_UTWIG_ID, SPECIES_ID_VUX_ID, SPECIES_ID_YEHAT_ID,
-        SPECIES_ID_ZOQFOTPIK_ID,
-    };
-    [
-        (SPECIES_ID_ORZ_ID, &orz_native::engine::ORZ),
-        (SPECIES_ID_CHENJESU_ID, &chenjesu_native::engine::CHENJESU),
-        (SPECIES_ID_SA_MATRA_ID, &samatra::engine::SAMATRA),
-        (SPECIES_ID_VUX_ID, &vux_native::engine::VUX),
-        (
-            SPECIES_ID_ANDROSYNTH_ID,
-            &androsynth_native::engine::ANDROSYNTH,
-        ),
-        (SPECIES_ID_KOHR_AH_ID, &blackurq_native::engine::BLACKURQ),
-        (SPECIES_ID_DRUUGE_ID, &druuge_native::engine::DRUUGE),
-        (SPECIES_ID_UTWIG_ID, &utwig_native::engine::UTWIG),
-        (SPECIES_ID_ZOQFOTPIK_ID, &zoqfot_native::engine::ZOQFOT),
-        (SPECIES_ID_MYCON_ID, &mycon_native::engine::MYCON),
-        (SPECIES_ID_YEHAT_ID, &yehat_native::engine::YEHAT),
-        (SPECIES_ID_SUPOX_ID, &supox_native::engine::SUPOX),
-        (SPECIES_ID_SYREEN_ID, &syreen_native::engine::SYREEN),
-        (SPECIES_ID_MMRNMHRM_ID, &mmrnmhrm_native::engine::MMRNMHRM),
-        (SPECIES_ID_UR_QUAN_ID, &urquan_native::engine::URQUAN),
-        (SPECIES_ID_EARTHLING_ID, &human_native::engine::HUMAN),
-        (SPECIES_ID_ARILOU_ID, &arilou_native::engine::ARILOU),
-        (SPECIES_ID_PKUNK_ID, &pkunk_native::engine::PKUNK),
-        (SPECIES_ID_SHOFIXTI_ID, &shofixti_native::engine::SHOFIXTI),
-        (SPECIES_ID_UR_QUAN_PROBE_ID, &probe_native::engine::PROBE),
-        (
-            SPECIES_ID_THRADDASH_ID,
-            &thraddash_native::engine::THRADDASH,
-        ),
-        (SPECIES_ID_ILWRATH_ID, &ilwrath_native::engine::ILWRATH),
-        (SPECIES_ID_MELNORME_ID, &melnorme_native::engine::MELNORME),
-        (SPECIES_ID_SIS_SHIP_ID, &sis_native::engine::SIS),
-        (
-            SPECIES_ID_SLYLANDRO_ID,
-            &slylandro_native::engine::SLYLANDRO,
-        ),
-        (SPECIES_ID_UMGAH_ID, &umgah_native::engine::UMGAH),
-        (SPECIES_ID_CHMMR_ID, &chmmr_native::engine::CHMMR),
-        (SPECIES_ID_SPATHI_ID, &spathi_native::engine::SPATHI),
-    ]
-    .into_iter()
-    .find_map(|(id, race)| (id == species).then_some(race))
+/// The authored behavior of each species definition.
+pub fn race(species: Species) -> &'static uqm_engine::battle::Race {
+    match species {
+        Species::Arilou => &arilou_native::engine::ARILOU,
+        Species::Chmmr => &chmmr_native::engine::CHMMR,
+        Species::Earthling => &human_native::engine::HUMAN,
+        Species::Orz => &orz_native::engine::ORZ,
+        Species::Pkunk => &pkunk_native::engine::PKUNK,
+        Species::Shofixti => &shofixti_native::engine::SHOFIXTI,
+        Species::Spathi => &spathi_native::engine::SPATHI,
+        Species::Supox => &supox_native::engine::SUPOX,
+        Species::Thraddash => &thraddash_native::engine::THRADDASH,
+        Species::Utwig => &utwig_native::engine::UTWIG,
+        Species::Vux => &vux_native::engine::VUX,
+        Species::Yehat => &yehat_native::engine::YEHAT,
+        Species::Melnorme => &melnorme_native::engine::MELNORME,
+        Species::Druuge => &druuge_native::engine::DRUUGE,
+        Species::Ilwrath => &ilwrath_native::engine::ILWRATH,
+        Species::Mycon => &mycon_native::engine::MYCON,
+        Species::Slylandro => &slylandro_native::engine::SLYLANDRO,
+        Species::Umgah => &umgah_native::engine::UMGAH,
+        Species::UrQuan => &urquan_native::engine::URQUAN,
+        Species::ZoqFotPik => &zoqfot_native::engine::ZOQFOT,
+        Species::Syreen => &syreen_native::engine::SYREEN,
+        Species::KohrAh => &blackurq_native::engine::BLACKURQ,
+        Species::Androsynth => &androsynth_native::engine::ANDROSYNTH,
+        Species::Chenjesu => &chenjesu_native::engine::CHENJESU,
+        Species::Mmrnmhrm => &mmrnmhrm_native::engine::MMRNMHRM,
+        Species::SisShip => &sis_native::engine::SIS,
+        Species::SaMatra => &samatra::engine::SAMATRA,
+        Species::UrQuanProbe => &probe_native::engine::PROBE,
+    }
 }
 
-pub use crate::ships::code_resources::descriptor;
+/// A fresh descriptor built from the species definition, with no assets loaded.
+pub fn descriptor(world: &mut uqm_engine::World, species: Species) -> uqm_engine::battle::RaceDesc {
+    (race(species).descriptor)(world)
+}
 
 pub use orz_native::engine::ORZ;
 

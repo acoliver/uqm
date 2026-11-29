@@ -307,8 +307,14 @@ fn sentinel_tracking_preserves_absent_owner_element() {
 
 #[test]
 fn assigned_races_use_native_dispatch() {
-    for species in [SPECIES_ID_CHENJESU_ID, SPECIES_ID_SA_MATRA_ID] {
-        assert!(uqm_content::ships::races::race(species).is_some());
+    use uqm_engine::species::Species;
+    let mut world = uqm_engine::World::new();
+    for species in [Species::Chenjesu, Species::SaMatra] {
+        let descriptor = uqm_content::ships::races::descriptor(&mut world, species);
+        let race = uqm_content::ships::races::race(species);
+        assert!(descriptor
+            .race()
+            .is_some_and(|bound| std::ptr::eq(bound, race)));
     }
 }
 

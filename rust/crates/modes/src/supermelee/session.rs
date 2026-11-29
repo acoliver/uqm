@@ -43,7 +43,7 @@ pub struct MeleeSession {
     pub last_input_time: u32,
     pub h_music: Option<uqm_engine::sound::resource_types::LoadedMusic>,
     pub netplay: NetplaySession,
-    pub(crate) catalog: Vec<uqm_content::ships::master_native::ShipChoice>,
+    pub(crate) catalog: Vec<uqm_content::ships::catalog::ShipChoice>,
 }
 
 pub fn validate_fleets(ships: &[[u8; 7]; 2]) -> Result<(), String> {
@@ -84,9 +84,9 @@ impl MeleeSession {
                         crate::supermelee::types::MeleeShip::from_u8(ship)
                             .unwrap_or_else(|| panic!("validated fixture ship")),
                         |ship| {
-                            uqm_content::ships::master_native::choice_cost(
+                            uqm_content::ships::catalog::choice_cost(
                                 &self.catalog,
-                                ship as u16,
+                                uqm_content::ships::catalog::CatalogIndex::new(ship as u16),
                             )
                         },
                     )
@@ -198,7 +198,7 @@ impl MeleeSession {
 
     pub fn new(
         activity: uqm_engine::world::activity::ActivityControl,
-        catalog: Vec<uqm_content::ships::master_native::ShipChoice>,
+        catalog: Vec<uqm_content::ships::catalog::ShipChoice>,
     ) -> Self {
         Self {
             files: None,

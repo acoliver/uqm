@@ -23,7 +23,10 @@ fn change_ship(
     let changed = menu
         .melee_setup
         .set_ship_with_cost(side as usize, index, ship_kind, |ship| {
-            uqm_content::ships::master_native::choice_cost(&menu.catalog, ship as u16)
+            uqm_content::ships::catalog::choice_cost(
+                &menu.catalog,
+                uqm_content::ships::catalog::CatalogIndex::new(ship as u16),
+            )
         })
         .unwrap_or_else(|error| panic!("validated melee fleet slot: {error}"));
     if !changed {

@@ -1,6 +1,7 @@
 use super::run_campaign;
 use crate::mainloop::MainLoopError;
-use uqm_content::ships::{master_native::engine, types::SpeciesId};
+use uqm_content::ships::catalog;
+use uqm_engine::species::Species;
 use uqm_engine::{
     battle::{Battle, Cx},
     graphics::{context::LoadedContext, drawable::LoadedDrawable},
@@ -25,8 +26,8 @@ fn required_navigation_failure_returns_before_clock_events_or_dispatch_and_allow
     game.kernel.player_control = [1, 1];
     game.kernel.status_context = Some(status.context());
     game.kernel.space_context = Some(space.context());
-    for species in SpeciesId::Arilou as u32..=SpeciesId::KohrAh as u32 {
-        engine::load_entry(&mut game.world, &mut game.kernel, species);
+    for species in &Species::ALL[..Species::KohrAh as usize] {
+        catalog::load_entry(&mut game.world, &mut game.kernel, *species);
     }
     remove_resource(&mut game.kernel, "graphics.miscdata");
     let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
@@ -48,5 +49,5 @@ fn required_navigation_failure_returns_before_clock_events_or_dispatch_and_allow
         assert!(cx.kernel.play_frame.is_null());
         assert!(cx.kernel.misc_data_frame.is_null());
     }
-    engine::free(cx.world, cx.kernel);
+    catalog::free(cx.world, cx.kernel);
 }

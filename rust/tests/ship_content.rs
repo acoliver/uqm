@@ -6,18 +6,17 @@
 use std::borrow::Cow;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
-use uqm_content::ships::master_native::{self, engine};
-use uqm_content::ships::DescriptorLoader;
+use uqm_content::ships::catalog::{self, CatalogIndex};
 use uqm_engine::battle::record::RaceDescriptor;
 use uqm_engine::battle::{Battle, Cx, RaceDesc};
 use uqm_engine::collections::observation::{self, Event};
 use uqm_engine::graphics::{context::LoadedContext, drawable::LoadedDrawable};
 use uqm_engine::species::species_id::{
-    SPECIES_ID_ARILOU_ID, SPECIES_ID_CHMMR_ID, SPECIES_ID_EARTHLING_ID, SPECIES_ID_LAST_MELEE_ID,
-    SPECIES_ID_NO_ID, SPECIES_ID_NUM_SPECIES_ID, SPECIES_ID_ORZ_ID, SPECIES_ID_PKUNK_ID,
-    SPECIES_ID_SHOFIXTI_ID, SPECIES_ID_SIS_SHIP_ID,
+    SPECIES_ID_ARILOU_ID, SPECIES_ID_CHMMR_ID, SPECIES_ID_EARTHLING_ID, SPECIES_ID_NO_ID,
+    SPECIES_ID_NUM_SPECIES_ID, SPECIES_ID_ORZ_ID, SPECIES_ID_PKUNK_ID, SPECIES_ID_SHOFIXTI_ID,
+    SPECIES_ID_SIS_SHIP_ID,
 };
-use uqm_engine::species::{conv, ship};
+use uqm_engine::species::{conv, ship, Species};
 use uqm_engine::strings::owned_table::LoadedTextTable;
 use uqm_engine::test_support::native_session::{remove_resource, ContentMount, FixtureFiles};
 use uqm_engine::world::activity::{activity_kinds, ActivityKind};
@@ -37,8 +36,9 @@ fn game(mount: &ContentMount) -> Game {
 }
 
 fn load(game: &mut Game, species: u32, battle: bool) -> Option<RaceDesc> {
+    let species = Species::from_id(species)?;
     let content = game.kernel.content();
-    RaceDesc::load(&content, &mut game.world, species, battle)
+    uqm_content::ships::load_descriptor(&content, &mut game.world, species, battle)
 }
 
 fn name(descriptor: &RaceDesc) -> String {
@@ -149,21 +149,26 @@ fn every_species_definition_loads_navigation_metadata_and_no_other_id_is_a_speci
 fn melee_catalog_holds_25_species_sorted_by_loaded_name_bytes_and_panics_on_an_unnamed_entry() {
     let mount = shipped();
     let mut game = game(&mount);
-    for species in SPECIES_ID_ARILOU_ID..=SPECIES_ID_LAST_MELEE_ID {
-        engine::load_entry(&mut game.world, &mut game.kernel, species);
+    for &species in Species::melee() {
+        catalog::load_entry(&mut game.world, &mut game.kernel, species);
     }
-    let order: Vec<String> = engine::snapshot(&game.kernel)
+    let order: Vec<String> = catalog::snapshot(&game.kernel)
         .iter()
         .enumerate()
         .map(|(index, entry)| {
-            let descriptor = engine::descriptor_in(&game.kernel, index as u16).unwrap();
+            let descriptor =
+                catalog::descriptor_in(&game.kernel, CatalogIndex::new(index as u16)).unwrap();
             let name = String::from_utf8_lossy(descriptor.catalog_name()).into_owned();
-            format!("{index} {} {name:?}", entry.species)
+            format!("{index} {} {name:?}", entry.species.id())
         })
         .collect();
     assert_eq!(order, MELEE_ORDER);
     let lookups: Vec<i32> = (SPECIES_ID_NO_ID..=SPECIES_ID_NUM_SPECIES_ID)
-        .map(|species| master_native::find(&game.kernel.master_queue, species))
+        .map(|species| {
+            Species::from_id(species)
+                .and_then(|species| catalog::find(&game.kernel.master_queue, species))
+                .map_or(-1, |index| i32::from(index.get()))
+        })
         .collect();
     assert_eq!(
         lookups,
@@ -172,7 +177,7 @@ fn melee_catalog_holds_25_species_sorted_by_loaded_name_bytes_and_panics_on_an_u
             2, 9, -1, -1, -1, -1
         ]
     );
-    let choices = master_native::choices(&game.kernel.master_queue);
+    let choices = catalog::choices(&game.kernel.master_queue);
     assert_eq!(choices.len(), 25);
     assert!(choices
         .iter()
@@ -180,11 +185,11 @@ fn melee_catalog_holds_25_species_sorted_by_loaded_name_bytes_and_panics_on_an_u
     // A definition without a loaded name panics after its descriptor loaded,
     // instead of being rejected by the catalog.
     let unnamed = catch_unwind(AssertUnwindSafe(|| {
-        engine::load_entry(&mut game.world, &mut game.kernel, SPECIES_ID_SIS_SHIP_ID)
+        catalog::load_entry(&mut game.world, &mut game.kernel, Species::SisShip)
     }));
     assert!(unnamed.is_err(), "an unnamed catalog entry was admitted");
     assert_eq!(game.kernel.master_queue.count(), 25);
-    engine::free(&mut game.world, &mut game.kernel);
+    catalog::free(&mut game.world, &mut game.kernel);
     assert_eq!(game.kernel.master_queue.count(), 0);
 }
 
@@ -212,17 +217,17 @@ fn equal_loaded_names_keep_their_insertion_order_after_all_equal_entries() {
     let mut kernel = uqm_engine::Kernel::new();
     kernel.admit_content(mount.load_index("ships.rmp"));
     for species in [
-        SPECIES_ID_ARILOU_ID,
-        SPECIES_ID_CHMMR_ID,
-        SPECIES_ID_EARTHLING_ID,
-        SPECIES_ID_ORZ_ID,
-        SPECIES_ID_PKUNK_ID,
+        Species::Arilou,
+        Species::Chmmr,
+        Species::Earthling,
+        Species::Orz,
+        Species::Pkunk,
     ] {
-        engine::load_entry(&mut world, &mut kernel, species);
+        catalog::load_entry(&mut world, &mut kernel, species);
     }
-    let order: Vec<_> = engine::snapshot(&kernel)
+    let order: Vec<_> = catalog::snapshot(&kernel)
         .iter()
-        .map(|entry| entry.species)
+        .map(|entry| entry.species.id())
         .collect();
     assert_eq!(
         order,
@@ -238,10 +243,10 @@ fn equal_loaded_names_keep_their_insertion_order_after_all_equal_entries() {
         .into_iter()
         .enumerate()
     {
-        let descriptor = engine::descriptor_in(&kernel, index as u16).unwrap();
+        let descriptor = catalog::descriptor_in(&kernel, CatalogIndex::new(index as u16)).unwrap();
         assert_eq!(descriptor.catalog_name(), expected);
     }
-    engine::free(&mut world, &mut kernel);
+    catalog::free(&mut world, &mut kernel);
 }
 
 #[test]
@@ -274,8 +279,8 @@ fn campaign_fleet_slots_alias_species_rebels_and_the_probe() {
     ]));
     game.world
         .set_catalog(Cow::Borrowed(&uqm_modes::planets::tables::STARMAP_ARRAY));
-    for species in SPECIES_ID_ARILOU_ID..=SPECIES_ID_LAST_MELEE_ID {
-        engine::load_entry(&mut game.world, &mut game.kernel, species);
+    for &species in Species::melee() {
+        catalog::load_entry(&mut game.world, &mut game.kernel, species);
     }
     let mut battle = Battle::new();
     let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
@@ -301,7 +306,7 @@ fn campaign_fleet_slots_alias_species_rebels_and_the_probe() {
     uqm_modes::navigation::globals::uninit_game_structures(&mut cx);
     cx.world.release_campaign_probe();
     cx.kernel.release_navigation_graphics();
-    engine::free(cx.world, cx.kernel);
+    catalog::free(cx.world, cx.kernel);
 }
 
 #[test]

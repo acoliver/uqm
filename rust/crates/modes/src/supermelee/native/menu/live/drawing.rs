@@ -573,9 +573,11 @@ pub fn draw_ship_strings(cx: &mut uqm_engine::battle::Cx<'_>, state: &MeleeSessi
                         );
                     }
                 } else {
-                    let descriptor =
-                        uqm_content::ships::master_native::descriptor_in(cx.kernel, ship as u16)
-                            .unwrap_or_else(|| panic!("melee master ship {ship}"));
+                    let descriptor = uqm_content::ships::catalog::descriptor_in(
+                        cx.kernel,
+                        uqm_content::ships::catalog::CatalogIndex::new(ship as u16),
+                    )
+                    .unwrap_or_else(|| panic!("melee master ship {ship}"));
                     let mut info = *descriptor.info();
                     let graphics =
                         crate::ui::shipstat::StatusGraphics::new(cx.kernel, font.clone());

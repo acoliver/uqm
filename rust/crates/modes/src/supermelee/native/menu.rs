@@ -290,7 +290,7 @@ pub mod live {
         cx.world.reset_game_data();
         let mut state = MeleeSession::new(
             cx.world.activity_control(),
-            uqm_content::ships::master_native::choices(&cx.kernel.master_queue),
+            uqm_content::ships::catalog::choices(&cx.kernel.master_queue),
         );
         state.files = Some(crate::supermelee::session::MeleeFiles { config, teams });
         let offscreen = admit_menu_rendering(&mut state, cx.kernel);

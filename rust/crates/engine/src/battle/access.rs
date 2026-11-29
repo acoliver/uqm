@@ -805,14 +805,10 @@ impl Cx<'_> {
     }
 }
 
-#[path = "androsynth_template.rs"]
-pub mod androsynth_template;
 #[path = "template.rs"]
 pub mod template;
 #[path = "views.rs"]
 pub mod views;
-#[path = "vux_template.rs"]
-pub mod vux_template;
 
 #[path = "access/processing.rs"]
 mod processing;

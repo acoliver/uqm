@@ -393,15 +393,15 @@ pub mod live {
     }
     fn build_fleet_ship(
         cx: &mut uqm_engine::battle::Cx<'_>,
-        master: &uqm_content::ships::master_native::engine::MasterShip,
+        master: &uqm_content::ships::catalog::MasterShip,
         side: usize,
         index: u16,
         context: &uqm_engine::graphics::context::ContextLease,
     ) {
         let mut queue = cx.kernel.ships(side);
-        let captain = queue.captain_name(master.species, &mut cx.world.random);
+        let captain = queue.captain_name(master.species.id(), &mut cx.world.random);
         let built = queue
-            .build(master.species)
+            .build(master.species.id())
             .unwrap_or_else(|| panic!("battle ship pool exhausted"));
         let icon = uqm_engine::graphics::drawable::ContextFrame::retain(master.info.icons);
         context.draw_stamp(
@@ -428,7 +428,7 @@ pub mod live {
         let context = context(cx.kernel.off_screen_context);
         let font = font(cx.kernel.tiny_font);
         let order = [cx.kernel.player_order(0), cx.kernel.player_order(1)];
-        let catalog = uqm_content::ships::master_native::engine::snapshot(cx.kernel);
+        let catalog = uqm_content::ships::catalog::snapshot(cx.kernel);
         context.with_selected(|| {
             for side_i in order {
                 let side = usize::from(side_i == 0);

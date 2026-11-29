@@ -100,11 +100,26 @@ mod tests {
     };
 
     #[test]
-    fn specialized_templates_supply_typed_resource_keys() {
-        for descriptor in [
-            super::super::vux_template::descriptor(&RACE),
-            super::super::androsynth_template::descriptor(&RACE),
+    fn templates_supply_typed_resource_keys() {
+        let resources = RaceResources {
+            strings: Some(c"race.text"),
+            icons: Some(c"race.icons"),
+            melee_icon: Some(c"race.meleeicons"),
+            ship: [Some(c"race.ship.large"), Some(c"race.ship.medium"), None],
+            weapon: [Some(c"race.weapon"), None, None],
+            special: [None, Some(c"race.special.medium"), None],
+            captain: Some(c"race.captain"),
+            victory: Some(c"race.ditty"),
+            sounds: Some(c"race.sounds"),
+        };
+        for template in [
+            RaceTemplate {
+                resources,
+                ..RaceTemplate::default()
+            },
+            RaceTemplate::default(),
         ] {
+            let descriptor = template.descriptor(&RACE);
             let raw = &descriptor.raw;
             assert_eq!(raw.resources.strings, raw.ship_info.race_strings_rsc);
             assert_eq!(raw.resources.icons, raw.ship_info.icons_rsc);
