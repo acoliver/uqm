@@ -210,7 +210,7 @@ mod tests {
         let context = owner.lease();
         let mut font = Font::default();
         font.leading = 17;
-        let loaded = LoadedFont::adopt(font);
+        let loaded = LoadedFont::adopt_in(&state::thread_renderer(), font);
         let raw = loaded.font();
         context.set_font(&loaded.lease());
         context.select();

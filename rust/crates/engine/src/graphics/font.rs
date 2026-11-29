@@ -512,11 +512,6 @@ impl LoadedFont {
         }
     }
 
-    /// Register a built font.
-    pub(crate) fn adopt(font: Font) -> Self {
-        Self::adopt_in(&state::thread_renderer(), font)
-    }
-
     /// Load a font resource.
     pub fn load(
         content: &crate::resource::Content,
@@ -620,11 +615,14 @@ mod tests {
         let context = owner.lease();
         let target = LoadedDrawable::create(0, 4, 3, 1).unwrap();
         context.set_frame(target.lease().context_frame(0));
-        let loaded = LoadedFont::adopt(Font::build(vec![
-            (65, glyph_canvas(1, 1)),
-            (0xd800, glyph_canvas(1, 1)),
-            (0x1fffff, glyph_canvas(1, 1)),
-        ]));
+        let loaded = LoadedFont::adopt_in(
+            &state::thread_renderer(),
+            Font::build(vec![
+                (65, glyph_canvas(1, 1)),
+                (0xd800, glyph_canvas(1, 1)),
+                (0x1fffff, glyph_canvas(1, 1)),
+            ]),
+        );
         let font = loaded.lease();
         let baseline = Point::new(1, 2);
         let color = Color::rgb(31, 67, 99);
@@ -668,7 +666,10 @@ mod tests {
             let context_owner = LoadedContext::create(c"queued glyph lifetime");
             let context = context_owner.lease();
             context.set_frame(display.lease().context_frame(0));
-            let font = LoadedFont::adopt(Font::build(vec![(65, glyph_canvas(1, 1))]));
+            let font = LoadedFont::adopt_in(
+                &state::thread_renderer(),
+                Font::build(vec![(65, glyph_canvas(1, 1))]),
+            );
             let pixels =
                 state::with(|g| Arc::downgrade(&g.font(font.font()).glyph(65).unwrap().data));
             let color = Color::rgb(31, 67, 99);

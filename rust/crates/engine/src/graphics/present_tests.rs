@@ -77,7 +77,7 @@ impl Display for ReentrantDisplay {
 #[test]
 fn publication_callbacks_can_draw_and_append_work_without_changing_the_committed_pixels() {
     let events = Events::default();
-    state::init(
+    state::thread_renderer().init(
         VideoMode::default(),
         Some(Presentation {
             display: Box::new(ReentrantDisplay(events.clone())),
@@ -106,5 +106,5 @@ fn publication_callbacks_can_draw_and_append_work_without_changing_the_committed
         .unwrap()
         .observer
         .is_some()));
-    drop(state::uninit());
+    drop(state::thread_renderer().uninit());
 }

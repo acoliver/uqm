@@ -213,14 +213,6 @@ pub(crate) fn with<R>(step: impl FnOnce(&mut Graphics) -> R) -> R {
 
 // ----- lifecycle -----------------------------------------------------------
 
-pub(crate) fn init(mode: VideoMode, display: Option<Presentation>) {
-    thread_renderer().init(mode, display);
-}
-
-pub(crate) fn uninit() -> Option<Presentation> {
-    thread_renderer().uninit()
-}
-
 /// Lend the observing run's sink to this thread's graphics session.
 pub fn install_trace(trace: crate::collections::observation::Sink) {
     with(|g| g.trace = trace);

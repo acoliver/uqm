@@ -344,7 +344,7 @@ mod tests {
     #[test]
     fn swaps_skip_unchanged_frames_and_compose_the_system_box() {
         let shown = Rc::new(RefCell::new(Shown::default()));
-        state::init(
+        state::thread_renderer().init(
             VideoMode::default(),
             Some(Presentation {
                 display: Box::new(Recorder(shown.clone())),
@@ -358,7 +358,7 @@ mod tests {
         swap_buffers(Redraw::Yes);
         assert_eq!(shown.borrow().frames, [(2, 255, 255, 1), (3, 255, 255, 2)]);
         set_system_rect(None);
-        drop(state::uninit());
+        drop(state::thread_renderer().uninit());
     }
 
     #[test]
@@ -372,7 +372,7 @@ mod tests {
             width: 640,
             height: 480,
         };
-        state::init(
+        state::thread_renderer().init(
             previous,
             Some(Presentation {
                 display: Box::new(Recorder(shown.clone())),
@@ -406,7 +406,7 @@ mod tests {
         assert_eq!(context.batch_depth(), 0);
         swap_buffers(Redraw::No);
         assert_eq!(shown.borrow().pixels, [first, second]);
-        drop(state::uninit());
+        drop(state::thread_renderer().uninit());
     }
 
     #[test]
