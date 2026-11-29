@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { needsRecording } = require('./parity-policy.cjs');
+const { execFileSync } = require('node:child_process');
+const { needsRecording, files, prefixes } = require('./parity-policy.cjs');
 
 test('ordinary refactors keep the single full golden check', () => {
   assert.equal(needsRecording('pull_request', ['rust/src/battle/velocity.rs']), false);
@@ -20,18 +21,34 @@ test('goldens, tooling, manifests, scenarios, saves and replay/trace owners requ
     'rust/tests/fixtures/savegame/legacy-save.00',
     'rust/tests/save_runtime_capture.rs',
     'rust/src/automation/coordinator/native_ops.rs',
-    'rust/src/time/source.rs',
-    'rust/src/sound/replay_audio.rs',
-    'rust/src/mainloop/input_frame.rs',
-    'rust/src/threading/pacing.rs',
-    'rust/src/battle/hook_registry.rs',
-    'rust/src/battle/hook_registry/events.rs',
-    'rust/src/collections/observation.rs',
+    'rust/crates/engine/src/host/clock.rs',
+    'rust/crates/platform/src/host.rs',
+    'rust/crates/engine/src/sound/replay_audio.rs',
+    'rust/crates/modes/src/input/frame.rs',
+    'rust/crates/modes/src/input/driver.rs',
+    'rust/crates/engine/src/threading/pacing.rs',
+    'rust/crates/modes/src/battle/hook_registry.rs',
+    'rust/crates/modes/src/battle/hook_registry/ships/core.rs',
+    'rust/crates/content/src/ships/hook_registry.rs',
+    'rust/crates/content/src/ships/hook_registry/races.rs',
+    'rust/crates/engine/src/collections/observation.rs',
+    'rust/crates/engine/src/battle/observation.rs',
     '.github/workflows/ci.yaml',
     '.github/scripts/parity-policy.cjs',
   ]) {
     assert.equal(needsRecording('pull_request', ['README.md', path]), true, path);
   }
+});
+
+test('every listed owner file and prefix matches the tracked tree', () => {
+  const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: __dirname, encoding: 'utf8' }).trim();
+  const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean);
+  const present = new Set(tracked);
+  const stale = [
+    ...[...files].filter(file => !present.has(file)),
+    ...prefixes.filter(prefix => !tracked.some(path => path.startsWith(prefix))),
+  ];
+  assert.deepEqual(stale, [], `policy entries that match no tracked path: ${stale.join(', ')}`);
 });
 
 test('nightly records on main, ordinary main pushes do not duplicate PR recording', () => {

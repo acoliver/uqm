@@ -4,18 +4,23 @@ const prefixes = [
   'rust/scripts/',
   'rust/tests/fixtures/',
   'rust/src/automation/',
-  'rust/src/battle/hook_registry/',
+  'rust/crates/modes/src/battle/hook_registry/',
+  'rust/crates/content/src/ships/hook_registry/',
   '.github/scripts/parity-policy',
 ];
 const files = new Set([
   'rust/xtask/parity-corpus.toml',
   'rust/tests/save_runtime_capture.rs',
-  'rust/src/time/source.rs',
-  'rust/src/sound/replay_audio.rs',
-  'rust/src/mainloop/input_frame.rs',
-  'rust/src/threading/pacing.rs',
-  'rust/src/battle/hook_registry.rs',
-  'rust/src/collections/observation.rs',
+  'rust/crates/engine/src/host/clock.rs',
+  'rust/crates/platform/src/host.rs',
+  'rust/crates/engine/src/sound/replay_audio.rs',
+  'rust/crates/modes/src/input/frame.rs',
+  'rust/crates/modes/src/input/driver.rs',
+  'rust/crates/engine/src/threading/pacing.rs',
+  'rust/crates/modes/src/battle/hook_registry.rs',
+  'rust/crates/content/src/ships/hook_registry.rs',
+  'rust/crates/engine/src/collections/observation.rs',
+  'rust/crates/engine/src/battle/observation.rs',
   '.github/workflows/ci.yaml',
 ]);
 
@@ -24,4 +29,4 @@ function needsRecording(event, paths) {
     files.has(path) || prefixes.some(prefix => path.startsWith(prefix))));
 }
 
-module.exports = { needsRecording };
+module.exports = { needsRecording, files, prefixes };
