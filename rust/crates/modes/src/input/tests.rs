@@ -9,12 +9,7 @@ fn live_sampling_repeat_and_flush_preserve_the_supplied_controls() {
     let input = InputSession::default();
     let other = InputSession::default();
     let mut battle = Battle::new();
-    let mut cx = Cx::new(
-        &mut battle,
-        &mut game.world,
-        &mut game.kernel,
-        uqm_engine::math::random,
-    );
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     set_menu_repeat_delay(&input, 7, 21, 7, 1);
     assert_eq!(input.repeat_config(), (7, 21, 7, true));
     reset_key_repeat(&input);

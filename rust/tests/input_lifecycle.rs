@@ -3,6 +3,7 @@
 use std::sync::{Arc, Mutex};
 use uqm_engine::{
     battle::{Battle, Cx},
+    graphics::{context::ContextLease, drawable::ContextFrame},
     input::{frames::KEY_ABORT, InputControls},
     observe::{CheckpointView, Injected, InputView, Io, Observer, Presented},
     test_support::{campaign_display::CampaignDisplay, native_process},
@@ -71,12 +72,7 @@ fn installer_retains_observation_through_admission_abort_and_retirement() {
     let mut observer = runtime.observer();
     let mut battle = Battle::new();
     {
-        let mut cx = Cx::new(
-            &mut battle,
-            &mut game.world,
-            &mut game.kernel,
-            uqm_engine::math::random,
-        );
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         cx.run_input(
             &mut Io {
                 observer: &mut *observer,
@@ -146,6 +142,10 @@ fn exit_confirmation_restores_repeat_and_clears_utility_flags() {
     let display = CampaignDisplay::install(&mut game).unwrap();
     game.kernel.screen_context = game.kernel.status_context;
     game.kernel.star_con_font = game.kernel.tiny_font;
+    // The confirmation saves the screen area under its box, so the screen
+    // context draws into the display's screen frame as it does in a session.
+    let screen = ContextLease::require(game.kernel.screen_context);
+    screen.set_frame(ContextFrame::retain(game.kernel.screen));
     game.world.set_activity(0x4000);
     let runtime = game.kernel.input_runtime();
     let input = runtime.input();
@@ -160,5 +160,6 @@ fn exit_confirmation_restores_repeat_and_clears_utility_flags() {
     assert!(!input.exit_requested());
     assert!(!input.paused());
     assert_eq!(game.world.activity(), 0x4000);
+    drop(screen);
     display.finish(game);
 }

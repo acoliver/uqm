@@ -298,21 +298,17 @@ fn live_callbacks_keep_the_supplied_session_and_phrase_owner(
     Ok(())
 }
 
-fn run_production_intro_modes(game: &mut Game) {
+fn run_production_intro_modes(game: &mut Game) -> Result<(), Box<dyn std::error::Error>> {
     game.kernel.space_context = game.kernel.status_context;
     game.kernel.radar_context = game.kernel.status_context;
-    let activity = graphics::drawable::LoadedDrawable::create(6, 8, 6, 10).unwrap();
+    let activity =
+        graphics::drawable::LoadedDrawable::create(6, 8, 6, 10).ok_or("missing activity frame")?;
     game.kernel.activity_frame = activity.first_frame();
     let space = graphics::context::ContextLease::require(game.kernel.space_context);
     space.set_frame(graphics::drawable::ContextFrame::retain(game.kernel.screen));
     let mut battle = Battle::new();
     {
-        let mut cx = Cx::new(
-            &mut battle,
-            &mut game.world,
-            &mut game.kernel,
-            engine::math::random,
-        );
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         for mode in 0..=3 {
             let mut comm = Comm::with_options(uqm_modes::comm::CommOptions {
                 oscilloscope: false,
@@ -328,7 +324,8 @@ fn run_production_intro_modes(game: &mut Game) {
                 },
             ));
             comm.set_intro_transition(uqm_modes::comm::CommIntroMode::from(mode), 84);
-            uqm_modes::comm::hail::prepare(&mut comm, cx.world, cx.kernel, (320, 240)).unwrap();
+            uqm_modes::comm::hail::prepare(&mut comm, cx.world, cx.kernel, (320, 240))
+                .map_err(|error| error as Box<dyn std::error::Error>)?;
             assert_eq!(engine::test_support::native_probe::batch_depth(), 1);
             assert_eq!(comm.intro_mode() as u32, mode);
             if mode == 3 {
@@ -363,6 +360,7 @@ fn run_production_intro_modes(game: &mut Game) {
     }
     drop(space);
     drop(activity);
+    Ok(())
 }
 
 #[test]
@@ -377,11 +375,13 @@ fn production_intro_modes_release_the_batch_reset_mode_and_complete_the_selected
     let mut game = native_game::game();
     // The fixture content directory only exists while the display is being
     // prepared, so the player and alien fonts must be admitted inside it.
+    let mut result = Ok(());
     let display = campaign_display_test::CampaignDisplay::install_prepared(
         &mut game,
         |_content| {},
-        run_production_intro_modes,
+        |game| result = run_production_intro_modes(game),
     )
     .unwrap();
+    result.unwrap();
     display.finish(game);
 }
