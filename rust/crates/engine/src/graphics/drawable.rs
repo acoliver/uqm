@@ -414,9 +414,6 @@ impl Graphics {
     /// C: `DestroyDrawable`: the owner's release, completed when its lease
     /// drops. Leases keep the frames.
     fn disown_drawable(&mut self, drawable: DrawableId) {
-        if self.current.frame.drawable() == Some(drawable) {
-            self.set_context_fg_frame(FrameId::NULL);
-        }
         self.trace.record(|| Event::DrawableFree(drawable.bits()));
         let entry = self.drawable_mut(drawable);
         assert!(entry.owned, "drawable {drawable:?} destroyed twice");

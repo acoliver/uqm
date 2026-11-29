@@ -243,7 +243,6 @@ mod tests {
                     .collect::<Vec<_>>()
             };
             let unrelated_before = read_unrelated();
-            unrelated_context.select();
             let rectangle = CRect {
                 corner: CPoint { x: 3, y: 5 },
                 width: 15,
@@ -279,7 +278,6 @@ mod tests {
             );
             assert_eq!(uqm_engine::test_support::native_probe::graphic_scale(), 171);
             uqm_engine::test_support::native_probe::set_graphic_scale(old_scale);
-            ContextLease::require(game.kernel.status_context).select();
         }
         display.finish(game);
     }

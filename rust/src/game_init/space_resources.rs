@@ -91,7 +91,6 @@ pub(crate) mod live {
     }
 
     struct ArenaGraphics {
-        status: ContextLease,
         space: ContextLease,
         viewport: Option<(ContextLease, ContextFrame)>,
     }
@@ -99,11 +98,6 @@ pub(crate) mod live {
     impl ArenaGraphics {
         fn retain(kernel: &uqm_engine::Kernel, hyperspace: bool) -> Self {
             Self {
-                status: ContextLease::retain(
-                    kernel
-                        .status_context
-                        .unwrap_or_else(|| panic!("missing status context")),
-                ),
                 space: ContextLease::retain(
                     kernel
                         .space_context
@@ -120,11 +114,6 @@ pub(crate) mod live {
                     )
                 }),
             }
-        }
-
-        fn select(&self) {
-            self.status.select();
-            self.space.select();
         }
 
         fn show_viewport(&mut self, width: i16, height: i16) {
@@ -145,7 +134,6 @@ pub(crate) mod live {
             self.space.set_background(black);
             screen.set_background(black);
             screen.clear();
-            self.space.select();
         }
     }
 
@@ -190,7 +178,6 @@ pub(crate) mod live {
         let Some((mut graphics, activity, hyperspace)) = prepare_arena(cx) else {
             return 0;
         };
-        graphics.select();
         uqm_modes::battle::process_native::init_display_list(cx, step_zoom);
         uqm_modes::battle::galaxy::init_galaxy(cx);
         let planet = activity as u8 != IN_LAST_BATTLE as u8;

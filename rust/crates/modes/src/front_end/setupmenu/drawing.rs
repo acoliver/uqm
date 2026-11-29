@@ -61,7 +61,7 @@ impl SetupResources {
     }
 
     pub(super) fn draw(&self, view: &View<'_>) {
-        self.context.draw_batch(|| {
+        self.context.with_batch(|| {
             self.context.with_text_state(|| {
                 self.context.with_font_effect(None, || {
                     let screen = self.context.target().rect().extent;
@@ -334,7 +334,7 @@ impl SetupResources {
             },
             extent: Extent { width, height },
         };
-        self.context.draw_batch(|| {
+        self.context.with_batch(|| {
             self.context.with_text_state(|| {
                 self.context.with_font_effect(None, || {
                     self.context.draw_shadowed_box(

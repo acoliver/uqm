@@ -203,7 +203,7 @@ fn game_string(comm: &Comm, index: u16) -> &CStr {
 }
 
 fn with_player_font<R>(context: &ContextLease, font: &FontLease, draw: impl FnOnce() -> R) -> R {
-    context.with_selected(|| {
+    {
         let (result, foreground) = context.with_text_state(|| {
             context.set_font(font);
             let result = draw();
@@ -212,14 +212,13 @@ fn with_player_font<R>(context: &ContextLease, font: &FontLease, draw: impl FnOn
         // Native feedback restores the font but leaves its last foreground color selected.
         context.set_foreground(foreground);
         result
-    })
+    }
 }
 
 pub(crate) fn draw_sis_com_window(comm: &Comm, activity: u16) {
     if activity as u8 != WON_LAST_BATTLE {
         let context = space_context(comm);
-        context
-            .with_selected(|| context.fill_rectangle(COMM_PLAYER_BACKGROUND_COLOR, window_rect()));
+        context.fill_rectangle(COMM_PLAYER_BACKGROUND_COLOR, window_rect());
     }
 }
 
@@ -251,28 +250,26 @@ fn draw_wrapped(
 
 pub fn feedback_player_phrase(comm: &Comm, activity: u16, text: Option<&CStr>) {
     let context = space_context(comm);
-    context.with_selected(|| {
-        context.with_batch(|| {
-            draw_sis_com_window(comm, activity);
-            if let Some(input) = text.filter(|text| !text.is_empty()) {
-                let font = player_font(comm);
-                with_player_font(&context, &font, || {
-                    let mut text = Text::new(
-                        game_string(comm, FEEDBACK_STRING_BASE),
-                        Point {
-                            x: SIS_SCREEN_WIDTH >> 1,
-                            y: SLIDER_Y + SLIDER_HEIGHT + 13,
-                        },
-                        1,
-                        u16::MAX,
-                    );
-                    text.draw(&context, &font, COMM_RESPONSE_INTRO_TEXT_COLOR);
-                    text.text = input;
-                    text.baseline.y += 16 + font.leading();
-                    draw_wrapped(&context, &font, &mut text, COMM_FEEDBACK_TEXT_COLOR);
-                });
-            }
-        })
+    context.with_batch(|| {
+        draw_sis_com_window(comm, activity);
+        if let Some(input) = text.filter(|text| !text.is_empty()) {
+            let font = player_font(comm);
+            with_player_font(&context, &font, || {
+                let mut text = Text::new(
+                    game_string(comm, FEEDBACK_STRING_BASE),
+                    Point {
+                        x: SIS_SCREEN_WIDTH >> 1,
+                        y: SLIDER_Y + SLIDER_HEIGHT + 13,
+                    },
+                    1,
+                    u16::MAX,
+                );
+                text.draw(&context, &font, COMM_RESPONSE_INTRO_TEXT_COLOR);
+                text.text = input;
+                text.baseline.y += 16 + font.leading();
+                draw_wrapped(&context, &font, &mut text, COMM_FEEDBACK_TEXT_COLOR);
+            });
+        }
     });
 }
 
@@ -390,7 +387,7 @@ fn more_prompt(more: &CStr) -> CString {
 fn draw_summary_page_contents(comm: &Comm, state: &mut SummaryLoopState) {
     let context = space_context(comm);
     let font = comm.conversation_display().history_font.clone();
-    context.with_selected(|| {
+    {
         context.fill_rectangle(COMM_HISTORY_BACKGROUND_COLOR, window_rect());
         context.set_foreground(COMM_HISTORY_TEXT_COLOR);
         context.set_font(&font);
@@ -443,7 +440,7 @@ fn draw_summary_page_contents(comm: &Comm, state: &mut SummaryLoopState) {
             )
             .draw(&context, &font, COMM_MORE_TEXT_COLOR);
         }
-    });
+    };
 }
 
 fn do_summary_page_frame(

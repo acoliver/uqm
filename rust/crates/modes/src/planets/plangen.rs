@@ -254,7 +254,7 @@ pub mod live {
         rng.reseed(planet.rand_seed);
         let context = LoadedContext::create(c"Plangen.TopoContext");
         let retained_context = context.lease();
-        retained_context.with_selected(|| {
+        {
             init_orbit(state, width, shielded);
             let data = crate::planets::tables::PLANET_ARRAY[usize::from(planet.data_index & !128)];
             let algo = data.type_ & 12;
@@ -320,7 +320,7 @@ pub mod live {
             if shielded {
                 overlay_shield(&retained_context, state);
             }
-        });
+        };
     }
 
     fn overlay_shield(context: &uqm_engine::graphics::context::ContextLease, state: &SphereState) {

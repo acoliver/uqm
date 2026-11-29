@@ -282,7 +282,7 @@ pub mod engine {
         let (frames, count) = turn_frames(delta, current, pass);
         let turn = FrameSelection::retain(captain.turn);
         for &offset in &frames[..count] {
-            cx.draw_stamp(cx.relative_frame(turn.view(), offset).view(), origin, false);
+            cx.draw_stamp(cx.relative_frame(turn.view(), offset).view(), origin);
         }
         for (flag, base) in [
             (THRUST, FrameSelection::retain(captain.thrust)),
@@ -297,7 +297,7 @@ pub mod engine {
                 } else {
                     0
                 };
-                cx.draw_stamp(cx.relative_frame(base.view(), offset).view(), origin, false);
+                cx.draw_stamp(cx.relative_frame(base.view(), offset).view(), origin);
             }
         }
     }
@@ -331,7 +331,7 @@ pub mod engine {
         let Some(context) = context else {
             return;
         };
-        context.draw_batch(|| {
+        context.with_batch(|| {
             let y = cx.status_offset(ship);
             captain_border(y, height, |color, r| context.fill_rectangle(color, r));
             let cy = y.wrapping_add(69);

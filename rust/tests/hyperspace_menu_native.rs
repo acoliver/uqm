@@ -6,7 +6,7 @@ use uqm_engine::battle::Cx;
 use uqm_engine::graphics::context::{ContextLease, LoadedContext};
 use uqm_engine::graphics::{
     drawable::LoadedDrawable, geometry::Color, geometry::Extent, geometry::Point, geometry::Rect,
-    menu::select as SetContext, present::GraphicsOptions,
+    present::GraphicsOptions,
 };
 use uqm_engine::input::frames::InputState;
 use uqm_engine::input::frames::KEY_MENU_RIGHT;
@@ -113,7 +113,6 @@ fn native_menu_navigates_empty_devices_and_restores_the_retained_display() {
             a: 255,
         };
         ContextLease::require(space).set_background(background);
-        SetContext(status);
         let mut game = Game::new();
         uqm_modes::battle::services::install(&mut game.kernel);
         game.world.story = Some(uqm_engine::world::story::StoryState::new());
@@ -135,16 +134,13 @@ fn native_menu_navigates_empty_devices_and_restores_the_retained_display() {
         let rng_before = cx.world.random.seed();
         cx.hyperspace_menu();
         assert_eq!(runtime.frames.get(), 7);
-        assert_eq!(SetContext(status), status);
-        SetContext(space);
-        let restored = uqm_engine::graphics::menu::background(background);
+        let restored = ContextLease::require(space).background(background);
         assert_eq!((restored.r, restored.g, restored.b), (9, 17, 25));
         uqm_engine::graphics::state::flush();
         let radar = GetFramePixel(screen, Point { x: 259, y: 173 });
         assert_eq!((radar.r, radar.g, radar.b), (82, 82, 82));
         assert_eq!(cx.world.activity(), IN_BATTLE);
         assert_eq!(cx.world.random.seed(), rng_before, "unexpected menu RNG");
-        SetContext(None);
         for context in contexts {
             drop(context.map(LoadedContext::from_id));
         }

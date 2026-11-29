@@ -60,8 +60,10 @@ pub(crate) mod live {
         }
     }
 
+    /// Stamp the scanned elements through `context`.
     pub fn draw_scanned_objects(
         cx: &mut Cx<'_>,
+        context: &ContextLease,
         reversed: bool,
         visible: impl Fn(u16, u16) -> bool,
     ) {
@@ -85,7 +87,7 @@ pub(crate) mod live {
                     },
                     frame: (state.next.image.frame.raw()).bits(),
                 };
-                uqm_engine::graphics::menu::stamp(
+                context.stamp_frame(
                     uqm_engine::graphics::drawable::FrameId::from_bits(stamp.frame),
                     uqm_engine::graphics::geometry::Point {
                         x: stamp.origin.x,
@@ -96,8 +98,8 @@ pub(crate) mod live {
         }
     }
 
-    fn draw_planet_surface_border(g: &Graphics, space: &ContextLease, screen_width: i16) {
-        space.with_selected(|| {
+    fn draw_planet_surface_border(g: &Graphics, screen_width: i16) {
+        {
             let old_clip = g.context_clip_rect();
             let mut clip = old_clip;
             clip.corner.x -= 1;
@@ -134,7 +136,7 @@ pub(crate) mod live {
             g.fill_rect(r);
             g.unbatch();
             g.set_context_clip_rect(old_clip);
-        });
+        };
     }
 
     const FULL: u8 = 0;
@@ -142,7 +144,8 @@ pub(crate) mod live {
     const UPDATE: u8 = 2;
 
     fn draw_display(cx: &mut Cx<'_>, planet: &ContextLease, scan: &ScanState, mode: u8) {
-        let g = Graphics::new(cx.kernel, cx.screen_dimensions());
+        let space = ContextLease::require(cx.kernel.space_context);
+        let g = Graphics::new(cx.kernel, cx.screen_dimensions(), &space);
         let r = {
             g.set_context(ContextId::Space);
             let clip = g.context_clip_rect();
@@ -164,7 +167,6 @@ pub(crate) mod live {
             let name = std::ffi::CStr::from_bytes_until_nul(&cx.world.data.flagship.planet_name)
                 .unwrap_or_else(|error| panic!("invalid orbital planet name: {error}"));
             crate::ui::sis::draw_title(cx.kernel, dimensions.0, name);
-            let space = ContextLease::require(cx.kernel.space_context);
             let screen_width = cx.screen_dimensions().0 as i16;
             {
                 draw_star_background(
@@ -173,12 +175,11 @@ pub(crate) mod live {
                         .as_ref()
                         .unwrap_or_else(|| panic!("orbit background is not supplied")),
                 );
-                draw_planet_surface_border(&g, &space, screen_width);
+                draw_planet_surface_border(&g, screen_width);
             };
         }
         {
             if mode == WAIT {
-                scan.context().select();
                 let frame = uqm_engine::graphics::drawable::LoadedDrawable::load(
                     &cx.kernel.content(),
                     c"graphics.orbitenter",
@@ -192,7 +193,6 @@ pub(crate) mod live {
                 draw_default_planet_sphere(planet, &scan.sphere.borrow());
             }
             if mode != WAIT {
-                scan.context().select();
                 scan.draw_surface(0, black());
             }
             let region = uqm_engine::graphics::geometry::Rect {
@@ -321,14 +321,10 @@ pub(crate) mod live {
 
     /// Release the visit's orbit presentation.
     ///
-    pub fn free_planet(cx: &mut Cx<'_>, solar: &mut SolarSystem) {
-        let space_context = cx.kernel.space_context;
-        {
-            crate::ui::settings::stop_music();
-            solar.sys.frames.fill_with(|| None);
-            solar.sys.report.clear();
-            uqm_engine::graphics::menu::select(space_context);
-        };
+    pub fn free_planet(solar: &mut SolarSystem) {
+        crate::ui::settings::stop_music();
+        solar.sys.frames.fill_with(|| None);
+        solar.sys.report.clear();
     }
 
     fn do_orbit(
@@ -466,11 +462,14 @@ mod tests {
     use super::*;
     #[test]
     fn real_orbit_entry_points_use_supplied_owners_without_unsafe() {
-        let _: fn(&mut uqm_engine::battle::Cx<'_>, &mut crate::planets::solar_system::SolarSystem) =
-            super::live::free_planet;
+        let _: fn(&mut crate::planets::solar_system::SolarSystem) = super::live::free_planet;
         type Visible = fn(u16, u16) -> bool;
-        let _: fn(&mut uqm_engine::battle::Cx<'_>, bool, Visible) =
-            super::live::draw_scanned_objects;
+        let _: fn(
+            &mut uqm_engine::battle::Cx<'_>,
+            &uqm_engine::graphics::context::ContextLease,
+            bool,
+            Visible,
+        ) = super::live::draw_scanned_objects;
         let _ = super::live::planet_orbit_menu;
     }
 

@@ -34,31 +34,26 @@ mod battle;
 mod battle_context;
 
 use uqm_content::ships::native::{cosine, facing_to_angle, sine};
-use uqm_engine::test_support::native_probe::{graphics_status, set_graphics_status};
 use uqm_modes::battle::tactrans_native::reset_winner;
 
 struct Battle {
     inner: battle::Battle,
     globals: uqm_engine::WorldData,
-    graphics_flags: u8,
     counters: [u8; 2],
 }
 impl Battle {
     fn new(capacity: u16) -> Self {
         let globals = crate::battle_context::with(|cx| cx.world.data);
-        let graphics_flags = graphics_status();
         let counters = crate::battle_context::with(|cx| cx.b.counters);
         let inner = battle::Battle::new(capacity);
         crate::battle_context::with(|cx| cx.world.set_activity(IN_ENCOUNTER as _));
         crate::battle_context::with(|cx| uqm_engine::state::ffi::rust_init_game_state(cx.world));
         set_recruited(true);
-        set_graphics_status(graphics_flags & !4);
         crate::battle_context::with(|cx| cx.b.counters = [10, 10]);
         crate::battle_context::with(|cx| reset_winner(cx.kernel));
         Self {
             inner,
             globals,
-            graphics_flags,
             counters,
         }
     }
@@ -67,7 +62,6 @@ impl Drop for Battle {
     fn drop(&mut self) {
         crate::battle_context::with(|cx| reset_winner(cx.kernel));
         crate::battle_context::with(|cx| cx.world.data = self.globals);
-        set_graphics_status(self.graphics_flags);
         crate::battle_context::with(|cx| cx.b.counters = self.counters);
     }
 }
@@ -456,7 +450,6 @@ fn glory_ai_intercept_damage_and_random_parity_short_circuit_exactly() {
         let mut threat = Ship::new(&_battle, 1);
         ship.ship_frames.make_opaque();
         threat.ship_frames.make_opaque();
-        set_graphics_status(graphics_status() | 4);
         ship.inner
             .descriptor_mut()
             .ship_data

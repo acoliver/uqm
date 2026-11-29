@@ -74,7 +74,7 @@ impl Assets {
         };
         context.set_frame(target.clone());
         context.set_background(background);
-        context.with_selected(|| context.clear());
+        context.clear();
         target.transparent_color(background);
         Ok(Self {
             player,
@@ -142,9 +142,7 @@ impl Comm {
     }
 
     pub(crate) fn draw_speech_widgets(&mut self) {
-        let radar = ContextLease::require(self.presentation.radar_context);
-        let space = self.conversation_display().space.clone();
-        radar.with_selected(|| super::oscill_abi::runtime::draw_oscilloscope(self));
-        space.with_selected(|| super::oscill_abi::runtime::draw_slider(self));
+        super::oscill_abi::runtime::draw_oscilloscope(self);
+        super::oscill_abi::runtime::draw_slider(self);
     }
 }

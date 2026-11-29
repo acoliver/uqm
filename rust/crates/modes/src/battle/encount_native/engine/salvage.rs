@@ -178,7 +178,6 @@ impl Salvage {
             DSME_NONE as u16,
         );
         display::draw_title(cx);
-        uqm_engine::graphics::context::ContextLease::require(cx.kernel.space_context).select();
         if self.victory != 0 {
             let mut panel = crate::comm::locdata::CRect {
                 corner: crate::comm::locdata::CPoint { x: 0, y: 0 },

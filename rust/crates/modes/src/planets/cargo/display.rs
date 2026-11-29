@@ -100,13 +100,13 @@ impl CargoDisplay {
     }
 
     pub fn show_capacity(&self, world: &World) {
-        self.context.with_selected(|| {
+        {
             self.context.set_font(&self.tiny);
             self.context.with_batch(|| {
                 self.fill(40, 107, 20, 7, BACK);
                 self.text(59, 113, TextAlign::Right, remaining_capacity(world), WORTH);
             });
-        });
+        };
     }
 
     fn display(&self, world: &World) {
@@ -183,7 +183,7 @@ impl CargoDisplay {
     }
 
     pub fn draw(&self, world: &World, mut old_element: u8, new_element: u8) {
-        self.context.with_selected(|| {
+        {
             self.context.set_font(&self.tiny);
             self.context.with_batch(|| {
                 if old_element > 8 {
@@ -197,7 +197,7 @@ impl CargoDisplay {
                     self.amount(world, new_element, true);
                 }
             });
-        });
+        };
     }
 }
 

@@ -83,7 +83,7 @@ pub(crate) mod engine {
                 .wrapping_add(object.intersect_stamp.origin.y);
             cx.init_ship_status(ship, Some(object_rect));
         } else {
-            cx.draw_stamp(frame.view(), object.intersect_stamp.origin, true);
+            cx.draw_stamp(frame.view(), object.intersect_stamp.origin);
         }
     }
 }

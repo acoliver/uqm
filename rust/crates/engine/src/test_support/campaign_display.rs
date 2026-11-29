@@ -1,7 +1,7 @@
 //! Display resources for campaign callbacks that also redraw their status label.
 use crate::{
     graphics::{
-        context::{self, ContextId, LoadedContext},
+        context::LoadedContext,
         drawable::LoadedDrawable,
         font::LoadedFont,
         present::{init_graphics, uninit_graphics, GraphicsOptions},
@@ -15,7 +15,6 @@ pub const GAME_TEXT_ENTRIES: usize = 470;
 
 pub struct CampaignDisplay {
     context: Option<LoadedContext>,
-    previous: Option<ContextId>,
     _screen: Option<LoadedDrawable>,
 }
 
@@ -101,7 +100,6 @@ impl CampaignDisplay {
             load(&content);
             let owner = LoadedContext::create(c"campaign callback fixture");
             let context = owner.context();
-            let previous = context::select(Some(context));
             let screen =
                 LoadedDrawable::create(8, 320, 240, 1).ok_or("screen fixture allocation failed")?;
             game.kernel.status_context = Some(context);
@@ -116,7 +114,6 @@ impl CampaignDisplay {
             drop(content);
             Ok(Self {
                 context: Some(owner),
-                previous,
                 _screen: Some(screen),
             })
         }
@@ -129,7 +126,6 @@ impl CampaignDisplay {
 
 impl Drop for CampaignDisplay {
     fn drop(&mut self) {
-        context::select(self.previous);
         drop(self.context.take());
         drop(self._screen.take());
         uninit_graphics();

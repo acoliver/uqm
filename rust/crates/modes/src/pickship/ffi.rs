@@ -264,7 +264,7 @@ fn get_armada_star_ship(
             .space_context
             .unwrap_or_else(|| panic!("picker context")),
     );
-    context.with_selected(|| {
+    {
         let mut pick = CRect::default();
         draw_armada_pick_ship_in(cx.kernel, cx.world, 0, &mut pick);
         let mut state = PickerState {
@@ -308,7 +308,7 @@ fn get_armada_star_ship(
             WaitForSoundEnd(0);
         }
         state.chosen
-    })
+    }
 }
 
 pub use crate::battle::context_access::reader_legacy::{
@@ -415,7 +415,7 @@ pub(crate) fn draw_armada_pick_ship_in(
     let frame = frames.context_frame(0);
     frame.replace_hotspot(uqm_engine::graphics::geometry::Point { x: 0, y: 0 });
     let mut pick = frame.rect();
-    let result = context.draw_batch(|| {
+    let result = context.with_batch(|| {
         use uqm_engine::graphics::geometry::Point;
         let clip = context.clip_rect();
         pick.corner.x = (clip.extent.width >> 1) - (pick.extent.width >> 1);

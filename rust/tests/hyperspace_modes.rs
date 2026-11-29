@@ -328,7 +328,6 @@ fn owned_palette_selection_uses_the_supplied_tables_and_status_context(
     let context = LoadedContext::create(c"hyperspace status fixture");
     game.kernel.status_context = Some(context.context());
     let retained = resources::status_context(&game.kernel);
-    retained.select();
     retained.set_background(Color {
         r: 12,
         g: 34,
@@ -338,7 +337,6 @@ fn owned_palette_selection_uses_the_supplied_tables_and_status_context(
     let selected = retained.background(Color::default());
     assert_eq!((selected.r, selected.g, selected.b), (12, 34, 56));
     drop(retained);
-    uqm_engine::graphics::menu::select(None);
     drop(context);
     game.kernel.status_context = None;
     resources::free_hyper_data(&mut game.kernel);

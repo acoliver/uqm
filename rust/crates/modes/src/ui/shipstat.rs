@@ -185,7 +185,7 @@ impl StatusGraphics {
     ) {
         let context = &self.context;
         let draw = || {
-            context.draw_batch(|| {
+            context.with_batch(|| {
                 outline_ship_status(context, y);
                 clear_ship_status(context, y);
                 context.draw_stamp(
@@ -230,26 +230,24 @@ impl StatusGraphics {
                 );
             })
         };
-        context.with_selected(|| {
-            if let Some(clip) = clip {
-                let mut bounds = context.clip_rect();
-                bounds.corner.x += clip.corner.x;
-                bounds.corner.y += clip.corner.y & !1;
-                bounds.extent = clip.extent;
-                bounds.extent.height += clip.corner.y & 1;
-                context.with_clip(bounds, || {
-                    context.with_origin(
-                        Point {
-                            x: -clip.corner.x,
-                            y: -(clip.corner.y & !1),
-                        },
-                        draw,
-                    )
-                });
-            } else {
-                draw();
-            }
-        });
+        if let Some(clip) = clip {
+            let mut bounds = context.clip_rect();
+            bounds.corner.x += clip.corner.x;
+            bounds.corner.y += clip.corner.y & !1;
+            bounds.extent = clip.extent;
+            bounds.extent.height += clip.corner.y & 1;
+            context.with_clip(bounds, || {
+                context.with_origin(
+                    Point {
+                        x: -clip.corner.x,
+                        y: -(clip.corner.y & !1),
+                    },
+                    draw,
+                )
+            });
+        } else {
+            draw();
+        };
     }
 }
 

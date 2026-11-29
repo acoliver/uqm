@@ -12,9 +12,9 @@ use super::canvas::Canvas;
 use super::colormap::{ColorMap, ColorMaps};
 use super::context::{ContextId, Contexts};
 use super::dcq::{DrawCommand, Queue, Screen};
-use super::drawable::{Drawables, FrameId, FrameKind};
-use super::font::{FontId, Fonts, Glyph};
-use super::geometry::{Color, DrawMode, Point, Rect};
+use super::drawable::{Drawables, FrameKind};
+use super::font::{Fonts, Glyph};
+use super::geometry::{DrawMode, Point, Rect};
 use super::image::{self, Image, ImageRef};
 use super::present::Presentation;
 use super::renderer::Renderer;
@@ -58,22 +58,6 @@ pub(crate) struct SwapState {
     pub system_box: Option<Rect>,
 }
 
-/// C: `_GraphicsStatusFlags` bits.
-pub(crate) const STATUS_ACTIVE: u8 = 1;
-pub(crate) const STATUS_CONTEXT: u8 = 4;
-pub(crate) const STATUS_FRAME: u8 = 8;
-
-/// The current drawing selection (C: `_pCurContext`, `_GraphicsStatusFlags`,
-/// `_CurFramePtr`, `_CurFontPtr` and `_locPrim.color`).
-#[derive(Debug, Default)]
-pub(crate) struct Selection {
-    pub context: Option<ContextId>,
-    pub status: u8,
-    pub frame: FrameId,
-    pub font: Option<FontId>,
-    pub color: Color,
-}
-
 pub(crate) struct Graphics {
     pub images: Arena<Image>,
     pub drawables: Drawables,
@@ -95,7 +79,6 @@ pub(crate) struct Graphics {
     pub flush: FlushState,
     pub swap: SwapState,
     pub display: Option<Presentation>,
-    pub current: Selection,
     /// The context flashes draw with, created on first use.
     pub flash_work: Option<ContextId>,
     /// The observing run's sink, lent by its kernel.
@@ -135,43 +118,37 @@ impl Graphics {
                 system_box: None,
             },
             display: None,
-            current: Selection::default(),
             flash_work: None,
             trace: crate::collections::observation::Sink::default(),
             highlights: super::highlight::Scheduled::default(),
         }
     }
 
-    /// Queue a screen command (C: `TFB_EnqueueDrawCommand`). A drawing
-    /// command onto the screen frame first queues a scissor change when the
-    /// selected context's clip differs from the last one queued.
+    /// Queue a screen command that draws nothing (C:
+    /// `TFB_EnqueueDrawCommand`).
     pub(crate) fn enqueue(&mut self, command: DrawCommand) {
-        if command.draws()
-            && self.current.frame.drawable().is_some()
-            && self.frame(self.current.frame).kind == FrameKind::Screen
+        self.pending.push(command);
+    }
+
+    /// Queue a drawing command made through `context` (C:
+    /// `TFB_EnqueueDrawCommand`). While the context draws onto the screen
+    /// frame, a scissor change goes first when its clip differs from the
+    /// last one queued.
+    pub(crate) fn enqueue_drawing(&mut self, context: ContextId, command: DrawCommand) {
+        let (frame, clip) = {
+            let context = self.context(context);
+            (context.fg_frame, context.clip)
+        };
+        if frame.drawable().is_some()
+            && self.frame(frame).kind == FrameKind::Screen
+            && clip != self.queue.scissor
         {
-            let current = self.queue.scissor;
-            let change = match self.current.context {
-                Some(context) => {
-                    let clip = self.context(context).clip;
-                    (clip != current).then(|| {
-                        self.queue.scissor = clip;
-                        clip
-                    })
-                }
-                None if current.extent.width != 0 => {
-                    self.queue.scissor.extent.width = 0;
-                    Some(self.queue.scissor)
-                }
-                None => None,
-            };
-            if let Some(clip) = change {
-                self.pending.push(if clip.extent.width != 0 {
-                    DrawCommand::ScissorEnable(clip)
-                } else {
-                    DrawCommand::ScissorDisable
-                });
-            }
+            self.queue.scissor = clip;
+            self.pending.push(if clip.extent.width != 0 {
+                DrawCommand::ScissorEnable(clip)
+            } else {
+                DrawCommand::ScissorDisable
+            });
         }
         self.pending.push(command);
     }

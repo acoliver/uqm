@@ -19,7 +19,6 @@ pub mod highlight;
 pub mod image;
 pub mod intersection;
 mod load;
-pub mod menu;
 pub mod palette_cycle;
 pub mod present;
 pub mod presentation_diagnostics;

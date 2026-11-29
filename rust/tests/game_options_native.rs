@@ -267,7 +267,7 @@ fn supplied_graphics_keeps_fonts_and_text_after_the_campaign_is_dropped() {
     let context = ContextLease::require(game.kernel.status_context);
     context.set_frame(ContextFrame::retain(game.kernel.screen));
     context.replace_font(None);
-    let graphics = Graphics::new(&game.kernel, (320, 240));
+    let graphics = Graphics::new(&game.kernel, (320, 240), &context);
     drop(game);
     graphics.set_context(ContextId::Status);
     let previous = graphics.set_font(FontId::Tiny);
@@ -337,19 +337,23 @@ fn supplied_graphics_restores_context_selection_and_retained_font_effects() {
     let first = frames.lease().context_frame(0).frame();
     game.kernel.play_frame = first;
     game.kernel.font_grad_frame = first;
-    let graphics = Graphics::new(&game.kernel, (320, 240));
+    status.set_clip(uqm_engine::graphics::geometry::Rect::new(1, 2, 3, 4));
+    space
+        .lease()
+        .set_clip(uqm_engine::graphics::geometry::Rect::new(5, 6, 7, 8));
+    let graphics = Graphics::new(&game.kernel, (320, 240), &status);
     drop(frames);
     drop(game);
     assert_eq!(graphics.screen_size(), (320, 240));
     assert_eq!(graphics.off_screen_context().context(), status.context());
-    status.select();
+    let clip = |graphics: &Graphics| {
+        let clip = graphics.context_clip_rect();
+        (clip.corner.x, clip.corner.y, clip.width, clip.height)
+    };
     let old_context = graphics.set_context(ContextId::Space);
-    assert_eq!(status.selected_context().unwrap().context(), space_raw);
+    assert_eq!(clip(&graphics), (5, 6, 7, 8));
     graphics.restore_context(old_context);
-    assert_eq!(
-        status.selected_context().unwrap().context(),
-        status.context()
-    );
+    assert_eq!(clip(&graphics), (1, 2, 3, 4));
     let first = graphics.play_frame();
     assert_eq!(graphics.frame_count(first), 3);
     let second = graphics.inc_frame(first);

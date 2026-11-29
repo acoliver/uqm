@@ -62,7 +62,7 @@ pub(super) fn generate_sis(cx: &Cx<'_>) -> Option<LoadedDrawable> {
     let bounds = skeleton_frame.rect();
     let sis = LoadedDrawable::create(2, bounds.extent.width, bounds.extent.height, 1)?;
     let frame = sis.lease().context_frame(0);
-    context.with_selected(|| {
+    {
         context.set_frame(frame.clone());
         context.clear_clip();
         let background = crate::ui::rgb15(1, 1, 1);
@@ -94,7 +94,7 @@ pub(super) fn generate_sis(cx: &Cx<'_>) -> Option<LoadedDrawable> {
             x: bounds.extent.width / 2,
             y: bounds.extent.height / 2,
         });
-    });
+    };
     context.flush();
     Some(sis)
 }

@@ -290,7 +290,7 @@ fn run_planet_orbit(cx: &mut Cx<'_>, io: &mut Io<'_>, solar: &mut SolarSystem) {
             },
         };
         planet_orbit_menu(cx, io, solar, &presentation, &services);
-        free_planet(cx, solar);
+        free_planet(solar);
     }
     finish_planet_orbit(cx, io, solar);
 }
@@ -333,7 +333,6 @@ fn finish_planet_orbit(cx: &mut Cx<'_>, io: &mut Io<'_>, solar: &mut SolarSystem
     if cx.world.activity() & (START_ENCOUNTER | CHECK_ABORT | CHECK_LOAD) == 0
         && cx.world.data.flagship.crew_enlisted != u16::MAX
     {
-        let space_context = ContextLease::require(cx.kernel.space_context);
         let next_activity = cx.world.next_activity;
         let orbital = load_solar_sys(cx, io, solar);
         assert!(orbital.is_none());
@@ -343,7 +342,6 @@ fn finish_planet_orbit(cx: &mut Cx<'_>, io: &mut Io<'_>, solar: &mut SolarSystem
         reset_solar_sys(cx, solar, next_activity);
         let dimensions = cx.screen_dimensions();
         crate::ui::sis::repair_sis_border(cx.kernel, dimensions);
-        space_context.select();
         let inner = matches!(solar.location(), SystemLocation::Inner(_));
         draw_system_transition(cx, solar, inner);
     }
@@ -412,7 +410,6 @@ fn prepare_solar_sys(
     }
     solar.stars = Some(create_star_background(cx.world, cx.kernel, solar));
     let context = ContextLease::require(cx.kernel.space_context);
-    context.select();
     context.set_frame(ContextFrame::retain(cx.kernel.screen));
     context.set_background(rgb15(0, 0, 0));
     let orbital = load_solar_sys(cx, io, solar);
@@ -440,7 +437,6 @@ fn prepare_solar_sys(
         enter_orbital(cx, solar, body);
         SolarSystemStart::Orbit
     } else {
-        context.select();
         context.transition_source(None);
         let batch = context.batch();
         let dimensions = cx.screen_dimensions();
@@ -636,8 +632,6 @@ fn do_solar_sys_menu(
             if cx.world.activity() & CHECK_ABORT != 0 {
                 return 0;
             }
-            let space_context = ContextLease::require(cx.kernel.space_context);
-            space_context.select();
             let inner = matches!(solar.location(), SystemLocation::Inner(_));
             draw_system_transition(cx, solar, inner);
             return 0;

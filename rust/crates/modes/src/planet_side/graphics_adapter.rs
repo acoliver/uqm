@@ -144,7 +144,7 @@ impl PlanetSideGraphics for CffiPlanetSideGraphics<'_> {
             .borrow()
             .zoomed_topography()
             .context_frame(0);
-        self.drawing.planet.draw_batch(|| {
+        self.drawing.planet.with_batch(|| {
             draw_surface_tiles(&self.drawing.planet, &topography, snapshot.lander.position);
             draw_surface_entities(
                 &self.drawing.planet,
@@ -164,12 +164,10 @@ impl PlanetSideGraphics for CffiPlanetSideGraphics<'_> {
                 },
             );
         });
-        self.drawing.planet.with_selected(|| {
-            self.drawing.radar.draw_batch(|| {
-                let lander = self.assets.graphic(super::resources::LanderGraphic::Lander);
-                draw_cargo_meters(&self.drawing.radar, &lander, snapshot);
-                draw_crew_meter(&self.drawing.radar, &lander, snapshot.lander.crew.get());
-            })
+        self.drawing.radar.with_batch(|| {
+            let lander = self.assets.graphic(super::resources::LanderGraphic::Lander);
+            draw_cargo_meters(&self.drawing.radar, &lander, snapshot);
+            draw_crew_meter(&self.drawing.radar, &lander, snapshot.lander.crew.get());
         });
         self.drawing.planet.present_retained();
         Ok(())

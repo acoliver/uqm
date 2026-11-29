@@ -315,10 +315,8 @@ impl Cx<'_> {
     /// Stamp the ship's captain background into the status context and release it.
     pub fn draw_final_captain(&mut self, ship: ShipId) {
         let frame = self.desc_mut(ship).take_captain_background();
-        let old = crate::graphics::menu::select(self.kernel.status_context);
-        crate::graphics::menu::stamp(frame, crate::graphics::geometry::Point { x: 0, y: 0 });
+        self.status_stamp(frame, crate::graphics::geometry::Point { x: 0, y: 0 });
         drop(crate::graphics::drawable::LoadedDrawable::from_frame(frame));
-        crate::graphics::menu::select(old);
     }
 }
 
@@ -813,17 +811,19 @@ mod ship_assets;
 pub use ship_assets::CampaignProbeAssets;
 
 impl Cx<'_> {
+    /// C: `DrawStamp` into the status context, which battle status drawing
+    /// runs under; nothing is drawn without one.
     pub fn draw_stamp(
         &self,
         frame: super::frames::FrameRef<'_>,
         origin: crate::graphics::geometry::Point,
-        in_status_context: bool,
     ) {
-        let old =
-            in_status_context.then(|| crate::graphics::menu::select(self.kernel.status_context));
-        crate::graphics::menu::stamp(frame.raw(), origin);
-        if let Some(old) = old {
-            crate::graphics::menu::select(old);
+        self.status_stamp(frame.raw(), origin);
+    }
+
+    fn status_stamp(&self, frame: FrameId, origin: crate::graphics::geometry::Point) {
+        if let Some(context) = self.kernel.status_context {
+            crate::graphics::context::ContextLease::retain(context).stamp_frame(frame, origin);
         }
     }
 }

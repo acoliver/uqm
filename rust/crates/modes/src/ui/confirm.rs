@@ -31,7 +31,7 @@ fn draw_confirmation(context: &ContextLease, font: &FontLease, kernel: &Kernel, 
     };
     context.with_text_state(|| {
         context.with_font_effect(None, || {
-            context.draw_batch(|| {
+            context.with_batch(|| {
                 context.draw_shadowed_box(
                     rect,
                     SHADOWBOX_BACKGROUND_COLOR,
@@ -127,7 +127,7 @@ pub fn do_confirm_exit(cx: &mut Cx<'_>, input: &InputSession) -> u32 {
             .unwrap_or_else(|| panic!("confirmation font")),
     );
     let runtime = cx.kernel.input_runtime();
-    let result = context.with_selected(|| {
+    let result = {
         context.with_unclipped(|| {
             let bounds = context.clip_rect();
             let rect = Rect {
@@ -158,7 +158,7 @@ pub fn do_confirm_exit(cx: &mut Cx<'_>, input: &InputSession) -> u32 {
             runtime.flush();
             u32::from(result)
         })
-    });
+    };
     highlight.continue_flash();
     if uqm_engine::sound::heart_ffi::playing_track() != 0 {
         uqm_engine::sound::heart_ffi::resume_track();
@@ -188,7 +188,7 @@ fn draw_popup(context: &ContextLease, font: &FontLease, lines: &[CString]) -> Re
     };
     context.with_text_state(|| {
         context.with_font_effect(None, || {
-            context.draw_batch(|| {
+            context.with_batch(|| {
                 context.draw_shadowed_box(
                     rect,
                     SHADOWBOX_BACKGROUND_COLOR,
@@ -233,26 +233,24 @@ pub fn do_popup_window(cx: &mut Cx<'_>, io: &mut Io<'_>, message: &CStr) {
         .map(|line| CString::new(line).unwrap_or_else(|error| panic!("popup line: {error}")))
         .collect();
     highlight.pause_flash();
-    context.with_selected(|| {
-        context.with_unclipped(|| {
-            let saved = SavedContext::capture(&context, None);
-            let rect = draw_popup(&context, &font, &lines);
-            context.system_rect(Some(rect));
-            let sounds = input.menu_sounds();
-            input.set_menu_sounds(0, 0);
-            let old_callback = input.scoped_callback(None);
-            cx.run_input(io, true, |cx, _| {
-                runtime.sleep(cx, ONE_SECOND / 20);
-                input.pulsed().menu[KEY_MENU_SELECT as usize] == 0
-                    && input.pulsed().menu[KEY_MENU_CANCEL as usize] == 0
-                    && cx.world.activity() & 0x4000 == 0
-            });
-            drop(old_callback);
-            context.system_rect(None);
-            saved.restore();
-            drop(saved);
-            highlight.continue_flash();
-            input.set_menu_sounds(sounds.0, sounds.1);
-        })
+    context.with_unclipped(|| {
+        let saved = SavedContext::capture(&context, None);
+        let rect = draw_popup(&context, &font, &lines);
+        context.system_rect(Some(rect));
+        let sounds = input.menu_sounds();
+        input.set_menu_sounds(0, 0);
+        let old_callback = input.scoped_callback(None);
+        cx.run_input(io, true, |cx, _| {
+            runtime.sleep(cx, ONE_SECOND / 20);
+            input.pulsed().menu[KEY_MENU_SELECT as usize] == 0
+                && input.pulsed().menu[KEY_MENU_CANCEL as usize] == 0
+                && cx.world.activity() & 0x4000 == 0
+        });
+        drop(old_callback);
+        context.system_rect(None);
+        saved.restore();
+        drop(saved);
+        highlight.continue_flash();
+        input.set_menu_sounds(sounds.0, sounds.1);
     });
 }

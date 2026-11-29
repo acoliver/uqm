@@ -127,29 +127,26 @@ pub fn pause_game(cx: &mut Cx<'_>, input: &InputSession) -> u32 {
     let context = ContextLease::require(cx.kernel.screen_context);
     let activity = ContextFrame::retain(cx.kernel.activity_frame);
     let runtime = cx.kernel.input_runtime();
-    context.with_selected(|| {
-        context.with_origin(Point { x: 0, y: 0 }, || {
-            context.with_unclipped(|| {
-                let bounds = context.clip_rect();
-                let mut rect = activity.rect();
-                rect.corner.x = (bounds.extent.width - rect.extent.width) >> 1;
-                rect.corner.y = (bounds.extent.height - rect.extent.height) >> 1;
-                let saved = SavedContext::capture(&context, Some(rect));
-                context.system_rect(Some(rect));
-                context.draw_stamp(&activity, rect.corner);
-                context.flush();
-                for pressed in [true, false, true] {
-                    while (input.immediate().menu[KEY_PAUSE as usize] != 0) == pressed
-                        && input.paused()
-                    {
-                        input.begin_input_frame();
-                        runtime.yield_task(cx);
-                    }
+    context.with_origin(Point { x: 0, y: 0 }, || {
+        context.with_unclipped(|| {
+            let bounds = context.clip_rect();
+            let mut rect = activity.rect();
+            rect.corner.x = (bounds.extent.width - rect.extent.width) >> 1;
+            rect.corner.y = (bounds.extent.height - rect.extent.height) >> 1;
+            let saved = SavedContext::capture(&context, Some(rect));
+            context.system_rect(Some(rect));
+            context.draw_stamp(&activity, rect.corner);
+            context.flush();
+            for pressed in [true, false, true] {
+                while (input.immediate().menu[KEY_PAUSE as usize] != 0) == pressed && input.paused()
+                {
+                    input.begin_input_frame();
+                    runtime.yield_task(cx);
                 }
-                input.set_paused(false);
-                saved.restore();
-                context.system_rect(None);
-            })
+            }
+            input.set_paused(false);
+            saved.restore();
+            context.system_rect(None);
         })
     });
     let mut observer = runtime.observer();

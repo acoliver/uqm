@@ -98,13 +98,11 @@ impl StarMap {
     fn flash(&self, kernel: &mut Kernel) {
         if let Some(color) = kernel.star_map_flash.advance(|| self.display.input.now().0) {
             let point = self.state.screen(self.universe);
-            self.display.context.with_selected(|| {
-                self.display.context.draw_filled_stamp_preserving_color(
-                    &self.display.frame.next_frame(),
-                    point,
-                    rgb15(color, color, color),
-                )
-            });
+            self.display.context.draw_filled_stamp_preserving_color(
+                &self.display.frame.next_frame(),
+                point,
+                rgb15(color, color, color),
+            );
         }
     }
     fn draw_cursor(&self, point: Point) {
@@ -214,7 +212,6 @@ pub fn star_map(cx: &mut Cx<'_>, io: &mut Io<'_>) -> u32 {
     });
     input.set_menu_sounds(0, 0);
     input.configure_repeat(14, 105, 7, true, input.now().0);
-    let previous = map.display.context.selected_context();
     runtime.run(cx, io, false, &mut map);
     io.observer.checkpoint(&CheckpointView::StarMap(None));
     input.set_menu_sounds(15, 16);
@@ -230,9 +227,6 @@ pub fn star_map(cx: &mut Cx<'_>, io: &mut Io<'_>) -> u32 {
     let text = crate::ui::sis::default_message_text(cx.kernel, cx.world);
     crate::ui::sis::draw_message(cx.kernel, dimensions.0, &text, -1, -1, 0);
     crate::ui::sis::draw_status_message(cx.kernel, cx.world, None);
-    if let Some(previous) = previous {
-        previous.select();
-    }
     if cx.world.data.game.autopilot == map.universe {
         cx.world.data.game.autopilot = Point { x: -1, y: -1 };
     }

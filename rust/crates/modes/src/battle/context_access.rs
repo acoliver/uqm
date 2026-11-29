@@ -20,7 +20,6 @@ mod status_native_access {
                 .kernel
                 .status_context
                 .map(uqm_engine::graphics::context::ContextLease::retain)
-                .and_then(|context| context.selected_context())
             else {
                 return;
             };
@@ -37,7 +36,6 @@ mod status_native_access {
                 .kernel
                 .status_context
                 .map(uqm_engine::graphics::context::ContextLease::retain)
-                .and_then(|context| context.selected_context())
             else {
                 return;
             };

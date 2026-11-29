@@ -421,7 +421,6 @@ pub(crate) mod engine {
             .kernel
             .tiny_font_lease()
             .unwrap_or_else(|| panic!("encounter requires the tiny font"));
-        context.select();
         context.set_font(&font);
         let music = uqm_engine::sound::resource_types::LoadedMusic::load(
             &cx.kernel.content(),

@@ -72,13 +72,13 @@ pub fn draw_autopilot_message(
             }
             PilotUpdate::Pulse(phase) => {
                 let context = ContextLease::require(kernel.off_screen_context);
-                context.with_selected(|| {
+                {
                     context.set_foreground(pilot_color(usize::from(phase)));
                     let text = kernel.game_text(
                         (ids::NAVIGATION_STRING_BASE + if fuel_empty { 2 } else { 3 }) as usize,
                     );
                     draw_message(kernel, width, text, -1, -1, DSME_MYCOLOR);
-                });
+                };
             }
         });
 }
@@ -89,7 +89,7 @@ pub fn set_flash_rect(
     clip: Rect,
     rect: Option<Rect>,
 ) {
-    screen.with_selected(|| {
+    {
         let mut slot = highlight.context.borrow_mut();
         let current = &mut *slot;
         if let Some(mut rect) = rect.filter(|rect| rect.extent.width != 0) {
@@ -107,7 +107,7 @@ pub fn set_flash_rect(
         } else {
             *current = None;
         }
-    });
+    };
 }
 
 pub fn draw_campaign_message(kernel: &Kernel, world: &World, width: i32, text: Option<&CStr>) {
@@ -130,19 +130,17 @@ pub fn clear_flash(kernel: &Kernel) {
     *kernel.sis_highlight.context.borrow_mut() = None;
 }
 
-pub fn highlight_rect(kernel: &Kernel, rect: Rect) {
+/// C: `SetFlashRect`: flash `rect`, given relative to `context`'s clip.
+pub fn highlight_rect(kernel: &Kernel, context: &ContextLease, rect: Rect) {
     if rect.extent.width == 0 {
         clear_flash(kernel);
         return;
     }
     let screen = ContextLease::require(kernel.screen_context);
-    let selected = screen
-        .selected_context()
-        .unwrap_or_else(|| panic!("SIS highlight requires a selected context"));
     set_flash_rect(
         &kernel.sis_highlight,
         &screen,
-        selected.clip_rect(),
+        context.clip_rect(),
         Some(rect),
     );
 }
@@ -159,7 +157,7 @@ pub fn repair_sis_border(kernel: &Kernel, dimensions: (i32, i32)) {
             height: (dimensions.1 - 13 + 2) as i16,
         },
     };
-    context.draw_batch(|| {
+    context.with_batch(|| {
         context.fill_rectangle(rgb15(16, 16, 16), rect);
         rect.corner.x = (i32::from(rect.corner.x) + dimensions.0 - 78 + 2 - 1) as i16;
         context.fill_rectangle(rgb15(8, 8, 8), rect);

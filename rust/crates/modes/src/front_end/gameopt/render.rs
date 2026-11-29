@@ -93,7 +93,6 @@ impl PickerDisplay {
             rgb15(20, 0, 20),
             rgb15(15, 0, 25),
         ];
-        self.context.select();
         self.context.with_batch(|| {
             self.context.set_font(&self.star);
             let mut origin = Point {
@@ -161,7 +160,7 @@ impl PickerDisplay {
                 return;
             };
             let status = ContextLease::require(kernel.status_context);
-            status.with_selected(|| {
+            {
                 let rect = Rect {
                     corner: Point {
                         x: (i32::from(SIS_ORG_X)
@@ -185,7 +184,7 @@ impl PickerDisplay {
                     });
                     self.summary_details(kernel, world, dimensions, summary);
                 });
-            });
+            };
         });
     }
 
@@ -196,7 +195,6 @@ impl PickerDisplay {
         dimensions: (i32, i32),
         summary: &Summary,
     ) {
-        self.context.select();
         self.devices(summary);
         self.context.set_font(&self.star);
         let x = 173 + SUMMARY_X_OFFS + SUMMARY_SIDE_OFFS;
@@ -218,7 +216,7 @@ impl PickerDisplay {
         } else {
             self.cargo(&(&summary.sis).into());
             let radar = ContextLease::require(kernel.radar_context);
-            radar.with_selected(|| {
+            {
                 let rect = Rect {
                     corner: Point {
                         x: SIS_ORG_X + 10 + SUMMARY_X_OFFS - SUMMARY_SIDE_OFFS,
@@ -227,8 +225,7 @@ impl PickerDisplay {
                     extent: radar.clip_rect().extent,
                 };
                 radar.with_clip(rect, || preview::lander(kernel, summary));
-            });
-            self.context.select();
+            };
             self.context.draw_text(
                 &self.star,
                 text(summary.sis.res_units.to_string(), 255).to_bytes(),

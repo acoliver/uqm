@@ -220,14 +220,12 @@ pub(crate) mod live {
     use crate::planets::scan::repair_back_rect;
     use std::cell::RefCell;
     use uqm_engine::graphics::context::ContextLease;
-    use uqm_engine::graphics::{
-        geometry::Color, geometry::DrawMode, geometry::Point, menu as draw,
-    };
+    use uqm_engine::graphics::{geometry::Color, geometry::DrawMode, geometry::Point};
 
-    fn draw_planet_sphere(state: &SphereState, x: i32, y: i32) {
+    fn draw_planet_sphere(planet: &ContextLease, state: &SphereState, x: i32, y: i32) {
         let images = state.images();
-        draw::batch();
-        draw::stamp(
+        let batch = planet.batch();
+        planet.stamp_frame(
             images
                 .sphere
                 .lease()
@@ -244,7 +242,7 @@ pub(crate) mod live {
             } else {
                 0
             };
-            draw::stamp(
+            planet.stamp_frame(
                 object.context_frame(index).frame(),
                 Point {
                     x: x as i16,
@@ -252,18 +250,17 @@ pub(crate) mod live {
                 },
             );
         }
-        draw::unbatch();
+        drop(batch);
     }
 
     pub fn draw_default_planet_sphere(planet: &ContextLease, state: &SphereState) {
         let (screen_width, screen_height) = planet.screen_dimensions();
-        planet.with_selected(|| {
-            draw_planet_sphere(
-                state,
-                (screen_width - 78) / 2,
-                (screen_height - 13 - 75 - 5 - 9) / 2,
-            );
-        });
+        draw_planet_sphere(
+            planet,
+            state,
+            (screen_width - 78) / 2,
+            (screen_height - 13 - 75 - 5 - 9) / 2,
+        );
     }
 
     pub fn init_sphere_rotation(state: &mut SphereState, direction: i32, pulsing: bool) {
@@ -361,15 +358,14 @@ pub(crate) mod live {
                 + (f64::from(dx) * (1.0 - scale) * f64::from(width * 6 / 10) + 0.5) as i32;
             let y = (scan_height - 9) / 2
                 + (f64::from(dy) * (1.0 - scale) * f64::from(scan_height * 6 / 10) + 0.5) as i32;
-            planet.select();
-            draw::batch();
+            let batch = planet.batch();
             if i > 0 {
                 repair_back_rect(planet, &repair);
             }
             planet.with_scale(1, (256.0 * scale + 0.5) as i32, || {
-                draw_planet_sphere(&state.borrow(), x, y);
+                draw_planet_sphere(planet, &state.borrow(), x, y);
             });
-            draw::unbatch();
+            drop(batch);
             repair.corner.x = x as i16 + frame_rect.corner.x;
             repair.corner.y = y as i16 + frame_rect.corner.y;
             prepare_next_rotation_frame(&mut state.borrow_mut());
@@ -392,7 +388,7 @@ pub(crate) mod live {
     }
 
     fn tint_frame(offscreen: &ContextLease, state: &SphereState, color: CColor) {
-        offscreen.with_selected(|| {
+        {
             offscreen.set_frame(state.images().tint.lease().context_frame(0));
             offscreen.clear_clip();
             let rect = offscreen.clip_rect();
@@ -414,20 +410,23 @@ pub(crate) mod live {
                     );
                 },
             );
-        });
+        };
     }
 
     fn same_rgb(a: CColor, b: CColor) -> bool {
         a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a
     }
 
+    /// Draw the scanned surface through `scan`, tinted below `tint_y`; the
+    /// tint is composed in `offscreen`.
     pub fn draw_planet(
         offscreen: &ContextLease,
+        scan: &ContextLease,
         state: &mut SphereState,
         tint_y: i32,
         color: CColor,
     ) {
-        draw::batch();
+        let batch = scan.batch();
         if same_rgb(
             color,
             CColor {
@@ -437,7 +436,7 @@ pub(crate) mod live {
                 a: 255,
             },
         ) {
-            draw::stamp(
+            scan.stamp_frame(
                 state.topography().context_frame(0).frame(),
                 Point { x: 0, y: 0 },
             );
@@ -463,25 +462,25 @@ pub(crate) mod live {
                 };
             }
             if tint_y < height - 1 {
-                draw::stamp(
+                scan.stamp_frame(
                     state.topography().context_frame(0).frame(),
                     Point { x: 0, y: 0 },
                 );
             }
             if tint_y >= 0 {
-                let old = draw::clip();
-                draw::set_clip(uqm_engine::graphics::geometry::Rect {
+                let old = scan.clip_rect();
+                scan.set_clip(uqm_engine::graphics::geometry::Rect {
                     extent: uqm_engine::graphics::geometry::Extent {
                         height: (tint_y + 1) as i16,
                         ..old.extent
                     },
                     ..old
                 });
-                draw::stamp(frame.frame(), Point { x: 0, y: 0 });
-                draw::set_clip(old);
+                scan.stamp_frame(frame.frame(), Point { x: 0, y: 0 });
+                scan.set_clip(old);
             }
         }
-        draw::unbatch();
+        drop(batch);
     }
 }
 

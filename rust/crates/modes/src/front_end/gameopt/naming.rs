@@ -70,7 +70,6 @@ pub(super) fn draw_name_string(
 ) -> bool {
     use uqm_engine::graphics::{context::ContextLease, font::FontLease};
     let context = ContextLease::require(kernel.status_context);
-    context.select();
     if state & DDSHS_EDIT == 0 {
         if captain {
             crate::ui::sis::gauges::draw_captains_name(kernel, world);

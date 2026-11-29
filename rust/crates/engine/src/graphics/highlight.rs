@@ -108,10 +108,6 @@ impl Flash {
         self.context.renderer()
     }
 
-    fn select(&self, context: Option<ContextId>) -> Option<ContextId> {
-        self.renderer().with(|g| g.set_context(context))
-    }
-
     fn original_frame(&self) -> FrameId {
         self.original
             .as_ref()
@@ -126,21 +122,18 @@ impl Flash {
 
     fn grab_original(&mut self) {
         self.original = None;
-        let old = self.select(Some(self.context.context()));
-        let rect = self.rect;
+        let (context, rect) = (self.context.context(), self.rect);
         let renderer = self.renderer().clone();
         self.original = renderer
-            .with(|g| g.copy_context_rect(Some(rect)))
+            .with(|g| g.copy_context_rect(context, Some(rect)))
             .map(|drawable| LoadedDrawable::adopt_in(&renderer, drawable));
-        self.select(old);
         renderer.wait_for_signal();
     }
 
     fn draw_frame(&self, frame: FrameId) {
-        let old = self.select(Some(self.context.context()));
-        let corner = self.rect.corner;
-        self.renderer().with(|g| g.draw_stamp(frame, corner));
-        self.select(old);
+        let (context, corner) = (self.context.context(), self.rect.corner);
+        self.renderer()
+            .with(|g| g.draw_stamp(context, frame, corner));
     }
 
     /// C: `Flash_makeFrame`: draw the blend `n/d` into `dest`.
@@ -155,28 +148,26 @@ impl Flash {
         };
         self.renderer().with(|g| {
             let work = g.flash_work_context();
-            let old = g.set_context(Some(work));
-            g.set_context_fg_frame(dest);
+            g.set_context_fg_frame(work, dest);
             let origin = Point::default();
             let additive = DrawMode::new(DRAW_ADDITIVE, (DRAW_FACTOR_1 * bn / bd) as i16);
             match overlay {
                 None => {
-                    g.set_background(Color::rgba(0, 0, 0, 0));
-                    g.clear_drawable();
-                    g.set_draw_mode(additive);
-                    g.draw_stamp(original, origin);
+                    g.set_background(work, Color::rgba(0, 0, 0, 0));
+                    g.clear_drawable(work);
+                    g.set_draw_mode(work, additive);
+                    g.draw_stamp(work, original, origin);
                 }
                 Some(overlay) => {
-                    g.set_draw_mode(DrawMode::new(DRAW_REPLACE, 0));
-                    g.draw_stamp(original, origin);
-                    g.set_draw_mode(additive);
+                    g.set_draw_mode(work, DrawMode::new(DRAW_REPLACE, 0));
+                    g.draw_stamp(work, original, origin);
+                    g.set_draw_mode(work, additive);
                     let hot = overlay.hot_spot_in(g);
                     let previous = std::mem::replace(&mut g.frame_mut(dest).hot_spot, hot);
-                    g.draw_stamp(overlay, origin);
+                    g.draw_stamp(work, overlay, origin);
                     g.frame_mut(dest).hot_spot = previous;
                 }
             }
-            g.set_context(old);
         });
     }
 

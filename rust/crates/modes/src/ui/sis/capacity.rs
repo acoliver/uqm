@@ -165,7 +165,7 @@ pub(crate) fn draw_fuel_bars(context: &ContextLease, state: &SisState) {
     let mut display = *state;
     display.fuel_on_board = equipment::FUEL_RESERVE;
     let capacity = fuel_capacity(state);
-    context.draw_batch(|| {
+    context.with_batch(|| {
         while display.fuel_on_board < capacity {
             draw_fuel_bar(
                 context,
@@ -179,7 +179,7 @@ pub(crate) fn draw_fuel_bars(context: &ContextLease, state: &SisState) {
 
 pub(crate) fn draw_blueprint_cells(context: &ContextLease, state: &SisState, pc_fonts: bool) {
     let mut display = *state;
-    context.with_selected(|| {
+    {
         for crew in 0..state.crew_enlisted {
             display.crew_enlisted = crew;
             let cell = crew_cell(&display, pc_fonts)
@@ -215,7 +215,7 @@ pub(crate) fn draw_blueprint_cells(context: &ContextLease, state: &SisState, pc_
                 remaining -= mass;
             }
         }
-    });
+    };
 }
 
 #[cfg(test)]

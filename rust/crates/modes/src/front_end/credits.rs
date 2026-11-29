@@ -72,7 +72,6 @@ pub(crate) mod runtime {
         let input = runtime.input();
         let music = LoadedMusic::load(&cx.kernel.content(), c"music.credits").ok();
         let context = ContextLease::require(cx.kernel.screen_context);
-        context.select();
         context.clear_clip();
         let screen = context.clip_rect();
         context.set_background(super::super::intro::BLACK_COLOR);
@@ -134,7 +133,6 @@ pub(crate) mod runtime {
         drop(hook);
         uqm_engine::sound::heart_ffi::fade_music(0, (ONE_SECOND / 2) as i16);
         drop(session);
-        context.select();
         runtime.sleep_until(cx, context.fade_screen(252, (ONE_SECOND / 2) as i16));
         context.finish_color_transforms();
         if music.is_some() {

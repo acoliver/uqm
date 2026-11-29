@@ -36,7 +36,7 @@ pub struct ScanState {
 
 pub(crate) fn create_context(kernel: &Kernel, width: i16) -> LoadedContext {
     let space = ContextLease::require(kernel.space_context);
-    space.with_selected(|| {
+    {
         let mut rect = space.clip_rect();
         let context = LoadedContext::create(c"ScanContext");
         let lease = context.lease();
@@ -47,7 +47,7 @@ pub(crate) fn create_context(kernel: &Kernel, width: i16) -> LoadedContext {
         rect.extent.height = 75;
         lease.set_clip(rect);
         context
-    })
+    }
 }
 
 impl ScanState {
@@ -102,7 +102,6 @@ mod tests {
                 height: 227,
             },
         });
-        space.select();
         let cursor_image = LoadedDrawable::create(2, 0, 0, 106).unwrap();
         let background = LoadedDrawable::create(2, 0, 0, 2).unwrap();
         game.kernel.misc_data_frame = cursor_image.lease().frame(0).unwrap();
@@ -139,7 +138,6 @@ mod tests {
                 corner: uqm_engine::graphics::geometry::Point { x: 20, y: 30 },
                 ..expected
             });
-        second.context().select();
         drop(first);
         assert_eq!(second.context().clip_rect(), expected);
         assert_eq!(second.cursor.borrow().location.x, 44);

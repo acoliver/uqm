@@ -19,8 +19,7 @@ impl PrimitiveServices for ModeServices {
         let context = cx
             .kernel
             .status_context
-            .map(uqm_engine::graphics::context::ContextLease::retain)
-            .and_then(|context| context.selected_context());
+            .map(uqm_engine::graphics::context::ContextLease::retain);
         let font = cx.kernel.battle_font();
         let mut info = cx.desc(ship).stats.ship_info;
         crate::ui::shipstat::update_statistics(

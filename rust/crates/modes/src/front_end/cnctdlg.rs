@@ -300,7 +300,7 @@ impl DialogResources {
         let color = Self::color(focused);
         self.context.with_text_state(|| {
             self.context.with_font_effect(None, || {
-                self.context.draw_batch(|| {
+                self.context.with_batch(|| {
                     self.context.draw_text(
                         &self.player_font,
                         label.to_bytes(),

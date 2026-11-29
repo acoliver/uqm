@@ -91,9 +91,9 @@ pub fn draw_status_message(kernel: &Kernel, world: &World, text: Option<&CStr>) 
         || Cow::Owned(status_message_text(kernel, world)),
         Cow::Borrowed,
     );
-    status.with_selected(|| {
+    {
         let origin = status.clip_rect().corner;
-        context.with_selected(|| {
+        {
             context.set_frame(screen);
             let mut clip = message_rect();
             clip.corner.x = clip.corner.x.wrapping_add(origin.x);
@@ -114,6 +114,6 @@ pub fn draw_status_message(kernel: &Kernel, world: &World, text: Option<&CStr>) 
                 );
             });
             context.clear_clip();
-        });
-    });
+        };
+    };
 }

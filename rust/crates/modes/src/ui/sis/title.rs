@@ -24,7 +24,7 @@ pub fn draw_title(kernel: &Kernel, screen_width: i32, text: &CStr) {
             height: SIS_TITLE_HEIGHT - 1,
         },
     };
-    context.with_selected(|| {
+    {
         context.set_frame(screen);
         context.set_clip(clip);
         context.set_font(&font);
@@ -43,7 +43,7 @@ pub fn draw_title(kernel: &Kernel, screen_width: i32, text: &CStr) {
             );
         });
         context.clear_clip();
-    });
+    };
 }
 
 pub fn draw_hyper_coords(kernel: &Kernel, screen_width: i32, point: Point) {

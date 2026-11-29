@@ -307,7 +307,7 @@ fn do_setup_menu(state: &mut SetupSession<'_>, cx: &mut Cx<'_>, io: &mut Io<'_>)
     if state.transition {
         context.transition_source(None);
     }
-    context.draw_batch(|| {
+    context.with_batch(|| {
         state.draw();
         if state.transition {
             context.transition(&state.configuration.input, None);

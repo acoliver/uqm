@@ -163,7 +163,7 @@ pub fn draw_menu_state(
         .map(|raw| ContextFrame::retain(raw).wrapped_frame((i16::from(begin) + state) as u16));
     kernel.sis_highlight.pre_update_flash_rect();
     let context = ContextLease::require(kernel.status_context);
-    context.with_selected(|| {
+    {
         let clip = context.clip_rect();
         let origin = Point {
             x: (dimensions.0 - 60) as i16 - clip.corner.x,
@@ -210,6 +210,6 @@ pub fn draw_menu_state(
                 }
             }
         });
-    });
+    };
     kernel.sis_highlight.post_update_flash_rect();
 }

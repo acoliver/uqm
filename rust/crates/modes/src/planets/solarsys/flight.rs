@@ -421,7 +421,6 @@ pub(super) fn ip_frame(
     let runtime = cx.kernel.input_runtime();
     let input = runtime.input();
     let context = ContextLease::require(cx.kernel.space_context);
-    context.select();
     game_clock_tick(cx);
     process_ship_controls(cx.kernel, &mut cx.world.data.game, solar, input);
     let mut new_radius: i16 = 0;

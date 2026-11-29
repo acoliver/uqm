@@ -89,7 +89,7 @@ fn draw_subtitle(comm: &mut Comm, snapshot: &SubtitleSnapshot) -> i16 {
         frame,
         font,
     } = comm.conversation_display().subtitles.clone();
-    target.with_selected(|| {
+    {
         target.with_batch(|| {
             if comm.display.last_subtitle == Some(snapshot.identity) {
                 target.draw_stamp(&frame, CPoint { x: 0, y: 0 });
@@ -101,17 +101,17 @@ fn draw_subtitle(comm: &mut Comm, snapshot: &SubtitleSnapshot) -> i16 {
                 comm.display.subtitle.align,
                 u16::MAX,
             );
-            cache.with_selected(|| {
+            {
                 cache.clear();
                 comm.display.last_subtitle = Some(snapshot.identity);
                 cache.set_font(&font);
                 layout_subtitle(comm, &cache, &font, &mut text);
-            });
+            };
             target.draw_stamp(&frame, CPoint { x: 0, y: 0 });
             comm.display.last_baseline = text.baseline.y;
             text.baseline.y
         })
-    })
+    }
 }
 
 pub fn clear_subtitles(comm: &mut Comm) {

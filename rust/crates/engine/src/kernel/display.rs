@@ -3,11 +3,11 @@
 
 use std::ffi::CStr;
 
-use crate::graphics::context::{ContextId, LoadedContext};
-use crate::graphics::drawable::{FrameId, LoadedDrawable};
+use crate::graphics::context::{ContextId, ContextLease, LoadedContext};
+use crate::graphics::drawable::{ContextFrame, FrameId, LoadedDrawable};
 use crate::graphics::geometry::{Extent, Point, Rect};
+use crate::graphics::palette_cycle::PaletteCycle;
 use crate::graphics::state::{SCREEN_HEIGHT, SCREEN_WIDTH};
-use crate::graphics::{menu, palette_cycle::PaletteCycle};
 use crate::kernel::Kernel;
 use crate::math::battle_types::STATUS_WIDTH;
 
@@ -43,9 +43,9 @@ impl Kernel {
         let (width, height) = crate::graphics::state::screen_dimensions();
         (self.screen_width, self.screen_height) = (width as i16, height as i16);
         self.screen = LoadedDrawable::display(3).into_frame();
-        menu::select(self.screen_context);
-        menu::set_frame(self.screen);
-        menu::set_origin(Point { x: 0, y: 0 });
+        let screen = ContextLease::require(self.screen_context);
+        screen.set_frame(ContextFrame::retain(self.screen));
+        screen.target().replace_hotspot(Point { x: 0, y: 0 });
         true
     }
 
@@ -67,9 +67,9 @@ impl Kernel {
     /// clipped to the status display.
     pub fn create_contexts(&mut self) -> bool {
         self.status_context = create_context(c"StatusContext");
-        menu::select(self.status_context);
-        menu::set_frame(self.screen);
-        menu::set_clip(Rect {
+        let status = ContextLease::require(self.status_context);
+        status.set_frame(ContextFrame::retain(self.screen));
+        status.set_clip(Rect {
             corner: Point {
                 x: (SCREEN_WIDTH - STATUS_WIDTH - SAFE_X) as i16,
                 y: SAFE_Y as i16,

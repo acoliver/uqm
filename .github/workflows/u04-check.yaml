@@ -1,0 +1,29 @@
+name: U04 compile sweep (temporary)
+on:
+  pull_request:
+    branches: [main]
+jobs:
+  sweep:
+    if: github.head_ref == 'ir/redesign-u04'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install --yes libasound2-dev libsdl2-dev pkg-config
+        working-directory: .
+      - uses: dtolnay/rust-toolchain@1.98.0
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - name: Every clippy diagnostic across the workspace
+        run: cargo clippy --workspace --all-targets --locked --keep-going --no-default-features --features audio_heart,debug-process,native --message-format=short -- -D warnings
+      - name: Engine without test support
+        if: always()
+        run: cargo check --locked -p uqm-engine --all-targets --no-default-features --keep-going --message-format=short
+      - name: Format
+        if: always()
+        run: cargo fmt --all --check

@@ -297,7 +297,7 @@ pub mod live {
                     .unwrap_or_else(|error| panic!("fleet mask resource: {error}")),
             )
             .unwrap_or_else(|error| panic!("fleet picker mask: {error}"));
-            context.with_selected(|| {
+            {
                 for player in 0..2 {
                     context.set_frame(drawable.lease().context_frame(player));
                     context.draw_stamp(
@@ -305,7 +305,7 @@ pub mod live {
                         uqm_engine::graphics::geometry::Point { x: 0, y: 0 },
                     );
                 }
-            });
+            };
             Self { drawable }
         }
         pub(crate) fn frames(&self) -> [uqm_engine::graphics::drawable::ContextFrame; 2] {
@@ -355,7 +355,7 @@ pub mod live {
         }
         let context = context(cx.kernel.off_screen_context);
         let font = font(cx.kernel.tiny_font);
-        context.with_selected(|| {
+        {
             context.set_frame(target.clone());
             let x = target.rect().extent.width - 4;
             context.fill_rectangle(
@@ -377,19 +377,17 @@ pub mod live {
                 TextAlign::Right,
                 rgb(19, 0, 0),
             );
-        });
+        };
     }
     fn draw(cx: &uqm_engine::battle::Cx<'_>, player: usize) {
         let context = context(cx.kernel.space_context);
-        context.with_selected(|| {
-            context.draw_stamp(
-                &frame(cx, player),
-                uqm_engine::graphics::geometry::Point {
-                    x: 54,
-                    y: 15 + (1 - player as i16) * 100,
-                },
-            )
-        });
+        context.draw_stamp(
+            &frame(cx, player),
+            uqm_engine::graphics::geometry::Point {
+                x: 54,
+                y: 15 + (1 - player as i16) * 100,
+            },
+        );
     }
     fn build_fleet_ship(
         cx: &mut uqm_engine::battle::Cx<'_>,
@@ -429,7 +427,7 @@ pub mod live {
         let font = font(cx.kernel.tiny_font);
         let order = [cx.kernel.player_order(0), cx.kernel.player_order(1)];
         let catalog = uqm_content::ships::catalog::snapshot(cx.kernel);
-        context.with_selected(|| {
+        {
             for side_i in order {
                 let side = usize::from(side_i == 0);
                 let frame = frame(cx, side);
@@ -477,7 +475,7 @@ pub mod live {
                     build_fleet_ship(cx, master, side, index, &context);
                 }
             }
-        });
+        };
     }
     pub(crate) fn ship_death(cx: &mut uqm_engine::battle::Cx<'_>, owner: ShipId) {
         cx.set_ship_species(owner, 0);
@@ -485,7 +483,7 @@ pub mod live {
         let target = frame(cx, ship.player as usize);
         let context = context(cx.kernel.off_screen_context);
         let icon = retained_frame(cx.kernel.status_frame, 3);
-        context.with_selected(|| {
+        {
             context.set_frame(target.clone());
             context.draw_stamp(
                 &icon,
@@ -494,7 +492,7 @@ pub mod live {
                     y: 9 + 18 * (ship.index / 7) as i16,
                 },
             );
-        });
+        };
         value(cx, &target, ship.player as usize);
     }
 

@@ -371,9 +371,6 @@ impl Graphics {
             .entries
             .remove(&font.0)
             .unwrap_or_else(|| unreachable!());
-        if self.current.font == Some(font) {
-            self.set_context_font(None);
-        }
     }
 }
 

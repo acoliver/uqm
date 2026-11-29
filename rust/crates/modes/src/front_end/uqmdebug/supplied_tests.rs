@@ -152,7 +152,7 @@ fn event_dump_walks_the_supplied_fifo_without_mutating_it() {
 
 #[test]
 #[serial_test::serial]
-fn battle_refills_borrow_the_player_descriptor_and_restore_status_selection() {
+fn battle_refills_borrow_the_player_descriptor() {
     use uqm_engine::battle::{Race, RaceTemplate};
     use uqm_engine::graphics::context::LoadedContext;
     fn descriptor(_: &mut World) -> uqm_engine::battle::RaceDesc {
@@ -172,9 +172,6 @@ fn battle_refills_borrow_the_player_descriptor_and_restore_status_selection() {
     game.kernel.reset_ship_capacity(RPG_PLAYER_NUM as usize, 1);
     let status = LoadedContext::create(c"refill status");
     game.kernel.status_context = Some(status.context());
-    let previous = LoadedContext::create(c"refill previous");
-    let previous_context = previous.lease();
-    previous_context.select();
     let ship = {
         let mut ships = game.kernel.ships(RPG_PLAYER_NUM as usize);
         let id = ships.build(1).unwrap();
@@ -208,14 +205,6 @@ fn battle_refills_borrow_the_player_descriptor_and_restore_status_selection() {
             assert_eq!(id, element);
             assert_eq!(supplied.owner(id), ship);
             assert_eq!(delta, 20 - crew as i16);
-            assert_eq!(
-                previous_context
-                    .selected_context()
-                    .unwrap()
-                    .diagnostic_name()
-                    .as_bytes(),
-                b"refill status"
-            );
             true
         });
         reset_energy_battle(&mut cx, |_, id, delta| {
@@ -223,14 +212,6 @@ fn battle_refills_borrow_the_player_descriptor_and_restore_status_selection() {
             assert_eq!(delta, 10 - i16::from(energy));
             true
         });
-        assert_eq!(
-            previous_context
-                .selected_context()
-                .unwrap()
-                .diagnostic_name()
-                .as_bytes(),
-            b"refill previous"
-        );
     }
     drop(status);
 }

@@ -97,10 +97,8 @@ impl crate::Kernel {
         if self.assets.navigation.radar.is_none() {
             let radar = LoadedContext::create(c"RadarContext");
             let context = radar.lease();
-            context.with_selected(|| {
-                context.set_frame(ContextFrame::retain(self.screen));
-                context.set_clip(radar_clip);
-            });
+            context.set_frame(ContextFrame::retain(self.screen));
+            context.set_clip(radar_clip);
             self.assets.navigation.radar = Some(radar);
         }
         self.radar_context = Some(
@@ -216,12 +214,9 @@ mod tests {
 
     #[test]
     #[serial_test::serial]
-    fn radar_setup_projects_owned_assets_and_restores_the_selected_context() {
+    fn radar_setup_projects_owned_assets() {
         use crate::graphics::geometry::{Extent, Point};
         let screen = LoadedDrawable::create(2, 0, 0, 1).unwrap();
-        let previous = LoadedContext::create(c"navigation-previous");
-        let selected = previous.lease();
-        selected.select();
         let mut kernel = crate::Kernel::new();
         kernel.screen = screen.lease().frame(0).unwrap();
         kernel
@@ -237,12 +232,8 @@ mod tests {
             },
         };
         kernel.load_navigation_graphics(clip).unwrap();
-        assert_eq!(
-            selected.selected_context().unwrap().context(),
-            selected.context()
-        );
         let radar = crate::graphics::context::ContextLease::retain(kernel.radar_context.unwrap());
-        let (target, actual) = radar.with_selected(|| (radar.target(), radar.clip_rect()));
+        let (target, actual) = (radar.target(), radar.clip_rect());
         assert_eq!(target.frame(), kernel.screen);
         assert_eq!(
             (
@@ -285,10 +276,6 @@ mod tests {
         kernel.release_navigation_graphics();
         drop(screen);
         assert!(target.frame_count() > 0);
-        assert_eq!(
-            selected.selected_context().unwrap().context(),
-            selected.context()
-        );
     }
 
     #[test]

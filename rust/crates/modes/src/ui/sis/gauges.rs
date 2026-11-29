@@ -164,7 +164,7 @@ pub fn draw_flagship_name(kernel: &Kernel, world: &World, width: i32, status: bo
 }
 pub fn draw_landers(kernel: &Kernel, world: &World) {
     let context = ContextLease::require(kernel.status_context);
-    context.with_selected(|| {
+    {
         let lander = frame(kernel.flag_stat_frame).next_frame();
         let mut rect = lander.rect();
         let count = i32::from(world.data.flagship.num_landers);
@@ -186,11 +186,11 @@ pub fn draw_landers(kernel: &Kernel, world: &World) {
             context.draw_stamp(&lander, origin);
             origin.x = origin.x.wrapping_add(spacing);
         }
-    });
+    };
 }
 pub fn draw_storage_bays(kernel: &Kernel, world: &World, refresh: bool) {
     let context = ContextLease::require(kernel.status_context);
-    context.with_selected(|| {
+    {
         let state = &world.data.flagship;
         let mut rect = Rect {
             corner: Point { x: 0, y: 123 },
@@ -239,7 +239,7 @@ pub fn draw_storage_bays(kernel: &Kernel, world: &World, refresh: bool) {
             context.fill_rectangle(rgb15(6, 6, 6), rect);
             rect.corner.x += 3;
         }
-    });
+    };
 }
 fn draw_slots(
     context: &ContextLease,
@@ -342,7 +342,7 @@ pub fn draw_fuel_change(
     change: uqm_engine::world::fuel::FuelChange,
 ) {
     let context = ContextLease::require(kernel.status_context);
-    context.draw_batch(|| {
+    context.with_batch(|| {
         let font = font(kernel);
         context.set_font(&font);
         if change.displayed_units_changed() {
@@ -371,7 +371,7 @@ pub fn delta_sis_gauges(kernel: &Kernel, world: &mut World, crew: i16, fuel: i16
             .displayed_units_changed()
     };
     let context = ContextLease::require(kernel.status_context);
-    context.draw_batch(|| {
+    context.with_batch(|| {
         if crew == UNDEFINED_DELTA {
             draw_full_panel(kernel, world, &context);
         }

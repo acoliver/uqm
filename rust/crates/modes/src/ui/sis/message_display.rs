@@ -104,7 +104,7 @@ pub fn draw_message(
             height: SIS_MESSAGE_HEIGHT - 1,
         },
     };
-    context.with_selected(|| {
+    {
         context.set_frame(frame);
         context.set_clip(clip);
         context.set_background(rgb15(0, 0, 20));
@@ -147,7 +147,7 @@ pub fn draw_message(
         });
         context.clear_clip();
         drawn
-    })
+    }
 }
 
 pub fn set_menu_flash(kernel: &Kernel, dimensions: (i32, i32), any: bool) {
@@ -156,7 +156,7 @@ pub fn set_menu_flash(kernel: &Kernel, dimensions: (i32, i32), any: bool) {
     } else {
         let status = ContextLease::require(kernel.status_context);
         let screen = ContextLease::require(kernel.screen_context);
-        status.with_selected(|| {
+        {
             let clip = status.clip_rect();
             set_flash_rect(
                 &kernel.sis_highlight,
@@ -173,7 +173,7 @@ pub fn set_menu_flash(kernel: &Kernel, dimensions: (i32, i32), any: bool) {
                     },
                 }),
             );
-        });
+        };
     }
 }
 

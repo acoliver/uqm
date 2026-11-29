@@ -103,7 +103,7 @@ pub fn check(h: &mut Harness) {
         after_tint.len()
     );
     let planet_system = &mut h.state;
-    crate::battle_context::with(|cx| c_api::free_planet(cx, planet_system));
+    c_api::free_planet(planet_system);
     assert_eq!(sphere.elevation()[0], first_elevation);
     drop(topography);
     drop(sphere);
@@ -270,7 +270,7 @@ fn scenes(h: &mut Harness) {
         assert!(h.state.sys.frames[1].is_some());
         assert_eq!(info.planet_density, if pluto { 33 } else { 60 });
         let planet_system = &mut h.state;
-        crate::battle_context::with(|cx| c_api::free_planet(cx, planet_system));
+        c_api::free_planet(planet_system);
         uqm_engine::graphics::state::flush_ex(true);
         assert!(h.state.sys.report.current().is_none());
         drop(typography);

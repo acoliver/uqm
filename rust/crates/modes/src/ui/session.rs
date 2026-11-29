@@ -1,11 +1,11 @@
 //! Resources retained by a menu across nested input and save/load calls.
 
 use uqm_engine::graphics::{
-    drawable::FrameId, drawable::LoadedDrawable, geometry::Point, geometry::TextAlign,
+    context::ContextLease, drawable::FrameId, drawable::LoadedDrawable, geometry::Point,
+    geometry::TextAlign,
 };
 use uqm_engine::sound::resource_types::LoadedMusic;
 use uqm_engine::world::SisState;
-use uqm_engine::Kernel;
 
 #[derive(Default)]
 pub(super) struct MenuAssets {
@@ -29,22 +29,32 @@ impl MenuAssets {
             })
     }
 }
-pub(super) fn text(buffer: &str, baseline: Point, align: TextAlign) {
-    uqm_engine::graphics::menu::text(buffer.as_bytes(), baseline, align, u16::MAX);
+/// Draw `buffer` with `context`'s font and foreground colour.
+pub(super) fn text(context: &ContextLease, buffer: &str, baseline: Point, align: TextAlign) {
+    let font = context
+        .font_lease()
+        .unwrap_or_else(|| panic!("menu text context has no font"));
+    context.draw_text(
+        &font,
+        buffer.as_bytes(),
+        baseline,
+        align,
+        context.foreground(),
+    );
 }
+/// Draw a flagship piece through `graphics`.
 pub(super) fn draw_piece(
-    kernel: &Kernel,
+    graphics: &crate::starbase::graphics::Graphics,
     sis: &SisState,
-    dimensions: (i32, i32),
     frame: FrameId,
     piece: u16,
     slot: u16,
     blueprint: bool,
 ) {
     crate::starbase::draw::draw_ship_piece(
-        &crate::starbase::graphics::Graphics::new(kernel, dimensions),
+        graphics,
         &sis.module_slots,
-        (frame).bits(),
+        frame.bits(),
         piece,
         slot,
         blueprint,

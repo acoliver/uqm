@@ -6,7 +6,6 @@ use std::cell::RefCell;
 use uqm_engine::graphics::context::{ContextLease, LoadedContext};
 use uqm_engine::graphics::drawable::{ContextFrame, FrameId};
 use uqm_engine::graphics::geometry::{Color, DrawMode, Extent, Point, Rect};
-use uqm_engine::graphics::menu;
 use uqm_engine::graphics::surface::CapturedSurface;
 use uqm_engine::test_support::native_probe;
 use uqm_modes::comm::locdata::{CPoint, CRect};
@@ -22,32 +21,34 @@ fn record(bytes: &[u8]) {
 fn take_trace() -> Vec<u8> {
     TRACE.with(|t| std::mem::take(&mut *t.borrow_mut()))
 }
-fn frame(f: FrameId) -> FrameId {
+fn frame(context: &ContextLease, f: FrameId) -> FrameId {
     record(&[1]);
-    menu::set_frame_returning(f)
+    let previous = context.target().frame();
+    context.set_frame(ContextFrame::retain(f));
+    previous
 }
-fn origin(p: Point) -> Point {
+fn origin(context: &ContextLease, p: Point) -> Point {
     record(&[2]);
     record(&p.x.to_le_bytes());
     record(&p.y.to_le_bytes());
-    menu::set_origin(p)
+    context.target().replace_hotspot(p)
 }
-fn get_clip() -> (Rect, bool) {
+fn get_clip(context: &ContextLease) -> (Rect, bool) {
     record(&[3]);
-    native_probe::selected_clip()
+    native_probe::context_clip(context.context())
 }
-fn set_clip(r: Option<Rect>) {
+fn set_clip(context: &ContextLease, r: Option<Rect>) {
     record(&[4, u8::from(r.is_some())]);
     if let Some(r) = r {
         for v in [r.corner.x, r.corner.y, r.extent.width, r.extent.height] {
             record(&v.to_le_bytes());
         }
     }
-    menu::set_clip_or_clear(r);
+    context.set_clip_or_clear(r);
 }
 /// Record the C `PRIMITIVE` chain the original batch walked: from `first`
 /// forward, each point linking to the next and the last to the sentinel.
-fn batch(points: &[TopographyPoint; 64], first: usize) {
+fn batch(context: &ContextLease, points: &[TopographyPoint; 64], first: usize) {
     record(&[5, 0]);
     record(&(first as u32).to_le_bytes());
     for (index, source) in points.iter().enumerate().skip(first) {
@@ -66,25 +67,24 @@ fn batch(points: &[TopographyPoint; 64], first: usize) {
         record(&[c.r, c.g, c.b, c.a]);
     }
     record(&u16::MAX.to_le_bytes());
-    let selected = menu::selected();
-    let context = ContextLease::require(selected);
     context.draw_preserving_scale(&mut uqm_modes::planets::render::c_api::topography_batch(
         points, first,
     ));
 }
 
-struct Observed;
+/// Records each call the topography renderer makes through `0`.
+struct Observed(ContextLease);
 impl TopographyGfx for Observed {
     type Frame = FrameId;
     fn set_frame(&mut self, f: FrameId) -> FrameId {
-        frame(f)
+        frame(&self.0, f)
     }
     fn set_origin(&mut self, p: CPoint) -> CPoint {
-        let p = origin(Point { x: p.x, y: p.y });
+        let p = origin(&self.0, Point { x: p.x, y: p.y });
         CPoint { x: p.x, y: p.y }
     }
     fn clip(&mut self) -> CRect {
-        let (r, _) = get_clip();
+        let (r, _) = get_clip(&self.0);
         CRect {
             corner: CPoint {
                 x: r.corner.x,
@@ -95,25 +95,27 @@ impl TopographyGfx for Observed {
         }
     }
     fn set_clip(&mut self, r: Option<CRect>) {
-        set_clip(r.map(|r| Rect {
-            corner: Point {
-                x: r.corner.x,
-                y: r.corner.y,
-            },
-            extent: Extent {
-                width: r.width,
-                height: r.height,
-            },
-        }));
+        set_clip(
+            &self.0,
+            r.map(|r| Rect {
+                corner: Point {
+                    x: r.corner.x,
+                    y: r.corner.y,
+                },
+                extent: Extent {
+                    width: r.width,
+                    height: r.height,
+                },
+            }),
+        );
     }
     fn batch(&mut self, points: &[TopographyPoint; 64], first: usize) {
-        batch(points, first);
+        batch(&self.0, points, first);
     }
 }
 
 struct Ram {
     context: Option<LoadedContext>,
-    old_context: Option<uqm_engine::graphics::context::ContextId>,
     previous: FrameId,
     target: Option<CapturedSurface>,
     old_frame: Option<CapturedSurface>,
@@ -125,15 +127,13 @@ impl Ram {
     fn new(w: i32, h: i32) -> Self {
         let graphics = native_probe::DrawQueue::init();
         let context = LoadedContext::create(c"topography parity");
-        let old_context = menu::select(Some(context.context()));
         let target = CapturedSurface::pixmap(w as i16, h as i16, 1);
         let old_frame = CapturedSurface::pixmap(11, 9, 1);
         assert!(!target.first_frame().is_null() && !old_frame.first_frame().is_null());
         let previous = old_frame.first_frame();
-        menu::set_frame(previous);
+        context.lease().set_frame(ContextFrame::retain(previous));
         Self {
             context: Some(context),
-            old_context,
             previous,
             target: Some(target),
             old_frame: Some(old_frame),
@@ -164,7 +164,8 @@ impl Ram {
         }
         self.target().set_hot_spot(Point { x: 7, y: -9 });
         self.previous.set_hot_spot(Point { x: -3, y: 4 });
-        menu::set_frame(self.previous);
+        let context = self.context();
+        context.set_frame(ContextFrame::retain(self.previous));
         let clip = Rect {
             corner: Point { x: 2, y: 1 },
             extent: Extent {
@@ -172,9 +173,9 @@ impl Ram {
                 height: 2,
             },
         };
-        menu::set_clip_or_clear(explicit_clip.then_some(clip));
-        menu::draw_mode(mode);
-        menu::foreground(Color::rgba(31, 61, 91, 101));
+        context.set_clip_or_clear(explicit_clip.then_some(clip));
+        context.set_draw_mode(mode);
+        context.set_foreground(Color::rgba(31, 61, 91, 101));
         take_trace();
     }
     fn result(&self, mode: DrawMode) -> Vec<u8> {
@@ -184,19 +185,18 @@ impl Ram {
             .unwrap_or_else(|| panic!("context"))
             .context();
         assert_eq!(self.context().target().frame(), self.previous);
-        assert_eq!(menu::select(Some(context)), Some(context));
         let hot = self.target().hot_spot();
         assert_eq!((hot.x, hot.y), (7, -9));
         let hot = self.previous.hot_spot();
         assert_eq!((hot.x, hot.y), (-3, 4));
-        let actual_mode = native_probe::selected_draw_mode();
+        let actual_mode = native_probe::context_draw_mode(context);
         assert_eq!(
             (actual_mode.kind, actual_mode.factor),
             (mode.kind, mode.factor)
         );
         let color = native_probe::context_foreground(context);
         assert_eq!([color.r, color.g, color.b, color.a], [31, 61, 91, 101]);
-        let (clip, defined) = native_probe::selected_clip();
+        let (clip, defined) = native_probe::context_clip(context);
         let mut result = u32::from(defined).to_le_bytes().to_vec();
         for v in [
             clip.corner.x,
@@ -219,11 +219,10 @@ impl Ram {
 }
 impl Drop for Ram {
     fn drop(&mut self) {
-        menu::set_frame(FrameId::NULL);
+        self.context().set_frame(ContextFrame::default());
         drop(self.target.take());
         drop(self.old_frame.take());
         uqm_engine::graphics::state::flush_ex(true);
-        menu::select(self.old_context);
         drop(self.context.take());
     }
 }
@@ -400,7 +399,7 @@ pub fn full_c_fixture_core_and_host_parity(system_rng: &uqm_engine::math::Random
             });
             ram.reset(mode, case.clip);
             render_topography(
-                &mut Observed,
+                &mut Observed(ram.context()),
                 ram.target(),
                 &depth,
                 case.width,

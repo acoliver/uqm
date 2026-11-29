@@ -69,19 +69,14 @@ pub fn frame_pixel(frame: FrameId, at: Point) -> Color {
     ContextFrame::retain(frame).pixel(at)
 }
 
-/// The currently selected context.
-pub fn selected_context() -> Option<ContextId> {
-    crate::graphics::context::selected()
-}
-
 /// The font a context currently holds.
 pub fn context_font(context: ContextId) -> Option<FontId> {
     state::with(|g| g.context(context).font)
 }
 
-/// Draw mode of the selected context.
-pub fn selected_draw_mode() -> DrawMode {
-    state::with(|g| g.draw_mode())
+/// A context's draw mode (C: `GetContextDrawMode`).
+pub fn context_draw_mode(context: ContextId) -> DrawMode {
+    state::with(|g| g.context(context).mode)
 }
 
 /// Set the graphic scale and return the previous one.
@@ -140,16 +135,6 @@ pub fn set_color_map(table: &[u8]) {
     let maps = usize::from(table[1] - table[0]) + 1;
     assert_eq!(table.len(), 2 + maps * 256 * 3);
     state::set_color_map(table);
-}
-
-/// C: `_GraphicsStatusFlags`, for fixtures that switch a status bit and
-/// restore it.
-pub fn graphics_status() -> u8 {
-    state::with(|g| g.current.status)
-}
-
-pub fn set_graphics_status(status: u8) {
-    state::with(|g| g.current.status = status);
 }
 
 /// Give `frame` a 4x4 indexed image whose pixels are all index 1, with no
@@ -223,10 +208,10 @@ pub fn rendered_frames() -> i32 {
     state::with(|g| g.flush.rendered_frames)
 }
 
-/// C: `GetContextClipRect` on the selected context: the clip (the whole
-/// frame when none is set) and whether one is set.
-pub fn selected_clip() -> (crate::graphics::geometry::Rect, bool) {
-    state::with(|g| g.clip().unwrap_or_else(|| panic!("no context selected")))
+/// C: `GetContextClipRect`: the context's clip (the whole frame when none
+/// is set) and whether one is set.
+pub fn context_clip(context: ContextId) -> (crate::graphics::geometry::Rect, bool) {
+    state::with(|g| g.clip(context))
 }
 
 /// Adjust a loaded font, for fixtures that shape a one-glyph font.

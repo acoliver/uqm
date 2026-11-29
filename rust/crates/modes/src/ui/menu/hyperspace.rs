@@ -1,6 +1,6 @@
 //! Retained hyperspace menu presentation with supplied submenu routing.
 use super::*;
-use uqm_engine::graphics::menu as draw;
+use uqm_engine::graphics::context::ContextLease;
 
 pub fn hyperspace_menu(
     cx: &mut uqm_engine::battle::Cx<'_>,
@@ -21,17 +21,15 @@ pub fn hyperspace_menu(
         |cx, io, selection| submenu(cx, io, selection),
         |cx, io, operation| {
             use crate::navigation::hyper_menu::Display;
-            let space = cx.kernel.space_context;
             if operation == Display::Wait {
                 crate::ui::util::wait_for_no_input(cx, io, ONE_SECOND / 2, 0);
                 return;
             }
+            let space = ContextLease::require(cx.kernel.space_context);
             match operation {
                 Display::Open => {
-                    draw::unbatch();
-                    let context = draw::select(space);
-                    let color = draw::background(crate::navigation::color(0, 0, 0));
-                    previous = Some((context, color));
+                    space.renderer().unbatch();
+                    previous = Some(space.background(crate::navigation::color(0, 0, 0)));
                     crate::ui::menu::draw_menu_state(
                         cx.kernel,
                         cx.world,
@@ -65,7 +63,6 @@ pub fn hyperspace_menu(
                 }
                 Display::Close => {
                     crate::ui::sis::clear_flash(cx.kernel);
-                    draw::select(space);
                 }
                 Display::ClearRadar => crate::ui::sis::clear_sis_rect(
                     cx.kernel,
@@ -74,14 +71,13 @@ pub fn hyperspace_menu(
                     crate::ui::sis::CLEAR_RADAR,
                 ),
                 Display::Restore => {
-                    let (context, color) = previous
+                    let color = previous
                         .take()
                         .unwrap_or_else(|| panic!("hyperspace menu was not opened"));
-                    draw::background(color);
-                    draw::select(context);
+                    space.set_background(color);
                 }
                 Display::Batch => {
-                    draw::batch();
+                    space.renderer().batch();
                 }
                 Display::Wait => unreachable!(),
             };

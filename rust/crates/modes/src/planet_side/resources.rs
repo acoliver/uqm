@@ -183,18 +183,10 @@ pub(crate) mod tests {
                     height: 53,
                 },
             });
-            let other =
-                uqm_engine::graphics::context::LoadedContext::create(c"preserved-selection");
-            other.lease().select();
-            let selected = uqm_engine::test_support::native_probe::selected_context();
             crate::planet_side::init_lander::draw_lander(
                 &radar,
                 &assets,
                 crate::planet_side::init_lander::LanderStatus::campaign(&game.world),
-            );
-            assert_eq!(
-                uqm_engine::test_support::native_probe::selected_context(),
-                selected
             );
             radar.flush();
             let pixels =
@@ -204,7 +196,7 @@ pub(crate) mod tests {
                 (pixels[0].r, pixels[0].g, pixels[0].b, pixels[0].a),
                 (0, 0, 0, 255)
             );
-            drop((visuals, other, second));
+            drop((visuals, second));
         });
     }
 }

@@ -45,7 +45,6 @@ use uqm_engine::graphics::geometry::Point;
 use uqm_engine::math::velocity::VelocityDesc;
 use uqm_engine::math::velocity::VELOCITY_SHIFT;
 use uqm_engine::species::species_id::SPECIES_ID_THRADDASH_ID;
-use uqm_engine::test_support::native_probe::{graphics_status, set_graphics_status};
 
 fn burn(ship: &mut Ship<'_>) -> ElementId {
     ship.ship_mut().state.status |= SPECIAL as u16;
@@ -868,7 +867,6 @@ fn owner_cleanup_during_collision_scan_invalidates_the_active_napalm() {
             battle::get_mut(ship.id).state.death = Some(uqm_engine::battle::ElementHook::Native(
                 uqm_modes::battle::tactrans_native::cleanup_dead_ship,
             ));
-            set_graphics_status(graphics_status() | 4);
             let result = crate::battle_context::with(|cx| {
                 let next = Some(ship.id);
                 let element = trail;
@@ -968,9 +966,6 @@ fn napalm_and_horn_collide_with_battle_objects_without_optional_callback_skips()
                     battle::get_mut(t).intersect_control = battle::get(weapon).intersect_control;
                     battle::get_mut(t).intersect_control.intersect_stamp.frame =
                         target.raw_frame(0, 0);
-                    let context =
-                        uqm_engine::graphics::context::LoadedContext::create(c"collision fixture");
-                    let old_context = uqm_engine::graphics::menu::select(Some(context.context()));
                     crate::battle_context::with(|cx| {
                         let next = Some(target.id);
                         let element = weapon;
@@ -982,8 +977,6 @@ fn napalm_and_horn_collide_with_battle_objects_without_optional_callback_skips()
                             PRE_PROCESS as u16,
                         )
                     });
-                    uqm_engine::graphics::menu::select(old_context);
-                    drop(context);
                     let expected = if damage {
                         hp - if napalm { 2.min(hp) } else { 1 }
                     } else {

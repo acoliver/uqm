@@ -27,8 +27,8 @@ use sis::{
 use std::{cell::RefCell, rc::Rc};
 use uqm_engine::battle::{link_queue::LinkId, Cx};
 use uqm_engine::graphics::{
-    drawable::ContextFrame, drawable::LoadedDrawable, geometry::Color, geometry::Extent,
-    geometry::Point, geometry::Rect, geometry::TextAlign, intersection::Stamp, menu as draw,
+    context::ContextLease, drawable::ContextFrame, drawable::LoadedDrawable, geometry::Color,
+    geometry::Extent, geometry::Point, geometry::Rect, geometry::TextAlign, intersection::Stamp,
     palette_cycle::PaletteCycle,
 };
 use uqm_engine::input::frames::*;
@@ -63,8 +63,8 @@ fn draw_race_strings(
     menu: &mut ShipyardSession,
     mut race: u8,
 ) {
-    let old = draw::select(cx.kernel.status_context);
-    let mut r = draw::clip();
+    let status = ContextLease::require(cx.kernel.status_context);
+    let mut r = status.clip_rect();
     let mut stamp = Stamp {
         origin: Point {
             x: (4 + cx.screen_dimensions().0 - ids::STATUS_WIDTH - ids::SAFE_X as i32) as i16
@@ -81,25 +81,23 @@ fn draw_race_strings(
     r.corner.y = stamp.origin.y - 11;
     r.extent.width = ids::RADAR_WIDTH as i16 + 2;
     r.extent.height = 11;
-    draw::batch();
+    let batch = status.batch();
     {
         let dimensions = cx.screen_dimensions();
         clear_sis_rect(cx.kernel, cx.world, dimensions, sis::CLEAR_RADAR)
     };
-    draw::foreground(rgb15(0x0a, 0x0a, 0x0a));
-    draw::fill(r);
+    status.fill_rectangle(rgb15(0x0a, 0x0a, 0x0a), r);
     r.corner = stamp.origin;
     r.extent.width = ids::RADAR_WIDTH as i16;
     r.extent.height = ids::RADAR_HEIGHT as i16;
-    draw::foreground(BLACK);
-    draw::fill(r);
+    status.fill_rectangle(BLACK, r);
     if race != u8::MAX {
         let Some((index, ship)) = get_available_race_from_index(cx.world, race) else {
             panic!("the selected hangar race must be allied");
         };
         race = index as u8;
-        stamp.frame = draw::frame(menu.assets.modules(), 3 + race as u16);
-        draw::stamp(stamp.frame, stamp.origin);
+        stamp.frame = menu.assets.modules().at(3 + race as u16);
+        status.stamp_frame(stamp.frame, stamp.origin);
         stamp.frame = ship.melee_icon;
         let baseline = Point {
             x: stamp.origin.x + ids::RADAR_WIDTH as i16 - 2,
@@ -107,14 +105,13 @@ fn draw_race_strings(
         };
         stamp.origin.x += (ids::RADAR_WIDTH >> 1) as i16;
         stamp.origin.y += (ids::RADAR_HEIGHT >> 1) as i16;
-        draw::stamp(stamp.frame, stamp.origin);
+        status.stamp_frame(stamp.frame, stamp.origin);
         let cost = format!("{}\0", SHIP_COST[race as usize]);
-        draw::font(cx.kernel.tiny_font);
-        draw::foreground(rgb15(0, 0x1f, 0));
-        super::session::text(&cost, baseline, TextAlign::Right);
+        status.replace_font(cx.kernel.tiny_font_lease());
+        status.set_foreground(rgb15(0, 0x1f, 0));
+        super::session::text(&status, &cost, baseline, TextAlign::Right);
     }
-    draw::unbatch();
-    draw::select(old);
+    drop(batch);
 }
 
 fn show_combat_ship(
@@ -154,10 +151,10 @@ fn show_combat_ship(
                 }
                 all_finished = true;
             }
-            let old = draw::select(cx.kernel.space_context);
-            let old_clip = draw::clip();
-            draw::background(BLACK);
-            draw::batch();
+            let space = ContextLease::require(cx.kernel.space_context);
+            let old_clip = space.clip_rect();
+            space.set_background(BLACK);
+            let batch = space.batch();
             for i in 0..num_ships {
                 let info = &mut windows[i as usize];
                 let clip = Rect {
@@ -170,16 +167,16 @@ fn show_combat_ship(
                         height: SHIP_WIN_HEIGHT,
                     },
                 };
-                draw::set_clip(clip);
-                draw::clear();
-                draw::stamp(info.image.frame, info.image.origin);
+                space.set_clip(clip);
+                space.clear();
+                space.stamp_frame(info.image.frame, info.image.origin);
                 let Some(ship) = info.ship else {
                     panic!("a prepared hangar window must have a ship");
                 };
-                show_ship_crew(cx.world, ship, &r);
+                show_ship_crew(&space, cx.world, ship, &r);
                 if !all_finished || yanked.is_some() {
-                    draw::stamp(info.left_door.frame, info.left_door.origin);
-                    draw::stamp(info.right_door.frame, info.right_door.origin);
+                    space.stamp_frame(info.left_door.frame, info.left_door.origin);
+                    space.stamp_frame(info.right_door.frame, info.right_door.origin);
                     if yanked.is_some() {
                         info.left_door.origin.x += 1;
                         info.right_door.origin.x -= 1;
@@ -189,12 +186,11 @@ fn show_combat_ship(
                     }
                 }
             }
-            draw::set_clip(old_clip);
+            space.set_clip(old_clip);
             if !USE_3DO_HANGAR {
                 animate_power_lines(menu, false);
             }
-            draw::unbatch();
-            draw::select(old);
+            drop(batch);
             j += 1;
         }
     }
@@ -229,16 +225,14 @@ fn dms_spin_ship(
     clear_flash(cx.kernel);
     let index = uqm_engine::species::Species::from_id(spin_ship.species_id)
         .and_then(|species| uqm_content::ships::catalog::find(&cx.kernel.master_queue, species));
-    let context = cx.kernel.screen_context;
-    let old = draw::select(context);
-    let old_clip = draw::clip();
+    let screen = ContextLease::require(cx.kernel.screen_context);
+    let old_clip = screen.clip_rect();
     if let Some(index) =
         index.filter(|index| usize::from(index.get()) < crate::supermelee::types::NUM_MELEE_SHIPS)
     {
         (services.ship_spin)(cx, io, index.get(), menu.assets.music.as_ref());
     }
-    draw::set_clip(old_clip);
-    draw::select(old);
+    screen.set_clip(old_clip);
     true
 }
 
@@ -405,7 +399,6 @@ fn dms_scrap_escort_ship(
             sis::UNDEFINED_DELTA,
             sis::UNDEFINED_DELTA as i32,
         );
-        draw::select(cx.kernel.space_context);
         dms_set_mode(cx, input, menu.state, ModifyMode::Navigate);
     };
 }
@@ -497,7 +490,6 @@ fn do_modify_ships(
             menu.initialized = true;
             menu.state = 0xf0;
             menu.delta_item = 0;
-            draw::select(cx.kernel.space_context);
             dms_set_mode(cx, input, menu.state, ModifyMode::Navigate);
         };
     } else {
@@ -576,61 +568,34 @@ fn draw_blue_print(
         .unwrap_or_else(|| panic!("blueprints have no frame"));
     let stamp = Stamp {
         origin: Point { x: 0, y: 0 },
-        frame: draw::relative_frame(frame, -1),
+        frame: frame.relative(-1),
     };
-    draw::foreground(rgb15(0, 0, 0x16));
-    draw::filled_stamp(stamp.frame, stamp.origin);
+    context.draw_filled_stamp(
+        &ContextFrame::retain(stamp.frame),
+        stamp.origin,
+        rgb15(0, 0, 0x16),
+    );
+    let graphics =
+        crate::starbase::graphics::Graphics::new(cx.kernel, cx.screen_dimensions(), context);
     for slot in 0..ids::NUM_DRIVE_SLOTS {
         let piece = flagship.drive_slots[slot];
-        draw_piece(
-            cx.kernel,
-            flagship,
-            cx.screen_dimensions(),
-            frame,
-            piece as u16,
-            slot as u16,
-            true,
-        );
+        draw_piece(&graphics, flagship, frame, piece as u16, slot as u16, true);
     }
     for slot in 0..ids::NUM_JET_SLOTS {
         let piece = flagship.jet_slots[slot];
-        draw_piece(
-            cx.kernel,
-            flagship,
-            cx.screen_dimensions(),
-            frame,
-            piece as u16,
-            slot as u16,
-            true,
-        );
+        draw_piece(&graphics, flagship, frame, piece as u16, slot as u16, true);
     }
     for slot in 0..equipment::NUM_MODULE_SLOTS {
         let piece = flagship.module_slots[slot];
         if !(menu.state as u32 == SHIPYARD && piece as u32 == ModuleType::CrewPod as u32) {
-            draw_piece(
-                cx.kernel,
-                flagship,
-                cx.screen_dimensions(),
-                frame,
-                piece as u16,
-                slot as u16,
-                true,
-            );
+            draw_piece(&graphics, flagship, frame, piece as u16, slot as u16, true);
         }
     }
-    draw::foreground(rgb15(0x0a, 0x0a, 0x1f));
+    context.set_foreground(rgb15(0x0a, 0x0a, 0x1f));
     for slot in 0..equipment::NUM_MODULE_SLOTS {
         let piece = flagship.module_slots[slot];
         if menu.state as u32 == SHIPYARD && piece as u32 == ModuleType::CrewPod as u32 {
-            draw_piece(
-                cx.kernel,
-                flagship,
-                cx.screen_dimensions(),
-                frame,
-                piece as u16,
-                slot as u16,
-                true,
-            );
+            draw_piece(&graphics, flagship, frame, piece as u16, slot as u16, true);
         }
     }
     super::sis::capacity::draw_blueprint_cells(
@@ -672,7 +637,8 @@ fn do_shipyard(
             menu.assets.modules =
                 LoadedDrawable::load(&cx.kernel.content(), c"graphics.shipyard").ok();
             menu.power = Some(Rc::new(RefCell::new(PowerLines {
-                frame: ContextFrame::retain(draw::frame(menu.assets.modules(), 24)),
+                context: context.clone(),
+                frame: ContextFrame::retain(menu.assets.modules().at(24)),
                 palette: PaletteCycle::load(&cx.kernel.content(), c"colortable.hangar")
                     .unwrap_or_else(|error| panic!("hangar palette missing: {error}")),
                 next_time: 0,
@@ -683,8 +649,10 @@ fn do_shipyard(
                 c"music.shipyard",
             )
             .ok();
-            draw::transition_source();
-            draw::batch();
+            // Entered from the starbase menu, which draws through the screen context.
+            let screen = ContextLease::require(cx.kernel.screen_context);
+            screen.transition_source(None);
+            let batch = screen.batch();
             crate::ui::border::draw_sis_frame(cx.kernel, cx.world, size);
             let message = cx
                 .kernel
@@ -692,17 +660,16 @@ fn do_shipyard(
             let title = cx.kernel.game_text(ids::STARBASE_STRING_BASE as usize);
             draw_campaign_message(cx.kernel, cx.world, size.0, Some(message));
             draw_title(cx.kernel, size.0, title);
-            draw::select(cx.kernel.space_context);
             draw_blue_print(cx, input, menu, &flagship, &context);
             menu.state = SHIPYARD_CREW;
             draw_campaign_menu(cx, PM_CREW, menu.state as i16);
-            hangar::draw_background(menu.assets.modules());
+            hangar::draw_background(&context, menu.assets.modules());
             if !USE_3DO_HANGAR {
                 animate_power_lines(menu, true);
             }
-            draw::font(cx.kernel.tiny_font);
-            draw::transition(input);
-            draw::unbatch();
+            context.replace_font(cx.kernel.tiny_font_lease());
+            screen.transition(input, None);
+            drop(batch);
             crate::ui::settings::play_loaded_music(cx.world, menu.assets.music.as_ref(), 1, 1);
         };
         show_combat_ship(cx, input, menu, u16::MAX, None);
@@ -711,7 +678,7 @@ fn do_shipyard(
             .as_ref()
             .unwrap_or_else(|| panic!("hangar power lines not loaded"))
             .clone();
-        frame::install(input, context, move || power.borrow_mut().draw(false));
+        frame::install(input, move || power.borrow_mut().draw(false));
         set_menu_flash(cx.kernel, size, false);
         menu.initialized = true;
     } else if cancel || (select && menu.state == SHIPYARD_EXIT) {

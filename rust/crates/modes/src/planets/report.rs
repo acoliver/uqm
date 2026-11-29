@@ -283,7 +283,7 @@ pub(crate) mod live {
             sound,
             sleepy: true,
         };
-        context.with_selected(|| {
+        {
             let saved = SavedContext::capture(&context, None);
             context.with_text_state(|| {
                 context.with_font_effect(effect.as_ref(), || {
@@ -294,7 +294,7 @@ pub(crate) mod live {
                 context.set_foreground(GREEN);
             }
             saved.restore();
-        });
+        };
         drop(owned);
         wait_for_no_input(cx, io, u32::MAX, 1);
     }

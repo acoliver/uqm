@@ -6,14 +6,12 @@ use std::fmt::Write;
 use std::io::Read;
 use uqm_engine::graphics::context::LoadedContext;
 use uqm_engine::graphics::drawable::{ContextFrame, FrameId};
-use uqm_engine::graphics::menu;
 use uqm_engine::graphics::surface::CapturedSurface;
 use uqm_engine::test_support::native_probe;
 use uqm_modes::starbase::ids::RadarLayout;
 
 struct Offscreen {
     context: Option<LoadedContext>,
-    previous_context: Option<uqm_engine::graphics::context::ContextId>,
     surface: Option<CapturedSurface>,
     frame: FrameId,
     width: i32,
@@ -26,7 +24,6 @@ impl Offscreen {
         let layout = RadarLayout::for_screen(screen.0, screen.1);
         let graphics = native_probe::DrawQueue::init();
         let context = LoadedContext::create(c"oval parity");
-        let previous_context = menu::select(Some(context.context()));
         let surface = CapturedSurface::pixmap(
             layout.sis_screen_width as i16,
             layout.sis_screen_height as i16,
@@ -34,10 +31,9 @@ impl Offscreen {
         );
         let frame = surface.first_frame();
         assert!(!frame.is_null());
-        menu::set_frame(frame);
+        context.lease().set_frame(ContextFrame::retain(frame));
         Self {
             context: Some(context),
-            previous_context,
             surface: Some(surface),
             frame,
             width: layout.sis_screen_width,
@@ -54,11 +50,6 @@ impl Offscreen {
     }
 
     fn assert_context(&self, alpha: u8) {
-        assert_eq!(
-            menu::select(Some(self.context())),
-            Some(self.context()),
-            "oval changed context"
-        );
         let target = ContextFrame::retain(self.frame);
         assert_eq!(
             uqm_engine::graphics::context::ContextLease::retain(self.context())
@@ -68,7 +59,7 @@ impl Offscreen {
         );
         let color = native_probe::context_foreground(self.context());
         assert_eq!([color.r, color.g, color.b, color.a], [71, 131, 197, alpha]);
-        let (clip, _) = native_probe::selected_clip();
+        let (clip, _) = native_probe::context_clip(self.context());
         assert_eq!(
             (
                 clip.corner.x,
@@ -78,7 +69,7 @@ impl Offscreen {
             ),
             (0, 0, self.width as i16, self.height as i16)
         );
-        let mode = native_probe::selected_draw_mode();
+        let mode = native_probe::context_draw_mode(self.context());
         assert_eq!((mode.kind, mode.factor), (0, 255));
         let hot = self.frame.hot_spot();
         assert_eq!((hot.x, hot.y), (0, 0));
@@ -111,10 +102,10 @@ impl Offscreen {
 
 impl Drop for Offscreen {
     fn drop(&mut self) {
-        menu::set_frame(FrameId::NULL);
+        uqm_engine::graphics::context::ContextLease::retain(self.context())
+            .set_frame(ContextFrame::default());
         drop(self.surface.take());
         uqm_engine::graphics::state::flush_ex(true);
-        menu::select(self.previous_context);
         drop(self.context.take());
     }
 }
@@ -175,12 +166,13 @@ pub fn retained_ovals_match_original_c_full_offscreen_buffers(
             .enumerate()
         {
             for alpha in [255, 101] {
-                menu::foreground(uqm_engine::graphics::geometry::Color {
-                    r: 71,
-                    g: 131,
-                    b: 197,
-                    a: alpha,
-                });
+                uqm_engine::graphics::context::ContextLease::retain(canvas.context())
+                    .set_foreground(uqm_engine::graphics::geometry::Color {
+                        r: 71,
+                        g: 131,
+                        b: 197,
+                        a: alpha,
+                    });
                 for mode in [Some(0), Some(1), Some(7), Some(255), None] {
                     let c_rect = uqm_engine::graphics::geometry::Rect {
                         corner: uqm_engine::graphics::geometry::Point { x, y },

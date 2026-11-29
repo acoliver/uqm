@@ -143,19 +143,18 @@ fn generated_shield_and_rotating_frames_use_the_supplied_owners() {
         );
         assert_eq!(sphere.borrow().rotation.point, 240);
         let offscreen = LoadedContext::create(c"sphere tint regression");
-        context.with_selected(|| {
-            live::draw_planet(
-                &offscreen.lease(),
-                &mut sphere.borrow_mut(),
-                37,
-                crate::comm::locdata::CColor {
-                    r: 17,
-                    g: 71,
-                    b: 131,
-                    a: 255,
-                },
-            )
-        });
+        live::draw_planet(
+            &offscreen.lease(),
+            &context,
+            &mut sphere.borrow_mut(),
+            37,
+            crate::comm::locdata::CColor {
+                r: 17,
+                g: 71,
+                b: 131,
+                a: 255,
+            },
+        );
         context.with_draw_mode(
             DrawMode {
                 kind: 1,
@@ -163,7 +162,9 @@ fn generated_shield_and_rotating_frames_use_the_supplied_owners() {
             },
             || {
                 context.with_scale(1, 137, || {
-                    let mode = uqm_engine::test_support::native_probe::selected_draw_mode();
+                    let mode = uqm_engine::test_support::native_probe::context_draw_mode(
+                        context.context(),
+                    );
                     assert_eq!((mode.kind, mode.factor), (1, 83));
                     let scale = uqm_engine::test_support::native_probe::graphic_scale();
                     assert_eq!(scale, 137);

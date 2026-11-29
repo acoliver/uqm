@@ -72,7 +72,7 @@ pub(crate) mod runtime {
                 .unwrap_or_else(|| panic!("oscilloscope buffer not initialized"));
             context.set_frame(work.clone());
             context.clear_clip();
-            context.with_selected(|| {
+            {
                 context.draw_stamp(background, Point { x: 0, y: 0 });
                 context.set_foreground(comm.scope.scope_color);
                 for i in 0..i32::from(comm.scope.scope_width) - 1 {
@@ -88,7 +88,7 @@ pub(crate) mod runtime {
                         },
                     );
                 }
-            });
+            };
             work
         } else {
             background

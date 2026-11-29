@@ -218,7 +218,6 @@ impl RestartMenuOps for Operations<'_, '_, '_> {
     }
     fn set_screen_context(&mut self) {
         let context = ContextLease::require(self.cx.kernel.screen_context);
-        context.select();
         self.menu.context = Some(context);
     }
     fn fade_screen(&mut self, kind: u32, duration: i16) -> u32 {

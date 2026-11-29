@@ -27,12 +27,13 @@ fn title(solar: &SolarSystem, g: &Graphics) -> String {
     }
 }
 
-fn pc_value(g: &Graphics, x: i16, y: i16, label: i32, value: String) {
+fn pc_value(g: &Graphics, planet: &ContextLease, x: i16, y: i16, label: i32, value: String) {
     let title = g.game_string(486 + label);
     g.set_fg_color(Rgba::rgb15(0, 0, 21));
     text(g, x, y, Align::Left, title.clone());
     let string = CString::new(title).unwrap_or_else(|_| panic!("a game string has no NUL byte"));
-    let measured = drawing::selected_font()
+    let measured = planet
+        .font_lease()
         .unwrap_or_else(|| panic!("scan label font is not selected"))
         .measure(
             string.to_bytes(),
@@ -45,7 +46,7 @@ fn pc_value(g: &Graphics, x: i16, y: i16, label: i32, value: String) {
 }
 
 pub(super) fn coarse(cx: &mut Cx<'_>, solar: &SolarSystem, planet: &ContextLease, style: i32) {
-    let g = Graphics::new(cx.kernel, cx.screen_dimensions());
+    let g = Graphics::new(cx.kernel, cx.screen_dimensions(), planet);
     let micro = FontLease::retain(
         cx.kernel
             .micro_font
@@ -81,13 +82,12 @@ fn pc(
     let info = solar.sys.info.planet_info;
     let map_width = width(g.screen_size().0);
     let gas_giant = solar.sys.planet_definition(solar.require_body()).type_ & 3 == 2;
-    planet.select();
     g.set_fg_color(Rgba::rgb15(0, 0, 21));
     planet.set_font(micro);
     text(g, map_width >> 1, 13, Align::Center, title(solar, g));
     planet.set_font(tiny);
     let orbit = (i64::from(info.planet_to_sun_dist) * 100 + 256) / 512;
-    pc_value(g, 5, 40, 0, scan_value(orbit, &g.game_string(487)));
+    pc_value(g, planet, 5, 40, 0, scan_value(orbit, &g.game_string(487)));
     let atmosphere = if info.atmo_density == u16::MAX {
         g.game_string(489)
     } else if info.atmo_density == 0 {
@@ -98,19 +98,21 @@ fn pc(
             &g.game_string(491),
         )
     };
-    pc_value(g, 5, 54, 2, atmosphere);
-    pc_value(g, 5, 68, 6, format!("{}° c", info.temperature));
+    pc_value(g, planet, 5, 54, 2, atmosphere);
+    pc_value(g, planet, 5, 68, 6, format!("{}° c", info.temperature));
     pc_value(
         g,
+        planet,
         5,
         82,
         7,
         pc_class(g, info.atmo_density == 0, info.weather),
     );
-    pc_value(g, 5, 96, 10, pc_class(g, gas_giant, info.tectonics));
+    pc_value(g, planet, 5, 96, 10, pc_class(g, gas_giant, info.tectonics));
     let right = map_width - 75;
     pc_value(
         g,
+        planet,
         right,
         40,
         11,
@@ -121,6 +123,7 @@ fn pc(
     );
     pc_value(
         g,
+        planet,
         right,
         54,
         13,
@@ -128,6 +131,7 @@ fn pc(
     );
     pc_value(
         g,
+        planet,
         right,
         68,
         14,
@@ -135,6 +139,7 @@ fn pc(
     );
     pc_value(
         g,
+        planet,
         right,
         82,
         16,
@@ -145,6 +150,7 @@ fn pc(
     );
     pc_value(
         g,
+        planet,
         right,
         96,
         18,
@@ -162,7 +168,6 @@ fn three_do(
     let info = solar.sys.info.planet_info;
     let map_width = width(g.screen_size().0);
     let gas_giant = solar.sys.planet_definition(solar.require_body()).type_ & 3 == 2;
-    planet.select();
     g.set_fg_color(Rgba::rgb15(15, 0, 25));
     planet.set_font(micro);
     text(g, map_width >> 1, 13, Align::Center, title(solar, g));

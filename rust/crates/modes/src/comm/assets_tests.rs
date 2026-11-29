@@ -126,8 +126,6 @@ fn failed_loads_drop_partial_owners_and_duplicate_admission_is_rejected() {
             comm.presentation = super::presentation::Presentation::from(&game.kernel);
             comm.data.definition = descriptor();
             comm.data.definition.alien_font_res = Some(c"missing.font");
-            space.select();
-            let before = space.selected_context().unwrap().context();
             let error =
                 hail::prepare(&mut comm, &game.world, &game.kernel, (320, 240)).unwrap_err();
             let asset = error
@@ -139,7 +137,6 @@ fn failed_loads_drop_partial_owners_and_duplicate_admission_is_rejected() {
                 .downcast_ref::<uqm_engine::resource::ResolveError>()
                 .is_some());
             assert!(comm.display.assets.is_none());
-            assert_eq!(space.selected_context().unwrap().context(), before);
             comm.data.definition = descriptor();
             hail::prepare(&mut comm, &game.world, &game.kernel, (320, 240)).unwrap();
             let duplicate = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

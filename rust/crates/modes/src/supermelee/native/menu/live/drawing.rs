@@ -44,7 +44,7 @@ pub(super) fn ship_box(state: &MeleeSession, side: u16, index: usize, ship: u32,
     } else {
         (rgb(0, 0, 9), rgb(0, 0, 14), rgb(0, 0, 12))
     };
-    context.draw_batch(|| {
+    context.with_batch(|| {
         crate::ui::util::box_rectangles(
             r,
             1,
@@ -132,7 +132,7 @@ pub fn repair_frame(cx: &mut uqm_engine::battle::Cx<'_>, state: &MeleeSession, r
                 y: -r.corner.y + SAFE_Y,
             },
             || {
-                context.draw_batch(|| {
+                context.with_batch(|| {
                     draw_melee_icon(state, 0);
                     draw_melee_icon(state, 35);
                     draw_melee_icon(state, 37);
@@ -244,7 +244,7 @@ pub(super) fn name(
         y: r.corner.y + r.extent.height - 3,
     };
     context.set_font(font);
-    context.draw_batch(|| {
+    context.with_batch(|| {
         if highlight & 1 == 0 {
             context.draw_text(
                 font,
@@ -306,7 +306,7 @@ pub(super) fn status(
         .menu_context
         .as_ref()
         .unwrap_or_else(|| panic!("menu context not admitted"));
-    context.with_selected(|| {
+    {
         let r = Rect {
             corner: Point { x: 1, y: 201 },
             extent: Extent {
@@ -325,7 +325,7 @@ pub(super) fn status(
         context.set_font(font);
         let mut baseline = Point { x: 1, y: 0 };
         let leading = font.measure(b"", baseline, TextAlign::Left, 0).leading;
-        context.draw_batch(|| {
+        context.with_batch(|| {
             context.with_clip(r, || {
                 let mut remaining = message;
                 while !remaining.to_bytes().is_empty() {
@@ -360,7 +360,7 @@ pub(super) fn status(
                 }
             })
         });
-    });
+    };
 }
 pub(super) fn status_game(cx: &mut uqm_engine::battle::Cx<'_>, state: &MeleeSession, index: usize) {
     let message = cx.kernel.game_text(index).to_owned();
@@ -392,7 +392,7 @@ pub(super) fn connection_box(state: &MeleeSession, kernel: &uqm_engine::Kernel, 
             height: 30,
         },
     };
-    context.draw_batch(|| {
+    context.with_batch(|| {
         context.with_text_state(|| {
             context.draw_shadowed_box(rect, rgb(20, 20, 20), rgb(8, 8, 8), rgb(16, 16, 16));
             let first =
@@ -499,11 +499,7 @@ pub(super) fn highlight(
 pub fn flash_selection(cx: &mut uqm_engine::battle::Cx<'_>, state: &mut MeleeSession) {
     let now = cx.kernel.input_runtime().input().now().0;
     if let Some(selected) = state.selection_flash(now) {
-        let context = state
-            .menu_context
-            .as_ref()
-            .unwrap_or_else(|| panic!("menu context not admitted"));
-        context.with_selected(|| highlight(cx, state, state.melee_option, selected));
+        highlight(cx, state, state.melee_option, selected);
     }
 }
 pub(super) fn init_screen(cx: &mut uqm_engine::battle::Cx<'_>, state: &MeleeSession) {
@@ -546,13 +542,13 @@ pub fn draw_ship_strings(cx: &mut uqm_engine::battle::Cx<'_>, state: &MeleeSessi
             .unwrap_or_else(|| panic!("melee status context not admitted")),
     );
     let font = cx.kernel.battle_font();
-    context.with_selected(|| {
+    {
         let mut rect = context.clip_rect();
         rect.corner.x += (SAFE_X * 2 - 32) + 29;
         rect.corner.y += 76;
         rect.extent.height = SHIP_INFO_HEIGHT as i16;
         context.with_clip(rect, || {
-            context.draw_batch(|| {
+            context.with_batch(|| {
                 if ship == 255 {
                     crate::ui::shipstat::clear_ship_status(&context, 0);
                     let font = font
@@ -610,7 +606,7 @@ pub fn draw_ship_strings(cx: &mut uqm_engine::battle::Cx<'_>, state: &MeleeSessi
                 }
             });
         });
-    });
+    };
 }
 pub(super) fn current(cx: &mut uqm_engine::battle::Cx<'_>, state: &mut MeleeSession) {
     state.current_ship = if state.row == 2 {

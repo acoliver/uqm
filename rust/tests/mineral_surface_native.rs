@@ -2,9 +2,7 @@
 #![forbid(unsafe_code)]
 use uqm_engine::graphics::context::{ContextLease, LoadedContext};
 use uqm_engine::graphics::drawable::{ContextFrame, LoadedDrawable};
-use uqm_engine::graphics::{
-    geometry::Color, geometry::Extent, geometry::Point, geometry::Rect, menu,
-};
+use uqm_engine::graphics::{geometry::Color, geometry::Extent, geometry::Point, geometry::Rect};
 use uqm_engine::test_support::native_probe::{set_color_map, DrawQueue};
 use uqm_modes::planet_side::assembly::SurfaceAssembly;
 use uqm_modes::planet_side::assembly::SurfaceVisualPort;
@@ -45,10 +43,10 @@ fn every_category_and_gross_size_draws_native_content_pixels_and_hotspot() {
         .unwrap();
         let context_owner = LoadedContext::create(c"mineral surface parity");
         let context = Some(context_owner.context());
-        let previous_context = menu::select(context);
+        let lease = context_owner.lease();
         let destination = LoadedDrawable::create(0, 320, 200, 1).unwrap();
         let destination_frame = destination.first_frame();
-        menu::set_frame(destination_frame);
+        lease.set_frame(destination.lease().context_frame(0));
         let clip = Rect {
             corner: Point { x: 8, y: 16 },
             extent: Extent {
@@ -56,14 +54,14 @@ fn every_category_and_gross_size_draws_native_content_pixels_and_hotspot() {
                 height: 162,
             },
         };
-        menu::set_clip(clip);
+        lease.set_clip(clip);
         let background = Color {
             r: 1,
             g: 2,
             b: 3,
             a: 255,
         };
-        menu::background(background);
+        lease.set_background(background);
         let empty_mask = extract_frame_mask(&ContextFrame::retain(frames)).unwrap();
         for category in 0..8 {
             for gross in 0..3 {
@@ -139,7 +137,7 @@ fn every_category_and_gross_size_draws_native_content_pixels_and_hotspot() {
                         (hotspot_x, hotspot_y)
                     );
                     surface.frames.insert(id, visual.frame);
-                    menu::clear();
+                    lease.clear();
                     draw_surface_entities(&ContextLease::require(context), &surface, camera);
                     let mut pixels = vec![
                         Color {
@@ -195,9 +193,9 @@ fn every_category_and_gross_size_draws_native_content_pixels_and_hotspot() {
             }
         }
         drop(visuals);
-        menu::set_frame(Default::default());
+        lease.set_frame(Default::default());
         drop((destination, drawable));
-        menu::select(previous_context);
+        drop(lease);
         drop(context_owner);
         drop(content);
     }

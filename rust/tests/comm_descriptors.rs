@@ -24,8 +24,6 @@ fn missing_player_font_aborts_resource_admission() -> Result<(), Box<dyn std::er
     let display = campaign_display_test::CampaignDisplay::install(&mut game)?;
     game.kernel.space_context = game.kernel.status_context;
     let space = graphics::context::ContextLease::require(game.kernel.space_context);
-    space.select();
-    let before = space.selected_context().unwrap().context();
     let mut comm = Comm::new();
     let error = uqm_modes::comm::hail::prepare(&mut comm, &game.world, &game.kernel, (320, 240))
         .unwrap_err();
@@ -34,7 +32,6 @@ fn missing_player_font_aborts_resource_admission() -> Result<(), Box<dyn std::er
         .unwrap();
     assert_eq!(asset.key, "font.player");
     assert!(comm.comm_data().is_none());
-    assert_eq!(space.selected_context().unwrap().context(), before);
     drop(comm);
     drop(space);
     display.finish(game);

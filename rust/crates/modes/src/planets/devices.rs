@@ -341,7 +341,7 @@ fn frame(
         menu.top = top;
         draw(
             menu,
-            &Graphics::new(cx.kernel, cx.screen_dimensions()),
+            &Graphics::new(cx.kernel, cx.screen_dimensions(), &menu.context),
             Some(old),
             refresh,
         );
@@ -401,7 +401,7 @@ fn prepare_devices_menu(cx: &mut Cx<'_>) -> Option<Menu> {
     cx.kernel.device_observation.selected = 0;
     draw(
         &menu,
-        &Graphics::new(cx.kernel, cx.screen_dimensions()),
+        &Graphics::new(cx.kernel, cx.screen_dimensions(), &menu.context),
         None,
         true,
     );

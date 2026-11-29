@@ -12,8 +12,9 @@ use sis::{
     draw_flagship_stats, draw_title, highlight_rect, set_menu_flash,
 };
 use uqm_engine::graphics::{
-    drawable::FrameId, drawable::LoadedDrawable, geometry::Color, geometry::Extent,
-    geometry::Point, geometry::Rect, geometry::TextAlign, intersection::Stamp, menu as draw,
+    context::ContextLease, drawable::ContextFrame, drawable::FrameId, drawable::LoadedDrawable,
+    geometry::Color, geometry::Extent, geometry::Point, geometry::Rect, geometry::TextAlign,
+    intersection::Stamp,
 };
 use uqm_engine::input::frames::*;
 use uqm_engine::observe::Io;
@@ -54,8 +55,8 @@ const fn rgb15(r: u8, g: u8, b: u8) -> Color {
 const BLACK: Color = rgb15(0, 0, 0);
 
 fn draw_module_strings(cx: &mut Cx<'_>, menu: &mut OutfitSession, module: u8) {
-    let old = draw::select(cx.kernel.status_context);
-    let mut r = draw::clip();
+    let status = ContextLease::require(cx.kernel.status_context);
+    let mut r = status.clip_rect();
     let mut s = Stamp {
         origin: Point {
             x: (4 + cx.screen_dimensions().0 - ids::STATUS_WIDTH - ids::SAFE_X as i32) as i16
@@ -72,26 +73,25 @@ fn draw_module_strings(cx: &mut Cx<'_>, menu: &mut OutfitSession, module: u8) {
     r.corner.y = s.origin.y - 11;
     r.extent.width = ids::RADAR_WIDTH as i16 + 2;
     r.extent.height = 11;
-    draw::batch();
-    draw::foreground(rgb15(0x0a, 0x0a, 0x0a));
-    draw::fill(r);
+    let batch = status.batch();
+    status.fill_rectangle(rgb15(0x0a, 0x0a, 0x0a), r);
     if module >= EMPTY_SLOT {
         r.corner = s.origin;
         r.extent.width = ids::RADAR_WIDTH as i16;
         r.extent.height = ids::RADAR_HEIGHT as i16;
-        draw::foreground(BLACK);
-        draw::fill(r);
+        status.fill_rectangle(BLACK, r);
     } else if !menu.assets.art().is_null() {
-        s.frame = draw::frame(menu.assets.art(), module as u16);
-        draw::stamp(s.frame, s.origin);
+        s.frame = menu.assets.art().at(module as u16);
+        status.stamp_frame(s.frame, s.origin);
         let buffer = format!(
             "{}\0",
             cx.world.data.game.module_cost[module as usize] as u32
                 * module_guard::MODULE_COST_SCALE
         );
-        draw::font(cx.kernel.tiny_font);
-        draw::foreground(rgb15(0, 0x1f, 0));
+        status.replace_font(cx.kernel.tiny_font_lease());
+        status.set_foreground(rgb15(0, 0x1f, 0));
         super::session::text(
+            &status,
             &buffer,
             Point {
                 x: s.origin.x + ids::RADAR_WIDTH as i16 - 2,
@@ -100,18 +100,25 @@ fn draw_module_strings(cx: &mut Cx<'_>, menu: &mut OutfitSession, module: u8) {
             TextAlign::Right,
         );
     }
-    draw::unbatch();
-    draw::select(old);
+    drop(batch);
 }
 
+/// The flagship pieces' view: the space context.
+fn space_graphics(cx: &Cx<'_>) -> crate::starbase::graphics::Graphics {
+    let space = ContextLease::require(cx.kernel.space_context);
+    crate::starbase::graphics::Graphics::new(cx.kernel, cx.screen_dimensions(), &space)
+}
+
+/// Draw the landers through the space context.
 fn display_landers(cx: &mut Cx<'_>, menu: &mut OutfitSession) {
+    let space = ContextLease::require(cx.kernel.space_context);
     let mut s = Stamp {
         origin: Point { x: 0, y: 0 },
         frame: menu.assets.modules(),
     };
     if get_game_state(cx.world, StoryKey::CHMMR_BOMB_STATE) == 3 {
-        s.frame = draw::relative_frame(s.frame, -1);
-        draw::stamp(s.frame, s.origin);
+        s.frame = s.frame.relative(-1);
+        space.stamp_frame(s.frame, s.origin);
     } else {
         s.origin = Point {
             x: LANDER_X,
@@ -119,13 +126,14 @@ fn display_landers(cx: &mut Cx<'_>, menu: &mut OutfitSession) {
         };
         let mut i = 0;
         while i < cx.world.data.flagship.num_landers as u16 {
-            draw::stamp(s.frame, s.origin);
+            space.stamp_frame(s.frame, s.origin);
             s.origin.x += LANDER_WIDTH;
             i += 1;
         }
-        draw::foreground(BLACK);
+        space.set_foreground(BLACK);
+        let lander = ContextFrame::retain(s.frame);
         while i < ids::MAX_LANDERS as u16 {
-            draw::filled_stamp(s.frame, s.origin);
+            space.draw_filled_stamp(&lander, s.origin, BLACK);
             s.origin.x += LANDER_WIDTH;
             i += 1;
         }
@@ -205,7 +213,8 @@ fn init_flash(cx: &mut Cx<'_>, menu: &mut OutfitSession, piece: u8) {
     if state < EMPTY_SLOT {
         set_menu_flash(cx.kernel, cx.screen_dimensions(), true);
     } else {
-        highlight_rect(cx.kernel, menu.flash_rect);
+        let space = ContextLease::require(cx.kernel.space_context);
+        highlight_rect(cx.kernel, &space, menu.flash_rect);
     }
 }
 
@@ -252,9 +261,8 @@ fn finish_module_transaction(
         display_landers(cx, menu);
     } else {
         draw_piece(
-            cx.kernel,
+            &space_graphics(cx),
             &cx.world.data.flagship,
-            cx.screen_dimensions(),
             menu.assets.modules(),
             new_piece as u16,
             menu.delta_item as u16,
@@ -291,7 +299,6 @@ fn do_install_module(cx: &mut Cx<'_>, menu: &mut OutfitSession, input: &InputSes
     if !menu.initialized {
         menu.initialized = true;
         menu.page = OutfitPage::Install;
-        draw::select(cx.kernel.space_context);
         clear_sis_rect(cx.kernel, cx.world, size, sis::CLEAR_RADAR);
         clear_flash(cx.kernel);
         init_flash(cx, menu, old_piece);
@@ -301,7 +308,6 @@ fn do_install_module(cx: &mut Cx<'_>, menu: &mut OutfitSession, input: &InputSes
             crate::ui::settings::play_menu_failure(cx.kernel, cx.world);
             return 1;
         }
-        draw::select(cx.kernel.space_context);
         clear_flash(cx.kernel);
         if select {
             if new_piece >= EMPTY_SLOT && old_piece >= EMPTY_SLOT {
@@ -331,7 +337,6 @@ fn do_install_module(cx: &mut Cx<'_>, menu: &mut OutfitSession, input: &InputSes
             menu.state = new_piece;
             init_flash(cx, menu, new_piece);
         } else {
-            draw::select(cx.kernel.status_context);
             menu.state = OUTFIT_MODULES;
             draw_campaign_menu(cx, PM_FUEL, menu.state as i16);
             set_menu_flash(cx.kernel, size, false);
@@ -401,7 +406,6 @@ fn do_install_module(cx: &mut Cx<'_>, menu: &mut OutfitSession, input: &InputSes
             }
         } else if item != menu.delta_item || state != menu.state {
             let piece = slot_piece(cx.world, state, item);
-            draw::select(cx.kernel.space_context);
             if state == menu.state {
                 let width = if state == ModuleType::PlanetLander as u8 || state == EMPTY_SLOT + 3 {
                     LANDER_WIDTH
@@ -411,7 +415,8 @@ fn do_install_module(cx: &mut Cx<'_>, menu: &mut OutfitSession, input: &InputSes
                 menu.flash_rect.corner.x += width * (item - menu.delta_item);
                 menu.delta_item = item;
                 draw_module_strings(cx, menu, piece);
-                highlight_rect(cx.kernel, menu.flash_rect);
+                let space = ContextLease::require(cx.kernel.space_context);
+                highlight_rect(cx.kernel, &space, menu.flash_rect);
             } else {
                 menu.state = state;
                 init_flash(cx, menu, piece);
@@ -461,13 +466,8 @@ fn change_fuel_quantity(cx: &mut Cx<'_>, input: &InputSession) {
             &cx.world.data.flagship,
         );
     }
-    let context = cx.kernel.status_context;
-    {
-        let old = draw::select(context);
-        let r = sis::gauges::gauge_rect(false);
-        highlight_rect(cx.kernel, r);
-        draw::select(old);
-    };
+    let status = ContextLease::require(cx.kernel.status_context);
+    highlight_rect(cx.kernel, &status, sis::gauges::gauge_rect(false));
 }
 
 fn on_naming_done(kernel: &uqm_engine::Kernel, world: &uqm_engine::World, width: i32) {
@@ -504,8 +504,10 @@ fn initialize_outfit(cx: &mut Cx<'_>, menu: &mut OutfitSession, input: &InputSes
             .frame(0)
             .unwrap_or_else(|| panic!("outfit background has no frame")),
     };
-    draw::transition_source();
-    draw::batch();
+    // Entered from the starbase menu, which draws through the screen context.
+    let screen = ContextLease::require(cx.kernel.screen_context);
+    screen.transition_source(None);
+    let batch = screen.batch();
 
     crate::ui::border::draw_sis_frame(cx.kernel, cx.world, size);
     let message = cx
@@ -514,8 +516,8 @@ fn initialize_outfit(cx: &mut Cx<'_>, menu: &mut OutfitSession, input: &InputSes
     let title = cx.kernel.game_text(ids::STARBASE_STRING_BASE as usize);
     draw_campaign_message(cx.kernel, cx.world, size.0, Some(message));
     draw_title(cx.kernel, size.0, title);
-    draw::select(cx.kernel.space_context);
-    draw::stamp(s.frame, s.origin);
+    let space = ContextLease::require(cx.kernel.space_context);
+    space.stamp_frame(s.frame, s.origin);
     drop(background);
     draw_installed_modules(cx, menu.assets.modules());
     sis::capacity::draw_fuel_bars(
@@ -525,16 +527,13 @@ fn initialize_outfit(cx: &mut Cx<'_>, menu: &mut OutfitSession, input: &InputSes
     display_landers(cx, menu);
     if cx.world.story_state(StoryKey::CHMMR_BOMB_STATE) < 3 {
         let shields = cx.world.story_state(StoryKey::LANDER_SHIELDS);
-        s.frame = draw::frame(
-            menu.assets.modules(),
-            draw::frame_count(menu.assets.modules()) - 5,
-        );
+        s.frame = menu.assets.modules().at(menu.assets.modules().count() - 5);
         for (index, disaster) in LANDER_DISASTERS.into_iter().enumerate() {
             if index != 0 {
-                s.frame = draw::relative_frame(s.frame, 1);
+                s.frame = s.frame.relative(1);
             }
             if shields & u32::from(disaster.shield_bit()) != 0 {
-                draw::stamp(s.frame, s.origin);
+                space.stamp_frame(s.frame, s.origin);
             }
         }
     }
@@ -546,9 +545,9 @@ fn initialize_outfit(cx: &mut Cx<'_>, menu: &mut OutfitSession, input: &InputSes
         draw_flagship_stats(cx.kernel, cx.world, size);
     }
     {
-        draw::transition(input);
+        screen.transition(input, None);
         crate::ui::settings::play_loaded_music(cx.world, menu.assets.music.as_ref(), 1, 1);
-        draw::unbatch();
+        drop(batch);
         set_menu_flash(cx.kernel, size, false);
     };
     cx.world.data.flagship.fuel_on_board = cx
@@ -559,7 +558,6 @@ fn initialize_outfit(cx: &mut Cx<'_>, menu: &mut OutfitSession, input: &InputSes
         .wrapping_add(equipment::FUEL_TANK_SCALE >> 1)
         / equipment::FUEL_TANK_SCALE;
     cx.world.data.flagship.fuel_on_board *= equipment::FUEL_TANK_SCALE;
-    draw::select(cx.kernel.status_context);
 }
 
 fn do_outfit(
@@ -588,13 +586,8 @@ fn do_outfit(
         match menu.state {
             OUTFIT_FUEL => {
                 menu.state = OUTFIT_DOFUEL;
-                let context = cx.kernel.status_context;
-                {
-                    draw::select(context);
-
-                    let r = sis::gauges::gauge_rect(false);
-                    highlight_rect(cx.kernel, r);
-                };
+                let status = ContextLease::require(cx.kernel.status_context);
+                highlight_rect(cx.kernel, &status, sis::gauges::gauge_rect(false));
             }
             OUTFIT_DOFUEL => {
                 menu.state = OUTFIT_FUEL;
@@ -695,9 +688,8 @@ fn draw_installed_modules(cx: &Cx<'_>, module_frame: FrameId) {
         for (slot, &piece) in pieces.iter().enumerate() {
             if piece < EMPTY_SLOT {
                 draw_piece(
-                    cx.kernel,
+                    &space_graphics(cx),
                     &cx.world.data.flagship,
-                    cx.screen_dimensions(),
                     module_frame,
                     piece as u16,
                     slot as u16,

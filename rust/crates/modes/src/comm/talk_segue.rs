@@ -1173,19 +1173,17 @@ fn do_update_animations(comm: &mut Comm, input: &InputSession, seeking: bool, rn
     comm.apply_phrase_events();
     let do_clear = c_bridge::clear_subtitles_pending(comm);
     let context = comm.animation_context();
-    context.with_selected(|| {
-        context.with_batch(|| {
-            let change = c_bridge::process_comm_animations(
-                comm,
-                do_clear,
-                i32::from(seeking),
-                input.now().0,
-                rng,
-            );
-            if change != 0 || do_clear != 0 {
-                c_bridge::comm_redraw_subtitles(comm, input.preferences().subtitles != 0);
-            }
-        })
+    context.with_batch(|| {
+        let change = c_bridge::process_comm_animations(
+            comm,
+            do_clear,
+            i32::from(seeking),
+            input.now().0,
+            rng,
+        );
+        if change != 0 || do_clear != 0 {
+            c_bridge::comm_redraw_subtitles(comm, input.preferences().subtitles != 0);
+        }
     });
     c_bridge::reset_clear_subtitles(comm);
 }

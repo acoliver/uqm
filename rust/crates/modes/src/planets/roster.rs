@@ -143,8 +143,8 @@ pub(crate) mod live {
     }
 
     fn flash_crew(kernel: &uqm_engine::Kernel) {
-        uqm_engine::graphics::context::ContextLease::require(kernel.status_context).select();
-        crate::ui::sis::highlight_rect(kernel, crate::ui::sis::status_message_rect());
+        let status = uqm_engine::graphics::context::ContextLease::require(kernel.status_context);
+        crate::ui::sis::highlight_rect(kernel, &status, crate::ui::sis::status_message_rect());
     }
 
     fn delta_crew(cx: &mut Cx<'_>, menu: &mut Menu, delta: i16) -> bool {
@@ -215,7 +215,6 @@ pub(crate) mod live {
                 crate::ui::sis::clear_flash(cx.kernel);
                 input.controls().set_menu_sounds(15, 16);
             } else {
-                menu.context.select();
                 menu.context.set_foreground(crate::ui::rgb15(31, 31, 31));
                 draw(menu, true);
                 flash_crew(cx.kernel);
@@ -265,7 +264,7 @@ pub(crate) mod live {
         let mut menu = {
             let mut positions = SHIP_POS[..count].to_vec();
             positions.sort_by_key(|point| (point.0, point.1));
-            let menu = Menu {
+            Menu {
                 selected: 0,
                 positions,
                 point: (0, 0),
@@ -274,14 +273,11 @@ pub(crate) mod live {
                     cx.kernel.status_context,
                 ),
                 modifying: false,
-            };
-            menu.context.select();
-            menu
+            }
         };
         select(cx, &mut menu, 0);
         input.controls().set_menu_sounds(15, 16);
         cx.run_input(io, true, |cx, _| modify(cx, input, &mut menu) != 0);
-        menu.context.select();
         draw(&menu, false);
         crate::ui::sis::draw_status_message(cx.kernel, cx.world, None);
         1

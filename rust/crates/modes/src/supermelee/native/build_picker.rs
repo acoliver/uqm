@@ -127,7 +127,7 @@ pub(crate) mod live {
         let drawable = LoadedDrawable::create(2, rect.extent.width, rect.extent.height, 1)
             .unwrap_or_else(|| panic!("popup drawable allocation"));
         let frame = drawable.lease();
-        context.draw_batch(|| {
+        context.with_batch(|| {
             context.set_frame(frame.context_frame(0));
             source.replace_hotspot(uqm_engine::graphics::geometry::Point { x: 0, y: 0 });
             context.draw_stamp(

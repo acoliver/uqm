@@ -70,8 +70,7 @@ pub fn seed_universe(
     let stars = Frame::retain(cx.kernel.stars_in_space);
     let blip = cx.absolute_frame(stars.view(), 90);
     let context = resources::radar_context(cx.kernel);
-    context.select();
-    context.draw_batch(|| {
+    context.with_batch(|| {
         let ox = (universe.x as i32 * 56 / 756 - 28) as i16;
         let oy = ((9999 - universe.y as i32) * 53 / 600 - 26) as i16;
         let side = get(cx.world, StoryKey::ARILOU_SPACE_SIDE);
@@ -204,7 +203,6 @@ pub fn seed_universe(
         rect.corner = Point { x: 55, y: 0 };
         context.draw_point(color(8, 8, 8), rect.corner);
     });
-    resources::status_context(cx.kernel).select();
     if cx.random() as u16 & 7 == 0 {
         ambient(cx);
     }

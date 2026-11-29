@@ -92,7 +92,6 @@ fn picker_frame(
                 key(input, KEY_MENU_UP),
                 key(input, KEY_MENU_DOWN),
             ) {
-                display.context.select();
                 display.redraw(cx.kernel, cx.world, cx.screen_dimensions(), state);
             }
             cx.kernel
@@ -123,52 +122,50 @@ pub(super) fn pick_game(
     };
     let summaries = cx.kernel.save_slots().describe();
     let mut state = PickerState::new(summaries, saving != 0, cx.kernel.last_save_slot);
-    display.context.with_selected(|| {
-        display.context.with_text_state(|| {
-            let saved = crate::ui::util::SavedContext::capture(&display.context, None);
-            let rect = display.context.clip_rect();
-            runtime.sleep_until(cx, time_out);
-            pause_music();
-            stop_sound();
-            fade_music(160, 0);
-            display.context.transition_source(None);
+    display.context.with_text_state(|| {
+        let saved = crate::ui::util::SavedContext::capture(&display.context, None);
+        let rect = display.context.clip_rect();
+        runtime.sleep_until(cx, time_out);
+        pause_music();
+        stop_sound();
+        fade_music(160, 0);
+        display.context.transition_source(None);
+        display.context.with_batch(|| {
+            display.context.set_background(BLACK_COLOR);
+            display.context.clear();
+            display.redraw(cx.kernel, cx.world, cx.screen_dimensions(), &state);
+            display.header(state.saving);
+            if from_main_menu == 0 {
+                display.context.transition(
+                    cx.kernel.input_runtime().input(),
+                    Some(display.context.clip_rect()),
+                );
+            }
+        });
+        if from_main_menu != 0 {
+            display.context.fade_screen(253, (ONE_SECOND / 2) as i16);
+        }
+        input.set_menu_sounds(
+            MENU_SOUND_ARROWS | MENU_SOUND_PAGEUP | MENU_SOUND_PAGEDOWN,
+            0,
+        );
+        log::info!("RUST_PICKER: list_drawn slots=50");
+        run_picker(cx, io, solar, input, &display, &mut state);
+        input.set_menu_sounds(MENU_SOUND_ARROWS, MENU_SOUND_SELECT);
+        if state.success && !state.saving {
+            cx.world.set_activity(cx.world.activity() | CHECK_LOAD);
+        }
+        let restore = cx.world.activity() & CHECK_ABORT == 0
+            && (state.saving || (!state.success && from_main_menu == 0));
+        if restore {
+            display.context.transition_source(Some(rect));
             display.context.with_batch(|| {
-                display.context.set_background(BLACK_COLOR);
-                display.context.clear();
-                display.redraw(cx.kernel, cx.world, cx.screen_dimensions(), &state);
-                display.header(state.saving);
-                if from_main_menu == 0 {
-                    display.context.transition(
-                        cx.kernel.input_runtime().input(),
-                        Some(display.context.clip_rect()),
-                    );
-                }
+                saved.restore();
+                display
+                    .context
+                    .transition(cx.kernel.input_runtime().input(), Some(rect));
             });
-            if from_main_menu != 0 {
-                display.context.fade_screen(253, (ONE_SECOND / 2) as i16);
-            }
-            input.set_menu_sounds(
-                MENU_SOUND_ARROWS | MENU_SOUND_PAGEUP | MENU_SOUND_PAGEDOWN,
-                0,
-            );
-            log::info!("RUST_PICKER: list_drawn slots=50");
-            run_picker(cx, io, solar, input, &display, &mut state);
-            input.set_menu_sounds(MENU_SOUND_ARROWS, MENU_SOUND_SELECT);
-            if state.success && !state.saving {
-                cx.world.set_activity(cx.world.activity() | CHECK_LOAD);
-            }
-            let restore = cx.world.activity() & CHECK_ABORT == 0
-                && (state.saving || (!state.success && from_main_menu == 0));
-            if restore {
-                display.context.transition_source(Some(rect));
-                display.context.with_batch(|| {
-                    saved.restore();
-                    display
-                        .context
-                        .transition(cx.kernel.input_runtime().input(), Some(rect));
-                });
-            }
-        })
+        }
     });
     drop(restore);
     u32::from(state.success)

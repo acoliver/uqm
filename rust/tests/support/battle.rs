@@ -96,13 +96,9 @@ pub fn pred(id: ElementId) -> Option<ElementId> {
     crate::battle_context::with(|cx| cx.elements().pred(id))
 }
 
-pub struct Battle {
-    graphics: u8,
-}
+pub struct Battle;
 impl Battle {
     pub fn new(capacity: u16) -> Self {
-        let graphics = uqm_engine::test_support::native_probe::graphics_status();
-        uqm_engine::test_support::native_probe::set_graphics_status(graphics & !4);
         crate::battle_context::with(|cx| {
             cx.kernel_mut()
                 .reset_element_capacity(usize::from(capacity));
@@ -116,7 +112,7 @@ impl Battle {
             let scaled = cx.kernel_mut().configuration.preferences().melee_scale == 0;
             init_display_list(cx, scaled);
         });
-        Self { graphics }
+        Self
     }
 }
 impl Drop for Battle {
@@ -127,7 +123,6 @@ impl Drop for Battle {
                 cx.kernel_mut().reset_ship_capacity(side, 0);
             }
         });
-        uqm_engine::test_support::native_probe::set_graphics_status(self.graphics);
     }
 }
 

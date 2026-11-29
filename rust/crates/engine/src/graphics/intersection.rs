@@ -247,13 +247,11 @@ pub fn drawables_intersect(
             shape(control0.intersect_stamp.frame),
             shape(control1.intersect_stamp.frame),
         );
-        let active = g.context_active();
         sweep(
             control0,
             control1,
             shapes,
             max_time,
-            active,
             &mut |a, ao, b, bo, area| {
                 super::image::intersect(
                     &g.images,
@@ -273,10 +271,9 @@ fn sweep(
     control1: &mut IntersectControl,
     shapes: (Option<Shape>, Option<Shape>),
     mut max_time: u16,
-    context_active: bool,
     images_intersect: &mut ImageIntersect<'_>,
 ) -> u16 {
-    if !context_active || max_time == 0 {
+    if max_time == 0 {
         return 0;
     }
     if max_time > MAX_TIME_VALUE {
@@ -514,7 +511,6 @@ mod tests {
             &mut b.control,
             shapes,
             max,
-            true,
             &mut |_, _, _, _, _| true,
         )
     }
@@ -617,21 +613,18 @@ mod tests {
     }
 
     #[test]
-    fn inactive_context_and_zero_limit_do_not_touch_controls() {
-        for (active, max) in [(false, 257), (true, 0)] {
-            let shape = Some(frame(1, 1));
-            assert_eq!(
-                sweep(
-                    &mut IntersectControl::default(),
-                    &mut IntersectControl::default(),
-                    (shape.clone(), shape),
-                    max,
-                    active,
-                    &mut |_, _, _, _, _| panic!("early exit must not test pixels"),
-                ),
-                0
-            );
-        }
+    fn zero_limit_does_not_touch_controls() {
+        let shape = Some(frame(1, 1));
+        assert_eq!(
+            sweep(
+                &mut IntersectControl::default(),
+                &mut IntersectControl::default(),
+                (shape.clone(), shape),
+                0,
+                &mut |_, _, _, _, _| panic!("early exit must not test pixels"),
+            ),
+            0
+        );
         let fa = frame(1, 1);
         let fb = frame(1, 1);
         let mut a = control(&fa, point(0, 0), point(4, 0));
@@ -682,7 +675,6 @@ mod tests {
                 &mut b.control,
                 (Some(fa.clone()), Some(fb.clone())),
                 257,
-                true,
                 &mut |_, _, _, _, _| {
                     checks += 1;
                     false
@@ -708,7 +700,6 @@ mod tests {
                     &mut b.control,
                     (Some(fa.clone()), Some(fb.clone())),
                     257,
-                    true,
                     &mut |_, _, _, _, _| panic!("disjoint swept boxes")
                 ),
                 0

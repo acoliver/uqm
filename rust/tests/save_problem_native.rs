@@ -5,8 +5,7 @@ use uqm_engine::battle::Cx;
 use uqm_engine::graphics::context::{ContextLease, LoadedContext};
 use uqm_engine::graphics::drawable::{FrameId, LoadedDrawable};
 use uqm_engine::graphics::{
-    geometry::Color, geometry::Extent, geometry::Point, geometry::Rect,
-    menu::clear as ClearDrawable, menu::select as SetContext, present::GraphicsOptions,
+    geometry::Color, geometry::Extent, geometry::Point, geometry::Rect, present::GraphicsOptions,
 };
 use uqm_engine::input::Frame;
 use uqm_engine::input::InputRuntime;
@@ -137,15 +136,16 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
         let previous = Some(LoadedContext::create(c"previous context").into_id());
         let drawable = LoadedDrawable::create(8, 320, 240, 1).unwrap();
         let frame = drawable.first_frame();
-        SetContext(context);
-        uqm_engine::graphics::menu::set_frame(frame);
-        uqm_engine::graphics::menu::background(Color {
+        let fixture = ContextLease::require(context);
+        fixture.set_frame(drawable.lease().context_frame(0));
+        fixture.set_background(Color {
             r: 9,
             g: 17,
             b: 25,
             a: 255,
         });
-        ClearDrawable();
+        fixture.clear();
+        drop(fixture);
         uqm_engine::graphics::state::flush();
         let content = uqm_engine::test_support::native_session::ContentMount::new(directory.path());
         let font_owner =
@@ -321,7 +321,7 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                             },
                         },
                     );
-                    uqm_engine::graphics::menu::select_font(None);
+                    context_lease.replace_font(None);
                     uqm_modes::ui::shipstat::draw_ship_name_text(
                         &context_lease,
                         &font_lease,
@@ -600,10 +600,7 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                         let record = cx.kernel.fixture_ship_mut(id);
                         record.descriptor = Some(descriptor);
                         record.state.player = 0;
-                        SetContext(previous);
                         uqm_modes::ui::shipstat::draw_battle_status(cx, id, None);
-                        let selected = native_probe::selected_context();
-                        assert_eq!(selected, previous);
                         let info = &cx.desc(id).stats.ship_info;
                         assert_eq!((info.crew_level, info.energy_level), (2, 3));
                         assert_eq!(
@@ -619,21 +616,21 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                         active_context.set_frame(active_canvas.lease().context_frame(0));
                         let gauge_pixel = Point { x: 8, y: 52 };
                         let status_before = GetFramePixel(frame, gauge_pixel);
+                        cx.kernel.status_context = previous;
                         cx.draw_statistics(id, 1, -1);
+                        cx.kernel.status_context = context;
                         uqm_engine::graphics::state::flush();
                         let active_pixel = GetFramePixel(active_frame, gauge_pixel);
                         assert_eq!(
                             (active_pixel.r, active_pixel.g, active_pixel.b),
                             (0, 165, 0),
-                            "statistics must draw to the caller's selected context"
+                            "statistics draw through the status context"
                         );
                         let status_after = GetFramePixel(frame, gauge_pixel);
                         assert_eq!(
                             (status_after.r, status_after.g, status_after.b),
                             (status_before.r, status_before.g, status_before.b)
                         );
-                        let selected = native_probe::selected_context();
-                        assert_eq!(selected, previous);
                         let info = &cx.desc(id).stats.ship_info;
                         assert_eq!((info.crew_level, info.energy_level), (3, 2));
                         assert_eq!(
@@ -698,8 +695,7 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                     });
                     let original_clip = context_lease.clip_rect();
                     let original_origin = frame.hot_spot();
-                    uqm_engine::graphics::menu::select_font(None);
-                    SetContext(previous);
+                    context_lease.replace_font(None);
                     uqm_modes::ui::shipstat::StatusGraphics {
                         context: context_lease.clone(),
                         frames: frames.clone(),
@@ -719,8 +715,6 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                             caption: Some((c"A", 1)),
                         }),
                     );
-                    let selected = native_probe::selected_context();
-                    assert_eq!(selected, previous);
                     assert!(native_probe::context_font(context_id).is_none());
                     assert_eq!((ship.crew_level, ship.energy_level), (2, 2));
                     assert_eq!(
@@ -831,7 +825,6 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
             let foreground = native_probe::context_foreground(context_id);
             assert_eq!((foreground.r, foreground.g, foreground.b), (0, 165, 0));
             for saving in [true, false] {
-                SetContext(previous);
                 let saved = uqm_modes::ui::save_problem::render_save_confirmation(
                     &context_lease,
                     &font_lease,
@@ -839,7 +832,6 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                     saving,
                 );
                 assert_eq!(saved.is_some(), saving);
-                assert_eq!(SetContext(previous), previous);
                 uqm_engine::graphics::state::flush();
                 // Recorded from the original ConfirmSaveLoad with the same one-glyph font.
                 let rows = [
@@ -879,7 +871,6 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                 }
                 if let Some(saved) = saved {
                     saved.restore();
-                    assert_eq!(SetContext(previous), previous);
                     uqm_engine::graphics::state::flush();
                     for y in 119..129 {
                         for x in 156..165 {
@@ -906,7 +897,6 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                 }
             }
             for text in [c"A", c""] {
-                SetContext(previous);
                 game.with_context(|cx| {
                     let mut observer = cx.kernel_mut().input_runtime().observer();
                     let mut io = Io {
@@ -920,11 +910,6 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                         text,
                     );
                 });
-                assert_eq!(
-                    SetContext(previous),
-                    previous,
-                    "previous context must be restored"
-                );
                 assert_eq!(native_probe::context_font(context_id), font);
                 let foreground = native_probe::context_foreground(context_id);
                 assert_eq!((foreground.r, foreground.g, foreground.b), (165, 165, 165));
@@ -945,7 +930,6 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
         assert_eq!(polls.get(), 4);
         game.kernel.star_con_font = None;
         game.kernel.space_context = None;
-        SetContext(None);
         drop(drawable);
         drop(context_lease);
         drop(font_lease);

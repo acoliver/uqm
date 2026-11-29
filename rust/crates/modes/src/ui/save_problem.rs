@@ -31,7 +31,7 @@ pub fn render_save_problem(
     font: &FontLease,
     text: &std::ffi::CStr,
 ) {
-    context.with_selected(|| {
+    {
         context.set_font(font);
         let mut rect = if text.is_empty() {
             Rect {
@@ -61,7 +61,7 @@ pub fn render_save_problem(
         rect.extent.height += 8;
         let saved = LoadedDrawable::capture(context, Some(rect))
             .unwrap_or_else(|| panic!("save error background capture failed"));
-        context.draw_batch(|| {
+        context.with_batch(|| {
             box_rectangles(
                 rect,
                 2,
@@ -84,7 +84,7 @@ pub fn render_save_problem(
         context.flush();
         wait_for_any_button(cx, io, 1, u32::MAX, 0);
         context.draw_stamp(&saved.lease().context_frame(0), rect.corner);
-    });
+    };
 }
 
 pub struct SaveBackground {
@@ -95,10 +95,10 @@ pub struct SaveBackground {
 
 impl SaveBackground {
     pub fn restore(self) {
-        self.context.with_selected(|| {
+        {
             self.context
                 .draw_stamp(&self.drawable.lease().context_frame(0), self.origin);
-        });
+        };
     }
 }
 
@@ -126,7 +126,7 @@ pub fn render_save_confirmation(
     text: &std::ffi::CStr,
     saving: bool,
 ) -> Option<SaveBackground> {
-    context.with_selected(|| {
+    {
         context.set_font(font);
         let clip = context.clip_rect();
         let baseline = Point {
@@ -163,5 +163,5 @@ pub fn render_save_confirmation(
             color(20),
         );
         saved
-    })
+    }
 }

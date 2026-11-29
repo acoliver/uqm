@@ -134,7 +134,7 @@ fn show_slides(
         io.observer.checkpoint(&CheckpointView::PresentationStarted);
     }
     let context = ContextLease::require(cx.kernel.screen_context);
-    context.with_selected(|| {
+    {
         let restore = DisplayRestore {
             font: context.font_lease(),
             clip: context.clip_rect(),
@@ -162,7 +162,7 @@ fn show_slides(
         state.fonts = std::array::from_fn(|_| None);
         drop(restore);
         true
-    })
+    }
 }
 
 pub fn show_presentation(cx: &mut Cx<'_>, io: &mut Io<'_>, presentation: &CStr) -> bool {
@@ -224,7 +224,6 @@ fn fade_clear_screen(cx: &mut Cx<'_>) {
     let context = ContextLease::require(cx.kernel.screen_context);
     let deadline = context.fade_screen(252, (ONE_SECOND / 2) as i16);
     cx.kernel.input_runtime().sleep_until(cx, deadline);
-    context.select();
     context.set_background(BLACK_COLOR);
     context.clear();
     context.fade_screen(253, 0);

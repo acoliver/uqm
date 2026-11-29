@@ -168,7 +168,7 @@ fn real_sis_and_menu_services_draw_with_retained_resources() {
             "shipyard selection sampled RNG"
         );
     }
-    highlight_rect(&game.kernel, rect);
+    highlight_rect(&game.kernel, &context, rect);
     assert!(game.kernel.sis_highlight.context.borrow().is_some());
     set_menu_flash(&game.kernel, (320, 240), false);
     assert!(game.kernel.sis_highlight.context.borrow().is_none());

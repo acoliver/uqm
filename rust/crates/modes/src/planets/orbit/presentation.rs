@@ -18,7 +18,7 @@ impl OrbitPresentation {
         background: Option<ContextFrame>,
     ) -> Self {
         let space = ContextLease::require(kernel.space_context);
-        let planet = space.with_selected(|| {
+        let planet = {
             let mut clip = space.clip_rect();
             let planet = LoadedContext::create(c"PlanetContext");
             let context = planet.lease();
@@ -26,7 +26,7 @@ impl OrbitPresentation {
             clip.extent.height -= 75 + 5;
             context.set_clip(clip);
             planet
-        });
+        };
         let sphere = Rc::new(RefCell::new(crate::planets::sphere::SphereState::default()));
         Self {
             planet,

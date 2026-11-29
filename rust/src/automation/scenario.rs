@@ -348,8 +348,7 @@ impl SceneEntryOps for LinkedSceneEntry<'_> {
     }
 
     fn clear_screen(&mut self) {
-        uqm_engine::graphics::menu::select(self.screen_context);
-        uqm_engine::graphics::menu::clear();
+        uqm_engine::graphics::context::ContextLease::require(self.screen_context).clear();
     }
 
     fn fade_screen_to_color(&mut self) {

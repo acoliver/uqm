@@ -2,7 +2,9 @@ use super::shipyard_layout::{
     HANGAR_DY, HANGAR_SHIPS_ROW, HANGAR_X_COORDS, HANGAR_Y, SHIP_WIN_WIDTH,
 };
 use uqm_engine::battle::link_queue::{LinkId, LinkQueue};
-use uqm_engine::graphics::{drawable::FrameId, geometry::Point, intersection::Stamp};
+use uqm_engine::graphics::{
+    context::ContextLease, drawable::FrameId, geometry::Point, intersection::Stamp,
+};
 use uqm_engine::world::queues::Fragment;
 
 #[derive(Clone, Copy)]
@@ -47,8 +49,8 @@ pub(super) fn prepare_windows(
             x: SHIP_WIN_WIDTH >> 1,
             y: 0,
         };
-        info.left_door.frame = uqm_engine::graphics::menu::relative_frame(module_frame, 1);
-        info.right_door.frame = uqm_engine::graphics::menu::relative_frame(info.left_door.frame, 1);
+        info.left_door.frame = module_frame.relative(1);
+        info.right_door.frame = info.left_door.frame.relative(1);
         info.image.origin = Point {
             x: (SHIP_WIN_WIDTH >> 1) + 1,
             y: SHIP_WIN_WIDTH >> 1,
@@ -86,9 +88,8 @@ pub(super) fn prepare_windows(
             info.ship = Some(id);
             info.left_door.origin = Point { x: -1, y: 0 };
             info.right_door.origin = Point { x: 1, y: 0 };
-            info.left_door.frame = uqm_engine::graphics::menu::relative_frame(module_frame, 1);
-            info.right_door.frame =
-                uqm_engine::graphics::menu::relative_frame(info.left_door.frame, 1);
+            info.left_door.frame = module_frame.relative(1);
+            info.right_door.frame = info.left_door.frame.relative(1);
             info.image.origin = Point {
                 x: (SHIP_WIN_WIDTH >> 1) + 1,
                 y: SHIP_WIN_WIDTH >> 1,
@@ -102,20 +103,20 @@ pub(super) fn prepare_windows(
     (windows, num_ships)
 }
 
-pub(super) fn draw_background(module_frame: FrameId) {
-    use uqm_engine::graphics::menu as draw;
-    let frame = draw::frame(module_frame, 0);
+/// Draw the hangar backdrop through `context`, the shipyard's space context.
+pub(super) fn draw_background(context: &ContextLease, module_frame: FrameId) {
+    let frame = module_frame.at(0);
     if super::shipyard_layout::USE_3DO_HANGAR {
-        draw::stamp(frame, Point { x: 0, y: 0 });
+        context.stamp_frame(frame, Point { x: 0, y: 0 });
     } else {
-        let old = draw::clip();
+        let old = context.clip_rect();
         let mut clip = old;
         clip.corner.x -= 1;
         clip.extent.width += 2;
         clip.extent.height += 1;
-        draw::set_clip(clip);
-        draw::stamp(frame, Point { x: 0, y: 0 });
-        draw::set_clip(old);
+        context.set_clip(clip);
+        context.stamp_frame(frame, Point { x: 0, y: 0 });
+        context.set_clip(old);
     }
 }
 
