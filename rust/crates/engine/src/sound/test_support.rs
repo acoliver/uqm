@@ -14,6 +14,29 @@ use std::time::{Duration, Instant};
 /// player or the decoder thread.
 pub(crate) static ENGINE_TEST_LOCK: Mutex<()> = Mutex::new(());
 
+/// The player's category scales for one test; the previous options return
+/// when it drops. Hold `ENGINE_TEST_LOCK` while it lives.
+pub(crate) struct ScaledOptions(super::volume_globals::SoundOptions);
+
+impl ScaledOptions {
+    pub(crate) fn set([music, sfx, speech]: [f32; 3]) -> Self {
+        let previous = super::volume_globals::sound_options();
+        super::volume_globals::update_sound_options(|options| {
+            options.music_scale = music;
+            options.sfx_scale = sfx;
+            options.speech_scale = speech;
+        });
+        Self(previous)
+    }
+}
+
+impl Drop for ScaledOptions {
+    fn drop(&mut self) {
+        let previous = self.0;
+        super::volume_globals::update_sound_options(|options| *options = previous);
+    }
+}
+
 /// How long a [`Probe`] is given to prove it is not waiting on a lock.
 const PROBE_GRACE: Duration = Duration::from_millis(150);
 

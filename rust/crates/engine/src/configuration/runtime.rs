@@ -2,7 +2,8 @@
 use crate::{
     graphics::{context::ContextLease, state},
     sound::{
-        heart_ffi::{set_music_volume, set_speech_volume},
+        control::apply_speech_scale,
+        music::{current_music_volume, set_music_volume},
         volume_globals::{sound_options, update_sound_options},
     },
 };
@@ -81,9 +82,10 @@ impl RuntimeSettings {
                 options.sfx_scale = sfx;
                 options.speech_scale = speech;
             });
-            let current_volume = sound_options().music_volume as u16;
-            set_music_volume(i32::from(current_volume));
-            set_speech_volume(speech);
+            // C `SetGlobalOptions`: reapply the live music volume and speech
+            // under the new scales; effects take theirs at the next channel volume.
+            set_music_volume(current_music_volume());
+            apply_speech_scale();
         }
     }
 }

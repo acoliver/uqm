@@ -434,14 +434,6 @@ pub fn wait_for_sound_end(channel: u16) {
     control::wait_for_sound_end(ch);
 }
 
-pub fn set_sfx_volume(volume: f32) {
-    control::set_sfx_volume((volume * MAX_VOLUME as f32) as i32);
-}
-
-pub fn set_speech_volume(volume: f32) {
-    control::set_speech_volume((volume * MAX_VOLUME as f32) as i32);
-}
-
 // =============================================================================
 // Content loading
 // =============================================================================

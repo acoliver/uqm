@@ -23,10 +23,8 @@ pub(crate) struct MusicState {
     cur_music_ref: Option<MusicRef>,
     /// Current speech reference being played.
     cur_speech_ref: Option<MusicRef>,
-    /// Music volume (0..MAX_VOLUME).
+    /// Requested music volume (0..MAX_VOLUME), moved by fades and ducking.
     music_volume: i32,
-    /// Music volume scale factor (0.0..1.0).
-    music_volume_scale: f32,
     requested: (MusicRequest, bool, u8),
 }
 
@@ -37,7 +35,6 @@ impl MusicState {
             cur_music_ref: None,
             cur_speech_ref: None,
             music_volume: MAX_VOLUME,
-            music_volume_scale: 1.0,
             requested: (MusicRequest::Absent, false, 0),
         }
     }
@@ -278,14 +275,12 @@ pub fn release_music_data(music_ref: MusicRef) -> AudioResult<()> {
 // Volume Control
 // =============================================================================
 
-/// Set the music volume (0..MAX_VOLUME).
+/// Set the requested music volume (0..MAX_VOLUME) and apply it under the
+/// player's music scale.
 pub fn set_music_volume(volume: i32) {
     let clamped = volume.clamp(0, MAX_VOLUME);
-    let gain = {
-        let mut state = session().music.lock_arc();
-        state.music_volume = clamped;
-        state.music_volume_scale * (clamped as f32 / MAX_VOLUME as f32)
-    };
+    session().music.lock_arc().music_volume = clamped;
+    let gain = super::volume_globals::music_gain(clamped);
 
     stream::with_source(MUSIC_SOURCE, |source| {
         let _ = mixer_source::mixer_source_f(source.handle, SourceProp::Gain, gain);
@@ -437,7 +432,6 @@ mod tests {
         assert!(state.cur_music_ref.is_none());
         assert!(state.cur_speech_ref.is_none());
         assert_eq!(state.music_volume, MAX_VOLUME);
-        assert!((state.music_volume_scale - 1.0).abs() < f32::EPSILON);
     }
 
     #[test]

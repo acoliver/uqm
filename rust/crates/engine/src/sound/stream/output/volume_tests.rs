@@ -1,7 +1,7 @@
 use super::tests::{cleanup, setup};
 use super::MixerPump;
 use crate::sound::mixer::{self, buffer, source};
-use crate::sound::test_support::ENGINE_TEST_LOCK;
+use crate::sound::test_support::{ScaledOptions, ENGINE_TEST_LOCK};
 use crate::sound::types::*;
 use crate::sound::{control, music, sfx, stream};
 
@@ -94,39 +94,46 @@ fn music_volume_and_dialogue_fades_change_live_native_and_replay_pcm() {
         stream::process_music_fade();
         assert_eq!(music::current_music_volume(), MAX_VOLUME, "native={native}");
         voice.assert_gain(1.0).unwrap();
+
+        let _scales = ScaledOptions::set([0.5, 1.0, 1.0]);
+        assert!(music::fade_music(1, 128));
+        crate::sound::session::state().stream.fade.lock().start_time =
+            stream::get_time_counter().wrapping_sub(1);
+        stream::process_music_fade();
+        voice.assert_gain(128.0 / MAX_VOLUME as f32 * 0.5).unwrap();
+        music::set_music_volume(MAX_VOLUME);
+        voice.assert_gain(0.5).unwrap();
     }
     music::set_music_volume(previous);
 }
 
 #[test]
-fn sfx_and_speech_volume_change_live_native_and_replay_pcm() {
+fn sfx_and_speech_scales_change_live_native_and_replay_pcm() {
     let _guard = ENGINE_TEST_LOCK.lock();
+    let effects = sfx::Effects::new();
     for native in [false, true] {
         for channel in FIRST_SFX_SOURCE..=SPEECH_SOURCE {
             if channel == MUSIC_SOURCE {
                 continue;
             }
             let mut voice = Voice::new(channel, native).unwrap();
-            for volume in [MAX_VOLUME, 128, 0] {
+            for scale in [1.0, 0.5, 0.0] {
+                let _scales = ScaledOptions::set([1.0, scale, scale]);
                 if channel == SPEECH_SOURCE {
-                    control::set_speech_volume(volume);
+                    control::apply_speech_scale();
                 } else {
-                    control::set_sfx_volume(volume);
+                    effects.apply_scale();
                 }
-                voice
-                    .assert_gain(volume as f32 / MAX_VOLUME as f32)
-                    .unwrap();
+                voice.assert_gain(scale).unwrap();
             }
             if channel <= LAST_SFX_SOURCE {
-                let effects = sfx::Effects::new();
-                effects.set_volume(128);
+                let scale = 128.0 / MAX_VOLUME as f32;
+                let scaled = ScaledOptions::set([1.0, scale, 1.0]);
                 effects.set_channel_volume(channel, 128, 0);
-                voice
-                    .assert_gain((128.0 / MAX_VOLUME as f32).powi(2))
-                    .unwrap();
-                effects.set_volume(MAX_VOLUME);
+                voice.assert_gain(scale * scale).unwrap();
+                drop(scaled);
                 effects.set_channel_volume(channel, 128, 0);
-                voice.assert_gain(128.0 / MAX_VOLUME as f32).unwrap();
+                voice.assert_gain(scale).unwrap();
             }
         }
     }

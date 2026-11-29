@@ -4,7 +4,7 @@
 //! Audio control — initialization, volume management, source lifecycle,
 //! and global playback queries.
 //!
-//! Provides per-category volume control (SFX, speech), source stop/clean operations, and
+//! Applies the speech scale, provides source stop/clean operations, and
 //! `sound_playing`/`wait_for_sound_end` for synchronization.
 
 use std::time::Duration;
@@ -62,23 +62,11 @@ pub fn stop_sound() {
 // Volume Control
 // =============================================================================
 
-/// Set the SFX volume and apply gain to all SFX sources.
-pub fn set_sfx_volume(volume: i32) {
-    let scale = volume as f32 / MAX_VOLUME as f32;
-
-    for i in FIRST_SFX_SOURCE..=LAST_SFX_SOURCE {
-        stream::with_source(i, |source| {
-            let _ = mixer_source::mixer_source_f(source.handle, SourceProp::Gain, scale);
-        });
-    }
-}
-
-/// Set the speech volume and apply gain to the speech source.
-pub fn set_speech_volume(volume: i32) {
-    let scale = volume as f32 / MAX_VOLUME as f32;
-
+/// Give the speech source the player's speech scale.
+pub fn apply_speech_scale() {
+    let gain = super::volume_globals::speech_gain();
     stream::with_source(SPEECH_SOURCE, |source| {
-        let _ = mixer_source::mixer_source_f(source.handle, SourceProp::Gain, scale);
+        let _ = mixer_source::mixer_source_f(source.handle, SourceProp::Gain, gain);
     });
 }
 
@@ -149,7 +137,7 @@ pub fn wait_for_sound_end(channel: Option<usize>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sound::test_support::ENGINE_TEST_LOCK;
+    use crate::sound::test_support::{ScaledOptions, ENGINE_TEST_LOCK};
 
     // --- P16 TDD ---
 
@@ -174,10 +162,10 @@ mod tests {
         stop_sound(); // should not panic
     }
 
-    fn assert_category_volume(
+    fn assert_category_gain(
         channels: std::ops::RangeInclusive<usize>,
-        set_volume: fn(i32),
-        volume: i32,
+        apply: impl FnOnce(),
+        gain: f32,
     ) -> AudioResult<()> {
         let handles = mixer_source::mixer_gen_sources(NUM_SOUNDSOURCES as u32)?;
         let previous: Vec<_> = handles
@@ -190,15 +178,15 @@ mod tests {
                 .ok_or(AudioError::InvalidSource(channel))
             })
             .collect::<AudioResult<_>>()?;
-        set_volume(volume);
+        apply();
         for (channel, &handle) in handles.iter().enumerate() {
             let expected = if channels.contains(&channel) {
-                volume as f32 / MAX_VOLUME as f32
+                gain
             } else {
                 1.0
             };
-            let gain = mixer_source::mixer_get_source_f(handle, SourceProp::Gain)?;
-            assert!((gain - expected).abs() < f32::EPSILON, "channel={channel}");
+            let actual = mixer_source::mixer_get_source_f(handle, SourceProp::Gain)?;
+            assert!((actual - expected).abs() < 1e-6, "channel={channel}");
             stream::with_source(channel, |source| source.handle = previous[channel]);
         }
         mixer_source::mixer_delete_sources(&handles)?;
@@ -206,15 +194,22 @@ mod tests {
     }
 
     #[test]
-    fn test_set_sfx_volume_all_channels() -> AudioResult<()> {
+    fn effect_scale_reaches_every_effect_channel() -> AudioResult<()> {
         let _serial = ENGINE_TEST_LOCK.lock();
-        assert_category_volume(FIRST_SFX_SOURCE..=LAST_SFX_SOURCE, set_sfx_volume, 128)
+        let _scales = ScaledOptions::set([1.0, 0.5, 1.0]);
+        let effects = sfx::Effects::new();
+        assert_category_gain(
+            FIRST_SFX_SOURCE..=LAST_SFX_SOURCE,
+            || effects.apply_scale(),
+            0.5,
+        )
     }
 
     #[test]
-    fn test_set_speech_volume_speech_source() -> AudioResult<()> {
+    fn speech_scale_reaches_only_the_speech_source() -> AudioResult<()> {
         let _serial = ENGINE_TEST_LOCK.lock();
-        assert_category_volume(SPEECH_SOURCE..=SPEECH_SOURCE, set_speech_volume, 200)
+        let _scales = ScaledOptions::set([1.0, 1.0, 0.5]);
+        assert_category_gain(SPEECH_SOURCE..=SPEECH_SOURCE, apply_speech_scale, 0.5)
     }
 
     #[test]

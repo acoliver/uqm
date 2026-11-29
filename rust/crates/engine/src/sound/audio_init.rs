@@ -3,9 +3,7 @@
 
 use std::sync::Arc;
 
-use crate::sound::heart_ffi::{set_music_volume, set_sfx_volume, set_speech_volume};
 use crate::sound::mixer::{mixer_init, mixer_uninit, MixerFlags, MixerFormat, MixerQuality};
-use crate::sound::volume_globals::sound_options;
 
 const MIXER_FREQUENCY: u32 = 44100;
 
@@ -58,10 +56,10 @@ pub fn init_audio(
         return Err(super::types::AudioError::NotInitialized);
     }
     super::stream::init_stream_decoder(platform)?;
-    let options = sound_options();
-    set_sfx_volume(options.sfx_scale);
-    set_speech_volume(options.speech_scale);
-    set_music_volume(options.music_volume);
+    // C `initAudio`: the admitted scales reach every voice before anything plays.
+    owner.effects().apply_scale();
+    super::control::apply_speech_scale();
+    super::music::set_music_volume(super::types::NORMAL_VOLUME);
     Ok(owner)
 }
 
