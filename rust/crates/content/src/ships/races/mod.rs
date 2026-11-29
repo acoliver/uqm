@@ -33,38 +33,40 @@ pub mod zoqfot_native;
 #[path = "samatra_native.rs"]
 pub mod samatra;
 
-/// The authored behavior of each species definition.
+/// The authored behavior of each species definition, in species-ID order.
+static RACES: [&uqm_engine::battle::Race; 28] = [
+    &arilou_native::engine::ARILOU,
+    &chmmr_native::engine::CHMMR,
+    &human_native::engine::HUMAN,
+    &orz_native::engine::ORZ,
+    &pkunk_native::engine::PKUNK,
+    &shofixti_native::engine::SHOFIXTI,
+    &spathi_native::engine::SPATHI,
+    &supox_native::engine::SUPOX,
+    &thraddash_native::engine::THRADDASH,
+    &utwig_native::engine::UTWIG,
+    &vux_native::engine::VUX,
+    &yehat_native::engine::YEHAT,
+    &melnorme_native::engine::MELNORME,
+    &druuge_native::engine::DRUUGE,
+    &ilwrath_native::engine::ILWRATH,
+    &mycon_native::engine::MYCON,
+    &slylandro_native::engine::SLYLANDRO,
+    &umgah_native::engine::UMGAH,
+    &urquan_native::engine::URQUAN,
+    &zoqfot_native::engine::ZOQFOT,
+    &syreen_native::engine::SYREEN,
+    &blackurq_native::engine::BLACKURQ,
+    &androsynth_native::engine::ANDROSYNTH,
+    &chenjesu_native::engine::CHENJESU,
+    &mmrnmhrm_native::engine::MMRNMHRM,
+    &sis_native::engine::SIS,
+    &samatra::engine::SAMATRA,
+    &probe_native::engine::PROBE,
+];
+
 pub fn race(species: Species) -> &'static uqm_engine::battle::Race {
-    match species {
-        Species::Arilou => &arilou_native::engine::ARILOU,
-        Species::Chmmr => &chmmr_native::engine::CHMMR,
-        Species::Earthling => &human_native::engine::HUMAN,
-        Species::Orz => &orz_native::engine::ORZ,
-        Species::Pkunk => &pkunk_native::engine::PKUNK,
-        Species::Shofixti => &shofixti_native::engine::SHOFIXTI,
-        Species::Spathi => &spathi_native::engine::SPATHI,
-        Species::Supox => &supox_native::engine::SUPOX,
-        Species::Thraddash => &thraddash_native::engine::THRADDASH,
-        Species::Utwig => &utwig_native::engine::UTWIG,
-        Species::Vux => &vux_native::engine::VUX,
-        Species::Yehat => &yehat_native::engine::YEHAT,
-        Species::Melnorme => &melnorme_native::engine::MELNORME,
-        Species::Druuge => &druuge_native::engine::DRUUGE,
-        Species::Ilwrath => &ilwrath_native::engine::ILWRATH,
-        Species::Mycon => &mycon_native::engine::MYCON,
-        Species::Slylandro => &slylandro_native::engine::SLYLANDRO,
-        Species::Umgah => &umgah_native::engine::UMGAH,
-        Species::UrQuan => &urquan_native::engine::URQUAN,
-        Species::ZoqFotPik => &zoqfot_native::engine::ZOQFOT,
-        Species::Syreen => &syreen_native::engine::SYREEN,
-        Species::KohrAh => &blackurq_native::engine::BLACKURQ,
-        Species::Androsynth => &androsynth_native::engine::ANDROSYNTH,
-        Species::Chenjesu => &chenjesu_native::engine::CHENJESU,
-        Species::Mmrnmhrm => &mmrnmhrm_native::engine::MMRNMHRM,
-        Species::SisShip => &sis_native::engine::SIS,
-        Species::SaMatra => &samatra::engine::SAMATRA,
-        Species::UrQuanProbe => &probe_native::engine::PROBE,
-    }
+    RACES[species as usize - 1]
 }
 
 /// A fresh descriptor built from the species definition, with no assets loaded.
