@@ -114,7 +114,7 @@ impl SaveName {
 }
 
 /// `SIS_STATE`, the part of the flagship state kept in the summary.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SisState {
     pub log_x: i32,
     pub log_y: i32,
@@ -134,7 +134,7 @@ pub struct SisState {
 }
 
 /// `SUMMARY_DESC`: the "Summ" chunk, which is all the slot list needs.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Summary {
     pub sis: SisState,
     pub activity: u8,

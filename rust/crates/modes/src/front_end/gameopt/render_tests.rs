@@ -1,12 +1,9 @@
-use super::{
-    picker::{PickerState, MAX_SAVED_GAMES},
-    render::PickerDisplay,
-};
+use super::{picker::PickerState, render::PickerDisplay};
 use uqm_engine::graphics::{
     context::ContextLease, context::LoadedContext, drawable::ContextFrame, geometry::Extent,
     geometry::Point, geometry::Rect,
 };
-use uqm_engine::{save::summary_record::SummaryDesc, Game};
+use uqm_engine::{save::slots::SlotPreview, Game};
 
 #[test]
 #[serial_test::serial]
@@ -49,7 +46,7 @@ fn prepared_picker_draws_empty_and_populated_pages_without_published_owners() {
         source_context.clear();
     }
     let display = PickerDisplay::new(&game.kernel);
-    let mut state = PickerState::new([SummaryDesc::default(); MAX_SAVED_GAMES], false, 7);
+    let mut state = PickerState::new(std::array::from_fn(|_| SlotPreview::Empty), false, 7);
     display.redraw(&game.kernel, &mut game.world, (320, 240), &state);
     display.header(false);
     display.header(true);
@@ -58,18 +55,22 @@ fn prepared_picker_draws_empty_and_populated_pages_without_published_owners() {
     assert_eq!((selected.r, selected.g, selected.b), (222, 0, 222));
     let unselected = target.pixel(Point { x: 8, y: 160 });
     assert_eq!((unselected.r, unselected.g, unselected.b), (0, 0, 165));
-    state.summary[7].year_index = 2155;
-    state.summary[7].month_index = 1;
-    state.summary[7].day_index = 7;
-    state.summary[7].activity = 3;
-    state.summary[7].sis.num_landers = 2;
-    state.summary[7].sis.total_bio_mass = 12;
-    state.summary[7].sis.element_amounts = [12; 8];
-    state.summary[7].save_name[..2].copy_from_slice(b"A\0");
+    let mut summary = uqm_save::Summary {
+        year_index: 2155,
+        month_index: 1,
+        day_index: 7,
+        activity: 3,
+        save_name: uqm_save::SaveName::new(b"A").unwrap(),
+        ..Default::default()
+    };
+    summary.sis.num_landers = 2;
+    summary.sis.total_bio_mass = 12;
+    summary.sis.element_amounts = [12; 8];
     game.world.data.flagship.num_landers = 9;
     game.world.data.flagship.total_bio_mass = 99;
     for flags in [0, 128] {
-        state.summary[7].flags = flags;
+        summary.flags = flags;
+        state.summary[7] = SlotPreview::Occupied(Box::new(summary.clone()));
         display.redraw(&game.kernel, &mut game.world, (320, 240), &state);
         context.flush();
         assert_eq!(game.world.data.flagship.num_landers, 9);

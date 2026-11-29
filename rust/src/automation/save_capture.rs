@@ -78,8 +78,9 @@ impl Request {
             "missing save {}",
             self.source.display()
         );
-        let loaded = cx.kernel.save_slots().load(cx, 0);
-        anyhow::ensure!(loaded, "LoadGame failed for {}", self.source.display());
+        cx.kernel.save_slots().load(cx, 0).map_err(|error| {
+            anyhow::anyhow!("LoadGame failed for {}: {error}", self.source.display())
+        })?;
         let activity = cx.world.next_activity;
         self.loaded_activity = Some(activity);
         self.loaded_tick = uqm_engine::host::now_ms();

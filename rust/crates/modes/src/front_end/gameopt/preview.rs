@@ -25,7 +25,7 @@ impl SavedState {
 
 pub(super) fn with_preview<R>(
     world: &mut World,
-    summary: &uqm_engine::save::summary_record::SummaryDesc,
+    summary: &uqm_save::Summary,
     draw: impl FnOnce(&mut World) -> R,
 ) -> R {
     struct Restore<'a> {
@@ -45,7 +45,7 @@ pub(super) fn with_preview<R>(
         world,
         state: Some(state),
     };
-    restore.world.data.flagship = summary.sis;
+    restore.world.data.flagship = (&summary.sis).into();
     for &species in &summary.ship_list[..usize::from(summary.num_ships)] {
         let fleets = restore.world.avail_races_ref();
         let Some(id) = fleets.at(usize::from(species)) else {
@@ -58,16 +58,16 @@ pub(super) fn with_preview<R>(
     draw(restore.world)
 }
 
-pub(super) fn lander(
-    kernel: &uqm_engine::Kernel,
-    summary: &uqm_engine::save::summary_record::SummaryDesc,
-) {
+pub(super) fn lander(kernel: &uqm_engine::Kernel, summary: &uqm_save::Summary) {
     if let Some(owner) = &kernel.lander_resources {
         let assets = crate::planet_side::resources::PlanetSideAssets::retain(owner);
         crate::planet_side::init_lander::draw_lander(
             &uqm_engine::graphics::context::ContextLease::require(kernel.radar_context),
             &assets,
-            crate::planet_side::init_lander::LanderStatus::preview(&summary.sis, summary.flags),
+            crate::planet_side::init_lander::LanderStatus::preview(
+                &(&summary.sis).into(),
+                summary.flags,
+            ),
         );
     }
 }
@@ -94,20 +94,9 @@ mod tests {
                     height: 53,
                 },
             });
-            let mut summary = uqm_engine::save::summary_record::SummaryDesc {
-                sis: game.world.data.flagship,
-                activity: 0,
-                flags: 0,
-                day_index: 0,
-                month_index: 0,
-                year_index: 0,
-                mcredit_lo: 0,
-                mcredit_hi: 0,
-                num_ships: 0,
-                num_devices: 0,
-                ship_list: [0; 12],
-                device_list: [0; 16],
-                save_name: [0; 64],
+            let mut summary = uqm_save::Summary {
+                sis: (&game.world.data.flagship).into(),
+                ..Default::default()
             };
             lander(&game.kernel, &summary);
             game.kernel.lander_resources = Some(
@@ -119,7 +108,7 @@ mod tests {
             saved.num_landers = 1;
             saved.module_slots[0] = crate::starbase::sis_modules::ModuleType::StorageBay as u8;
             saved.total_element_mass = 475;
-            summary.sis = saved;
+            summary.sis = (&saved).into();
             summary.flags = 0x52;
             lander(&game.kernel, &summary);
             radar.flush();
@@ -148,7 +137,7 @@ mod tests {
         world.built_ships().get_mut(original).crew_level = 42;
         world.built_ships().put(original);
         world.data.flagship.crew_enlisted = 17;
-        let mut summary = uqm_engine::save::summary_record::SummaryDesc::default();
+        let mut summary = uqm_save::Summary::default();
         summary.sis.crew_enlisted = 9;
         summary.num_ships = 2;
         // Low nibbles 4, 4, 5: the second escort rejects the duplicate name 9.

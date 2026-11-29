@@ -3,7 +3,7 @@
 #[path = "support/battle_context.rs"]
 mod battle_context;
 use uqm_engine::input_port::frames::Target;
-use uqm_engine::save::summary_record::SummaryDesc as SUMMARY_DESC;
+use uqm_engine::save::slots::SlotPreview;
 use uqm_modes::front_end::gameopt::{picker_action, PickerAction};
 use uqm_rust::{
     mainloop::{
@@ -191,16 +191,19 @@ fn first_load_entry_flushes_held_keys_and_enumeration_cannot_exit_the_picker() {
                 cx.kernel
                     .install_save_slots(uqm_rust::savegame::live::slots(files.clone()))
             });
-            let mut summaries = [SUMMARY_DESC::default(); 50];
             assert!(!profile.path().join("save").exists());
-            load_game_descriptions(&files, &mut summaries);
-            assert!(summaries.iter().all(|summary| summary.year_index == 0));
+            let summaries = load_game_descriptions(&files);
+            assert!(summaries
+                .iter()
+                .all(|summary| *summary == SlotPreview::Empty));
             open_from_restart_while_select_is_held(input, false);
 
             let saves = profile.path().join("save");
             std::fs::create_dir(&saves).unwrap();
-            load_game_descriptions(&files, &mut summaries);
-            assert!(summaries.iter().all(|summary| summary.year_index == 0));
+            let summaries = load_game_descriptions(&files);
+            assert!(summaries
+                .iter()
+                .all(|summary| *summary == SlotPreview::Empty));
             let slots = SaveSlots::new(&files);
             let save = decode_save(include_bytes!("fixtures/savegame/legacy-save.00")).unwrap();
             for slot in 0..50 {
@@ -222,7 +225,7 @@ fn first_load_entry_flushes_held_keys_and_enumeration_cannot_exit_the_picker() {
             std::fs::write(saves.join("starcon2.47"), b"bad").unwrap();
             for _ in 0..10 {
                 crate::battle_context::with(|cx| cx.world.set_activity(4));
-                load_game_descriptions(&files, &mut summaries);
+                let summaries = load_game_descriptions(&files);
                 assert_eq!(
                     crate::battle_context::with(|cx| cx.world.activity()),
                     4,
@@ -230,7 +233,7 @@ fn first_load_entry_flushes_held_keys_and_enumeration_cannot_exit_the_picker() {
                 );
                 for (slot, summary) in summaries.iter().enumerate() {
                     assert_eq!(
-                        summary.year_index != 0,
+                        matches!(summary, SlotPreview::Occupied(_)),
                         slot % 3 == 0 || slot == 49,
                         "slot {slot}"
                     );

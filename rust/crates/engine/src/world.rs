@@ -404,6 +404,29 @@ pub struct CStarDesc {
     pub postfix: u8,
 }
 
+/// The flagship state as `SummPtr->SS = GlobData.flagship` copies it.
+impl From<&SisState> for uqm_save::SisState {
+    fn from(sis: &SisState) -> Self {
+        Self {
+            log_x: sis.log_x,
+            log_y: sis.log_y,
+            res_units: sis.res_units,
+            fuel_on_board: sis.fuel_on_board,
+            crew_enlisted: sis.crew_enlisted,
+            total_element_mass: sis.total_element_mass,
+            total_bio_mass: sis.total_bio_mass,
+            module_slots: sis.module_slots,
+            drive_slots: sis.drive_slots,
+            jet_slots: sis.jet_slots,
+            num_landers: sis.num_landers,
+            element_amounts: sis.element_amounts,
+            ship_name: sis.ship_name,
+            commander_name: sis.commander_name,
+            planet_name: sis.planet_name,
+        }
+    }
+}
+
 impl From<&uqm_save::SisState> for SisState {
     fn from(s: &uqm_save::SisState) -> Self {
         Self {

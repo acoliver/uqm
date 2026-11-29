@@ -1,12 +1,30 @@
 //! Application-supplied save operations bound to one retained save directory.
-use super::summary_record::SummaryDesc;
 use crate::{battle::Cx, io::Dir, world::generation::SolarSnapshot};
 use std::ffi::CStr;
-use uqm_save::MAX_SAVED_GAMES;
+use uqm_save::{Summary, MAX_SAVED_GAMES};
 
-type Describe = fn(&Dir, &mut [SummaryDesc; MAX_SAVED_GAMES]);
-type Save = fn(&Dir, &mut Cx<'_>, Option<SolarSnapshot>, u16, &mut SummaryDesc, &CStr) -> bool;
-type Load = fn(&Dir, &mut Cx<'_>, u16) -> bool;
+/// What the save picker shows for one slot.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SlotPreview {
+    /// Neither a current nor a pre-UMS save file exists.
+    Empty,
+    /// A file exists but its summary cannot be read.
+    Unreadable,
+    Occupied(Box<Summary>),
+}
+
+impl SlotPreview {
+    pub fn summary(&self) -> Option<&Summary> {
+        match self {
+            Self::Occupied(summary) => Some(summary.as_ref()),
+            Self::Empty | Self::Unreadable => None,
+        }
+    }
+}
+
+type Describe = fn(&Dir) -> [SlotPreview; MAX_SAVED_GAMES];
+type Save = fn(&Dir, &mut Cx<'_>, Option<SolarSnapshot>, u16, &CStr) -> anyhow::Result<Summary>;
+type Load = fn(&Dir, &mut Cx<'_>, u16) -> anyhow::Result<()>;
 
 #[derive(Clone)]
 pub struct SaveSlots {
@@ -26,22 +44,22 @@ impl SaveSlots {
         }
     }
 
-    pub fn describe(&self, summaries: &mut [SummaryDesc; MAX_SAVED_GAMES]) {
-        (self.describe)(&self.directory, summaries);
+    pub fn describe(&self) -> [SlotPreview; MAX_SAVED_GAMES] {
+        (self.describe)(&self.directory)
     }
 
+    /// Save into `slot`; the summary is the preview of the saved game.
     pub fn save(
         &self,
         cx: &mut Cx<'_>,
         solar: Option<SolarSnapshot>,
         slot: u16,
-        summary: &mut SummaryDesc,
         name: &CStr,
-    ) -> bool {
-        (self.save)(&self.directory, cx, solar, slot, summary, name)
+    ) -> anyhow::Result<Summary> {
+        (self.save)(&self.directory, cx, solar, slot, name)
     }
 
-    pub fn load(&self, cx: &mut Cx<'_>, slot: u16) -> bool {
+    pub fn load(&self, cx: &mut Cx<'_>, slot: u16) -> anyhow::Result<()> {
         (self.load)(&self.directory, cx, slot)
     }
 }

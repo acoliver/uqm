@@ -4,6 +4,7 @@ use std::ffi::{CStr, CString};
 #[cfg(test)]
 #[test]
 fn save_name_copy_preserves_byte_bounds_and_nul_padding() {
+    use uqm_save::types::SAVE_NAME_SIZE;
     let mut source = [b'X'; SAVE_NAME_SIZE];
     let full = save_name_buffer(&source);
     assert_eq!(&full[..source.len()], &[b'X'; SAVE_NAME_SIZE]);
@@ -18,7 +19,7 @@ fn save_name_copy_preserves_byte_bounds_and_nul_padding() {
     assert_eq!(save_name_buffer(&source), [0; 256]);
 }
 
-pub(super) fn save_name_buffer(source: &[u8; SAVE_NAME_SIZE]) -> [u8; 256] {
+pub(super) fn save_name_buffer(source: &[u8]) -> [u8; 256] {
     let mut buffer = [0; 256];
     for (destination, &byte) in buffer
         .iter_mut()
@@ -57,7 +58,6 @@ use uqm_engine::graphics::{
 };
 use uqm_engine::Kernel;
 use uqm_engine::World;
-const SAVE_NAME_SIZE: usize = uqm_save::types::SAVE_NAME_SIZE;
 const DDSHS_EDIT: u16 = 1;
 const DDSHS_BLOCKCUR: u16 = 2;
 pub(super) fn draw_name_string(

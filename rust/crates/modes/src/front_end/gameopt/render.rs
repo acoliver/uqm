@@ -13,7 +13,8 @@ use uqm_engine::graphics::{
     context::ContextLease, drawable::ContextFrame, font::FontLease, geometry::Color,
     geometry::Extent, geometry::Point, geometry::Rect, geometry::TextAlign,
 };
-use uqm_engine::{save::summary_record::SummaryDesc, Kernel, World};
+use uqm_engine::{save::slots::SlotPreview, Kernel, World};
+use uqm_save::Summary;
 
 const SUMMARY_X_OFFS: i16 = 14;
 const SUMMARY_SIDE_OFFS: i16 = 7;
@@ -147,10 +148,10 @@ impl PickerDisplay {
         kernel: &Kernel,
         world: &mut World,
         dimensions: (i32, i32),
-        summary: &SummaryDesc,
+        preview: &SlotPreview,
     ) {
         self.context.with_batch(|| {
-            if summary.year_index == 0 {
+            let Some(summary) = preview.summary() else {
                 self.context.draw_stamp(
                     &self
                         .summary_frame
@@ -158,7 +159,7 @@ impl PickerDisplay {
                     Point { x: 0, y: 0 },
                 );
                 return;
-            }
+            };
             let status = ContextLease::require(kernel.status_context);
             status.with_selected(|| {
                 let rect = Rect {
@@ -193,7 +194,7 @@ impl PickerDisplay {
         kernel: &Kernel,
         world: &World,
         dimensions: (i32, i32),
-        summary: &SummaryDesc,
+        summary: &Summary,
     ) {
         self.context.select();
         self.devices(summary);
@@ -215,7 +216,7 @@ impl PickerDisplay {
                 },
             );
         } else {
-            self.cargo(&summary.sis);
+            self.cargo(&(&summary.sis).into());
             let radar = ContextLease::require(kernel.radar_context);
             radar.with_selected(|| {
                 let rect = Rect {
@@ -267,7 +268,7 @@ impl PickerDisplay {
         );
     }
 
-    fn devices(&self, summary: &SummaryDesc) {
+    fn devices(&self, summary: &Summary) {
         for i in 0..4 {
             for j in 0..4 {
                 let index = i * 4 + j;
@@ -303,7 +304,7 @@ impl PickerDisplay {
             let slot = u16::from(state.slot);
             let first = slot - slot % SAVES_PER_PAGE;
             for current in first..(first + SAVES_PER_PAGE).min(MAX_SAVED_GAMES as u16) {
-                let summary = &state.summary[usize::from(current)];
+                let preview = &state.summary[usize::from(current)];
                 let color = if current == slot {
                     rgb15(27, 0, 27)
                 } else {
@@ -341,7 +342,7 @@ impl PickerDisplay {
                     },
                 };
                 self.context.draw_rectangle(color, rect);
-                let label = selection_label(kernel, summary);
+                let label = selection_label(kernel, preview);
                 self.context.draw_text(
                     &self.tiny,
                     &label,
@@ -365,7 +366,7 @@ fn location_labels(
     kernel: &Kernel,
     world: &World,
     dimensions: (i32, i32),
-    summary: &SummaryDesc,
+    summary: &Summary,
 ) -> (CString, CString) {
     let x_factor = (((dimensions.0 - STATUS_WIDTH - i32::from(SAFE_X) * 2) << 5) >> 4) * 195;
     let y_factor = (((dimensions.1 - i32::from(SAFE_Y) * 2) << 5) >> 4) * 25;
@@ -432,28 +433,30 @@ fn location_labels(
     (location, title)
 }
 
-fn selection_label(kernel: &Kernel, summary: &SummaryDesc) -> CString {
-    if summary.year_index == 0 {
+fn selection_label(kernel: &Kernel, preview: &SlotPreview) -> CString {
+    let Some(summary) = preview.summary() else {
         return text(
             kernel
                 .game_text((SAVEGAME_STRING_BASE + 3) as usize)
                 .to_bytes(),
             255,
         );
-    }
+    };
     let date = summary_date(kernel, summary, 79);
-    let name = if summary.save_name[0] == 0 {
-        kernel.game_text((SAVEGAME_STRING_BASE + 4) as usize)
+    let name = if summary.save_name.as_bytes().is_empty() {
+        kernel
+            .game_text((SAVEGAME_STRING_BASE + 4) as usize)
+            .to_bytes()
     } else {
-        terminated(&summary.save_name)
+        summary.save_name.as_bytes()
     };
     let mut bytes = date.into_bytes();
     bytes.extend_from_slice(b": ");
-    bytes.extend_from_slice(name.to_bytes());
+    bytes.extend_from_slice(name);
     text(bytes, 255)
 }
 
-pub(super) fn summary_date(kernel: &Kernel, summary: &SummaryDesc, max_bytes: usize) -> CString {
+pub(super) fn summary_date(kernel: &Kernel, summary: &Summary, max_bytes: usize) -> CString {
     text(
         crate::ui::sis::campaign_date(
             kernel,

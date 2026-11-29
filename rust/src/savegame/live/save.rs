@@ -3,8 +3,7 @@ use std::ffi::CStr;
 use uqm_engine::battle::Cx;
 
 use super::super::runtime::{self, groups, live};
-use super::super::{SaveFile, SaveSlots};
-use uqm_engine::save::summary_record::SummaryDesc;
+use super::super::{SaveFile, SaveSlots, Summary};
 use uqm_engine::save::Preparation;
 use uqm_engine::world::generation::SolarSnapshot;
 use uqm_engine::World;
@@ -63,24 +62,24 @@ fn prepare_and_snapshot(
     live::capture_prepared(cx.world, cx.kernel, star, point, name, solar)
 }
 
+/// Save the running game into `slot` and return the picker's preview of it.
+/// A failed save leaves the campaign and the slot as they were.
 pub fn save_game(
     files: &uqm_engine::io::Dir,
     cx: &mut Cx<'_>,
     solar: Option<SolarSnapshot>,
     slot: u16,
-    summary: &mut SummaryDesc,
     name: &CStr,
-) -> u32 {
-    let result = (|| -> anyhow::Result<()> {
+) -> anyhow::Result<Summary> {
+    let result = (|| -> anyhow::Result<Summary> {
         let mut captured = capture(cx, solar, name.to_bytes())?;
-        let preview = SummaryDesc::from(&captured.save.summary);
+        let preview = captured.save.summary.clone();
         runtime::prepare_summary_for_write(&mut captured.save.summary);
         if let Err(error) = SaveSlots::new(files).write(usize::from(slot), &captured.save) {
             captured.reject(cx.world);
             return Err(error.into());
         }
-        *summary = preview;
-        Ok(())
+        Ok(preview)
     })();
-    super::complete(result, "SaveGame", Some((slot, false)))
+    super::complete(result, "SaveGame", slot, false)
 }
