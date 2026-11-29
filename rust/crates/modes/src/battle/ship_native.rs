@@ -205,17 +205,24 @@ pub(crate) mod engine {
         }
     }
 
-    pub fn spawn_ship(cx: &mut Cx<'_>, ship: ShipId) -> u32 {
-        let Some(species) = uqm_engine::species::Species::from_id(cx.ship(ship).species_id) else {
-            return 0;
-        };
-        let Some(descriptor) = uqm_content::ships::load_descriptor(
+    /// The battle descriptor for `ship`'s species, or `None` when the species
+    /// has no definition or a required asset fails.
+    fn load_battle_descriptor(
+        cx: &mut Cx<'_>,
+        ship: ShipId,
+    ) -> Option<uqm_engine::battle::RaceDesc> {
+        let species = uqm_engine::species::Species::from_id(cx.ship(ship).species_id)?;
+        uqm_content::ships::load_descriptor(
             &cx.kernel.content(),
             cx.kernel.trace(),
             cx.world,
             species,
             true,
-        ) else {
+        )
+    }
+
+    pub fn spawn_ship(cx: &mut Cx<'_>, ship: ShipId) -> u32 {
+        let Some(descriptor) = load_battle_descriptor(cx, ship) else {
             return 0;
         };
         cx.attach_descriptor(ship, descriptor);
