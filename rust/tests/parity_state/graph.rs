@@ -80,7 +80,10 @@ pub(super) fn elements_and_fighters(observer: &AutomationObserver, directory: &P
     let mut expected = CrcState::new();
     expected.process_u32(123456);
     for element in [&*first, &*second, &*neutral] {
-        expected.process_element(&Element::from(&*element.get()));
+        uqm_modes::supermelee::netplay::checksum::crc_process_element(
+            &mut expected,
+            &element.get().state,
+        );
     }
     assert_eq!(
         line.split_whitespace()

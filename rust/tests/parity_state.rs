@@ -25,7 +25,6 @@ use uqm_engine::species::species_id::SPECIES_ID_PKUNK_ID;
 use uqm_engine::species::species_id::SPECIES_ID_SIS_SHIP_ID;
 use uqm_engine::species::species_id::SPECIES_ID_UMGAH_ID;
 use uqm_engine::world::activity::activity_kinds::SUPER_MELEE;
-use uqm_modes::battle::element::Element;
 use uqm_modes::battle::element::ElementFlags;
 use uqm_modes::battle::netplay::CrcState;
 use uqm_rust::automation::battle_fight::BattleSnapshot;

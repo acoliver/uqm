@@ -43,7 +43,7 @@ pub use velocity::*;
 // migration); the canonical source is named explicitly here so the glob
 // re-exports above remain unambiguous.
 pub use battle_types::{BATTLE_FRAME_RATE, MAX_REDUCTION, MAX_VIS_REDUCTION};
-pub use element::{IntersectControl, MAX_CREW_SIZE, MAX_ENERGY_SIZE};
+pub use element::{MAX_CREW_SIZE, MAX_ENERGY_SIZE};
 pub use lifecycle::BattleInputState;
 
 // ---------------------------------------------------------------------------
@@ -64,32 +64,6 @@ mod integration_tests {
     // -----------------------------------------------------------------------
 
     // -----------------------------------------------------------------------
-    // Test 3: CRC Consistency
-    // -----------------------------------------------------------------------
-
-    #[test]
-    fn test_crc_consistency() {
-        // Create identical elements
-        let elem1 = Element::new();
-        let mut elem2 = Element::new();
-        // CRC both (should be identical for identical elements)
-        let mut crc1 = CrcState::new();
-        crc1.process_element(&elem1);
-        let hash1 = crc1.finish();
-        let mut crc2 = CrcState::new();
-        crc2.process_element(&elem2);
-        let hash2 = crc2.finish();
-        assert_eq!(hash1, hash2, "Identical elements should have identical CRC");
-        // Modify one field
-        elem2.mass_points = 42;
-        // CRC again
-        let mut crc3 = CrcState::new();
-        crc3.process_element(&elem2);
-        let hash3 = crc3.finish();
-        assert_ne!(hash1, hash3, "Modified element should have different CRC");
-    }
-
-    // -----------------------------------------------------------------------
     // Test 4: FFI Round-Trip
     // -----------------------------------------------------------------------
 
@@ -103,29 +77,14 @@ mod integration_tests {
 
     #[test]
     fn test_full_battle_types_instantiation() {
-        // Element
-        let _elem = Element::new();
         // VelocityDesc
         let _vel = VelocityDesc::new();
         // CrcState
         let _crc = CrcState::new();
         // Extent
         let _extent = Extent::new(10, 20);
-        // Point
-        let _point = Point::new(5, 10);
         // ElementFlags
         let _flags = ElementFlags::PLAYER_SHIP | ElementFlags::COLLISION;
-        // ElementVisualState
-        let _state = ElementVisualState::new();
-        // IntersectControl (use element version)
-        let _intersect = element::IntersectControl {
-            last_time_val: 0,
-            intersect_stamp: Stamp {
-                origin: Point::new(0, 0),
-                frame: uqm_engine::graphics::drawable::FrameId::NULL,
-            },
-            end_point: Point::new(10, 10),
-        };
         // All types constructed successfully (no panic)
     }
 
@@ -141,49 +100,6 @@ mod integration_tests {
         assert!(!vel.is_zero(), "Non-zero velocity should not be zero");
         vel.zero();
         assert!(vel.is_zero(), "Zeroed velocity should be zero");
-    }
-
-    // -----------------------------------------------------------------------
-    // Test 9: Element Lifecycle States
-    // -----------------------------------------------------------------------
-
-    #[test]
-    fn test_element_lifecycle_states() {
-        let mut elem = Element::new();
-        // Initially no lifecycle flags
-        assert!(
-            !elem.state_flags.contains(ElementFlags::APPEARING),
-            "New element should not be APPEARING"
-        );
-        assert!(
-            !elem.state_flags.contains(ElementFlags::DISAPPEARING),
-            "New element should not be DISAPPEARING"
-        );
-        // Set APPEARING
-        elem.state_flags.insert(ElementFlags::APPEARING);
-        assert!(
-            elem.state_flags.contains(ElementFlags::APPEARING),
-            "Should have APPEARING flag"
-        );
-        // Transition to DISAPPEARING
-        elem.state_flags.remove(ElementFlags::APPEARING);
-        elem.state_flags.insert(ElementFlags::DISAPPEARING);
-        assert!(
-            !elem.state_flags.contains(ElementFlags::APPEARING),
-            "Should not have APPEARING flag"
-        );
-        assert!(
-            elem.state_flags.contains(ElementFlags::DISAPPEARING),
-            "Should have DISAPPEARING flag"
-        );
-        // Set life_span for FINITE_LIFE
-        elem.life_span = 100;
-        elem.state_flags.insert(ElementFlags::FINITE_LIFE);
-        assert!(
-            elem.state_flags.contains(ElementFlags::FINITE_LIFE),
-            "Should have FINITE_LIFE flag"
-        );
-        assert_eq!(elem.life_span, 100, "Life span should be 100");
     }
 
     // -----------------------------------------------------------------------

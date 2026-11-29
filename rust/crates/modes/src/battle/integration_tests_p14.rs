@@ -110,16 +110,13 @@ mod tests {
 
     #[test]
     fn test_element_flag_transitions() {
-        let mut elem = Element {
-            state_flags: ElementFlags::APPEARING,
-            ..Element::default()
-        };
-        elem.state_flags.insert(ElementFlags::PRE_PROCESS);
-        elem.state_flags.insert(ElementFlags::COLLISION);
+        let mut flags = ElementFlags::APPEARING;
+        flags.insert(ElementFlags::PRE_PROCESS);
+        flags.insert(ElementFlags::COLLISION);
         // Asymmetric clearing
-        elem.state_flags.remove(ElementFlags::COLLISION);
-        assert!(!elem.state_flags.contains(ElementFlags::COLLISION));
-        assert!(elem.state_flags.contains(ElementFlags::PRE_PROCESS));
+        flags.remove(ElementFlags::COLLISION);
+        assert!(!flags.contains(ElementFlags::COLLISION));
+        assert!(flags.contains(ElementFlags::PRE_PROCESS));
     }
 
     // ---- Test 20: Battle sequence states ----
