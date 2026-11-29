@@ -16,40 +16,6 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  u08-parent:
-    name: U08 parent save transaction characterization
-    if: github.event_name == 'pull_request' && github.head_ref == 'ir/redesign-u08'
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: rust
-        shell: bash
-    env:
-      SDL_VIDEODRIVER: dummy
-      SDL_AUDIODRIVER: dummy
-    steps:
-      - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install --yes libasound2-dev libsdl2-dev pkg-config
-      - uses: dtolnay/rust-toolchain@1.98.0
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: rust
-      - name: Occupied slot overwrite failure
-        run: |
-          set -euo pipefail
-          cargo test -p uqm --lib --locked --no-default-features --features audio_heart,debug-process \
-            savegame::slot_tests::occupied_slot_is_removed_on_partial_write_or_finish_failure_at_parent \
-            -- --exact --nocapture 2>&1 | tee u08-overwrite.log
-          grep -F 'test result: ok. 1 passed; 0 failed;' u08-overwrite.log
-      - name: Late state-file restore rejection
-        if: always()
-        run: |
-          set -euo pipefail
-          cargo test -p uqm --test save_owned --locked --no-default-features --features audio_heart,debug-process \
-            late_restore_characterization::late_statefile_rejection_keeps_files_and_sis_but_has_installed_earlier_owners \
-            -- --exact --nocapture 2>&1 | tee u08-late-restore.log
-          grep -F 'test result: ok. 1 passed; 0 failed;' u08-late-restore.log
-
   rust:
     # Toolchain is pinned so new stable lints do not fail unrelated pull requests.
     runs-on: ubuntu-latest
