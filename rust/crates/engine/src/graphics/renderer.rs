@@ -400,6 +400,31 @@ mod tests {
         second.uninit_headless();
     }
 
+    /// Owners keep the renderer that made them: equal names in two
+    /// renderers stay apart, and a release waits in its own renderer's
+    /// queue only.
+    #[test]
+    fn owners_release_into_the_renderer_that_created_them() {
+        use super::super::drawable::LoadedDrawable;
+
+        let first = Renderer::new();
+        let second = Renderer::new();
+        let a = LoadedDrawable::create_in(&first, 0, 2, 2, 1)
+            .unwrap_or_else(|| panic!("first drawable"));
+        let b = LoadedDrawable::create_in(&second, 0, 3, 1, 1)
+            .unwrap_or_else(|| panic!("second drawable"));
+        assert_eq!(a.drawable(), b.drawable());
+        assert_eq!((a.renderer(), b.renderer()), (&first, &second));
+        assert_eq!(a.lease().frame_rect(0).extent.width, 2);
+        assert_eq!(b.lease().frame_rect(0).extent.width, 3);
+        let images = |renderer: &Renderer| renderer.with(|g| (g.images.len(), g.queue.visible()));
+        drop(a);
+        assert_eq!((images(&first), images(&second)), ((1, 1), (1, 0)));
+        first.flush_ex(true);
+        assert_eq!((images(&first), images(&second)), ((0, 0), (1, 0)));
+        assert_eq!(b.lease().frame_count(), 1);
+    }
+
     #[test]
     fn scale_and_batch_corrections_restore_their_previous_values() {
         let renderer = Renderer::new();
