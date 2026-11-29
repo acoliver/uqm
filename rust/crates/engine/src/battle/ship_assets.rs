@@ -285,7 +285,9 @@ impl RaceDesc {
         }
     }
 
-    pub fn catalog_name(&self) -> &[u8] {
+    /// The loaded ship name the catalog orders by, absent when the strings
+    /// did not load or have no name entry.
+    pub fn catalog_name(&self) -> Option<&[u8]> {
         let assets = self
             .raw
             .assets
@@ -296,8 +298,7 @@ impl RaceDesc {
             .strings
             .as_ref()
             .and_then(|table| table.text(2))
-            .unwrap_or_else(|| panic!("catalog string table has no ship name"))
-            .to_bytes()
+            .map(std::ffi::CStr::to_bytes)
     }
 }
 

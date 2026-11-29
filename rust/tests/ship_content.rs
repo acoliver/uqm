@@ -4,9 +4,8 @@
 #![forbid(unsafe_code)]
 
 use std::borrow::Cow;
-use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
-use uqm_content::ships::catalog::{self, CatalogIndex};
+use uqm_content::ships::catalog::{self, CatalogError, CatalogIndex};
 use uqm_engine::battle::record::RaceDescriptor;
 use uqm_engine::battle::{Battle, Cx, RaceDesc};
 use uqm_engine::collections::observation::{Event, Sink};
@@ -152,11 +151,11 @@ fn every_species_definition_loads_navigation_metadata_and_no_other_id_is_a_speci
 
 #[test]
 #[serial_test::serial]
-fn melee_catalog_holds_25_species_sorted_by_loaded_name_bytes_and_panics_on_an_unnamed_entry() {
+fn melee_catalog_holds_25_species_sorted_by_loaded_name_bytes_and_rejects_an_unnamed_entry() {
     let mount = shipped();
     let mut game = game(&mount);
     for &species in Species::melee() {
-        catalog::load_entry(&mut game.world, &mut game.kernel, species);
+        catalog::load_entry(&mut game.world, &mut game.kernel, species).unwrap();
     }
     let order: Vec<String> = catalog::snapshot(&game.kernel)
         .iter()
@@ -164,7 +163,7 @@ fn melee_catalog_holds_25_species_sorted_by_loaded_name_bytes_and_panics_on_an_u
         .map(|(index, entry)| {
             let descriptor =
                 catalog::descriptor_in(&game.kernel, CatalogIndex::new(index as u16)).unwrap();
-            let name = String::from_utf8_lossy(descriptor.catalog_name()).into_owned();
+            let name = String::from_utf8_lossy(descriptor.catalog_name().unwrap()).into_owned();
             format!("{index} {} {name:?}", entry.species.id())
         })
         .collect();
@@ -188,12 +187,22 @@ fn melee_catalog_holds_25_species_sorted_by_loaded_name_bytes_and_panics_on_an_u
     assert!(choices
         .iter()
         .all(|choice| !choice.icon.is_absent() && !choice.melee_icon.is_absent()));
-    // A definition without a loaded name panics after its descriptor loaded,
-    // instead of being rejected by the catalog.
-    let unnamed = catch_unwind(AssertUnwindSafe(|| {
-        catalog::load_entry(&mut game.world, &mut game.kernel, Species::SisShip)
-    }));
-    assert!(unnamed.is_err(), "an unnamed catalog entry was admitted");
+    // A definition without a loaded name is rejected, and the descriptor it
+    // loaded is released through its owner.
+    let trace = game.kernel.ensure_trace().clone();
+    trace.drain();
+    assert_eq!(
+        catalog::load_entry(&mut game.world, &mut game.kernel, Species::SisShip),
+        Err(CatalogError::Unnamed(Species::SisShip))
+    );
+    let (mut loaded, mut freed) = drawables(&trace);
+    assert!(!loaded.is_empty(), "the flagship icons loaded");
+    loaded.sort_unstable();
+    freed.sort_unstable();
+    assert_eq!(
+        freed, loaded,
+        "the rejected descriptor released what it loaded"
+    );
     assert_eq!(game.kernel.master_queue.count(), 25);
     catalog::free(&mut game.world, &mut game.kernel);
     assert_eq!(game.kernel.master_queue.count(), 0);
@@ -229,7 +238,7 @@ fn equal_loaded_names_keep_their_insertion_order_after_all_equal_entries() {
         Species::Orz,
         Species::Pkunk,
     ] {
-        catalog::load_entry(&mut world, &mut kernel, species);
+        catalog::load_entry(&mut world, &mut kernel, species).unwrap();
     }
     let order: Vec<_> = catalog::snapshot(&kernel)
         .iter()
@@ -250,7 +259,7 @@ fn equal_loaded_names_keep_their_insertion_order_after_all_equal_entries() {
         .enumerate()
     {
         let descriptor = catalog::descriptor_in(&kernel, CatalogIndex::new(index as u16)).unwrap();
-        assert_eq!(descriptor.catalog_name(), expected);
+        assert_eq!(descriptor.catalog_name(), Some(expected));
     }
     catalog::free(&mut world, &mut kernel);
 }
@@ -286,7 +295,7 @@ fn campaign_fleet_slots_alias_species_rebels_and_the_probe() {
     game.world
         .set_catalog(Cow::Borrowed(&uqm_modes::planets::tables::STARMAP_ARRAY));
     for &species in Species::melee() {
-        catalog::load_entry(&mut game.world, &mut game.kernel, species);
+        catalog::load_entry(&mut game.world, &mut game.kernel, species).unwrap();
     }
     let mut battle = Battle::new();
     let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);

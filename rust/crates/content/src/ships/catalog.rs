@@ -62,16 +62,44 @@ fn master(entry: &CatalogEntry) -> MasterShip {
     }
 }
 
+/// Why a species could not join the melee catalog.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CatalogError {
+    /// The descriptor or one of its required assets did not load.
+    Unavailable(Species),
+    /// The descriptor loaded without a ship name to order it by.
+    Unnamed(Species),
+}
+
+impl std::fmt::Display for CatalogError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Unavailable(species) => write!(f, "species {species:?} did not load"),
+            Self::Unnamed(species) => write!(f, "species {species:?} has no loaded ship name"),
+        }
+    }
+}
+
+impl std::error::Error for CatalogError {}
+
 /// Load `species`' catalog descriptor and insert it after every entry whose
 /// loaded name is not greater. The first melee species starts a new catalog.
-pub fn load_entry(world: &mut World, kernel: &mut Kernel, species: Species) {
+/// A descriptor without a loaded name is released before the error returns.
+pub fn load_entry(
+    world: &mut World,
+    kernel: &mut Kernel,
+    species: Species,
+) -> Result<(), CatalogError> {
     if species == Species::Arilou {
         assert_eq!(kernel.master_queue.count(), 0, "catalog already loaded");
     }
     let descriptor =
         crate::ships::load_descriptor(&kernel.content(), kernel.trace(), world, species, false)
-            .unwrap_or_else(|| panic!("master species {species:?}"));
-    let name = descriptor.catalog_name().to_vec();
+            .ok_or(CatalogError::Unavailable(species))?;
+    let Some(name) = descriptor.catalog_name().map(<[u8]>::to_vec) else {
+        descriptor.unload(world, kernel.trace(), false);
+        return Err(CatalogError::Unnamed(species));
+    };
     let id = kernel
         .master_queue
         .alloc(CatalogEntry {
@@ -81,9 +109,11 @@ pub fn load_entry(world: &mut World, kernel: &mut Kernel, species: Species) {
         .unwrap_or_else(|| panic!("master catalog capacity"));
     let before = {
         let queue = &kernel.master_queue;
-        entries(queue).find(|&other| name.as_slice() < queue.get(other).descriptor.catalog_name())
+        entries(queue)
+            .find(|&other| Some(name.as_slice()) < queue.get(other).descriptor.catalog_name())
     };
     kernel.master_queue.insert_before(id, before);
+    Ok(())
 }
 
 /// Release every catalog descriptor in catalog order.

@@ -37,7 +37,8 @@ fn with_campaign(test: impl FnOnce(&mut Cx<'_>, &ContentMount)) {
         game.world
             .set_catalog(Cow::Borrowed(&crate::planets::tables::STARMAP_ARRAY));
         for species in &Species::ALL[..Species::KohrAh as usize] {
-            catalog::load_entry(&mut game.world, &mut game.kernel, *species);
+            catalog::load_entry(&mut game.world, &mut game.kernel, *species)
+                .unwrap_or_else(|error| panic!("{error}"));
         }
         let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         test(&mut cx, content);

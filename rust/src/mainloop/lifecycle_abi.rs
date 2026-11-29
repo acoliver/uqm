@@ -44,7 +44,8 @@ fn background_init_kernel(cx: &mut uqm_engine::battle::Cx<'_>, timeout: u32) {
     let runtime = cx.kernel.input_runtime();
     for &species in uqm_engine::species::Species::melee() {
         runtime.yield_task(cx);
-        uqm_content::ships::catalog::load_entry(cx.world, cx.kernel, species);
+        uqm_content::ships::catalog::load_entry(cx.world, cx.kernel, species)
+            .unwrap_or_else(|error| panic!("melee catalog: {error}"));
     }
     runtime.yield_task(cx);
     crate::game_init::kernel_abi::init_game_kernel(cx.kernel, cx.world.activity());

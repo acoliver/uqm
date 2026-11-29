@@ -27,7 +27,8 @@ fn required_navigation_failure_returns_before_clock_events_or_dispatch_and_allow
     game.kernel.status_context = Some(status.context());
     game.kernel.space_context = Some(space.context());
     for species in &Species::ALL[..Species::KohrAh as usize] {
-        catalog::load_entry(&mut game.world, &mut game.kernel, *species);
+        catalog::load_entry(&mut game.world, &mut game.kernel, *species)
+            .unwrap_or_else(|error| panic!("{error}"));
     }
     remove_resource(&mut game.kernel, "graphics.miscdata");
     let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
