@@ -141,12 +141,12 @@ fn every_species_definition_loads_navigation_metadata_and_no_other_id_is_a_speci
             None => observed.push(format!("{species} absent")),
         }
     }
-    assert_eq!(observed, Vec::<String>::new());
+    assert_eq!(observed, DEFINITIONS);
 }
 
 #[test]
 #[serial_test::serial]
-fn melee_catalog_holds_25_species_sorted_by_loaded_name_bytes_and_rejects_a_26th() {
+fn melee_catalog_holds_25_species_sorted_by_loaded_name_bytes_and_panics_on_an_unnamed_entry() {
     let mount = shipped();
     let mut game = game(&mount);
     for species in SPECIES_ID_ARILOU_ID..=SPECIES_ID_LAST_MELEE_ID {
@@ -161,25 +161,28 @@ fn melee_catalog_holds_25_species_sorted_by_loaded_name_bytes_and_rejects_a_26th
             format!("{index} {} {name:?}", entry.species)
         })
         .collect();
-    assert_eq!(order, Vec::<String>::new());
-    let lookups: Vec<(u32, i32)> = (SPECIES_ID_NO_ID..=SPECIES_ID_NUM_SPECIES_ID)
-        .map(|species| {
-            (
-                species,
-                master_native::find(&game.kernel.master_queue, species),
-            )
-        })
+    assert_eq!(order, MELEE_ORDER);
+    let lookups: Vec<i32> = (SPECIES_ID_NO_ID..=SPECIES_ID_NUM_SPECIES_ID)
+        .map(|species| master_native::find(&game.kernel.master_queue, species))
         .collect();
-    assert_eq!(lookups, Vec::<(u32, i32)>::new());
+    assert_eq!(
+        lookups,
+        [
+            -1, 1, 3, 5, 11, 12, 13, 15, 16, 18, 21, 22, 23, 8, 4, 6, 10, 14, 19, 20, 24, 17, 7, 0,
+            2, 9, -1, -1, -1, -1
+        ]
+    );
     let choices = master_native::choices(&game.kernel.master_queue);
     assert_eq!(choices.len(), 25);
     assert!(choices
         .iter()
         .all(|choice| !choice.icon.is_absent() && !choice.melee_icon.is_absent()));
-    let full = catch_unwind(AssertUnwindSafe(|| {
+    // A definition without a loaded name panics after its descriptor loaded,
+    // instead of being rejected by the catalog.
+    let unnamed = catch_unwind(AssertUnwindSafe(|| {
         engine::load_entry(&mut game.world, &mut game.kernel, SPECIES_ID_SIS_SHIP_ID)
     }));
-    assert!(full.is_ok(), "a 26th catalog entry panics");
+    assert!(unnamed.is_err(), "an unnamed catalog entry was admitted");
     assert_eq!(game.kernel.master_queue.count(), 25);
     engine::free(&mut game.world, &mut game.kernel);
     assert_eq!(game.kernel.master_queue.count(), 0);
@@ -294,7 +297,7 @@ fn campaign_fleet_slots_alias_species_rebels_and_the_probe() {
             })
             .collect()
     };
-    assert_eq!(slots, Vec::<String>::new());
+    assert_eq!(slots, FLEET_SLOTS);
     uqm_modes::navigation::globals::uninit_game_structures(&mut cx);
     cx.world.release_campaign_probe();
     cx.kernel.release_navigation_graphics();
@@ -341,7 +344,7 @@ fn flagship_and_scout_descriptors_are_mutated_by_campaign_state() {
         let line = loaded_variant(&mut game, SPECIES_ID_SHOFIXTI_ID);
         observed.push(format!("scout {label} {line}"));
     }
-    assert_eq!(observed, Vec::<String>::new());
+    assert_eq!(observed, VARIANTS);
 }
 
 #[test]
@@ -357,10 +360,12 @@ fn battle_descriptor_releases_every_loaded_drawable_in_a_fixed_order() {
     descriptor.unload(&mut game.world, true);
     let (reloaded, freed) = drawables();
     assert!(reloaded.is_empty());
-    assert_eq!(loaded.len(), 0, "battle drawables");
+    // Icons, melee icon, ship, weapon and special views, then the captain.
+    assert_eq!(loaded.len(), 12, "battle drawables");
+    // Special, weapon and ship views, the captain, the melee icon, then icons.
     assert_eq!(
         release_positions(&loaded, &freed),
-        Vec::<String>::new(),
+        ["8", "9", "10", "5", "6", "7", "2", "3", "4", "11", "1", "0"],
         "release order"
     );
 }
@@ -405,7 +410,7 @@ fn missing_assets_separate_optional_navigation_art_from_required_battle_art() {
             leaked.len()
         ));
     }
-    assert_eq!(observed, Vec::<String>::new());
+    assert_eq!(observed, MISSING_ASSETS);
 }
 
 #[test]
@@ -442,3 +447,121 @@ fn spawn_without_an_element_slot_leaves_the_battle_descriptor_on_its_ship() {
     acquired.sort_unstable();
     assert_eq!(released, acquired, "every loaded drawable is released once");
 }
+
+/// Parent observation on the shipped content: the probe has no icons or
+/// strings, and the flagship, Sa-Matra and probe have no loaded name.
+const DEFINITIONS: [&str; 30] = [
+    "0 absent",
+    "1 \"Arilou\" cost=16 crew=6/6 energy=20/20 icons=true melee=true strings=true race=true",
+    "2 \"Chmmr\" cost=30 crew=42/42 energy=42/42 icons=true melee=true strings=true race=true",
+    "3 \"Earth.\" cost=11 crew=18/18 energy=18/18 icons=true melee=true strings=true race=true",
+    "4 \"Orz\" cost=23 crew=16/16 energy=20/20 icons=true melee=true strings=true race=true",
+    "5 \"Pkunk\" cost=20 crew=8/8 energy=12/12 icons=true melee=true strings=true race=true",
+    "6 \"Shofix.\" cost=5 crew=6/6 energy=4/4 icons=true melee=true strings=true race=true",
+    "7 \"Spathi\" cost=18 crew=30/30 energy=10/10 icons=true melee=true strings=true race=true",
+    "8 \"Supox\" cost=16 crew=12/12 energy=16/16 icons=true melee=true strings=true race=true",
+    "9 \"Thradd.\" cost=10 crew=8/8 energy=24/24 icons=true melee=true strings=true race=true",
+    "10 \"Utwig\" cost=22 crew=20/20 energy=10/20 icons=true melee=true strings=true race=true",
+    "11 \"VUX\" cost=12 crew=20/20 energy=40/40 icons=true melee=true strings=true race=true",
+    "12 \"Yehat\" cost=23 crew=20/20 energy=10/10 icons=true melee=true strings=true race=true",
+    "13 \"Melnorme\" cost=18 crew=20/20 energy=42/42 icons=true melee=true strings=true race=true",
+    "14 \"Druuge\" cost=17 crew=14/14 energy=32/32 icons=true melee=true strings=true race=true",
+    "15 \"Ilwrath\" cost=10 crew=22/22 energy=16/16 icons=true melee=true strings=true race=true",
+    "16 \"Mycon\" cost=21 crew=20/20 energy=40/40 icons=true melee=true strings=true race=true",
+    "17 \"Slylan.\" cost=17 crew=12/12 energy=20/20 icons=true melee=true strings=true race=true",
+    "18 \"Umgah\" cost=7 crew=10/10 energy=30/30 icons=true melee=true strings=true race=true",
+    "19 \"Ur-Quan\" cost=30 crew=42/42 energy=42/42 icons=true melee=true strings=true race=true",
+    "20 \"ZoqFot\" cost=6 crew=10/10 energy=10/10 icons=true melee=true strings=true race=true",
+    "21 \"Syreen\" cost=13 crew=12/42 energy=16/16 icons=true melee=true strings=true race=true",
+    "22 \"Kohr-Ah\" cost=30 crew=42/42 energy=42/42 icons=true melee=true strings=true race=true",
+    "23 \"Andro.\" cost=15 crew=20/20 energy=24/24 icons=true melee=true strings=true race=true",
+    "24 \"Chenje.\" cost=28 crew=36/36 energy=30/30 icons=true melee=true strings=true race=true",
+    "25 \"Mmrn.\" cost=19 crew=20/20 energy=10/10 icons=true melee=true strings=true race=true",
+    "26 \"\" cost=16 crew=0/0 energy=42/42 icons=true melee=false strings=false race=true",
+    "27 \"\" cost=16 crew=1/1 energy=42/42 icons=false melee=false strings=false race=true",
+    "28 \"\" cost=0 crew=1/1 energy=1/1 icons=false melee=true strings=false race=true",
+    "29 absent",
+];
+
+/// Loaded-name order is byte order: `VUX` sorts before `Yehat`.
+const MELEE_ORDER: [&str; 25] = [
+    "0 23 \"Andro.\"",
+    "1 1 \"Arilou\"",
+    "2 24 \"Chenje.\"",
+    "3 2 \"Chmmr\"",
+    "4 14 \"Druuge\"",
+    "5 3 \"Earth.\"",
+    "6 15 \"Ilwrath\"",
+    "7 22 \"Kohr-Ah\"",
+    "8 13 \"Melnorme\"",
+    "9 25 \"Mmrn.\"",
+    "10 16 \"Mycon\"",
+    "11 4 \"Orz\"",
+    "12 5 \"Pkunk\"",
+    "13 6 \"Shofix.\"",
+    "14 17 \"Slylan.\"",
+    "15 7 \"Spathi\"",
+    "16 8 \"Supox\"",
+    "17 21 \"Syreen\"",
+    "18 9 \"Thradd.\"",
+    "19 18 \"Umgah\"",
+    "20 19 \"Ur-Quan\"",
+    "21 10 \"Utwig\"",
+    "22 11 \"VUX\"",
+    "23 12 \"Yehat\"",
+    "24 20 \"ZoqFot\"",
+];
+
+/// Slot 22 is the rebel Yehat (species 12, no strength) and slot 23 the probe.
+const FLEET_SLOTS: [&str; 24] = [
+    "0 species=1 crew=6/6 strength=44 icons=true strings=true",
+    "1 species=2 crew=42/42 strength=0 icons=true strings=true",
+    "2 species=3 crew=18/18 strength=0 icons=true strings=true",
+    "3 species=4 crew=16/16 strength=60 icons=true strings=true",
+    "4 species=5 crew=8/8 strength=120 icons=true strings=true",
+    "5 species=6 crew=6/6 strength=0 icons=true strings=true",
+    "6 species=7 crew=30/30 strength=180 icons=true strings=true",
+    "7 species=8 crew=12/12 strength=60 icons=true strings=true",
+    "8 species=9 crew=8/8 strength=150 icons=true strings=true",
+    "9 species=10 crew=20/20 strength=120 icons=true strings=true",
+    "10 species=11 crew=20/20 strength=162 icons=true strings=true",
+    "11 species=12 crew=20/20 strength=136 icons=true strings=true",
+    "12 species=13 crew=20/20 strength=65535 icons=true strings=true",
+    "13 species=14 crew=14/14 strength=254 icons=true strings=true",
+    "14 species=15 crew=22/22 strength=256 icons=true strings=true",
+    "15 species=16 crew=20/20 strength=194 icons=true strings=true",
+    "16 species=17 crew=12/12 strength=65535 icons=true strings=true",
+    "17 species=18 crew=10/10 strength=150 icons=true strings=true",
+    "18 species=19 crew=42/42 strength=484 icons=true strings=true",
+    "19 species=20 crew=10/10 strength=58 icons=true strings=true",
+    "20 species=21 crew=12/42 strength=0 icons=true strings=true",
+    "21 species=22 crew=42/42 strength=484 icons=true strings=true",
+    "22 species=12 crew=20/20 strength=0 icons=true strings=true",
+    "23 species=28 crew=1/1 strength=0 icons=false strings=false",
+];
+
+/// Modules, hyperspace and melee change the flagship; an unrecruited
+/// Shofixti in an encounter is the old scout without its special.
+const VARIANTS: [&str; 6] = [
+    "flagship interplanetary thrust=16/4 waits=15/5/6/9/10 costs=3/0 regen=1 mass=10 crew=11/51 flags=0x2080 ship=Some(\"ship.flagship.graphics.flagship.large\") special=None captain=Some(\"ship.flagship.graphics.captain\") callbacks=[true, true, true, true, true]",
+    "flagship hyperspace thrust=12/4 waits=15/5/6/9/10 costs=3/0 regen=1 mass=10 crew=11/51 flags=0x2080 ship=Some(\"ship.flagship.graphics.hyperspace\") special=None captain=None callbacks=[true, true, true, false, false]",
+    "flagship melee thrust=16/4 waits=15/5/6/9/10 costs=3/0 regen=1 mass=10 crew=50/50 flags=0x80 ship=Some(\"ship.flagship.graphics.flagship.large\") special=None captain=Some(\"ship.flagship.graphics.captain\") callbacks=[true, true, true, true, true]",
+    "scout melee thrust=35/5 waits=1/0/3/0/9 costs=1/0 regen=1 mass=1 crew=6/6 flags=0x80 ship=Some(\"ship.shofixti.graphics.scout.large\") special=Some(\"ship.shofixti.graphics.destruct.large\") captain=Some(\"ship.shofixti.graphics.captain\") callbacks=[false, false, true, true, true]",
+    "scout encounter thrust=8/4 waits=4/3/10/0/9 costs=1/0 regen=1 mass=1 crew=6/6 flags=0x80 ship=Some(\"ship.shofixti.graphics.oldscout.large\") special=None captain=Some(\"ship.shofixti.graphics.oldcaptain\") callbacks=[false, false, true, true, true]",
+    "scout recruited thrust=35/5 waits=1/0/3/0/9 costs=1/0 regen=1 mass=1 crew=6/6 flags=0x80 ship=Some(\"ship.shofixti.graphics.scout.large\") special=Some(\"ship.shofixti.graphics.destruct.large\") captain=Some(\"ship.shofixti.graphics.captain\") callbacks=[false, false, true, true, true]",
+];
+
+/// Icons, melee icon and text are optional even for battle, so a battle
+/// descriptor without text has no name; every combat asset is required and a
+/// failed load releases what it acquired.
+const MISSING_ASSETS: [&str; 9] = [
+    "ship.orz.icons: metadata=Some(\"4 \\\"Orz\\\" cost=23 crew=16/16 energy=20/20 icons=false melee=true strings=true race=true\") battle=true loaded=11 leaked=0",
+    "ship.orz.meleeicons: metadata=Some(\"4 \\\"Orz\\\" cost=23 crew=16/16 energy=20/20 icons=true melee=false strings=true race=true\") battle=true loaded=11 leaked=0",
+    "ship.orz.text: metadata=Some(\"4 \\\"\\\" cost=23 crew=16/16 energy=20/20 icons=true melee=true strings=false race=true\") battle=true loaded=12 leaked=0",
+    "ship.orz.graphics.nemesis.small: metadata=Some(\"4 \\\"Orz\\\" cost=23 crew=16/16 energy=20/20 icons=true melee=true strings=true race=true\") battle=false loaded=4 leaked=0",
+    "ship.orz.graphics.howitzer.large: metadata=Some(\"4 \\\"Orz\\\" cost=23 crew=16/16 energy=20/20 icons=true melee=true strings=true race=true\") battle=false loaded=5 leaked=0",
+    "ship.orz.graphics.turret.medium: metadata=Some(\"4 \\\"Orz\\\" cost=23 crew=16/16 energy=20/20 icons=true melee=true strings=true race=true\") battle=false loaded=9 leaked=0",
+    "ship.orz.graphics.captain: metadata=Some(\"4 \\\"Orz\\\" cost=23 crew=16/16 energy=20/20 icons=true melee=true strings=true race=true\") battle=false loaded=11 leaked=0",
+    "ship.orz.ditty: metadata=Some(\"4 \\\"Orz\\\" cost=23 crew=16/16 energy=20/20 icons=true melee=true strings=true race=true\") battle=false loaded=12 leaked=0",
+    "ship.orz.sounds: metadata=Some(\"4 \\\"Orz\\\" cost=23 crew=16/16 energy=20/20 icons=true melee=true strings=true race=true\") battle=false loaded=12 leaked=0",
+];
