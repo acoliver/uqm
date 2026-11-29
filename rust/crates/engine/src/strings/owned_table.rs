@@ -4,7 +4,18 @@
 use std::{
     ffi::{CStr, CString},
     rc::Rc,
+    sync::atomic::{AtomicUsize, Ordering},
 };
+
+/// Set in every table identity, so identities stay apart from the drawable
+/// numbers and allocation addresses observation journals key beside them.
+const TABLE_IDENTITY: usize = 1 << (usize::BITS - 1);
+
+/// A new table identity, never reused while the process runs.
+pub(crate) fn new_table_identity() -> usize {
+    static NEXT: AtomicUsize = AtomicUsize::new(1);
+    TABLE_IDENTITY | NEXT.fetch_add(1, Ordering::Relaxed)
+}
 
 /// A table entry a game record names: which table (its identity, never
 /// dereferenced) and which entry is current (C: a `STRING` pointer).
@@ -35,6 +46,7 @@ impl EntryRef {
 }
 
 struct TextData {
+    identity: usize,
     strings: Vec<Option<CString>>,
     counts: Vec<u16>,
 }
@@ -169,12 +181,16 @@ impl LoadedTextTable {
                 })
             })
             .collect();
-        Self(Rc::new(TextData { strings, counts }))
+        Self(Rc::new(TextData {
+            identity: new_table_identity(),
+            strings,
+            counts,
+        }))
     }
 
     /// This table with entry `index` current, as game records name it.
     pub fn entry_ref(&self, index: u16) -> EntryRef {
-        EntryRef::new(Rc::as_ptr(&self.0) as usize, index)
+        EntryRef::new(self.0.identity, index)
     }
 
     pub fn len(&self) -> usize {
@@ -287,5 +303,15 @@ mod tests {
         assert_eq!(first.index(), 0);
         assert_ne!(first.table(), other.entry_ref(0).table());
         assert_eq!(owner.clone().entry_ref(0), first);
+        assert_ne!(first.table() & TABLE_IDENTITY, 0);
+    }
+
+    /// A table loaded after another is released never takes its identity,
+    /// wherever the allocator places it.
+    #[test]
+    fn released_table_identities_are_not_reused() {
+        let first = LoadedTextTable::new(vec![c"a".to_owned()]).entry_ref(0);
+        let second = LoadedTextTable::new(vec![c"a".to_owned()]).entry_ref(0);
+        assert_ne!(first.table(), second.table());
     }
 }
