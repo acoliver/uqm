@@ -454,6 +454,17 @@ mod late_restore_transaction {
         };
         unchanged(&world);
 
+        // An escort in a slot past the last one fails in the queue section,
+        // before any captain name is drawn.
+        let mut bad_escort = saved.clone();
+        bad_escort.ship_queue[0].index = 12;
+        let error = save::apply(bad_escort, &mut world).unwrap_err();
+        assert!(matches!(
+            error.downcast_ref::<save::queues::QueueError>(),
+            Some(save::queues::QueueError::EscortSlotOutOfRange { index: 12, .. })
+        ));
+        unchanged(&world);
+
         // An encounter naming a race with no fleet template fails in the
         // group section, after the runtime and queue sections have passed.
         let mut unknown_race = saved.clone();
