@@ -62,6 +62,9 @@ impl Files for SaveDirFixture {
     fn stat(&self, path: &Path) -> std::io::Result<FileStat> {
         self.files.stat(path)
     }
+    fn rename(&self, from: &Path, to: &Path) -> std::io::Result<()> {
+        self.files.rename(from, to)
+    }
 }
 
 fn seed() -> SaveFile {
@@ -279,74 +282,57 @@ fn write_to_a_directory_named_like_a_slot_is_refused_and_leaves_it() {
 
 #[test]
 #[serial]
-fn failure_to_open_leaves_the_existing_file_alone() {
+fn failure_to_stage_leaves_the_existing_file_alone() {
     let fx = SaveDirFixture::new();
     let path = fx.host("uqmsave.12");
     fs::write(&path, b"keep me").unwrap();
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
+    // The staged sibling cannot be created when its name is a directory.
+    fs::create_dir(fx.host("uqmsave.12.tmp")).unwrap();
 
     let outcome = fx.slots().write(12, &seed());
 
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
-    assert_eq!(outcome, Err(SlotError::OpenFailed { slot: 12 }));
+    assert!(matches!(
+        outcome,
+        Err(SlotError::WriteFailed {
+            slot: 12,
+            stage: WriteStage::Open,
+            cleanup: None,
+            ..
+        })
+    ));
     assert_eq!(fs::read(&path).unwrap(), b"keep me");
+    assert!(fx.host("uqmsave.12.tmp").is_dir());
 }
 
 #[test]
 #[serial]
-fn failed_write_removes_only_that_slots_file() {
+fn write_replaces_a_read_only_slot_file_through_its_directory() {
     let fx = SaveDirFixture::new();
-    fs::write(fx.host("uqmsave.12"), b"half written").unwrap();
-    fs::write(fx.host("uqmsave.13"), b"neighbour").unwrap();
-    fs::write(fx.host("starcon2.12"), b"legacy").unwrap();
-    fs::write(fx.host("notes.txt"), b"unrelated").unwrap();
-    let slots = fx.slots();
+    let path = fx.host("uqmsave.12");
+    fs::write(&path, b"old").unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
 
-    assert_eq!(
-        slots.settle_write(12, false, true),
-        Err(SlotError::WriteFailed {
-            slot: 12,
-            removed: true
-        })
-    );
-    assert_eq!(
-        fx.host_names(),
-        vec!["notes.txt", "starcon2.12", "uqmsave.13"]
-    );
+    fx.slots().write(12, &seed()).unwrap();
 
-    // A failed close is a failed write too.
-    fs::write(fx.host("uqmsave.12"), b"half written").unwrap();
-    assert_eq!(
-        slots.settle_write(12, true, false),
-        Err(SlotError::WriteFailed {
-            slot: 12,
-            removed: true
-        })
-    );
-    assert!(!fx.host("uqmsave.12").exists());
-
-    // Nothing left to remove is reported, not hidden.
-    assert_eq!(
-        slots.settle_write(12, false, false),
-        Err(SlotError::WriteFailed {
-            slot: 12,
-            removed: false
-        })
-    );
+    assert_eq!(fs::read(&path).unwrap(), C_WRITTEN_SAVE);
+    assert_eq!(fx.host_names(), vec!["uqmsave.12"]);
 }
 
-#[test]
-#[serial]
-fn successful_write_removes_nothing() {
-    let fx = SaveDirFixture::new();
-    fs::write(fx.host("uqmsave.12"), b"whole").unwrap();
-    assert_eq!(fx.slots().settle_write(12, true, true), Ok(()));
-    assert_eq!(fs::read(fx.host("uqmsave.12")).unwrap(), b"whole");
+#[derive(Clone, Copy, Debug)]
+enum Fault {
+    /// The first write accepts two bytes; the next one fails.
+    PartialWrite,
+    /// Every write succeeds; finishing the stream fails.
+    Finish,
+    /// The staged file is complete; renaming it over the slot fails.
+    Rename,
+    /// Renaming fails, and so does removing the staged file.
+    RenameAndCleanup,
 }
 
 struct FailingFile {
     inner: FileStream,
-    fail_flush: bool,
+    fault: Fault,
 }
 impl std::io::Read for FailingFile {
     fn read(&mut self, bytes: &mut [u8]) -> std::io::Result<usize> {
@@ -355,7 +341,7 @@ impl std::io::Read for FailingFile {
 }
 impl std::io::Write for FailingFile {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        if !self.fail_flush {
+        if matches!(self.fault, Fault::PartialWrite) {
             if self.inner.position() != 0 {
                 return Err(std::io::ErrorKind::StorageFull.into());
             }
@@ -364,7 +350,7 @@ impl std::io::Write for FailingFile {
         std::io::Write::write(&mut self.inner, bytes)
     }
     fn flush(&mut self) -> std::io::Result<()> {
-        if self.fail_flush {
+        if matches!(self.fault, Fault::Finish) {
             Err(std::io::ErrorKind::StorageFull.into())
         } else {
             std::io::Write::flush(&mut self.inner)
@@ -383,7 +369,7 @@ impl uqm_engine::host::File for FailingFile {
 }
 struct FailingFiles<'a> {
     directory: &'a SaveDirFixture,
-    fail_flush: bool,
+    fault: Fault,
 }
 impl Files for FailingFiles<'_> {
     fn open_read(&self, path: &Path) -> std::io::Result<FileStream> {
@@ -392,10 +378,13 @@ impl Files for FailingFiles<'_> {
     fn open_write(&self, path: &Path) -> std::io::Result<FileStream> {
         Ok(FileStream::new(FailingFile {
             inner: self.directory.open_write(path)?,
-            fail_flush: self.fail_flush,
+            fault: self.fault,
         }))
     }
     fn remove(&self, path: &Path) -> std::io::Result<()> {
+        if matches!(self.fault, Fault::RenameAndCleanup) {
+            return Err(std::io::ErrorKind::PermissionDenied.into());
+        }
         self.directory.remove(path)
     }
     fn list(&self, path: &Path) -> std::io::Result<Vec<String>> {
@@ -404,35 +393,64 @@ impl Files for FailingFiles<'_> {
     fn stat(&self, path: &Path) -> std::io::Result<FileStat> {
         self.directory.stat(path)
     }
+    fn rename(&self, from: &Path, to: &Path) -> std::io::Result<()> {
+        if matches!(self.fault, Fault::Rename | Fault::RenameAndCleanup) {
+            return Err(std::io::ErrorKind::ResourceBusy.into());
+        }
+        self.directory.rename(from, to)
+    }
+}
+
+/// The error each fault produces at the slot boundary.
+fn fault_error(slot: usize, fault: Fault) -> SlotError {
+    let (stage, cause, cleanup) = match fault {
+        Fault::PartialWrite => (WriteStage::Write, std::io::ErrorKind::StorageFull, None),
+        Fault::Finish => (WriteStage::Finish, std::io::ErrorKind::StorageFull, None),
+        Fault::Rename => (WriteStage::Replace, std::io::ErrorKind::ResourceBusy, None),
+        Fault::RenameAndCleanup => (
+            WriteStage::Replace,
+            std::io::ErrorKind::ResourceBusy,
+            Some(std::io::ErrorKind::PermissionDenied),
+        ),
+    };
+    SlotError::WriteFailed {
+        slot,
+        stage,
+        cause,
+        cleanup,
+    }
 }
 
 #[test]
-fn partial_write_and_finish_errors_remove_only_the_failed_slot() {
+fn failed_write_to_an_empty_slot_leaves_no_file_behind() {
     let fx = SaveDirFixture::new();
     fs::write(fx.host("uqmsave.18"), b"neighbour").unwrap();
     fs::write(fx.host("starcon2.17"), b"legacy").unwrap();
-    for fail_flush in [false, true] {
+    for fault in [Fault::PartialWrite, Fault::Finish, Fault::Rename] {
         let files = FailingFiles {
             directory: &fx,
-            fail_flush,
+            fault,
         };
         let slots = SaveSlots::new(&files);
+        assert_eq!(slots.write(17, &seed()), Err(fault_error(17, fault)));
         assert_eq!(
-            slots.write(17, &seed()),
-            Err(SlotError::WriteFailed {
-                slot: 17,
-                removed: true
-            })
+            fx.host_names(),
+            vec!["starcon2.17", "uqmsave.18"],
+            "{fault:?}"
         );
-        assert!(!fx.host("uqmsave.17").exists());
         assert_eq!(fs::read(fx.host("uqmsave.18")).unwrap(), b"neighbour");
         assert_eq!(fs::read(fx.host("starcon2.17")).unwrap(), b"legacy");
     }
 }
 
 #[test]
-fn occupied_slot_is_removed_on_partial_write_or_finish_failure_at_parent() {
-    for fail_flush in [true, false] {
+fn occupied_slot_survives_a_failed_replacement_and_a_retry_replaces_it() {
+    for fault in [
+        Fault::PartialWrite,
+        Fault::Finish,
+        Fault::Rename,
+        Fault::RenameAndCleanup,
+    ] {
         let fx = SaveDirFixture::new();
         let mut old = seed();
         old.summary.save_name = SaveName::new(b"occupied before fault").unwrap();
@@ -449,44 +467,33 @@ fn occupied_slot_is_removed_on_partial_write_or_finish_failure_at_parent() {
         let legacy_bytes = fs::read(fx.host("starcon2.17")).unwrap();
         let original_names = fx.host_names();
         assert_eq!(fs::read(fx.host("uqmsave.17")).unwrap(), old_bytes);
-        assert_eq!(fx.slots().read(17).unwrap(), old);
-        assert_eq!(fx.slots().read_summary(17).unwrap(), old.summary);
 
         let files = FailingFiles {
             directory: &fx,
-            fail_flush,
+            fault,
         };
-        // The parent erases both the failure stage and the StorageFull cause.
         assert_eq!(
             SaveSlots::new(&files).write(17, &replacement),
-            Err(SlotError::WriteFailed {
-                slot: 17,
-                removed: true,
-            }),
-            "fail_flush={fail_flush}",
+            Err(fault_error(17, fault)),
         );
-        assert_eq!(
-            fs::read(fx.host("uqmsave.17")).unwrap_err().kind(),
-            std::io::ErrorKind::NotFound,
-        );
-        assert_eq!(
-            fx.slots().read(17),
-            Err(SlotError::LegacyFormatUnsupported { slot: 17 }),
-        );
-        assert_eq!(
-            fx.slots().read_summary(17),
-            Err(SlotError::LegacyFormatUnsupported { slot: 17 }),
-        );
+        assert_eq!(fs::read(fx.host("uqmsave.17")).unwrap(), old_bytes);
+        assert_eq!(fx.slots().read(17).unwrap(), old);
+        assert_eq!(fx.slots().read_summary(17).unwrap(), old.summary);
         assert_eq!(fs::read(fx.host("uqmsave.18")).unwrap(), neighbour_bytes);
         assert_eq!(fs::read(fx.host("starcon2.17")).unwrap(), legacy_bytes);
-        assert_eq!(fx.host_names(), vec!["starcon2.17", "uqmsave.18"]);
+        // Only a failed cleanup leaves the staged replacement behind.
+        let mut expected_names = original_names.clone();
+        if matches!(fault, Fault::RenameAndCleanup) {
+            expected_names.push("uqmsave.17.tmp".to_owned());
+            expected_names.sort();
+        }
+        assert_eq!(fx.host_names(), expected_names, "{fault:?}");
 
         fx.slots().write(17, &replacement).unwrap();
         let retried_bytes = fs::read(fx.host("uqmsave.17")).unwrap();
         assert_eq!(retried_bytes, replacement_bytes);
-        assert_ne!(retried_bytes, old_bytes);
         assert_eq!(fx.slots().read(17).unwrap(), replacement);
-        assert_eq!(fx.slots().read_summary(17).unwrap(), replacement.summary,);
+        assert_eq!(fx.slots().read_summary(17).unwrap(), replacement.summary);
         assert_eq!(fs::read(fx.host("uqmsave.18")).unwrap(), neighbour_bytes);
         assert_eq!(fs::read(fx.host("starcon2.17")).unwrap(), legacy_bytes);
         assert_eq!(fx.host_names(), original_names);

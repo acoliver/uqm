@@ -39,9 +39,10 @@ pub fn save_game(
     let result = (|| -> anyhow::Result<()> {
         let slots = SaveSlots::new(files);
         let mut save = capture(cx, solar, name.to_bytes())?;
-        *summary = SummaryDesc::from(&save.summary);
+        let preview = SummaryDesc::from(&save.summary);
         runtime::prepare_summary_for_write(&mut save.summary);
         slots.write(usize::from(slot), &save)?;
+        *summary = preview;
         Ok(())
     })();
     super::complete(result, "SaveGame", Some((slot, false)))

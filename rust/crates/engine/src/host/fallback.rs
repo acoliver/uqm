@@ -225,6 +225,9 @@ impl Files for TestDisk {
     fn remove(&self, path: &Path) -> io::Result<()> {
         std::fs::remove_file(path)
     }
+    fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
+        std::fs::rename(from, to)
+    }
     fn list(&self, path: &Path) -> io::Result<Vec<String>> {
         Ok(std::fs::read_dir(path)?
             .filter_map(|entry| {

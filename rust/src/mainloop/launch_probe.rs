@@ -62,6 +62,9 @@ impl Files for ObservedDisk {
     fn remove(&self, path: &Path) -> std::io::Result<()> {
         self.0.remove(path)
     }
+    fn rename(&self, from: &Path, to: &Path) -> std::io::Result<()> {
+        self.0.rename(from, to)
+    }
     fn list(&self, path: &Path) -> std::io::Result<Vec<String>> {
         self.0.list(path)
     }

@@ -411,3 +411,39 @@ fn exhausted_metadata_and_listing_keep_original_host_errors_and_context() {
         assert!(context.source.raw_os_error().is_some());
     }
 }
+
+#[test]
+fn replace_renames_a_staged_sibling_over_the_mounted_target() {
+    let scratch = scratch();
+    let saves = directory(scratch.path(), "saves", &[("slot", b"old")]);
+    let vfs = Vfs::with_disk(crate::host::platform().disk());
+    vfs.mount_dir("/", &saves, Placement::Top, false);
+    let retained = vfs.open_dir(Path::new("/"));
+    retained.replace(Path::new("slot"), b"new").unwrap();
+    assert_eq!(std::fs::read(saves.join("slot")).unwrap(), b"new");
+    vfs.replace(Path::new("/slot"), b"newer").unwrap();
+    assert_eq!(std::fs::read(saves.join("slot")).unwrap(), b"newer");
+    let mut names: Vec<_> = std::fs::read_dir(&saves)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["slot"]);
+}
+
+#[test]
+fn replace_on_a_read_only_mount_fails_to_stage_and_keeps_the_target() {
+    let scratch = scratch();
+    let saves = directory(scratch.path(), "saves", &[("slot", b"old")]);
+    let vfs = Vfs::with_disk(crate::host::platform().disk());
+    vfs.mount_dir("/", &saves, Placement::Top, true);
+    let error = vfs
+        .open_dir(Path::new("/"))
+        .replace(Path::new("slot"), b"new")
+        .unwrap_err();
+    assert_eq!(error.stage, crate::host::ReplaceStage::Open);
+    assert_eq!(error.source.kind(), ErrorKind::PermissionDenied);
+    assert!(error.cleanup.is_none());
+    assert_eq!(std::fs::read(saves.join("slot")).unwrap(), b"old");
+    assert!(!saves.join("slot.tmp").exists());
+}

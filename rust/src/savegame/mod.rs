@@ -17,7 +17,7 @@ mod slot_tests;
 
 pub use decode::{decode_save, decode_save_from, decode_summary_from};
 pub use encode::encode_save;
-pub use error::{EncodeError, SaveFormatError, SaveNameError, Section, SlotError};
+pub use error::{EncodeError, SaveFormatError, SaveNameError, Section, SlotError, WriteStage};
 pub use slots::{SaveSlots, SlotState};
 pub use types::*;
 

@@ -66,6 +66,9 @@ mod tests {
         fn remove(&self, _: &Path) -> io::Result<()> {
             panic!("unexpected remove")
         }
+        fn rename(&self, _: &Path, _: &Path) -> io::Result<()> {
+            panic!("unexpected rename")
+        }
         fn list(&self, _: &Path) -> io::Result<Vec<String>> {
             panic!("unexpected listing")
         }

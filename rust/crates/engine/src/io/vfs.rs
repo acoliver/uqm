@@ -263,6 +263,11 @@ impl Files for Vfs {
         let table = self.table.lock().clone();
         table.remove_at(root, path)
     }
+    fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
+        let root = Path::new("/");
+        let table = self.table.lock().clone();
+        table.rename_at(root, from, to)
+    }
     fn list(&self, path: &Path) -> io::Result<Vec<String>> {
         let root = Path::new("/");
         let table = self.table.lock().clone();
@@ -467,6 +472,16 @@ impl Files for Dir {
             None => table.remove_at(&self.virtual_path, path),
         }
     }
+    fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
+        let table = self.table.snapshot();
+        match self.write_read_only {
+            Some(true) => Err(io::Error::from(io::ErrorKind::PermissionDenied)),
+            Some(false) => table
+                .disk
+                .rename(&normalize(&self.path, from), &normalize(&self.path, to)),
+            None => table.rename_at(&self.virtual_path, from, to),
+        }
+    }
     fn list(&self, path: &Path) -> io::Result<Vec<String>> {
         let table = self.table.snapshot();
         if self.host {
@@ -647,6 +662,12 @@ impl MountTable {
     fn remove_at(&self, base: &Path, path: &Path) -> io::Result<()> {
         let virtual_path = normalize(base, path);
         self.disk.remove(&self.write_path(&virtual_path)?)
+    }
+
+    fn rename_at(&self, base: &Path, from: &Path, to: &Path) -> io::Result<()> {
+        let from = self.write_path(&normalize(base, from))?;
+        self.disk
+            .rename(&from, &self.write_path(&normalize(base, to))?)
     }
 
     fn stat_at(
