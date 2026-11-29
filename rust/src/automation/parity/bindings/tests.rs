@@ -23,7 +23,7 @@ fn observed_frame(raw: FrameId) -> uqm_engine::battle::frames::FrameSelection {
 
 fn fields(journal: &mut Journal, elements: &ElementTable, id: ElementId) -> Fields {
     let key = id.slot_key();
-    let element = &elements[id];
+    let element = &elements[id].state;
     let mut fields = Fields::new();
     for (name, image, frame) in [
         (

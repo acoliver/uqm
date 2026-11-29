@@ -129,7 +129,7 @@ fn gravity_uses_next_positions_and_preserves_order_for_unpublished_owners() {
     });
 }
 
-fn assert_dispatched(cx: &Cx<'_>, ship: ShipId, callback: usize) {
+fn assert_dispatched(ship: ShipId, callback: usize) {
     use uqm_engine::collections::observation::{self, Event};
     observation::inspect_pending(|events| {
         assert!(events.iter().any(|event| matches!(
@@ -140,13 +140,13 @@ fn assert_dispatched(cx: &Cx<'_>, ship: ShipId, callback: usize) {
 }
 
 fn pre(cx: &mut Cx<'_>, ship: ShipId) {
-    assert_dispatched(cx, ship, pre as *const () as usize);
+    assert_dispatched(ship, pre as *const () as usize);
     cx.ship_state_mut(ship).energy_counter = 7;
     cx.set_postprocess(ship, uqm_engine::battle::Selection::Override(post));
 }
 
 fn post(cx: &mut Cx<'_>, ship: ShipId) {
-    assert_dispatched(cx, ship, post as *const () as usize);
+    assert_dispatched(ship, post as *const () as usize);
     cx.ship_state_mut(ship).weapon_counter = 9;
 }
 
@@ -155,7 +155,7 @@ fn spawn(
     ship: ShipId,
     origin: uqm_engine::battle::WeaponOrigin,
 ) -> uqm_engine::battle::WeaponSpawn {
-    assert_dispatched(cx, ship, spawn as *const () as usize);
+    assert_dispatched(ship, spawn as *const () as usize);
     let element = cx
         .alloc_element()
         .unwrap_or_else(|| panic!("fixture allocation must succeed"));
