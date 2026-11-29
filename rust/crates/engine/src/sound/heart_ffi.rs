@@ -5,12 +5,8 @@ use std::ffi::{c_int, c_uint, CStr};
 use std::path::Path;
 use std::sync::Arc;
 
-use parking_lot::Mutex;
-
 use super::control;
-use super::decoder::{DecodeResult, Decoder, LimitedDecoder};
-use super::mixer::buffer as mixer_buffer;
-use super::mixer::{mixer_get_format, mixer_get_frequency};
+use super::decoder::{Decoder, LimitedDecoder};
 use super::music;
 use super::null::NullDecoder;
 use super::sfx;
@@ -29,45 +25,7 @@ fn read_content_file(files: &dyn crate::host::Files, path: &str) -> Result<Vec<u
     Ok(data)
 }
 
-#[derive(Clone, Copy)]
-enum Kind {
-    Ogg,
-    Wav,
-    Mod,
-    Aiff,
-}
-
-impl Kind {
-    fn of(ext: &str) -> Option<Self> {
-        match ext {
-            "ogg" => Some(Self::Ogg),
-            "wav" => Some(Self::Wav),
-            "mod" => Some(Self::Mod),
-            "aif" | "aiff" => Some(Self::Aiff),
-            _ => {
-                eprintln!("Kind::of: unknown ext '{ext}'");
-                None
-            }
-        }
-    }
-
-    fn open(self, data: &[u8], name: &str) -> DecodeResult<Box<dyn Decoder>> {
-        macro_rules! open {
-            ($decoder:expr) => {{
-                let mut decoder = $decoder;
-                decoder.init();
-                decoder.open_from_bytes(data, name)?;
-                Ok(Box::new(decoder))
-            }};
-        }
-        match self {
-            Self::Ogg => open!(super::ogg::OggDecoder::new()),
-            Self::Wav => open!(super::wav::WavDecoder::new()),
-            Self::Mod => open!(super::mod_decoder::ModDecoder::new()),
-            Self::Aiff => open!(super::aiff::AiffDecoder::new()),
-        }
-    }
-}
+use super::stream_source::Kind;
 
 /// Get the file extension from a filename.
 fn file_extension(name: &str) -> Option<&str> {
@@ -277,7 +235,7 @@ pub fn splice_track(
     track_name: Option<&CStr>,
     track_text: Option<&CStr>,
     timestamp: Option<&CStr>,
-    callback: Option<Box<dyn Fn(i32) + Send>>,
+    callback: Option<std::sync::Arc<dyn Fn(i32) + Send + Sync>>,
 ) {
     let name = track_name
         .filter(|s| !s.is_empty())
@@ -349,11 +307,8 @@ pub fn splice_multi_track(
 }
 
 pub fn play_track() {
-    eprintln!("[PlayTrack] called");
-    match trackplayer::play_track(true) {
-        Ok(()) => eprintln!("[PlayTrack] OK"),
-        Err(e) => eprintln!("[PlayTrack] ERROR: {:?}", e),
-    }
+    trackplayer::play_track(true)
+        .unwrap_or_else(|error| panic!("speech play_track failed: {error}"));
 }
 
 pub fn stop_track() {
@@ -365,11 +320,12 @@ pub fn jump_track() {
 }
 
 pub fn pause_track() {
-    let _ = trackplayer::pause_track();
+    trackplayer::pause_track().unwrap_or_else(|error| panic!("speech pause_track failed: {error}"));
 }
 
 pub fn resume_track() {
-    let _ = trackplayer::resume_track();
+    trackplayer::resume_track()
+        .unwrap_or_else(|error| panic!("speech resume_track failed: {error}"));
 }
 
 pub fn playing_track() -> u16 {
@@ -377,19 +333,23 @@ pub fn playing_track() -> u16 {
 }
 
 pub fn fast_reverse_smooth() {
-    let _ = trackplayer::fast_reverse_smooth();
+    trackplayer::fast_reverse_smooth()
+        .unwrap_or_else(|error| panic!("speech fast_reverse_smooth failed: {error}"));
 }
 
 pub fn fast_forward_smooth() {
-    let _ = trackplayer::fast_forward_smooth();
+    trackplayer::fast_forward_smooth()
+        .unwrap_or_else(|error| panic!("speech fast_forward_smooth failed: {error}"));
 }
 
 pub fn fast_reverse_page() {
-    let _ = trackplayer::fast_reverse_page();
+    trackplayer::fast_reverse_page()
+        .unwrap_or_else(|error| panic!("speech fast_reverse_page failed: {error}"));
 }
 
 pub fn fast_forward_page() {
-    let _ = trackplayer::fast_forward_page();
+    trackplayer::fast_forward_page()
+        .unwrap_or_else(|error| panic!("speech fast_forward_page failed: {error}"));
 }
 
 pub fn get_track_position(in_units: c_int) -> c_int {
@@ -435,7 +395,9 @@ pub fn channel_playing(channel: c_uint) -> c_int {
 }
 
 pub fn set_channel_volume(channel: c_uint, volume: c_int, priority: c_int) {
-    sfx::set_channel_volume(channel as usize, volume, priority);
+    super::session::state()
+        .sfx
+        .set_channel_volume(channel as usize, volume, priority);
 }
 
 pub fn update_sound_position(source_index: c_uint, pos: SoundPosition) {
@@ -489,27 +451,14 @@ fn load_effect(
     files: &dyn crate::host::Files,
     name: &str,
     decoder_name: &str,
-) -> Result<SoundSample, FileError> {
+) -> Result<super::sample::DecodedSample, FileError> {
     let mut decoder = open_audio(files, name, decoder_name)?;
     let freq = decoder.frequency();
     let format = decoder.format();
     let length = decoder.length();
     let pcm =
         super::types::decode_all(decoder.as_mut()).map_err(|error| FileError::at(name, error))?;
-    let mut sample =
-        stream::create_sound_sample(None, 1, None).map_err(|error| FileError::at(name, error))?;
-    sample.length = length;
-    if !sample.buffers.is_empty() && !pcm.is_empty() {
-        let _ = mixer_buffer::mixer_buffer_data(
-            sample.buffers[0],
-            format.to_mixer_format(),
-            &pcm,
-            freq,
-            mixer_get_frequency(),
-            mixer_get_format(),
-        );
-    }
-    Ok(sample)
+    Ok(super::sample::DecodedSample::new(pcm, freq, format, length))
 }
 
 fn open_audio(
@@ -558,10 +507,13 @@ pub fn load_sound_bank(
 
 /// Load a streaming music file with 64 buffers.
 pub fn load_music(files: &dyn crate::host::Files, name: &str) -> Result<MusicRef, FileError> {
-    let decoder = open_audio(files, name, name)?;
-    let sample = stream::create_sound_sample(Some(decoder), 64, None)
+    let kind = file_extension(name)
+        .and_then(Kind::of)
+        .ok_or_else(|| FileError::invalid(name, "unsupported audio extension"))?;
+    let data = read_content_file(files, name)?;
+    let source = super::stream_source::StreamSource::encoded(kind, data, name)
         .map_err(|error| FileError::at(name, error))?;
-    Ok(MusicRef(Arc::new(Mutex::new(sample))))
+    Ok(MusicRef(Arc::new(source)))
 }
 
 /// Release a loaded music reference and its stream buffers.
@@ -641,11 +593,11 @@ mod tests {
     fn phrase_callback_is_optional_and_reusable_when_seeking() {
         use std::sync::atomic::{AtomicU32, Ordering};
 
-        let absent: Option<Box<dyn Fn(i32) + Send>> = None;
+        let absent: Option<std::sync::Arc<dyn Fn(i32) + Send + Sync>> = None;
         assert!(absent.is_none());
         let calls = std::sync::Arc::new(AtomicU32::new(0));
         let captured = calls.clone();
-        let callback: Box<dyn Fn(i32) + Send> = Box::new(move |_| {
+        let callback: std::sync::Arc<dyn Fn(i32) + Send + Sync> = Arc::new(move |_| {
             captured.fetch_add(1, Ordering::SeqCst);
         });
         callback(0);

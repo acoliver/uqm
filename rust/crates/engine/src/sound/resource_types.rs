@@ -77,9 +77,7 @@ mod tests {
 
     #[test]
     fn detached_music_releases_its_sample_reference_on_drop() {
-        let sample = std::sync::Arc::new(parking_lot::Mutex::new(
-            super::super::types::SoundSample::new(),
-        ));
+        let sample = MusicRef::silent(0.0).0;
         let music = LoadedMusic(MusicRef(sample.clone()));
         assert_eq!(std::sync::Arc::strong_count(&sample), 2);
         let playback = music.playback();

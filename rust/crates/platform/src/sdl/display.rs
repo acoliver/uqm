@@ -391,57 +391,6 @@ impl Display for SdlDisplay {
         presented
     }
 
-    fn present_video(&mut self, pixels: &[u32], width: u32, height: u32) -> Result<(), String> {
-        let creator = self.canvas.texture_creator();
-        let mut texture = creator
-            .create_texture_streaming(PixelFormatEnum::RGBX8888, width, height)
-            .map_err(|e| format!("Failed to create video texture: {e}"))?;
-        let bytes: Vec<u8> = pixels
-            .iter()
-            .flat_map(|&p| [0, (p >> 16) as u8, (p >> 8) as u8, p as u8])
-            .collect();
-        texture
-            .update(None, &bytes, width as usize * 4)
-            .map_err(|e| format!("Failed to update video texture: {e}"))?;
-        let (window_width, window_height) = self.size;
-        let (old_width, old_height) = self.canvas.logical_size();
-        self.canvas
-            .set_logical_size(window_width, window_height)
-            .map_err(|e| {
-                format!("Failed to set logical size {window_width}x{window_height}: {e}")
-            })?;
-        let scale = (window_width as f32 / width as f32).min(window_height as f32 / height as f32);
-        let (scaled_width, scaled_height) = (
-            (width as f32 * scale) as u32,
-            (height as f32 * scale) as u32,
-        );
-        let (x, y) = (
-            (window_width - scaled_width) / 2,
-            (window_height - scaled_height) / 2,
-        );
-        self.canvas.set_draw_color(sdl2::pixels::Color::BLACK);
-        self.canvas.clear();
-        let copied = self.canvas.copy(
-            &texture,
-            None,
-            Some(sdl2::rect::Rect::new(
-                x as i32,
-                y as i32,
-                scaled_width,
-                scaled_height,
-            )),
-        );
-        if copied.is_ok() {
-            self.canvas.present();
-        }
-        let _ = self.canvas.set_logical_size(old_width, old_height);
-        copied.map_err(|e| format!("Failed to copy video texture: {e}"))?;
-        diagnostic(&format!(
-            "RUST_VIDEO: Presented frame {width}x{height} scaled to {scaled_width}x{scaled_height} at ({x},{y}) window={window_width}x{window_height}"
-        ));
-        Ok(())
-    }
-
     #[cfg(feature = "debug-process")]
     fn native_window(&mut self, show: bool) -> (u32, (i32, i32, u32, u32)) {
         let window = self.canvas.window_mut();
@@ -559,9 +508,6 @@ mod tests {
             FullscreenType::Off
         );
         assert_eq!(display.canvas.window().size(), (800, 600));
-        display
-            .present_video(&[0x00ff_00ff; 16], 4, 4)
-            .unwrap_or_else(|error| panic!("present a movie frame: {error}"));
         log_scaler_flags(i32::MAX);
     }
 }

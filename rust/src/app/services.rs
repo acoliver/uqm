@@ -9,7 +9,7 @@ pub(crate) struct Services<'a> {
     pub thread: bool,
     pub display: bool,
     pub input: bool,
-    pub audio: bool,
+    pub audio: Option<uqm_engine::sound::audio_init::AudioSession>,
     pub kernel: bool,
 }
 
@@ -22,7 +22,7 @@ impl<'a> Services<'a> {
             thread: false,
             display: false,
             input: false,
-            audio: false,
+            audio: None,
             kernel: false,
         }
     }
@@ -56,15 +56,15 @@ impl<'a> Services<'a> {
             crate::mainloop::launch_probe::Event::TeardownStarted,
         );
         self.retire_kernel();
-        let audio_result = if std::mem::take(&mut self.audio) {
-            let result = uqm_engine::sound::audio_init::uninit_audio().map_err(|e| e.to_string());
+        let audio_result = if let Some(mut audio) = self.audio.take() {
+            let result = audio.finish().map_err(|e| e.to_string());
             #[cfg(test)]
             crate::mainloop::launch_probe::record(
                 crate::mainloop::launch_probe::Event::AudioUninitReturned,
             );
             result
         } else {
-            Ok(())
+            self.platform.audio().shutdown()
         };
         if std::mem::take(&mut self.input) {
             uqm_engine::input_port::sdl_input::uninit_input();
@@ -74,8 +74,6 @@ impl<'a> Services<'a> {
             );
         }
         self.game.kernel.clear_save_slots();
-        // Movie audio can be started lazily. Join it before releasing any device.
-        let device_result = self.platform.audio().shutdown();
         if std::mem::take(&mut self.display) {
             uqm_engine::graphics::present::uninit_graphics();
             #[cfg(test)]
@@ -95,7 +93,7 @@ impl<'a> Services<'a> {
         crate::mainloop::launch_probe::record(
             crate::mainloop::launch_probe::Event::ThreadRetirementReturned,
         );
-        audio_result.and(device_result)
+        audio_result
     }
 }
 

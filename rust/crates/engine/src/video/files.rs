@@ -15,15 +15,34 @@ pub(super) fn read(files: &dyn Files, filename: &str) -> Result<Vec<u8>, FileErr
     Ok(data)
 }
 
-/// Open the four components of the clip named `filename` (an optional `.duk` suffix is ignored).
-pub(super) fn open(files: &dyn Files, filename: &str) -> Result<DukVideoDecoder, FileError> {
-    let basename = filename.trim_end_matches(".duk");
-    let duk = read(files, &format!("{basename}.duk"))?;
-    let frm = read(files, &format!("{basename}.frm"))?;
-    let hdr = read(files, &format!("{basename}.hdr"))?;
-    let tbl = read(files, &format!("{basename}.tbl"))?;
-    DukVideoDecoder::open_from_data(&hdr, &tbl, &frm, &duk)
-        .map_err(|error| FileError::at(filename, error))
+/// One read of each component feeds independent picture and audio cursors.
+pub(super) struct Components {
+    pub duk: std::sync::Arc<[u8]>,
+    pub frm: Vec<u8>,
+    hdr: Vec<u8>,
+    tbl: Vec<u8>,
+}
+
+impl Components {
+    pub fn read(files: &dyn Files, filename: &str) -> Result<Self, FileError> {
+        let basename = filename.trim_end_matches(".duk");
+        Ok(Self {
+            duk: read(files, &format!("{basename}.duk"))?.into(),
+            frm: read(files, &format!("{basename}.frm"))?,
+            hdr: read(files, &format!("{basename}.hdr"))?,
+            tbl: read(files, &format!("{basename}.tbl"))?,
+        })
+    }
+
+    pub fn picture(&self, filename: &str) -> Result<DukVideoDecoder, FileError> {
+        DukVideoDecoder::open_shared_data(&self.hdr, &self.tbl, &self.frm, self.duk.clone())
+            .map_err(|error| FileError::at(filename, error))
+    }
+}
+
+#[cfg(test)]
+fn open(files: &dyn Files, filename: &str) -> Result<DukVideoDecoder, FileError> {
+    Components::read(files, filename)?.picture(filename)
 }
 
 #[cfg(test)]
@@ -91,9 +110,34 @@ mod tests {
                 std::fs::read(source.join(filename)).unwrap(),
             );
         }
-        let mut decoder = open(&fixture, "logo.duk").unwrap();
+        let components = Components::read(&fixture, "logo.duk").unwrap();
+        let mut decoder = components.picture("logo.duk").unwrap();
+        let mut other = components.picture("logo.duk").unwrap();
         assert_eq!(decoder.frame_count(), 231);
-        assert!(!decoder.decode_frame(0).unwrap().data.is_empty());
+        let first = decoder.decode_frame(0).unwrap();
+        assert!(!first.data.is_empty());
+        decoder.decode_frame(100).unwrap();
+        assert_eq!(other.current_frame(), 0);
+        assert_eq!(other.decode_frame(0).unwrap().data, first.data);
+        assert_eq!(decoder.current_frame(), 100);
+
+        use crate::sound::{Decoder, DukAudDecoder};
+        let mut audio = DukAudDecoder::new();
+        let mut other_audio = DukAudDecoder::new();
+        for cursor in [&mut audio, &mut other_audio] {
+            cursor
+                .open_shared_data(components.duk.clone(), &components.frm)
+                .unwrap();
+        }
+        let mut pcm = [0; 32768];
+        let count = audio.decode(&mut pcm).unwrap();
+        assert!(count > 0);
+        assert!(audio.get_frame() > 0);
+        assert_eq!(other_audio.get_frame(), 0);
+        assert_eq!(decoder.current_frame(), 100);
+        let mut other_pcm = [0; 32768];
+        assert_eq!(other_audio.decode(&mut other_pcm).unwrap(), count);
+        assert_eq!(&pcm[..count], &other_pcm[..count]);
         assert_eq!(
             *fixture.reads.borrow(),
             ["logo.duk", "logo.frm", "logo.hdr", "logo.tbl"].map(PathBuf::from)

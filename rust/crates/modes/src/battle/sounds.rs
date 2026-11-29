@@ -140,8 +140,8 @@ pub mod engine {
                 cx.put(first);
                 cx.put(second);
                 let bank = uqm_engine::sound::owned_bank::LoadedSoundBank::from_samples(vec![
-                    uqm_engine::sound::types::SoundSample::new(),
-                    uqm_engine::sound::types::SoundSample::new(),
+                    uqm_engine::sound::sample::DecodedSample::default(),
+                    uqm_engine::sound::sample::DecodedSample::default(),
                 ]);
                 cx.kernel.sounds.push(Some(bank.clip(0)), Some(first));
                 cx.kernel.sounds.push(Some(bank.clip(1)), Some(second));
@@ -202,7 +202,7 @@ mod tests {
     fn fixture_bank() -> uqm_engine::sound::owned_bank::LoadedSoundBank {
         uqm_engine::sound::owned_bank::LoadedSoundBank::from_samples(
             (0..12)
-                .map(|_| uqm_engine::sound::types::SoundSample::new())
+                .map(|_| uqm_engine::sound::sample::DecodedSample::default())
                 .collect(),
         )
     }
@@ -278,7 +278,7 @@ mod tests {
     #[test]
     fn queued_clip_retains_its_allocation_after_admission_owner_drops() {
         let bank = uqm_engine::sound::owned_bank::LoadedSoundBank::from_samples(vec![
-            uqm_engine::sound::types::SoundSample::new(),
+            uqm_engine::sound::sample::DecodedSample::default(),
         ]);
         let clip = bank.clip(0);
         let identity = clip.identity();

@@ -9,6 +9,7 @@
 use super::*;
 use crate::sound::mixer::playback_tests as mixer_playback;
 use crate::sound::mixer::types::{BufferState, SourceState};
+use crate::sound::session::state as session;
 use crate::sound::test_support::{Probe, ScriptedDecoder, ENGINE_TEST_LOCK};
 
 const CHUNK: usize = 400;
@@ -110,11 +111,6 @@ fn sample_with(
     ))
 }
 
-fn mixer_int(prop: SourceProp) -> i32 {
-    let handle = get_source(TEST_SOURCE).unwrap().handle;
-    mixer_source::mixer_get_source_i(handle, prop).unwrap()
-}
-
 fn log_of(log: &Log) -> Vec<String> {
     log.lock().clone()
 }
@@ -151,9 +147,16 @@ fn starting_a_stream_prefills_one_buffer_per_decoded_chunk_then_plays() {
 
     play_stream(Arc::clone(&sample), TEST_SOURCE, false, false, true).unwrap();
 
-    assert_eq!(mixer_int(SourceProp::BuffersQueued), 2);
     assert_eq!(
-        mixer_int(SourceProp::SourceState),
+        mixer_source::mixer_source_status(get_source(TEST_SOURCE).unwrap().handle)
+            .unwrap()
+            .queued as i32,
+        2
+    );
+    assert_eq!(
+        mixer_source::mixer_source_status(get_source(TEST_SOURCE).unwrap().handle)
+            .unwrap()
+            .state as i32,
         SourceState::Playing as i32
     );
     let source = get_source(TEST_SOURCE).unwrap();
@@ -184,7 +187,12 @@ fn a_start_callback_that_declines_aborts_before_any_audio_is_queued() {
     let result = play_stream(sample, TEST_SOURCE, false, false, true);
 
     assert!(matches!(result, Err(AudioError::EndOfStream)));
-    assert_eq!(mixer_int(SourceProp::BuffersQueued), 0);
+    assert_eq!(
+        mixer_source::mixer_source_status(get_source(TEST_SOURCE).unwrap().handle)
+            .unwrap()
+            .queued as i32,
+        0
+    );
     assert!(!playing_stream(TEST_SOURCE));
     assert_eq!(log_of(&log), ["start"]);
 }
@@ -274,7 +282,12 @@ fn looping_is_recorded_on_the_sample_but_never_on_the_mixer_source() {
     play_stream(Arc::clone(&sample), TEST_SOURCE, true, false, true).unwrap();
 
     assert!(sample.lock().looping);
-    assert_eq!(mixer_int(SourceProp::Looping), 0);
+    assert_eq!(
+        mixer_source::mixer_source_status(get_source(TEST_SOURCE).unwrap().handle)
+            .unwrap()
+            .looping as i32,
+        0
+    );
 }
 
 #[test]
@@ -290,7 +303,12 @@ fn starting_a_second_stream_replaces_the_first_on_the_same_source() {
     assert!(Arc::ptr_eq(source.sample.as_ref().unwrap(), &second));
     assert_eq!(source.queued_buf_sizes, [CHUNK]);
     drop(source);
-    assert_eq!(mixer_int(SourceProp::BuffersQueued), 1);
+    assert_eq!(
+        mixer_source::mixer_source_status(get_source(TEST_SOURCE).unwrap().handle)
+            .unwrap()
+            .queued as i32,
+        1
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -315,9 +333,16 @@ fn stopping_a_stream_clears_the_queue_the_scope_and_the_sample() {
     );
     assert!(source.queued_buf_sizes.is_empty());
     drop(source);
-    assert_eq!(mixer_int(SourceProp::BuffersQueued), 0);
     assert_eq!(
-        mixer_int(SourceProp::SourceState),
+        mixer_source::mixer_source_status(get_source(TEST_SOURCE).unwrap().handle)
+            .unwrap()
+            .queued as i32,
+        0
+    );
+    assert_eq!(
+        mixer_source::mixer_source_status(get_source(TEST_SOURCE).unwrap().handle)
+            .unwrap()
+            .state as i32,
         SourceState::Stopped as i32
     );
     assert!(matches!(
@@ -335,14 +360,18 @@ fn pausing_halts_the_mixer_source_and_resuming_restarts_it() {
     pause_stream(TEST_SOURCE).unwrap();
     assert!(!playing_stream(TEST_SOURCE));
     assert_eq!(
-        mixer_int(SourceProp::SourceState),
+        mixer_source::mixer_source_status(get_source(TEST_SOURCE).unwrap().handle)
+            .unwrap()
+            .state as i32,
         SourceState::Paused as i32
     );
 
     resume_stream(TEST_SOURCE).unwrap();
     assert!(playing_stream(TEST_SOURCE));
     assert_eq!(
-        mixer_int(SourceProp::SourceState),
+        mixer_source::mixer_source_status(get_source(TEST_SOURCE).unwrap().handle)
+            .unwrap()
+            .state as i32,
         SourceState::Playing as i32
     );
     assert_eq!(get_source(TEST_SOURCE).unwrap().pause_time, 0);
@@ -383,7 +412,12 @@ fn seeking_converts_milliseconds_to_pcm_frames_and_restarts_with_the_scope_kept(
     assert!(source.sbuffer.is_some(), "scope mode survives a seek");
     drop(source);
     assert!(sample.lock().looping, "loop mode survives a seek");
-    assert_eq!(mixer_int(SourceProp::BuffersQueued), 2);
+    assert_eq!(
+        mixer_source::mixer_source_status(get_source(TEST_SOURCE).unwrap().handle)
+            .unwrap()
+            .queued as i32,
+        2
+    );
 }
 
 #[test]
@@ -440,8 +474,18 @@ fn a_finished_buffer_is_recycled_with_the_next_chunk_and_reported() {
         "and gains the new one"
     );
     drop(source);
-    assert_eq!(mixer_int(SourceProp::BuffersQueued), 2);
-    assert_eq!(mixer_int(SourceProp::BuffersProcessed), 0);
+    assert_eq!(
+        mixer_source::mixer_source_status(get_source(TEST_SOURCE).unwrap().handle)
+            .unwrap()
+            .queued as i32,
+        2
+    );
+    assert_eq!(
+        mixer_source::mixer_source_status(get_source(TEST_SOURCE).unwrap().handle)
+            .unwrap()
+            .processed as i32,
+        0
+    );
 }
 
 /// A stream whose first buffer has finished playing, so a pass over it would
@@ -484,9 +528,16 @@ fn a_pass_over_a_sample_captured_before_the_stream_was_stopped_does_nothing() {
     assert!(source.sample.is_none());
     assert!(source.queued_buf_sizes.is_empty());
     drop(source);
-    assert_eq!(mixer_int(SourceProp::BuffersQueued), 0);
     assert_eq!(
-        mixer_int(SourceProp::SourceState),
+        mixer_source::mixer_source_status(get_source(TEST_SOURCE).unwrap().handle)
+            .unwrap()
+            .queued as i32,
+        0
+    );
+    assert_eq!(
+        mixer_source::mixer_source_status(get_source(TEST_SOURCE).unwrap().handle)
+            .unwrap()
+            .state as i32,
         SourceState::Stopped as i32
     );
     assert!(!playing_stream(TEST_SOURCE));
@@ -522,8 +573,18 @@ fn a_pass_over_a_sample_captured_before_a_new_stream_replaced_it_does_nothing() 
     assert!(source.stream_should_be_playing);
     assert_eq!(source.queued_buf_sizes, queued_sizes_before);
     drop(source);
-    assert_eq!(mixer_int(SourceProp::BuffersQueued), 2);
-    assert_eq!(mixer_int(SourceProp::BuffersProcessed), 1);
+    assert_eq!(
+        mixer_source::mixer_source_status(get_source(TEST_SOURCE).unwrap().handle)
+            .unwrap()
+            .queued as i32,
+        2
+    );
+    assert_eq!(
+        mixer_source::mixer_source_status(get_source(TEST_SOURCE).unwrap().handle)
+            .unwrap()
+            .processed as i32,
+        1
+    );
     assert!(log_of(&stale_log).is_empty());
     assert!(log_of(&new_log).is_empty());
     assert_eq!(
@@ -545,7 +606,12 @@ fn a_pass_over_a_paused_stream_leaves_it_to_the_resume() {
 
     process_source_stream(TEST_SOURCE, &sample, false);
 
-    assert_eq!(mixer_int(SourceProp::BuffersProcessed), 1);
+    assert_eq!(
+        mixer_source::mixer_source_status(get_source(TEST_SOURCE).unwrap().handle)
+            .unwrap()
+            .processed as i32,
+        1
+    );
     assert!(log_of(&log).is_empty());
 }
 
@@ -596,7 +662,12 @@ fn a_decoder_at_eof_asks_for_a_successor_and_keeps_streaming_from_it() {
     assert_eq!(events[0], format!("end_chunk {last_queued}"));
     assert!(events[1].starts_with("queue "));
     assert!(!get_source(TEST_SOURCE).unwrap().end_chunk_failed);
-    assert_eq!(mixer_int(SourceProp::BuffersQueued), 2);
+    assert_eq!(
+        mixer_source::mixer_source_status(get_source(TEST_SOURCE).unwrap().handle)
+            .unwrap()
+            .queued as i32,
+        2
+    );
 }
 
 #[test]
@@ -617,7 +688,9 @@ fn when_no_successor_exists_the_failure_is_remembered_and_not_retried() {
     let after_first = log_of(&log).len();
     assert_eq!(after_first, 1, "{:?}", log_of(&log));
     assert_eq!(
-        mixer_int(SourceProp::BuffersQueued),
+        mixer_source::mixer_source_status(get_source(TEST_SOURCE).unwrap().handle)
+            .unwrap()
+            .queued as i32,
         1,
         "no buffer was refilled"
     );
@@ -693,9 +766,16 @@ fn an_idle_source_restarts_when_the_decoder_still_has_audio() {
     process_source_stream(TEST_SOURCE, &sample, false);
 
     assert!(playing_stream(TEST_SOURCE));
-    assert_eq!(mixer_int(SourceProp::BuffersQueued), 2);
     assert_eq!(
-        mixer_int(SourceProp::SourceState),
+        mixer_source::mixer_source_status(get_source(TEST_SOURCE).unwrap().handle)
+            .unwrap()
+            .queued as i32,
+        2
+    );
+    assert_eq!(
+        mixer_source::mixer_source_status(get_source(TEST_SOURCE).unwrap().handle)
+            .unwrap()
+            .state as i32,
         SourceState::Playing as i32
     );
     assert!(!log_of(&log).contains(&"end_stream".to_string()));
@@ -754,7 +834,7 @@ fn deferred_callbacks_run_in_order_for_the_current_stream() {
 // ---------------------------------------------------------------------------
 
 fn reset_agc() {
-    *AGC.lock() = AgcState {
+    *session().agc.lock_arc() = AgcState {
         page_sum: DEF_PAGE_MAX * AGC_PAGE_COUNT as i32,
         pages: [DEF_PAGE_MAX; AGC_PAGE_COUNT],
         page_head: 0,
@@ -872,9 +952,9 @@ fn adding_scope_data_without_a_ring_buffer_is_a_no_op() {
 #[test]
 fn a_zero_length_fade_is_refused_and_leaves_the_fade_state_alone() {
     let _guard = lock_test();
-    ENGINE.fade.lock().interval = 0;
+    session().stream.fade.lock_arc().interval = 0;
     assert!(!set_music_stream_fade(0, 50));
-    assert_eq!(ENGINE.fade.lock().interval, 0);
+    assert_eq!(session().stream.fade.lock_arc().interval, 0);
 }
 
 #[test]
@@ -884,7 +964,7 @@ fn a_fade_records_the_distance_to_the_target_and_applies_the_starting_volume() {
 
     assert!(set_music_stream_fade(120, 100));
     {
-        let fade = ENGINE.fade.lock();
+        let fade = session().stream.fade.lock_arc();
         assert_eq!(fade.interval, 120);
         assert_eq!(fade.start_volume, 40);
         assert_eq!(fade.delta, 60);
@@ -893,11 +973,11 @@ fn a_fade_records_the_distance_to_the_target_and_applies_the_starting_volume() {
 
     assert_eq!(music::current_music_volume(), 40, "no time has passed");
     assert_eq!(
-        ENGINE.fade.lock().interval,
+        session().stream.fade.lock_arc().interval,
         120,
         "the fade is still running"
     );
-    ENGINE.fade.lock().interval = 0;
+    session().stream.fade.lock_arc().interval = 0;
     process_music_fade();
     assert_eq!(
         music::current_music_volume(),
@@ -912,7 +992,7 @@ fn a_fade_whose_interval_has_elapsed_is_retired() {
     music::set_music_volume(10);
     // The test clock is frozen at zero; a start time of u32::MAX is exactly one
     // tick before it once the subtraction wraps, so the one-tick fade is over.
-    *ENGINE.fade.lock() = FadeState {
+    *session().stream.fade.lock_arc() = FadeState {
         start_time: u32::MAX,
         interval: 1,
         start_volume: 10,
@@ -921,7 +1001,12 @@ fn a_fade_whose_interval_has_elapsed_is_retired() {
 
     process_music_fade();
 
-    assert_eq!(ENGINE.fade.lock().interval, 0, "the fade completes");
+    assert_eq!(music::current_music_volume(), 40, "the target is applied");
+    assert_eq!(
+        session().stream.fade.lock_arc().interval,
+        0,
+        "the fade completes"
+    );
 }
 
 #[test]
@@ -959,7 +1044,12 @@ fn a_stereo_eight_bit_stream_at_a_foreign_rate_is_queued_like_any_other() {
 
     let buffer = crate::sound::mixer::buffer::mixer_get_buffer(buffer).unwrap();
     assert_eq!(buffer.lock().state, BufferState::Queued as u32);
-    assert_eq!(mixer_int(SourceProp::BuffersQueued), 1);
+    assert_eq!(
+        mixer_source::mixer_source_status(get_source(TEST_SOURCE).unwrap().handle)
+            .unwrap()
+            .queued as i32,
+        1
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -978,7 +1068,9 @@ fn a_mixer_test_waits_while_a_stream_test_is_playing_on_the_pool() {
     let sample = sample_with(Some(ScriptedDecoder::new(chunks(2))), 3, None);
     play_stream(sample, TEST_SOURCE, false, false, true).unwrap();
     assert_eq!(
-        mixer_int(SourceProp::SourceState),
+        mixer_source::mixer_source_status(get_source(TEST_SOURCE).unwrap().handle)
+            .unwrap()
+            .state as i32,
         SourceState::Playing as i32
     );
 
@@ -996,4 +1088,46 @@ fn a_mixer_test_waits_while_a_stream_test_is_playing_on_the_pool() {
         mixer_test.join().is_ok(),
         "the mixer test heard a source it did not play"
     );
+}
+
+#[test]
+fn a_reused_stream_cursor_clears_tags_from_its_previous_play() {
+    let _guard = lock_test();
+    let mut spare = create_sound_sample(None, 2, None).unwrap();
+    let buffers = spare.buffers.clone();
+    assert!(tag_buffer(&mut spare, buffers[0], 77));
+    assert!(tag_buffer(&mut spare, buffers[1], 88));
+    get_source(TEST_SOURCE).unwrap().spare_stream = Some(spare);
+
+    let cursor =
+        create_stream_cursor(Box::new(ScriptedDecoder::new(chunks(1))), TEST_SOURCE).unwrap();
+    let mut cursor = cursor.lock();
+    assert_eq!(cursor.buffers, buffers);
+    assert_eq!(cursor.buffer_tags.len(), 2);
+    assert!(cursor.buffer_tags.iter().all(Option::is_none));
+    destroy_sound_sample(&mut cursor).unwrap();
+}
+
+#[test]
+fn seeking_a_per_play_cursor_preserves_its_decoder_until_an_explicit_stop() {
+    let _guard = lock_test();
+    let decoder = ScriptedDecoder::new(chunks(100));
+    let seeks = decoder.seeks.clone();
+    let sample = create_stream_cursor(Box::new(decoder), TEST_SOURCE).unwrap();
+    play_stream(sample.clone(), TEST_SOURCE, false, true, true).unwrap();
+    seeks.lock().clear();
+    seek_stream(TEST_SOURCE, 500).unwrap();
+    assert_eq!(*seeks.lock(), [22050]);
+    assert!(sample.lock().decoder.is_some());
+    assert!(sample.lock().release_on_stop);
+    assert!(playing_stream(TEST_SOURCE));
+    stop_stream(TEST_SOURCE).unwrap();
+    assert!(sample.lock().decoder.is_none());
+    assert!(sample.lock().buffers.is_empty());
+    let mut cursor = get_source(TEST_SOURCE)
+        .unwrap()
+        .spare_stream
+        .take()
+        .unwrap();
+    destroy_sound_sample(&mut cursor).unwrap();
 }

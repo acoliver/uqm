@@ -22,17 +22,20 @@ pub mod null;
 pub mod ogg;
 pub mod replay_audio;
 pub mod resource_types;
+pub mod sample;
+pub(crate) mod session;
+#[cfg(all(test, feature = "audio_heart"))]
+mod session_tests;
 mod tracker;
 // @plan PLAN-20260225-AUDIO-HEART.P06
 #[cfg(feature = "audio_heart")]
 pub mod audio_init;
 pub mod control;
-pub mod fileinst;
-#[cfg(feature = "audio_heart")]
 pub mod heart_ffi;
 pub mod music;
 pub mod sfx;
 pub mod stream;
+pub mod stream_source;
 #[cfg(test)]
 mod test_support;
 pub mod trackplayer;

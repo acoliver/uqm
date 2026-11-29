@@ -9,54 +9,11 @@
 
 use std::time::Duration;
 
-use parking_lot::Mutex;
-
 use super::mixer::source as mixer_source;
 use super::mixer::SourceProp;
 use super::sfx;
 use super::stream;
 use super::types::*;
-
-// =============================================================================
-// Constants
-// =============================================================================
-
-/// Default volume for all categories.
-pub const NORMAL_VOLUME: i32 = MAX_VOLUME;
-
-// =============================================================================
-// State
-// =============================================================================
-
-/// Per-category volume state.
-pub struct VolumeState {
-    /// Music volume (0..MAX_VOLUME).
-    pub music_volume: i32,
-    /// Music gain scale (0.0..1.0).
-    pub music_volume_scale: f32,
-    /// SFX gain scale (0.0..1.0).
-    pub sfx_volume_scale: f32,
-    /// Speech gain scale (0.0..1.0).
-    pub speech_volume_scale: f32,
-}
-
-impl VolumeState {
-    fn new() -> Self {
-        VolumeState {
-            music_volume: NORMAL_VOLUME,
-            music_volume_scale: 1.0,
-            sfx_volume_scale: 1.0,
-            speech_volume_scale: 1.0,
-        }
-    }
-}
-
-static VOLUME: std::sync::LazyLock<Mutex<VolumeState>> =
-    std::sync::LazyLock::new(|| Mutex::new(VolumeState::new()));
-
-// =============================================================================
-// Initialization (spec §3.5)
-// =============================================================================
 
 // =============================================================================
 // Source Management
@@ -82,7 +39,8 @@ pub fn clean_source(source_index: usize) -> AudioResult<()> {
         let handle = source.handle;
 
         // Unqueue processed buffers
-        let processed = mixer_source::mixer_get_source_i(handle, SourceProp::BuffersProcessed)
+        let processed = mixer_source::mixer_source_status(handle)
+            .map(|status| status.processed as i32)
             .unwrap_or(0) as u32;
         if processed > 0 {
             let _ = mixer_source::mixer_source_unqueue_buffers(handle, processed);
@@ -106,10 +64,7 @@ pub fn stop_sound() {
 
 /// Set the SFX volume and apply gain to all SFX sources.
 pub fn set_sfx_volume(volume: i32) {
-    let mut vol = VOLUME.lock();
-    vol.sfx_volume_scale = volume as f32 / MAX_VOLUME as f32;
-    let scale = vol.sfx_volume_scale;
-    drop(vol);
+    let scale = volume as f32 / MAX_VOLUME as f32;
 
     for i in FIRST_SFX_SOURCE..=LAST_SFX_SOURCE {
         stream::with_source(i, |source| {
@@ -120,10 +75,7 @@ pub fn set_sfx_volume(volume: i32) {
 
 /// Set the speech volume and apply gain to the speech source.
 pub fn set_speech_volume(volume: i32) {
-    let mut vol = VOLUME.lock();
-    vol.speech_volume_scale = volume as f32 / MAX_VOLUME as f32;
-    let scale = vol.speech_volume_scale;
-    drop(vol);
+    let scale = volume as f32 / MAX_VOLUME as f32;
 
     stream::with_source(SPEECH_SOURCE, |source| {
         let _ = mixer_source::mixer_source_f(source.handle, SourceProp::Gain, scale);
@@ -147,7 +99,8 @@ pub fn sound_playing() -> bool {
                     }
                 }
                 // Non-streaming: query mixer
-                mixer_source::mixer_get_source_i(source.handle, SourceProp::SourceState)
+                mixer_source::mixer_source_status(source.handle)
+                    .map(|status| status.state as i32)
                     .map(|s| s == 0x1012) // Playing
                     .unwrap_or(false)
             } else {
@@ -221,22 +174,47 @@ mod tests {
         stop_sound(); // should not panic
     }
 
-    #[test]
-
-    fn test_set_sfx_volume_all_channels() {
-        let _serial = ENGINE_TEST_LOCK.lock();
-        set_sfx_volume(128); // should not panic
-        let state = VOLUME.lock();
-        assert!((state.sfx_volume_scale - (128.0 / 255.0)).abs() < 0.01);
+    fn assert_category_volume(
+        channels: std::ops::RangeInclusive<usize>,
+        set_volume: fn(i32),
+        volume: i32,
+    ) -> AudioResult<()> {
+        let handles = mixer_source::mixer_gen_sources(NUM_SOUNDSOURCES as u32)?;
+        let previous: Vec<_> = handles
+            .iter()
+            .enumerate()
+            .map(|(channel, &handle)| {
+                stream::with_source(channel, |source| {
+                    std::mem::replace(&mut source.handle, handle)
+                })
+                .ok_or(AudioError::InvalidSource(channel))
+            })
+            .collect::<AudioResult<_>>()?;
+        set_volume(volume);
+        for (channel, &handle) in handles.iter().enumerate() {
+            let expected = if channels.contains(&channel) {
+                volume as f32 / MAX_VOLUME as f32
+            } else {
+                1.0
+            };
+            let gain = mixer_source::mixer_get_source_f(handle, SourceProp::Gain)?;
+            assert!((gain - expected).abs() < f32::EPSILON, "channel={channel}");
+            stream::with_source(channel, |source| source.handle = previous[channel]);
+        }
+        mixer_source::mixer_delete_sources(&handles)?;
+        Ok(())
     }
 
     #[test]
-
-    fn test_set_speech_volume_speech_source() {
+    fn test_set_sfx_volume_all_channels() -> AudioResult<()> {
         let _serial = ENGINE_TEST_LOCK.lock();
-        set_speech_volume(200); // should not panic
-        let state = VOLUME.lock();
-        assert!((state.speech_volume_scale - (200.0 / 255.0)).abs() < 0.01);
+        assert_category_volume(FIRST_SFX_SOURCE..=LAST_SFX_SOURCE, set_sfx_volume, 128)
+    }
+
+    #[test]
+    fn test_set_speech_volume_speech_source() -> AudioResult<()> {
+        let _serial = ENGINE_TEST_LOCK.lock();
+        assert_category_volume(SPEECH_SOURCE..=SPEECH_SOURCE, set_speech_volume, 200)
     }
 
     #[test]
@@ -251,19 +229,5 @@ mod tests {
     fn test_wait_for_sound_end_returns_when_not_playing() {
         let _serial = ENGINE_TEST_LOCK.lock();
         wait_for_sound_end(None); // should return immediately
-    }
-
-    #[test]
-    fn test_volume_state_new() {
-        let state = VolumeState::new();
-        assert_eq!(state.music_volume, NORMAL_VOLUME);
-        assert!((state.music_volume_scale - 1.0).abs() < f32::EPSILON);
-        assert!((state.sfx_volume_scale - 1.0).abs() < f32::EPSILON);
-        assert!((state.speech_volume_scale - 1.0).abs() < f32::EPSILON);
-    }
-
-    #[test]
-    fn test_normal_volume_is_max() {
-        assert_eq!(NORMAL_VOLUME, MAX_VOLUME);
     }
 }

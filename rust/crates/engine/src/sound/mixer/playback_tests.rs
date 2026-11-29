@@ -91,10 +91,6 @@ fn queue(source: usize, buffer: usize) {
     mixer_source_queue_buffers(source, &[buffer]).unwrap();
 }
 
-fn state_of(source: usize, prop: SourceProp) -> i32 {
-    mixer_get_source_i(source, prop).unwrap()
-}
-
 fn render(frames: usize) -> Vec<i16> {
     let mut stream = vec![0x55u8; frames * 4];
     mixer_mix_channels(&mut stream).unwrap();
@@ -109,10 +105,6 @@ const STATE_INITIAL: i32 = SourceState::Initial as i32;
 const STATE_STOPPED: i32 = SourceState::Stopped as i32;
 const STATE_PLAYING: i32 = SourceState::Playing as i32;
 const STATE_PAUSED: i32 = SourceState::Paused as i32;
-use SourceProp::{
-    BuffersProcessed as PROCESSED, BuffersQueued as QUEUED, Looping as LOOPING,
-    SourceState as STATE,
-};
 
 #[test]
 fn init_reports_the_negotiated_frequency_and_format() {
@@ -127,11 +119,13 @@ fn init_reports_the_negotiated_frequency_and_format() {
 fn buffer_data_is_recorded_with_its_original_properties() {
     let _mixer = Mixer::start();
     let buffer = buffer_with(C_STEREO16, &[1, -1, 2, -2, 3, -3]);
-    let value = |prop| mixer_get_buffer_i(buffer, prop).unwrap();
-    assert_eq!(value(BufferProp::Frequency), RATE as i32);
-    assert_eq!(value(BufferProp::Channels), 2);
-    assert_eq!(value(BufferProp::Bits), 16);
-    assert_eq!(value(BufferProp::Size), 12);
+    assert_eq!(
+        mixer_buffer_info(buffer).unwrap().frequency as i32,
+        RATE as i32
+    );
+    assert_eq!(mixer_buffer_info(buffer).unwrap().channels as i32, 2);
+    assert_eq!(mixer_buffer_info(buffer).unwrap().bits as i32, 16);
+    assert_eq!(mixer_buffer_info(buffer).unwrap().size as i32, 12);
 }
 
 #[test]
@@ -139,12 +133,18 @@ pub(crate) fn a_queued_source_plays_its_samples_then_stops_with_the_buffer_proce
     let _mixer = Mixer::start();
     let buffer = buffer_with(C_STEREO16, &[400, -400, 800, -800, 1200, -1200]);
     let source = source();
-    assert_eq!(state_of(source, STATE), STATE_INITIAL);
+    assert_eq!(
+        mixer_source_status(source).unwrap().state as i32,
+        STATE_INITIAL
+    );
     queue(source, buffer);
-    assert_eq!(state_of(source, QUEUED), 1);
+    assert_eq!(mixer_source_status(source).unwrap().queued as i32, 1);
 
     play(source);
-    assert_eq!(state_of(source, STATE), STATE_PLAYING);
+    assert_eq!(
+        mixer_source_status(source).unwrap().state as i32,
+        STATE_PLAYING
+    );
 
     let out = render(4);
     assert_eq!(&out[..6], &[300, -300, 600, -600, 900, -900]);
@@ -153,11 +153,14 @@ pub(crate) fn a_queued_source_plays_its_samples_then_stops_with_the_buffer_proce
         &[0, 0],
         "past the end of the data the stream is silent"
     );
-    assert_eq!(state_of(source, STATE), STATE_STOPPED);
-    assert_eq!(state_of(source, PROCESSED), 1);
+    assert_eq!(
+        mixer_source_status(source).unwrap().state as i32,
+        STATE_STOPPED
+    );
+    assert_eq!(mixer_source_status(source).unwrap().processed as i32, 1);
 
     assert_eq!(mixer_source_unqueue_buffers(source, 1).unwrap(), [buffer]);
-    assert_eq!(state_of(source, QUEUED), 0);
+    assert_eq!(mixer_source_status(source).unwrap().queued as i32, 0);
 }
 
 #[test]
@@ -181,15 +184,22 @@ fn the_looping_flag_is_kept_on_the_source_and_stopping_clears_the_queue() {
     let source = source();
     queue(source, buffer);
 
-    mixer_source_i(source, LOOPING, 1).unwrap();
+    mixer_set_looping(source, true).unwrap();
     play(source);
 
-    assert_eq!(state_of(source, LOOPING), 1);
+    assert_eq!(mixer_source_status(source).unwrap().looping as i32, 1);
     assert_eq!(render(2), [30, 60, 90, 120]);
 
     mixer_source_stop(source).unwrap();
-    assert_eq!(state_of(source, STATE), STATE_STOPPED);
-    assert_eq!(state_of(source, QUEUED), 0, "stopping unqueues everything");
+    assert_eq!(
+        mixer_source_status(source).unwrap().state as i32,
+        STATE_STOPPED
+    );
+    assert_eq!(
+        mixer_source_status(source).unwrap().queued as i32,
+        0,
+        "stopping unqueues everything"
+    );
     assert_eq!(render(2), [0, 0, 0, 0]);
 }
 
@@ -203,7 +213,10 @@ fn pausing_silences_the_source_and_resuming_continues_where_it_left_off() {
     assert_eq!(render(1), [30, 60]);
 
     mixer_source_pause(source).unwrap();
-    assert_eq!(state_of(source, STATE), STATE_PAUSED);
+    assert_eq!(
+        mixer_source_status(source).unwrap().state as i32,
+        STATE_PAUSED
+    );
     assert_eq!(render(1), [0, 0]);
 
     play(source);
@@ -220,7 +233,10 @@ fn rewinding_restarts_the_queue_from_the_first_sample() {
     render(1);
 
     mixer_source_rewind(source).unwrap();
-    assert_eq!(state_of(source, STATE), STATE_INITIAL);
+    assert_eq!(
+        mixer_source_status(source).unwrap().state as i32,
+        STATE_INITIAL
+    );
     play(source);
 
     assert_eq!(render(1), [33, 36]);
@@ -249,10 +265,10 @@ fn queued_buffers_play_back_to_back() {
         buffer_with(C_STEREO16, &[80, 80]),
     ];
     mixer_source_queue_buffers(source, &buffers).unwrap();
-    assert_eq!(state_of(source, QUEUED), 2);
+    assert_eq!(mixer_source_status(source).unwrap().queued as i32, 2);
     play(source);
     assert_eq!(render(2), [30, 30, 60, 60]);
-    assert_eq!(state_of(source, PROCESSED), 2);
+    assert_eq!(mixer_source_status(source).unwrap().processed as i32, 2);
 }
 
 #[test]
@@ -278,8 +294,11 @@ fn empty_requests_are_refused_and_change_nothing() {
     assert!(mixer_source_unqueue_buffers(source, 1).is_err());
     assert!(mixer_mix_channels(&mut []).is_ok());
     assert!(mixer_mix_fake(&mut []).is_ok());
-    assert_eq!(state_of(source, STATE), STATE_INITIAL);
-    assert_eq!(state_of(source, QUEUED), 0);
+    assert_eq!(
+        mixer_source_status(source).unwrap().state as i32,
+        STATE_INITIAL
+    );
+    assert_eq!(mixer_source_status(source).unwrap().queued as i32, 0);
 }
 
 #[test]
@@ -290,7 +309,9 @@ fn a_zero_sized_or_malformed_buffer_upload_is_refused() {
     assert!(upload(handle, C_STEREO16, &[]).is_err());
     let _ = upload(handle, 0, &[0u8; 8]);
     assert_eq!(
-        mixer_get_buffer_i(handle, BufferProp::Size).unwrap(),
+        mixer_buffer_info(handle)
+            .map(|info| info.size as i32)
+            .unwrap(),
         0,
         "neither upload took effect"
     );
@@ -300,8 +321,18 @@ fn a_zero_sized_or_malformed_buffer_upload_is_refused() {
 fn mono_buffers_are_accepted_by_a_stereo_mixer() {
     let _mixer = Mixer::start();
     let buffer = buffer_with(C_MONO16, &[5, 6, 7, 8]);
-    assert_eq!(mixer_get_buffer_i(buffer, BufferProp::Channels).unwrap(), 1);
-    assert_eq!(mixer_get_buffer_i(buffer, BufferProp::Size).unwrap(), 8);
+    assert_eq!(
+        mixer_buffer_info(buffer)
+            .map(|info| info.channels as i32)
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        mixer_buffer_info(buffer)
+            .map(|info| info.size as i32)
+            .unwrap(),
+        8
+    );
 }
 
 #[test]

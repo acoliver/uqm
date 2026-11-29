@@ -168,26 +168,6 @@ pub fn has_display() -> bool {
     state::with(|g| g.display.is_some())
 }
 
-/// Show a movie frame on the display at window resolution; false (with
-/// the reason logged) when there is no display or it failed.
-pub fn present_video(pixels: &[u32], width: u32, height: u32) -> bool {
-    state::with(|g| {
-        let Some(presentation) = g.display.as_mut() else {
-            crate::logging::diagnostic(
-                "RUST_VIDEO: rust_present_video_to_window no graphics state",
-            );
-            return false;
-        };
-        match presentation.display.present_video(pixels, width, height) {
-            Ok(()) => true,
-            Err(error) => {
-                crate::logging::diagnostic(&format!("RUST_VIDEO: {error}"));
-                false
-            }
-        }
-    })
-}
-
 /// The display window's SDL id and client bounds; `None` without a
 /// display.
 #[cfg(feature = "debug-process")]
@@ -324,10 +304,6 @@ mod tests {
         }
 
         fn record(&mut self, _: PresentationSample) {}
-
-        fn present_video(&mut self, _: &[u32], _: u32, _: u32) -> Result<(), String> {
-            Ok(())
-        }
 
         #[cfg(feature = "debug-process")]
         fn native_window(&mut self, _: bool) -> (u32, (i32, i32, u32, u32)) {

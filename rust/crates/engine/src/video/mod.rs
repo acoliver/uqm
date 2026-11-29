@@ -26,8 +26,8 @@ pub mod decoder;
 mod descriptor;
 mod files;
 pub mod legacy;
+mod movie;
 pub mod player;
-pub mod scaler;
 
 use std::fmt;
 use std::io;

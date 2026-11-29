@@ -155,28 +155,12 @@ impl MixerFlags {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SourceProp {
     Position = 0x1004,
-    Looping = 0x1007,
-    Buffer = 0x1009,
     Gain = 0x100A,
-    SourceState = 0x1010,
-    BuffersQueued = 0x1015,
-    BuffersProcessed = 0x1016,
     // @plan PLAN-20260225-AUDIO-HEART.P02b
     // @requirement REQ-SFX-POSITION-01
     PositionX = 0x3001,
     PositionY = 0x3002,
     PositionZ = 0x3003,
-}
-
-/// Buffer properties (compatible with OpenAL)
-#[repr(u32)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BufferProp {
-    Frequency = 0x2001,
-    Bits = 0x2002,
-    Channels = 0x2003,
-    Size = 0x2004,
-    Data = 0x2005,
 }
 
 #[cfg(test)]

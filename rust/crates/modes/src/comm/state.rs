@@ -152,10 +152,11 @@ impl Comm {
     pub(crate) fn queue_phrase_callback(
         &self,
         callback: super::glue::PhraseCallback,
-    ) -> Option<Box<dyn Fn(i32) + Send>> {
+    ) -> Option<std::sync::Arc<dyn Fn(i32) + Send + Sync>> {
         callback.map(|callback| {
             let events = self.phrase_events.clone();
-            Box::new(move |_| events.lock().push(callback)) as Box<dyn Fn(i32) + Send>
+            std::sync::Arc::new(move |_| events.lock().push(callback))
+                as std::sync::Arc<dyn Fn(i32) + Send + Sync>
         })
     }
 

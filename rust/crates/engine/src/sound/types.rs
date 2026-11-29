@@ -166,6 +166,8 @@ pub struct SoundSample {
     pub length: f32,
     /// Mixer buffer handles.
     pub buffers: Vec<usize>,
+    pub(crate) storage: Option<Arc<super::mixer::buffer::BufferStorage>>,
+    pub(crate) release_on_stop: bool,
     /// Number of active buffers.
     pub num_buffers: u32,
     /// Per-buffer tags for subtitle synchronization.
@@ -193,6 +195,8 @@ impl SoundSample {
             decoder: None,
             length: 0.0,
             buffers: Vec::new(),
+            storage: None,
+            release_on_stop: false,
             num_buffers: 0,
             buffer_tags: Vec::new(),
             offset: 0,
@@ -238,6 +242,9 @@ pub trait StreamCallbacks: Send {
 pub struct SoundSource {
     /// The sample currently attached to this source.
     pub sample: Option<Arc<Mutex<SoundSample>>>,
+    pub(crate) effect: Option<SoundSample>,
+    pub(crate) spare_stream: Option<SoundSample>,
+    pub(crate) generation: u64,
     /// Mixer source handle.
     pub handle: usize,
     /// Whether this source should currently be streaming audio.
@@ -279,6 +286,9 @@ impl SoundSource {
     pub fn new() -> Self {
         SoundSource {
             sample: None,
+            effect: None,
+            spare_stream: None,
+            generation: 0,
             handle: 0,
             stream_should_be_playing: false,
             start_time: 0,
@@ -350,42 +360,20 @@ impl SoundPosition {
 
 /// Music reference — shared ownership wrapper for loaded music samples.
 #[repr(transparent)]
-pub struct MusicRef(pub Arc<Mutex<SoundSample>>);
+pub struct MusicRef(pub Arc<super::stream_source::StreamSource>);
 
 impl MusicRef {
-    /// Create a new MusicRef wrapping a sample.
-    pub fn new(sample: SoundSample) -> Self {
-        MusicRef(Arc::new(Mutex::new(sample)))
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn silent(duration: f32) -> Self {
+        Self(Arc::new(super::stream_source::StreamSource::silence(
+            duration,
+        )))
     }
 }
 
 impl Clone for MusicRef {
     fn clone(&self) -> Self {
         MusicRef(Arc::clone(&self.0))
-    }
-}
-
-/// Sound bank — collection of SFX samples loaded from a resource file.
-pub struct SoundBank {
-    /// Samples in this bank.
-    pub samples: Vec<SoundSample>,
-    /// Resource file name this bank was loaded from.
-    pub source_file: Option<String>,
-}
-
-impl Default for SoundBank {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl SoundBank {
-    /// Create a new empty sound bank.
-    pub fn new() -> Self {
-        SoundBank {
-            samples: Vec::new(),
-            source_file: None,
-        }
     }
 }
 
@@ -523,16 +511,9 @@ mod tests {
 
     #[test]
     fn test_music_ref_clone() {
-        let mref = MusicRef::new(SoundSample::new());
+        let mref = MusicRef::silent(0.0);
         let mref2 = mref.clone();
         assert!(Arc::ptr_eq(&mref.0, &mref2.0));
-    }
-
-    #[test]
-    fn test_sound_bank_new() {
-        let bank = SoundBank::new();
-        assert!(bank.samples.is_empty());
-        assert!(bank.source_file.is_none());
     }
 
     #[test]

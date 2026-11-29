@@ -6,11 +6,14 @@
 //! This module provides functions to create, delete, and manipulate buffers.
 
 use crate::sound::mixer::types::*;
+use crate::sound::session::state as session;
 use parking_lot::Mutex;
 use std::sync::Arc;
 
+pub(crate) type BufferStorage = Mutex<Vec<Option<Arc<Mutex<MixerBuffer>>>>>;
+
 /// Audio buffer containing PCM data
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct MixerBuffer {
     /// Magic number for validation (MIXB)
     pub magic: u32,
@@ -19,7 +22,7 @@ pub struct MixerBuffer {
     /// Current buffer state
     pub state: u32,
     /// Internal audio data (converted format)
-    pub data: Option<Vec<u8>>,
+    pub data: Option<Arc<[u8]>>,
     /// Size of data in bytes
     pub size: u32,
     /// Size of one sample in internal format
@@ -30,8 +33,6 @@ pub struct MixerBuffer {
     pub low: u32,
 
     // Original buffer values for OpenAL compatibility
-    /// Original data pointer (for FFI compatibility)
-    pub org_data: Option<Vec<u8>>,
     /// Original frequency
     pub org_freq: u32,
     /// Original size
@@ -62,7 +63,6 @@ impl MixerBuffer {
             sampsize: 0,
             high: 0,
             low: 0,
-            org_data: None,
             org_freq: 0,
             org_size: 0,
             org_channels: 0,
@@ -94,12 +94,6 @@ impl Default for MixerBuffer {
     }
 }
 
-/// Global buffer storage
-///
-/// Uses Arc<Mutex<>> for thread-safe access to the buffer pool.
-/// Buffers are stored by index in the vector.
-static BUFFER_POOL: Mutex<Vec<Option<Arc<Mutex<MixerBuffer>>>>> = Mutex::new(Vec::new());
-
 /// Generate new buffer objects
 ///
 /// Returns handles to newly created buffers.
@@ -109,7 +103,7 @@ pub fn mixer_gen_buffers(n: u32) -> Result<Vec<usize>, MixerError> {
         return Ok(Vec::new());
     }
 
-    let mut pool = BUFFER_POOL.lock();
+    let mut pool = session().mixer_buffers.lock_arc();
 
     // Reserve index 0 as "no buffer" sentinel on first allocation
     if pool.is_empty() {
@@ -132,11 +126,18 @@ pub fn mixer_gen_buffers(n: u32) -> Result<Vec<usize>, MixerError> {
 ///
 /// Removes buffers from the pool. All buffers must be valid and not in use.
 pub fn mixer_delete_buffers(handles: &[usize]) -> Result<(), MixerError> {
+    delete_buffers_from(&session().mixer_buffers, handles)
+}
+
+pub(crate) fn delete_buffers_from(
+    storage: &BufferStorage,
+    handles: &[usize],
+) -> Result<(), MixerError> {
     if handles.is_empty() {
         return Ok(());
     }
 
-    let mut pool = BUFFER_POOL.lock();
+    let mut pool = storage.lock();
 
     // First pass: validate all buffers can be deleted
     for &handle in handles {
@@ -172,7 +173,7 @@ pub fn mixer_delete_buffers(handles: &[usize]) -> Result<(), MixerError> {
 
 /// Check if a handle is a valid buffer
 pub fn mixer_is_buffer(handle: usize) -> bool {
-    let pool = BUFFER_POOL.lock();
+    let pool = session().mixer_buffers.lock_arc();
 
     if handle >= pool.len() {
         return false;
@@ -186,7 +187,7 @@ pub fn mixer_is_buffer(handle: usize) -> bool {
 
 /// Get a reference to a buffer by handle
 pub fn mixer_get_buffer(handle: usize) -> Option<Arc<Mutex<MixerBuffer>>> {
-    let pool = BUFFER_POOL.lock();
+    let pool = session().mixer_buffers.lock_arc();
 
     if handle >= pool.len() {
         return None;
@@ -238,7 +239,6 @@ pub fn mixer_buffer_data(
 
     // Store original buffer values for OpenAL compatibility, once the
     // upload is known to be acceptable.
-    buf.org_data = Some(data.to_vec());
     buf.org_freq = freq;
     buf.org_size = data.len() as u32;
     buf.org_channels = src_chans;
@@ -366,7 +366,7 @@ pub fn mixer_buffer_data(
         );
     }
 
-    buf.data = Some(converted_data);
+    buf.data = Some(converted_data.into());
     buf.size = final_size;
     buf.state = BufferState::Filled as u32;
 
@@ -382,26 +382,24 @@ pub fn mixer_buffer_data(
     Ok(())
 }
 
-/// Get a buffer property
-pub fn mixer_get_buffer_i(handle: usize, prop: BufferProp) -> Result<i32, MixerError> {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BufferInfo {
+    pub frequency: u32,
+    pub bits: u32,
+    pub channels: u32,
+    pub size: u32,
+}
+
+pub fn mixer_buffer_info(handle: usize) -> Result<BufferInfo, MixerError> {
     let buffer = mixer_get_buffer(handle).ok_or(MixerError::InvalidName)?;
     let buf = buffer.lock();
-
-    if buf.locked {
-        return Err(MixerError::InvalidOperation);
-    }
-
-    if !buf.is_valid() {
-        return Err(MixerError::InvalidName);
-    }
-
-    match prop {
-        BufferProp::Frequency => Ok(buf.org_freq as i32),
-        BufferProp::Bits => Ok((buf.org_chansize << 3) as i32),
-        BufferProp::Channels => Ok(buf.org_channels as i32),
-        BufferProp::Size => Ok(buf.org_size as i32),
-        BufferProp::Data => Ok(0), // Return pointer to data - not implemented yet
-    }
+    buf.check_state()?;
+    Ok(BufferInfo {
+        frequency: buf.org_freq,
+        bits: buf.org_chansize << 3,
+        channels: buf.org_channels,
+        size: buf.org_size,
+    })
 }
 
 #[cfg(test)]
@@ -487,13 +485,21 @@ mod tests {
             MixerFormat::Mono8,
         )
         .unwrap();
-        let freq = mixer_get_buffer_i(handles[0], BufferProp::Frequency).unwrap();
+        let freq = mixer_buffer_info(handles[0])
+            .map(|info| info.frequency as i32)
+            .unwrap();
         assert_eq!(freq, 22050);
-        let size = mixer_get_buffer_i(handles[0], BufferProp::Size).unwrap();
+        let size = mixer_buffer_info(handles[0])
+            .map(|info| info.size as i32)
+            .unwrap();
         assert_eq!(size, 100);
-        let channels = mixer_get_buffer_i(handles[0], BufferProp::Channels).unwrap();
+        let channels = mixer_buffer_info(handles[0])
+            .map(|info| info.channels as i32)
+            .unwrap();
         assert_eq!(channels, 1);
-        let bits = mixer_get_buffer_i(handles[0], BufferProp::Bits).unwrap();
+        let bits = mixer_buffer_info(handles[0])
+            .map(|info| info.bits as i32)
+            .unwrap();
         assert_eq!(bits, 8);
     }
 
@@ -562,7 +568,7 @@ mod tests {
 
     /// What the mixer will play from a loaded buffer.
     struct Loaded {
-        data: Option<Vec<u8>>,
+        data: Option<Arc<[u8]>>,
         size: u32,
         sampsize: u32,
         high: u32,
@@ -720,27 +726,39 @@ mod tests {
             MixerFormat::Stereo16,
         )
         .unwrap();
-        assert_eq!(mixer_get_buffer_i(handle, BufferProp::Frequency), Ok(22050));
-        assert_eq!(mixer_get_buffer_i(handle, BufferProp::Bits), Ok(16));
-        assert_eq!(mixer_get_buffer_i(handle, BufferProp::Channels), Ok(2));
-        assert_eq!(mixer_get_buffer_i(handle, BufferProp::Size), Ok(8));
-        assert_eq!(mixer_get_buffer_i(handle, BufferProp::Data), Ok(0));
+        assert_eq!(
+            mixer_buffer_info(handle).map(|info| info.frequency as i32),
+            Ok(22050)
+        );
+        assert_eq!(
+            mixer_buffer_info(handle).map(|info| info.bits as i32),
+            Ok(16)
+        );
+        assert_eq!(
+            mixer_buffer_info(handle).map(|info| info.channels as i32),
+            Ok(2)
+        );
+        assert_eq!(
+            mixer_buffer_info(handle).map(|info| info.size as i32),
+            Ok(8)
+        );
         let buffer = mixer_get_buffer(handle).unwrap();
-        assert_eq!(buffer.lock().org_data.as_deref(), Some(&source[..]));
+        drop(source);
+        assert_eq!(buffer.lock().bytes(), le16(&[5, 6, 7, 8]));
 
         buffer.lock().locked = true;
         assert_eq!(
-            mixer_get_buffer_i(handle, BufferProp::Size),
+            mixer_buffer_info(handle).map(|info| info.size as i32),
             Err(MixerError::InvalidOperation)
         );
         buffer.lock().locked = false;
         buffer.lock().magic = 0;
         assert_eq!(
-            mixer_get_buffer_i(handle, BufferProp::Size),
+            mixer_buffer_info(handle).map(|info| info.size as i32),
             Err(MixerError::InvalidName)
         );
         assert_eq!(
-            mixer_get_buffer_i(usize::MAX, BufferProp::Size),
+            mixer_buffer_info(usize::MAX).map(|info| info.size as i32),
             Err(MixerError::InvalidName)
         );
         buffer.lock().magic = MIXER_BUF_MAGIC;

@@ -23,6 +23,7 @@
 
 use std::fmt;
 use std::path::Path;
+use std::sync::Arc;
 
 use super::{
     DukVideoDeltas, DukVideoHeader, PixelFormat, VideoError, VideoFrame, DUCK_END_OF_SEQUENCE,
@@ -68,7 +69,7 @@ pub struct DukVideoDecoder {
     /// Reusable output buffer for rendered frames (width * height)
     output_buffer: Vec<u32>,
     /// Loaded .duk file data
-    duk_data: Vec<u8>,
+    duk_data: Arc<[u8]>,
     /// Pixel format for output conversion
     pixel_format: PixelFormat,
 }
@@ -131,7 +132,7 @@ impl DukVideoDecoder {
             current_frame: 0,
             decode_buffer,
             output_buffer,
-            duk_data,
+            duk_data: duk_data.into(),
             pixel_format: PixelFormat::default(),
         })
     }
@@ -157,6 +158,15 @@ impl DukVideoDecoder {
         tbl_data: &[u8],
         frm_data: &[u8],
         duk_data: &[u8],
+    ) -> Result<Self, VideoError> {
+        Self::open_shared_data(hdr_data, tbl_data, frm_data, Arc::from(duk_data))
+    }
+
+    pub(crate) fn open_shared_data(
+        hdr_data: &[u8],
+        tbl_data: &[u8],
+        frm_data: &[u8],
+        duk_data: Arc<[u8]>,
     ) -> Result<Self, VideoError> {
         // Parse header
         let header = DukVideoHeader::from_bytes(hdr_data)?;
@@ -211,7 +221,7 @@ impl DukVideoDecoder {
             current_frame: 0,
             decode_buffer,
             output_buffer,
-            duk_data: duk_data.to_vec(),
+            duk_data,
             pixel_format: PixelFormat::default(),
         })
     }
@@ -991,7 +1001,8 @@ mod tests {
 
         // vsize larger than the format allows.
         let mut decoder = video_from_frames(1, 1, &[frame(0x0300, &[0])]).unwrap();
-        decoder.duk_data[4..8].copy_from_slice(&(DUCK_MAX_FRAME_SIZE as u32 + 1).to_be_bytes());
+        Arc::make_mut(&mut decoder.duk_data)[4..8]
+            .copy_from_slice(&(DUCK_MAX_FRAME_SIZE as u32 + 1).to_be_bytes());
         assert!(matches!(
             decoder.decode_frame(0),
             Err(VideoError::OutOfBuffer)
@@ -999,7 +1010,7 @@ mod tests {
 
         // vsize within the format limit but beyond the bytes present.
         let mut decoder = video_from_frames(1, 1, &[frame(0x0300, &[0])]).unwrap();
-        decoder.duk_data[4..8].copy_from_slice(&0x400u32.to_be_bytes());
+        Arc::make_mut(&mut decoder.duk_data)[4..8].copy_from_slice(&0x400u32.to_be_bytes());
         assert!(matches!(
             decoder.decode_frame(0),
             Err(VideoError::BadFile(m)) if m == "Frame data truncated"

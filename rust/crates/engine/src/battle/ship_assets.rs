@@ -84,7 +84,7 @@ impl RaceDescriptor {
     pub fn install_sound_fixture(&mut self, count: usize) {
         let bank = crate::sound::owned_bank::LoadedSoundBank::from_samples(
             (0..count)
-                .map(|_| crate::sound::types::SoundSample::new())
+                .map(|_| crate::sound::sample::DecodedSample::default())
                 .collect(),
         );
         self.ship_data.ship_sounds = Some(bank.entry_ref(0));

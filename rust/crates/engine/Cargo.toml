@@ -16,7 +16,7 @@ serde = { version = "1", features = ["derive"] }
 uqm-save = { path = "../save", version = "=0.9.0" }
 anyhow = "1.0"
 thiserror = "1.0"
-parking_lot = "0.12"
+parking_lot = { version = "0.12", features = ["arc_lock"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 png = "0.18"
 portable-atomic = "1.9"
@@ -27,6 +27,7 @@ xbrz-rs = "0.1.0"
 regex = "1" # @plan PLAN-20260314-FILE-IO.P07 @requirement REQ-FIO-DIRLIST-REGEX
 zip = { version = "9", default-features = false, features = ["deflate"] } # UQM packages use stored/deflate entries.
 crc32fast = "1.4" # @plan PLAN-20260314-FILE-IO.P09 @requirement REQ-FIO-ARCHIVE-MOUNT
+crossbeam-queue = "=0.3.12"
 fast_image_resize = { version = "5.0", features = ["only_u8x4"] }
 tempfile = { version = "3", optional = true }
 
