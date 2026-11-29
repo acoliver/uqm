@@ -5,7 +5,6 @@ use crate::battle::element::{
     APPEARING, CHANGING, COLLISION_FLAG as COLLISION, DEFY_PHYSICS, NONSOLID, PLAYER_SHIP,
 };
 use crate::comm::dispatch::RPG_PLAYER_NUM;
-use std::ptr;
 use uqm_engine::battle::ai_constants::{LEFT, RIGHT, SPECIAL, THRUST, WEAPON};
 use uqm_engine::battle::EMPTY_PRIMITIVE;
 use uqm_engine::battle::{Cx, ElementHook, ElementId};
@@ -31,9 +30,7 @@ pub(super) fn cleanup(cx: &mut Cx<'_>) {
     while let Some(encounter) = next {
         let queue = cx.world.encounters_ref();
         next = queue.succ(encounter);
-        let element = cx
-            .elements()
-            .id(std::ptr::NonNull::new(queue.get(encounter).h_element));
+        let element = super::hyper_encounters::encounter_element(cx, queue.get(encounter));
         let promote = element.is_some_and(|id| cx.target(id).is_some());
         let mut queue = cx.world.encounters();
         if promote {
@@ -41,7 +38,7 @@ pub(super) fn cleanup(cx: &mut Cx<'_>) {
             let head = queue.head();
             queue.insert_before(encounter, head);
         }
-        queue.get_mut(encounter).h_element = ptr::null_mut();
+        queue.get_mut(encounter).h_element = None;
     }
 }
 pub fn unhyper(cx: &mut Cx<'_>, element: ElementId) {
@@ -276,21 +273,19 @@ mod tests {
         let first = cx.alloc_element().unwrap();
         let second = cx.alloc_element().unwrap();
         cx.set_target(second, Some(first));
-        let first_raw = cx.elements().raw(first);
-        let second_raw = cx.elements().raw(second);
         let mut queue = cx.world.encounters();
         let a = queue.alloc().unwrap();
         queue.put(a);
         let b = queue.alloc().unwrap();
         queue.put(b);
-        queue.get_mut(a).h_element = first_raw;
-        queue.get_mut(b).h_element = second_raw;
+        queue.get_mut(a).h_element = Some(first);
+        queue.get_mut(b).h_element = Some(second);
         cleanup(&mut cx);
         let queue = cx.world.encounters_ref();
         assert_eq!(queue.head(), Some(b));
         assert_eq!(queue.succ(b), Some(a));
-        assert!(queue.get(a).h_element.is_null());
-        assert!(queue.get(b).h_element.is_null());
+        assert!(queue.get(a).h_element.is_none());
+        assert!(queue.get(b).h_element.is_none());
         cx.dispose(second);
         cx.dispose(first);
     }

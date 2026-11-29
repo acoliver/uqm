@@ -299,7 +299,7 @@ fn native_races_cannot_escape_the_real_accessor_boundary() -> Result<(), Box<dyn
     ];
     let probes = probes.into_iter().chain([
         ("escaped_frame", "fn probe(a: uqm_engine::battle::frames::FrameArray) { let frame = a.view(0); drop(a); let _ = uqm_engine::battle::frames::FrameArray::retain([frame; 3]); }", "E0505"),
-        ("pool_id_fields", "fn probe() { let _=uqm_engine::collections::pool::Id::<u8> { ix:0, generation:0, owner:0, token:0, marker:std::marker::PhantomData }; }", "E0451"),
+        ("pool_id_fields", "fn probe() { let _=uqm_engine::collections::pool::Id::<u8> { ix:0, generation:0, owner:0, marker:std::marker::PhantomData }; }", "E0451"),
         ("production_fixture", "fn probe(f: uqm_engine::battle::views::FrameRef) { let _=uqm_engine::battle::frames::FrameArray::fixture([f;3], ()); }", "E0599"),
         ("picker_icons", "fn probe(b: &mut uqm_engine::Kernel) { let mut q = b.ships(0); let id=q.build(1).unwrap(); let mut v=q.get(id); v.icons=1; q.set(id,v); }", "E0609"),
         ("picker_strings", "fn probe(b: &mut uqm_engine::Kernel) { let mut q = b.ships(0); let id=q.build(1).unwrap(); let mut v=q.get(id); v.strings=1; q.set(id,v); }", "E0609"),
@@ -310,9 +310,9 @@ fn native_races_cannot_escape_the_real_accessor_boundary() -> Result<(), Box<dyn
         ("raw_subject", "fn probe(r: &uqm_engine::battle::record::ElementRecord) { let _=uqm_engine::battle::Subject::from(r); }", "E0308"),
         ("lease_free_array", "fn probe(f: uqm_engine::battle::views::FrameRef) { let _=uqm_engine::battle::frames::FrameArray::retain([f;3], ()); }", "E0061"),
         ("unchecked_array", "fn probe(a: &uqm_engine::battle::frames::FrameArray, f: uqm_engine::battle::views::FrameRef) { a.set_view(0,f); }", "E0624"),
-        ("element_id_fields", "fn probe() { let _=ElementId { slot:0, gen:0, owner:0, token:0 }; }", "E0451"),
-        ("ship_id_fields", "fn probe() { let _=ShipId { side:0, slot:0, gen:0, owner:0 }; }", "E0451"),
-        ("link_id_fields", "fn probe() { let _=uqm_engine::battle::link_queue::LinkId::<uqm_engine::battle::link_queue::Starship> { slot:0, pool:123, generation:0, marker:std::marker::PhantomData }; }", "E0451"),
+        ("element_id_fields", "fn probe(id: uqm_engine::collections::pool::Id<uqm_engine::battle::record::ElementRecord>) { let _=ElementId { id }; }", "E0451"),
+        ("ship_id_fields", "fn probe(id: uqm_engine::collections::pool::Id<uqm_engine::battle::record::ShipRecord>) { let _=ShipId { side:0, id }; }", "E0451"),
+        ("link_id_fields", "fn probe(id: uqm_engine::collections::pool::Id<uqm_engine::battle::record::ShipRecord>) { let _=uqm_engine::battle::link_queue::LinkId::<uqm_engine::battle::link_queue::Starship> { id }; }", "E0451"),
         ("caller_selected_side", "fn probe(b: &mut uqm_engine::Kernel) { let mut q=b.ships(0); let id=q.build(1).unwrap(); let _=q.ship_id(id,9); }", "E0061"),
     ]);
     for (name, probe, error) in probes {

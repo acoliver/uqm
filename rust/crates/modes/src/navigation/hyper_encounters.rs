@@ -7,7 +7,6 @@ use crate::battle::element::{
     NEUTRAL_PLAYER_NUM, NONSOLID, PLAYER_SHIP,
 };
 use crate::comm::dispatch::{ENCOUNTER_REFORMING, MAX_HYPER_SHIPS, ONE_SHOT_ENCOUNTER};
-use std::ptr;
 use uqm_engine::battle::hooks::animation_preprocess;
 use uqm_engine::battle::views::{FrameSelection as Frame, Frames};
 use uqm_engine::battle::EMPTY_PRIMITIVE;
@@ -138,16 +137,22 @@ pub fn collision(
         let encounters = cx.world.encounters_ref();
         let encounter = *encounters.get(id);
         next = encounters.succ(id);
-        if let Some(element) = cx
-            .elements()
-            .id(std::ptr::NonNull::new(encounter.h_element))
-        {
+        if let Some(element) = encounter_element(cx, &encounter) {
             cx.element_mut(element).flags |= NONSOLID | IGNORE_SIMILAR;
         }
     }
     let target = sis_element(cx);
     cx.set_target(source, target);
     cx.element_mut(source).velocity.zero();
+}
+/// The element an encounter shows; it must not outlive its element.
+pub(super) fn encounter_element(cx: &Cx<'_>, encounter: &EncounterRecord) -> Option<ElementId> {
+    let element = encounter.h_element?;
+    assert!(
+        cx.elements().contains(element),
+        "encounter element {element:?} was retired"
+    );
+    Some(element)
 }
 fn populate_ships(cx: &mut Cx<'_>, encounter: &mut EncounterRecord) {
     let race = encounter.race_id as usize;
@@ -245,7 +250,7 @@ fn add(cx: &mut Cx<'_>, encounter: &mut EncounterRecord, universe: Point) -> Opt
         let tail = cx.elements().tail();
         cx.insert_before(element, tail);
     }
-    encounter.h_element = handle.map_or(ptr::null_mut(), |id| cx.elements().raw(id));
+    encounter.h_element = handle;
     handle
 }
 fn process(
@@ -257,13 +262,10 @@ fn process(
     stamp: &mut Point,
 ) -> bool {
     let geometry = Geometry::new(cx.screen_dimensions());
-    if encounter.h_element.is_null() && add(cx, encounter, universe).is_none() {
+    if encounter.h_element.is_none() && add(cx, encounter, universe).is_none() {
         return false;
     }
-    let element = cx
-        .elements()
-        .id(std::ptr::NonNull::new(encounter.h_element))
-        .unwrap_or_else(|| panic!("encounter element"));
+    let element = encounter_element(cx, encounter).unwrap_or_else(|| panic!("encounter element"));
     if cx.element_mut(element).death.is_some() {
         if encounter.transition_state != 0 && cx.element_mut(element).turn == 0 {
             encounter.transition_state -= 1;

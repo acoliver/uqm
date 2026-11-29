@@ -20,6 +20,6 @@ impl Cx<'_> {
 
     pub fn reset_elements(&mut self) {
         crate::collections::observation::record(crate::collections::observation::Event::ResetPool);
-        self.kernel.elements.records_mut().reinit();
+        self.kernel.elements.reinit();
     }
 }

@@ -77,7 +77,7 @@ pub fn ship_record(
     elements: &ElementTable,
 ) -> ShipRecordObservation {
     let ships = LinkQueue::<Starship>::borrow(pool);
-    let s = pool.pool.get(ships.key(id));
+    let s = ships.record(id);
     ShipRecordObservation {
         state: ShipState::decode(s),
         pick: ships.get(id),
@@ -109,8 +109,7 @@ pub fn ship_resources(
     pool: &super::super::link_queue::RacePool,
     id: LinkId<Starship>,
 ) -> ShipResourceObservation<'_> {
-    let ships = LinkQueue::<Starship>::borrow(pool);
-    let s = pool.pool.get(ships.key(id));
+    let s = LinkQueue::<Starship>::borrow(pool).into_record(id);
     let icons = s
         .picker_resources
         .as_ref()

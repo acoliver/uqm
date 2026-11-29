@@ -568,7 +568,7 @@ mod projection_tests {
             assert_eq!(ships.raw(next).cast::<ShipRecord>(), pointer);
             ships.ship_id(next)
         };
-        assert_ne!(replacement.gen, id.gen);
+        assert_ne!(replacement.generation(), id.generation());
         assert!(
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| cx.ship_pointer(id))).is_err()
         );

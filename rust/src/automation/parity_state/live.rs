@@ -320,11 +320,4 @@ mod tests {
         elements.put(id);
         elements.put(id);
     }
-
-    #[test]
-    #[should_panic(expected = "element address is not allocated")]
-    fn pointer_outside_display_pool_fails_before_dereference() {
-        let elements = uqm_engine::battle::ElementTable::with_capacity(2);
-        elements.id(std::ptr::NonNull::new(std::ptr::dangling_mut()));
-    }
 }

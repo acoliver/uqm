@@ -60,7 +60,7 @@ pub struct BriefShipInfo {
 
 #[derive(Debug, Copy, Clone, Default)]
 pub struct EncounterRecord {
-    pub h_element: *mut std::ffi::c_void,
+    pub h_element: Option<crate::battle::ElementId>,
     pub transition_state: i16,
     pub origin: Point,
     pub radius: u16,

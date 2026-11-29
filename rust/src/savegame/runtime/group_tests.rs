@@ -16,6 +16,7 @@ use crate::savegame::decode::decode_save;
 use crate::savegame::encode::encode_save;
 use crate::savegame::types::{BriefShipInfo, EncounterEntry, IpGroup, Point};
 use uqm_engine::battle::link_queue::LinkQueue;
+use uqm_engine::battle::ElementId;
 use uqm_engine::world::queues::{
     Encounter, EncounterRecord as CEncounter, Group, IpGroup as CIpGroup,
 };
@@ -123,11 +124,11 @@ fn push_group(game: &mut LiveGame, entry: &IpGroup, icon: usize) {
     };
     queue.put(id);
 }
-fn push_encounter(game: &mut LiveGame, entry: &EncounterEntry, element: usize) {
+fn push_encounter(game: &mut LiveGame, entry: &EncounterEntry, element: Option<ElementId>) {
     let mut queue = game.encounters();
     let id = queue.alloc().unwrap();
     *queue.get_mut(id) = uqm_engine::world::queues::EncounterRecord {
-        h_element: element as _,
+        h_element: element,
         transition_state: entry.transition_state,
         origin: cp(entry.origin.x, entry.origin.y),
         radius: entry.radius,
@@ -275,7 +276,7 @@ fn hand_assembled_encounter_bytes_restore_and_encode_back_unchanged() {
     assert_eq!(e.ship_list[1].crew_level, 20);
     assert_eq!(e.ship_list[2].race_id, 0);
     assert_eq!((e.log_x, e.log_y), (74565, -70000));
-    assert!(e.h_element.is_null());
+    assert!(e.h_element.is_none());
 
     let captured = capture_groups(&game).unwrap();
     let mut out = save.clone();
@@ -329,8 +330,16 @@ fn groups_keep_their_order_and_take_the_icon_of_their_own_race() {
 fn encounters_keep_their_order_and_fields_and_clear_the_element_handle() {
     let mut game = LiveGame::new();
     // Stale encounters with live elements: restore replaces them.
-    push_encounter(&mut game, &encounter(3, 1, 9), 0xdead_0000);
-    push_encounter(&mut game, &encounter(4, 1, 9), 0xdead_0010);
+    push_encounter(
+        &mut game,
+        &encounter(3, 1, 9),
+        Some(ElementId::fixture(0, 1)),
+    );
+    push_encounter(
+        &mut game,
+        &encounter(4, 1, 9),
+        Some(ElementId::fixture(1, 1)),
+    );
 
     let encounters = vec![encounter(18, 3, 1), encounter(7, 7, 2), encounter(2, 0, 3)];
     restore_groups(&mut game, &sections(Vec::new(), encounters.clone())).unwrap();
@@ -338,7 +347,7 @@ fn encounters_keep_their_order_and_fields_and_clear_the_element_handle() {
     let live = raw_encounters(&game.encounters_ref());
     let races: Vec<u8> = live.iter().map(|e| e.race_id).collect();
     assert_eq!(races, [18, 7, 2]);
-    assert!(live.iter().all(|e| e.h_element.is_null()));
+    assert!(live.iter().all(|e| e.h_element.is_none()));
     assert_eq!(live[1].num_ships, 7);
     assert_eq!(live[1].ship_list[6].crew_level, 10 + 2 + 6);
     assert_eq!(live[1].log_y, -80_002);
@@ -427,7 +436,11 @@ fn restoring_again_replaces_the_queues_and_recycles_the_owner_slots() {
 fn a_save_without_the_sections_empties_both_queues_as_load_game_does() {
     let mut game = LiveGame::new();
     push_group(&mut game, &group(4, 1), 1);
-    push_encounter(&mut game, &encounter(4, 1, 1), 2);
+    push_encounter(
+        &mut game,
+        &encounter(4, 1, 1),
+        Some(ElementId::fixture(2, 0)),
+    );
     restore_groups(&mut game, &sections(Vec::new(), Vec::new())).unwrap();
     assert!(raw_groups(&game.ip_groups_ref()).is_empty());
     assert!(raw_encounters(&game.encounters_ref()).is_empty());
@@ -460,7 +473,11 @@ fn game_with_live_state() -> LiveGame {
     let mut game = LiveGame::new();
     push_group(&mut game, &group(2, 1), 0x11);
     push_group(&mut game, &group(8, 2), 0x12);
-    push_encounter(&mut game, &encounter(18, 2, 1), 0x21);
+    push_encounter(
+        &mut game,
+        &encounter(18, 2, 1),
+        Some(ElementId::fixture(0x21, 0)),
+    );
     game
 }
 
@@ -470,9 +487,9 @@ fn assert_rejected(game: &mut LiveGame, bad: GroupSections, expected: GroupError
         .iter()
         .map(|g| (g.melee_icon).bits())
         .collect();
-    let elements: Vec<usize> = raw_encounters(&game.encounters_ref())
+    let elements: Vec<Option<ElementId>> = raw_encounters(&game.encounters_ref())
         .iter()
-        .map(|e| e.h_element as usize)
+        .map(|e| e.h_element)
         .collect();
     assert_eq!(restore_groups(game, &bad), Err(expected));
     assert_eq!(fingerprint(game), before);
@@ -486,7 +503,7 @@ fn assert_rejected(game: &mut LiveGame, bad: GroupSections, expected: GroupError
     assert_eq!(
         raw_encounters(&game.encounters_ref())
             .iter()
-            .map(|e| e.h_element as usize)
+            .map(|e| e.h_element)
             .collect::<Vec<_>>(),
         elements
     );
@@ -593,8 +610,12 @@ fn capture_reads_the_live_queues_in_order_without_the_codec() {
     game.set_activity(IN_INTERPLANETARY);
     push_group(&mut game, &group(6, 1), 0);
     push_group(&mut game, &group(2, 2), 0);
-    push_encounter(&mut game, &encounter(11, 4, 1), 0x77);
-    push_encounter(&mut game, &encounter(12, 1, 2), 0);
+    push_encounter(
+        &mut game,
+        &encounter(11, 4, 1),
+        Some(ElementId::fixture(0x77, 0)),
+    );
+    push_encounter(&mut game, &encounter(12, 1, 2), None);
 
     let captured = capture_groups(&game).unwrap();
     assert_eq!(captured.ip_group_queue, vec![group(6, 1), group(2, 2)]);
@@ -619,7 +640,7 @@ fn the_group_queue_is_saved_only_in_plain_interplanetary() {
 
     let mut game = LiveGame::new();
     push_group(&mut game, &group(6, 1), 0);
-    push_encounter(&mut game, &encounter(11, 1, 1), 0);
+    push_encounter(&mut game, &encounter(11, 1, 1), None);
     for activity in [
         IN_HYPERSPACE,
         IN_INTERPLANETARY | START_ENCOUNTER,
@@ -650,7 +671,7 @@ fn capture_refuses_what_restore_would_refuse() {
     let mut game = LiveGame::new();
     let mut bad = encounter(3, 1, 1);
     bad.num_ships = 9;
-    push_encounter(&mut game, &bad, 0);
+    push_encounter(&mut game, &bad, None);
     assert_eq!(
         capture_groups(&game),
         Err(GroupError::TooManyEncounterShips {

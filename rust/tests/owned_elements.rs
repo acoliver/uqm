@@ -60,7 +60,7 @@ fn resizing_invalidates_old_ids_and_preserves_slot_addresses() {
 }
 
 #[test]
-#[should_panic(expected = "stale element id")]
+#[should_panic(expected = "stale pool id")]
 fn freed_ids_cannot_read_a_reused_slot() {
     let mut elements = ElementTable::with_capacity(1);
     let old = elements.alloc().unwrap();
