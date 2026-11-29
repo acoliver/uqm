@@ -429,3 +429,66 @@ fn partial_write_and_finish_errors_remove_only_the_failed_slot() {
         assert_eq!(fs::read(fx.host("starcon2.17")).unwrap(), b"legacy");
     }
 }
+
+#[test]
+fn occupied_slot_is_removed_on_partial_write_or_finish_failure_at_parent() {
+    for fail_flush in [true, false] {
+        let fx = SaveDirFixture::new();
+        let mut old = seed();
+        old.summary.save_name = SaveName::new(b"occupied before fault").unwrap();
+        let mut replacement = seed();
+        replacement.summary.save_name = SaveName::new(b"proposed replacement").unwrap();
+        let old_bytes = encode_save(&old).unwrap();
+        let replacement_bytes = encode_save(&replacement).unwrap();
+        assert_ne!(old_bytes, replacement_bytes);
+
+        fx.slots().write(17, &old).unwrap();
+        fs::write(fx.host("uqmsave.18"), C_WRITTEN_SAVE).unwrap();
+        fs::write(fx.host("starcon2.17"), b"legacy neighbour").unwrap();
+        let neighbour_bytes = fs::read(fx.host("uqmsave.18")).unwrap();
+        let legacy_bytes = fs::read(fx.host("starcon2.17")).unwrap();
+        let original_names = fx.host_names();
+        assert_eq!(fs::read(fx.host("uqmsave.17")).unwrap(), old_bytes);
+        assert_eq!(fx.slots().read(17).unwrap(), old);
+        assert_eq!(fx.slots().read_summary(17).unwrap(), old.summary);
+
+        let files = FailingFiles {
+            directory: &fx,
+            fail_flush,
+        };
+        // The parent erases both the failure stage and the StorageFull cause.
+        assert_eq!(
+            SaveSlots::new(&files).write(17, &replacement),
+            Err(SlotError::WriteFailed {
+                slot: 17,
+                removed: true,
+            }),
+            "fail_flush={fail_flush}",
+        );
+        assert_eq!(
+            fs::read(fx.host("uqmsave.17")).unwrap_err().kind(),
+            std::io::ErrorKind::NotFound,
+        );
+        assert_eq!(
+            fx.slots().read(17),
+            Err(SlotError::LegacyFormatUnsupported { slot: 17 }),
+        );
+        assert_eq!(
+            fx.slots().read_summary(17),
+            Err(SlotError::LegacyFormatUnsupported { slot: 17 }),
+        );
+        assert_eq!(fs::read(fx.host("uqmsave.18")).unwrap(), neighbour_bytes);
+        assert_eq!(fs::read(fx.host("starcon2.17")).unwrap(), legacy_bytes);
+        assert_eq!(fx.host_names(), vec!["starcon2.17", "uqmsave.18"]);
+
+        fx.slots().write(17, &replacement).unwrap();
+        let retried_bytes = fs::read(fx.host("uqmsave.17")).unwrap();
+        assert_eq!(retried_bytes, replacement_bytes);
+        assert_ne!(retried_bytes, old_bytes);
+        assert_eq!(fx.slots().read(17).unwrap(), replacement);
+        assert_eq!(fx.slots().read_summary(17).unwrap(), replacement.summary,);
+        assert_eq!(fs::read(fx.host("uqmsave.18")).unwrap(), neighbour_bytes);
+        assert_eq!(fs::read(fx.host("starcon2.17")).unwrap(), legacy_bytes);
+        assert_eq!(fx.host_names(), original_names);
+    }
+}
