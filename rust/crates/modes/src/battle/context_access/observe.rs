@@ -1,7 +1,7 @@
 //! Immutable observations of typed element and ship links for automation.
 use uqm_engine::battle::access::observe::ElementObservation;
 use uqm_engine::battle::{
-    link_queue::{LinkQueue, Starship},
+    link_queue::{LinkView, Starship},
     record::*,
     views::*,
 };
@@ -80,7 +80,7 @@ impl<'a> CustomData<'a> {
     }
 }
 pub fn ships(queue: &uqm_engine::battle::link_queue::RacePool) -> Vec<ShipObservation<'_>> {
-    let ships = LinkQueue::<Starship>::borrow(queue);
+    let ships = LinkView::<Starship>::borrow(queue);
     let mut result = Vec::new();
     let mut next = ships.head();
     while let Some(id) = next {

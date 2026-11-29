@@ -1,5 +1,5 @@
 use super::{days_in_month, CEvent, ScheduledEvent, NUM_EVENTS};
-use crate::battle::link_queue::LinkQueue;
+use crate::battle::link_queue::{LinkQueue, LinkView};
 use crate::collections::pool::OrderedPool;
 
 #[derive(Debug, Copy, Clone, Default, PartialEq, Eq)]
@@ -113,8 +113,8 @@ impl CampaignCalendar {
     pub fn events(&mut self) -> LinkQueue<'_, ScheduledEvent, NUM_EVENTS> {
         LinkQueue::from_pool(&mut self.events)
     }
-    pub fn events_ref(&self) -> LinkQueue<'_, ScheduledEvent, NUM_EVENTS> {
-        LinkQueue::borrow_pool(&self.events)
+    pub fn events_ref(&self) -> LinkView<'_, ScheduledEvent, NUM_EVENTS> {
+        LinkView::borrow_pool(&self.events)
     }
     pub fn clear(&mut self) {
         self.events.reinit();

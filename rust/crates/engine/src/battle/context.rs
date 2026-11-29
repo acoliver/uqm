@@ -53,8 +53,8 @@ impl super::record::Kernel {
     pub fn ships_ref(
         &self,
         side: usize,
-    ) -> super::link_queue::LinkQueue<'_, super::link_queue::Starship> {
-        super::link_queue::LinkQueue::borrow(&self.races[side])
+    ) -> super::link_queue::LinkView<'_, super::link_queue::Starship> {
+        super::link_queue::LinkView::borrow(&self.races[side])
     }
     pub fn reset_ship_capacity(&mut self, side: usize, capacity: usize) {
         self.races[side].reset_capacity(capacity);
@@ -96,7 +96,7 @@ impl Cx<'_> {
         &self.kernel.elements
     }
     #[inline]
-    pub fn groups(&self) -> super::link_queue::LinkQueue<'_, crate::world::queues::Group, 32> {
+    pub fn groups(&self) -> super::link_queue::LinkView<'_, crate::world::queues::Group, 32> {
         self.world.ip_groups_ref()
     }
 }

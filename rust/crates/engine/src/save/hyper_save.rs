@@ -1,6 +1,6 @@
 //! Save the hyperspace flagship's facing from its owned ship and element pools.
 
-use super::super::battle::link_queue::{LinkQueue, RacePool, Starship};
+use super::super::battle::link_queue::{LinkView, RacePool, Starship};
 use super::super::battle::schema::GameRecord;
 use super::super::battle::{ElementTable, Parent};
 use super::super::{Kernel, World};
@@ -37,7 +37,7 @@ pub fn read_flagship_facing(
     player_ships: &RacePool,
     elements: &ElementTable,
 ) -> Result<Option<u16>, HyperSaveError> {
-    let ships = LinkQueue::<Starship>::borrow(player_ships);
+    let ships = LinkView::<Starship>::borrow(player_ships);
     let Some(flagship) = ships.head() else {
         return Ok(None);
     };

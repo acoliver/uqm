@@ -492,7 +492,7 @@ impl Cx<'_> {
     }
 
     pub fn queued_ships(&self, side: u8) -> Vec<ShipId> {
-        let queue = super::link_queue::LinkQueue::borrow(&self.kernel.races[usize::from(side)]);
+        let queue = super::link_queue::LinkView::borrow(&self.kernel.races[usize::from(side)]);
         let mut result = Vec::new();
         let mut next = queue.head();
         while let Some(id) = next {
@@ -503,13 +503,12 @@ impl Cx<'_> {
     }
 
     pub fn first_ship(&self, side: usize) -> Option<ShipId> {
-        let ships = super::link_queue::LinkQueue::borrow(&self.kernel.races[side]);
+        let ships = super::link_queue::LinkView::borrow(&self.kernel.races[side]);
         ships.head().map(|id| ships.ship_id(id))
     }
 
     pub fn pick_ship(&self, id: crate::battle::ShipId) -> crate::battle::link_queue::PickShip {
-        let ships =
-            super::link_queue::LinkQueue::borrow(&self.kernel.races[usize::from(id.side())]);
+        let ships = super::link_queue::LinkView::borrow(&self.kernel.races[usize::from(id.side())]);
         ships.get(ships.link(id))
     }
     pub fn subject_style(&self, subject: &Subject) -> crate::battle::views::PrimitiveStyle {
@@ -636,7 +635,7 @@ impl Cx<'_> {
 
     pub fn next_ship(&self, ship: ShipId) -> Option<ShipId> {
         let queue =
-            super::link_queue::LinkQueue::borrow(&self.kernel.races[usize::from(ship.side())]);
+            super::link_queue::LinkView::borrow(&self.kernel.races[usize::from(ship.side())]);
         queue.succ(queue.link(ship)).map(|id| queue.ship_id(id))
     }
     pub fn reset_ships(&mut self, side: usize) {

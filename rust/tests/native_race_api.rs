@@ -312,6 +312,7 @@ fn native_races_cannot_escape_the_real_accessor_boundary() -> Result<(), Box<dyn
         ("element_id_fields", "fn probe(id: uqm_engine::collections::pool::Id<uqm_engine::battle::record::ElementRecord>) { let _=ElementId { id }; }", "E0451"),
         ("ship_id_fields", "fn probe(id: uqm_engine::collections::pool::Id<uqm_engine::battle::record::ShipRecord>) { let _=ShipId { side:0, id }; }", "E0451"),
         ("link_id_fields", "fn probe(id: uqm_engine::collections::pool::Id<uqm_engine::battle::record::ShipRecord>) { let _=uqm_engine::battle::link_queue::LinkId::<uqm_engine::battle::link_queue::Starship> { id }; }", "E0451"),
+        ("read_only_view", "fn probe(w: &uqm_engine::World, id: uqm_engine::battle::link_queue::LinkId<uqm_engine::world::queues::Group>) { w.ip_groups_ref().get_mut(id).task = 0; }", "E0599"),
         ("caller_selected_side", "fn probe(b: &mut uqm_engine::Kernel) { let mut q=b.ships(0); let id=q.build(1).unwrap(); let _=q.ship_id(id,9); }", "E0061"),
     ]);
     for (name, probe, error) in probes {

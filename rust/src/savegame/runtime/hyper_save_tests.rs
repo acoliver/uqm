@@ -446,7 +446,7 @@ fn reading_the_facing_of_a_flight_without_a_flagship_is_none() {
 }
 
 fn queue_ship(pool: &RacePool, slot: usize) -> ShipId {
-    use uqm_engine::battle::link_queue::{LinkQueue, Starship};
-    let queue = LinkQueue::<Starship>::borrow(pool);
+    use uqm_engine::battle::link_queue::{LinkView, Starship};
+    let queue = LinkView::<Starship>::borrow(pool);
     queue.ship_id(queue.id_at(slot).unwrap())
 }

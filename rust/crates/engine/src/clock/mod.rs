@@ -1,6 +1,6 @@
 //! Scheduled campaign events owned by the game clock.
 
-use super::battle::link_queue::{queue_record, LinkId, LinkQueue, QueueRecord};
+use super::battle::link_queue::{queue_record, LinkId, LinkQueue, PoolBorrow, QueueRecord};
 pub const NUM_EVENTS: usize = 18;
 
 // Selector values are stored in campaign saves; keep their IDs and native widths.
@@ -38,7 +38,7 @@ impl super::battle::link_queue::MutableQueueRecord for ScheduledEvent {}
 impl QueueRecord for ScheduledEvent {
     type Record = CEvent;
 }
-impl LinkQueue<'_, ScheduledEvent, NUM_EVENTS> {
+impl<P: PoolBorrow<CEvent, NUM_EVENTS>> LinkQueue<'_, ScheduledEvent, NUM_EVENTS, P> {
     pub fn get(&self, id: LinkId<ScheduledEvent>) -> &CEvent {
         self.record(id)
     }

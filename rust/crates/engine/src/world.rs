@@ -21,7 +21,7 @@ pub mod queues;
 pub mod state_file;
 pub mod story;
 use self::{state_file::StateFileManager, story::StoryState};
-use crate::battle::link_queue::LinkQueue;
+use crate::battle::link_queue::{LinkQueue, LinkView};
 use queues::CampaignQueues;
 use queues::{Encounter, Fleet, Fragment, Group};
 
@@ -157,20 +157,20 @@ impl World {
     pub fn avail_races(&mut self) -> LinkQueue<'_, Fleet, 24> {
         LinkQueue::from_pool(&mut self.queues.avail_races)
     }
-    pub fn avail_races_ref(&self) -> LinkQueue<'_, Fleet, 24> {
-        LinkQueue::borrow_pool(&self.queues.avail_races)
+    pub fn avail_races_ref(&self) -> LinkView<'_, Fleet, 24> {
+        LinkView::borrow_pool(&self.queues.avail_races)
     }
     pub fn built_ships(&mut self) -> LinkQueue<'_, Fragment, 12> {
         LinkQueue::from_pool(&mut self.queues.built_ships)
     }
-    pub fn built_ships_ref(&self) -> LinkQueue<'_, Fragment, 12> {
-        LinkQueue::borrow_pool(&self.queues.built_ships)
+    pub fn built_ships_ref(&self) -> LinkView<'_, Fragment, 12> {
+        LinkView::borrow_pool(&self.queues.built_ships)
     }
     pub fn npc_built_ships(&mut self) -> LinkQueue<'_, Fragment, 14> {
         LinkQueue::from_pool(&mut self.queues.npc_built_ships)
     }
-    pub fn npc_built_ships_ref(&self) -> LinkQueue<'_, Fragment, 14> {
-        LinkQueue::borrow_pool(&self.queues.npc_built_ships)
+    pub fn npc_built_ships_ref(&self) -> LinkView<'_, Fragment, 14> {
+        LinkView::borrow_pool(&self.queues.npc_built_ships)
     }
     /// Clone `template` into the NPC queue, naming its captain from this game's stream.
     pub fn clone_npc_ship(
@@ -199,14 +199,14 @@ impl World {
     pub fn ip_groups(&mut self) -> LinkQueue<'_, Group, 32> {
         LinkQueue::from_pool(&mut self.queues.ip_groups)
     }
-    pub fn ip_groups_ref(&self) -> LinkQueue<'_, Group, 32> {
-        LinkQueue::borrow_pool(&self.queues.ip_groups)
+    pub fn ip_groups_ref(&self) -> LinkView<'_, Group, 32> {
+        LinkView::borrow_pool(&self.queues.ip_groups)
     }
     pub fn encounters(&mut self) -> LinkQueue<'_, Encounter, 16> {
         LinkQueue::from_pool(&mut self.queues.encounters)
     }
-    pub fn encounters_ref(&self) -> LinkQueue<'_, Encounter, 16> {
-        LinkQueue::borrow_pool(&self.queues.encounters)
+    pub fn encounters_ref(&self) -> LinkView<'_, Encounter, 16> {
+        LinkView::borrow_pool(&self.queues.encounters)
     }
 
     pub fn activity(&self) -> u16 {

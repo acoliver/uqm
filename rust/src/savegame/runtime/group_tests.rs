@@ -15,7 +15,7 @@ use super::queues::QueueKind;
 use crate::savegame::decode::decode_save;
 use crate::savegame::encode::encode_save;
 use crate::savegame::types::{BriefShipInfo, EncounterEntry, IpGroup, Point};
-use uqm_engine::battle::link_queue::LinkQueue;
+use uqm_engine::battle::link_queue::LinkView;
 use uqm_engine::battle::ElementId;
 use uqm_engine::world::queues::{
     Encounter, EncounterRecord as CEncounter, Group, IpGroup as CIpGroup,
@@ -147,10 +147,10 @@ fn push_encounter(game: &mut LiveGame, entry: &EncounterEntry, element: Option<E
     };
     queue.put(id);
 }
-fn raw_groups(queue: &LinkQueue<'_, Group, 32>) -> Vec<CIpGroup> {
+fn raw_groups(queue: &LinkView<'_, Group, 32>) -> Vec<CIpGroup> {
     records(queue)
 }
-fn raw_encounters(queue: &LinkQueue<'_, Encounter, 16>) -> Vec<CEncounter> {
+fn raw_encounters(queue: &LinkView<'_, Encounter, 16>) -> Vec<CEncounter> {
     records(queue)
 }
 

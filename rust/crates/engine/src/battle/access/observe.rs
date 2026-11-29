@@ -2,7 +2,7 @@
 use super::super::ElementId;
 use super::super::ElementTable;
 use super::super::{
-    link_queue::{LinkId, LinkQueue, Starship},
+    link_queue::{LinkId, LinkView, Starship},
     record::*,
     views::*,
 };
@@ -68,7 +68,7 @@ pub fn ship_record(
     pool: &super::super::link_queue::RacePool,
     id: LinkId<Starship>,
 ) -> ShipRecordObservation {
-    let ships = LinkQueue::<Starship>::borrow(pool);
+    let ships = LinkView::<Starship>::borrow(pool);
     let s = ships.record(id);
     ShipRecordObservation {
         state: s.state,
@@ -101,7 +101,7 @@ pub fn ship_resources(
     pool: &super::super::link_queue::RacePool,
     id: LinkId<Starship>,
 ) -> ShipResourceObservation<'_> {
-    let s = LinkQueue::<Starship>::borrow(pool).into_record(id);
+    let s = LinkView::<Starship>::borrow(pool).into_record(id);
     let icons = s
         .picker_resources
         .as_ref()
