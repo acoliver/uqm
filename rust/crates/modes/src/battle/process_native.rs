@@ -357,13 +357,30 @@ pub mod engine {
         }
     }
 
+    /// Whether contact search left an element in a collision this frame.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Contact {
+        Clear,
+        Collided,
+    }
+
+    impl Contact {
+        fn of(flags: u16) -> Self {
+            if flags & COLLISION_BIT != 0 {
+                Self::Collided
+            } else {
+                Self::Clear
+            }
+        }
+    }
+
     pub fn process_collisions(
         cx: &mut Cx<'_>,
         mut next_test: Option<ElementId>,
         el: ElementId,
         min_time: u16,
         process_flags: u16,
-    ) -> u16 {
+    ) -> Contact {
         while let Some(test) = next_test {
             if cx.elements()[test].state.flags & process_flags == 0 {
                 preprocess(cx, test);
@@ -372,7 +389,7 @@ pub mod engine {
             // including the active projectile, and clear their callbacks.
             if !colliding(cx.element(el).flags) {
                 cx.element_mut(el).flags |= COLLISION as u16;
-                return COLLISION as u16;
+                return Contact::Collided;
             }
             next_test = cx.elements().succ(test);
             if test == el {
@@ -438,7 +455,7 @@ pub mod engine {
                                     if let Some(death) = cx.elements()[el].state.death {
                                         invoke_element(cx, death, el);
                                     }
-                                    return COLLISION_BIT;
+                                    return Contact::Collided;
                                 }
                                 time_value = 0;
                             } else {
@@ -482,7 +499,7 @@ pub mod engine {
                                 el,
                                 time_value - 1,
                                 process_flags,
-                            ) == 0)
+                            ) == Contact::Clear)
                             && (test_state_flags & COLLISION_BIT != 0
                                 || process_collisions(
                                     cx,
@@ -494,7 +511,7 @@ pub mod engine {
                                     test,
                                     time_value - 1,
                                     process_flags,
-                                ) == 0));
+                                ) == Contact::Clear));
                     if collided {
                         state_flags = cx.elements()[el].state.flags;
                         test_state_flags = cx.elements()[test].state.flags;
@@ -540,17 +557,17 @@ pub mod engine {
                                     );
                                 }
                             }
-                            return COLLISION_BIT;
+                            return Contact::Collided;
                         }
                         if !colliding(cx.element(el).flags) {
                             cx.element_mut(el).flags |= COLLISION_BIT;
-                            return COLLISION_BIT;
+                            return Contact::Collided;
                         }
                     }
                 }
             }
         }
-        cx.elements()[el].state.flags & COLLISION_BIT
+        Contact::of(cx.elements()[el].state.flags)
     }
 
     fn view_dimensions(cx: &Cx<'_>) -> (i32, i32) {
@@ -821,7 +838,7 @@ pub mod engine {
     mod tick_tests;
 }
 
-pub use engine::{init_display_list, process_collisions};
+pub use engine::{init_display_list, process_collisions, Contact};
 
 #[cfg(test)]
 mod tests {

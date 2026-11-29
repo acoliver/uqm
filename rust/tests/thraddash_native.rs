@@ -24,7 +24,6 @@ use uqm_engine::battle::ai_constants::THRUST;
 use uqm_engine::battle::ai_constants::WEAPON;
 use uqm_engine::battle::flags::APPEARING;
 use uqm_engine::battle::flags::CHANGING;
-use uqm_engine::battle::flags::COLLISION;
 use uqm_engine::battle::flags::CREW_OBJECT;
 use uqm_engine::battle::flags::DISAPPEARING;
 use uqm_engine::battle::flags::FINITE_LIFE;
@@ -878,7 +877,7 @@ fn owner_cleanup_during_collision_scan_invalidates_the_active_napalm() {
                     PRE_PROCESS as u16,
                 )
             });
-            assert_ne!(result & COLLISION as u16, 0);
+            assert_eq!(result, uqm_modes::battle::process_native::Contact::Collided);
             assert!(battle::get(trail).state.collide.is_none());
             assert_ne!(
                 battle::get(trail).state.flags & (NONSOLID | DISAPPEARING) as u16,
