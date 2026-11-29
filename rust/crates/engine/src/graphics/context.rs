@@ -4,13 +4,14 @@
 //! font, clip). Drawing goes through the selected context, as in C; the
 //! [`ContextLease`] API selects its context for each operation and leaves it
 //! selected. A context lives while its owner ([`LoadedContext`]) or a lease
-//! holds it.
+//! holds it; both keep the renderer that created the context.
 use super::batch::NativeBatch;
 use super::dcq::{DrawCommand, Screen};
 use super::drawable::{ContextFrame, DrawableId, FrameId, FrameKind};
 use super::font::{FontId, FontLease};
 use super::geometry::{Color, DrawMode, Extent, Line, Point, Rect, TextAlign};
 use super::image::{self, Image, ImageRef};
+use super::renderer::Renderer;
 use super::state::{self, Graphics, STATUS_ACTIVE, STATUS_CONTEXT, STATUS_FRAME};
 use std::ffi::CStr;
 use std::num::NonZeroU64;
@@ -70,68 +71,94 @@ pub(crate) struct Contexts {
 #[path = "context_store.rs"]
 mod store;
 
-/// A held context. Every operation selects it first, as C code did with
-/// `SetContext`, and leaves it selected.
+/// A held context of one renderer. Every operation selects it first, as C
+/// code did with `SetContext`, and leaves it selected.
 #[derive(Debug, PartialEq, Eq)]
-pub struct ContextLease(ContextId);
+pub struct ContextLease {
+    renderer: Renderer,
+    context: ContextId,
+}
 
 impl Clone for ContextLease {
     fn clone(&self) -> Self {
-        state::with(|g| g.context_mut(self.0).leases += 1);
-        Self(self.0)
+        self.renderer
+            .with(|g| g.context_mut(self.context).leases += 1);
+        Self {
+            renderer: self.renderer.clone(),
+            context: self.context,
+        }
     }
 }
 
 impl Drop for ContextLease {
     fn drop(&mut self) {
-        state::with(|g| g.release_context(self.0));
+        self.renderer.with(|g| g.release_context(self.context));
     }
 }
 
 /// Unique release authority for a context retained by drawing leases.
 #[derive(Debug)]
 pub struct LoadedContext {
-    context: ContextLease,
+    context: Option<ContextLease>,
 }
 
 impl LoadedContext {
     pub fn create(name: &'static CStr) -> Self {
+        let renderer = state::thread_renderer();
+        let context = renderer.with(|g| g.create_context(name));
         Self {
-            context: ContextLease(state::with(|g| g.create_context(name))),
+            context: Some(ContextLease { renderer, context }),
         }
     }
 
+    fn owner_lease(&self) -> &ContextLease {
+        self.context
+            .as_ref()
+            .unwrap_or_else(|| unreachable!("owner lease is held until drop"))
+    }
+
     pub fn lease(&self) -> ContextLease {
-        self.context.clone()
+        self.owner_lease().clone()
     }
 
     pub fn context(&self) -> ContextId {
-        self.context.0
+        self.owner_lease().context
     }
 
     /// Hand ownership to game state that names the context by id (C: a
     /// `CONTEXT` field); [`Self::from_id`] takes it back.
-    pub fn into_id(self) -> ContextId {
-        // the owner's release moves to whoever calls `from_id`
-        std::mem::ManuallyDrop::new(self).context.0
+    pub fn into_id(mut self) -> ContextId {
+        let lease = self
+            .context
+            .take()
+            .unwrap_or_else(|| unreachable!("owner lease is held until drop"));
+        let context = lease.context;
+        // the owner's reference moves to whoever calls `from_id`
+        lease.renderer.with(|g| g.retain_context(context));
+        context
     }
 
     /// Take back ownership handed out by [`Self::into_id`].
     pub fn from_id(context: ContextId) -> Self {
         Self {
-            context: ContextLease(context),
+            context: Some(ContextLease {
+                renderer: state::thread_renderer(),
+                context,
+            }),
         }
     }
 }
 
 impl Drop for LoadedContext {
     fn drop(&mut self) {
-        let context = self.context.0;
-        state::with(|g| {
-            if g.current.context == Some(context) {
-                g.set_context(None);
-            }
-        });
+        if let Some(lease) = &self.context {
+            let context = lease.context;
+            lease.renderer.with(|g| {
+                if g.current.context == Some(context) {
+                    g.set_context(None);
+                }
+            });
+        }
     }
 }
 
@@ -145,31 +172,37 @@ impl<F: FnMut()> Drop for Restore<F> {
 
 /// Ends a batch begun by [`ContextLease::batch`].
 #[derive(Debug)]
-pub struct BatchGuard(());
+pub struct BatchGuard(Renderer);
 impl Drop for BatchGuard {
     fn drop(&mut self) {
-        state::unbatch();
+        self.0.unbatch();
     }
 }
 
 /// Restarts a batch paused by [`ContextLease::pause_batch`].
 #[derive(Debug)]
-pub struct BatchPause(());
+pub struct BatchPause(Renderer);
 impl Drop for BatchPause {
     fn drop(&mut self) {
-        state::batch();
+        self.0.batch();
     }
 }
 
 impl ContextLease {
     /// Hold a live context.
     pub fn retain(context: ContextId) -> Self {
-        state::with(|g| g.retain_context(context));
-        Self(context)
+        let renderer = state::thread_renderer();
+        renderer.with(|g| g.retain_context(context));
+        Self { renderer, context }
     }
 
     pub fn context(&self) -> ContextId {
-        self.0
+        self.context
+    }
+
+    /// The renderer that owns this context.
+    pub fn renderer(&self) -> &Renderer {
+        &self.renderer
     }
 
     /// Hold a context the game state names; panics when it is absent.
@@ -179,8 +212,8 @@ impl ContextLease {
 
     /// Select this context, then run `step`.
     fn selected<R>(&self, step: impl FnOnce(&mut Graphics) -> R) -> R {
-        state::with(|g| {
-            g.set_context(Some(self.0));
+        self.renderer.with(|g| {
+            g.set_context(Some(self.context));
             step(g)
         })
     }
@@ -191,27 +224,38 @@ impl ContextLease {
 
     /// The selected context, if any.
     pub fn selected_context(&self) -> Option<Self> {
-        state::with(|g| g.current.context).map(Self::retain)
+        self.renderer
+            .with(|g| g.current.context)
+            .map(|context| self.retain_sibling(context))
+    }
+
+    /// Hold another live context of this renderer.
+    fn retain_sibling(&self, context: ContextId) -> Self {
+        self.renderer.with(|g| g.retain_context(context));
+        Self {
+            renderer: self.renderer.clone(),
+            context,
+        }
     }
 
     pub fn fade_screen(&self, kind: u32, interval: i16) -> u32 {
-        state::fade_screen(kind, interval)
+        self.renderer.fade_screen(kind, interval)
     }
 
     pub fn finish_color_transforms(&self) {
-        state::flush_color_xforms();
+        self.renderer.flush_color_xforms();
     }
 
     pub fn transition_source(&self, rect: Option<Rect>) {
-        super::screen::set_transition_source(rect);
+        self.renderer.set_transition_source(rect);
     }
 
     pub fn transition(&self, input: &crate::input::InputSession, rect: Option<Rect>) {
-        super::screen::screen_transition(input, rect);
+        self.renderer.screen_transition(input, rect);
     }
 
     pub fn scale_mode(&self, mode: i32) {
-        state::set_graphic_scale_mode(mode);
+        self.renderer.set_graphic_scale_mode(mode);
     }
 
     pub fn highlight(&self, rect: Rect) -> super::highlight::Highlight {
@@ -220,21 +264,25 @@ impl ContextLease {
 
     /// Select this context and hold its target frame.
     pub fn target(&self) -> ContextFrame {
-        ContextFrame::retain(self.selected(|g| g.context(self.0).fg_frame))
+        let frame = self.selected(|g| g.context(self.context).fg_frame);
+        ContextFrame::retain_in(&self.renderer, frame)
     }
 
     pub fn with_selected<R>(&self, draw: impl FnOnce() -> R) -> R {
-        let previous = state::with(|g| g.set_context(Some(self.0))).map(Self::retain);
+        let previous = self
+            .renderer
+            .with(|g| g.set_context(Some(self.context)))
+            .map(|context| self.retain_sibling(context));
         let _restore = Restore(move || {
             let previous = previous.as_ref().map(ContextLease::context);
-            state::with(|g| g.set_context(previous));
+            self.renderer.with(|g| g.set_context(previous));
         });
         draw()
     }
 
     pub fn batch(&self) -> BatchGuard {
-        state::batch();
-        BatchGuard(())
+        self.renderer.batch();
+        BatchGuard(self.renderer.clone())
     }
 
     pub fn with_batch<R>(&self, draw: impl FnOnce() -> R) -> R {
@@ -253,27 +301,27 @@ impl ContextLease {
 
     /// C: `TFB_GetBatchDepth`.
     pub fn batch_depth(&self) -> i32 {
-        state::require_initialized("batch observation");
-        state::batch_depth()
+        self.renderer.require_initialized("batch observation");
+        self.renderer.batch_depth()
     }
 
     /// Apply exactly `levels` batch corrections: positive ends batches,
     /// negative begins them.
     pub fn correct_batch_by(&self, levels: i32) {
-        state::correct_batch_by(levels);
+        self.renderer.correct_batch_by(levels);
     }
 
     /// Replay the queue without presenting, then present unconditionally
     /// (`TFB_FlushGraphicsEx(1)` then `TFB_SwapBuffers(TFB_REDRAW_FADING)`).
     pub fn present_retained(&self) {
-        state::require_initialized("presentation");
-        state::flush_ex(true);
-        super::present::swap_buffers(super::present::Redraw::Fading);
+        self.renderer.require_initialized("presentation");
+        self.renderer.flush_ex(true);
+        self.renderer.swap_buffers(super::present::Redraw::Fading);
     }
 
     pub fn pause_batch(&self) -> BatchPause {
-        state::unbatch();
-        BatchPause(())
+        self.renderer.unbatch();
+        BatchPause(self.renderer.clone())
     }
 
     pub fn with_text_state<R>(&self, draw: impl FnOnce() -> R) -> R {
@@ -282,8 +330,8 @@ impl ContextLease {
 
     fn with_text_mode<R>(&self, mode: Option<DrawMode>, draw: impl FnOnce() -> R) -> R {
         self.with_selected(|| {
-            let context = self.0;
-            let (font, color, previous_mode) = state::with(|g| {
+            let context = self.context;
+            let (font, color, previous_mode) = self.renderer.with(|g| {
                 let selected = g.context(context);
                 let saved = (selected.font, selected.fg_color, selected.mode);
                 if let Some(font) = saved.0 {
@@ -295,7 +343,7 @@ impl ContextLease {
                 saved
             });
             let _restore = Restore(move || {
-                state::with(|g| {
+                self.renderer.with(|g| {
                     g.set_context(Some(context));
                     let previous = g.hold_font(context, font);
                     g.set_context_font(font);
@@ -320,7 +368,7 @@ impl ContextLease {
     }
 
     pub fn foreground(&self) -> Color {
-        state::with(|g| g.context(self.0).fg_color)
+        self.renderer.with(|g| g.context(self.context).fg_color)
     }
 
     pub fn set_foreground(&self, color: Color) {
@@ -328,7 +376,7 @@ impl ContextLease {
     }
 
     pub fn draw_mode(&self) -> DrawMode {
-        state::with(|g| g.context(self.0).mode)
+        self.renderer.with(|g| g.context(self.context).mode)
     }
 
     pub fn set_draw_mode(&self, mode: DrawMode) -> DrawMode {
@@ -337,7 +385,7 @@ impl ContextLease {
 
     /// Make `target` this context's frame and hold it.
     pub fn set_frame(&self, target: ContextFrame) {
-        let context = self.0;
+        let context = self.context;
         self.selected(|g| {
             g.set_context_fg_frame(target.frame());
             let previous = g.hold_target(context, target.frame());
@@ -412,19 +460,19 @@ impl ContextLease {
     pub fn with_scale<R>(&self, mode: i32, scale: i32, draw: impl FnOnce() -> R) -> R {
         self.select();
         let previous = (
-            state::set_graphic_scale_mode(mode),
-            state::set_graphic_scale(scale),
+            self.renderer.set_graphic_scale_mode(mode),
+            self.renderer.set_graphic_scale(scale),
         );
         let _restore = Restore(move || {
             self.select();
-            state::set_graphic_scale_mode(previous.0);
-            state::set_graphic_scale(previous.1);
+            self.renderer.set_graphic_scale_mode(previous.0);
+            self.renderer.set_graphic_scale(previous.1);
         });
         draw()
     }
 
     pub fn system_rect(&self, rect: Option<Rect>) {
-        super::present::set_system_rect(rect);
+        self.renderer.set_system_rect(rect);
     }
 
     pub fn screen_dimensions(&self) -> (i32, i32) {
@@ -533,7 +581,7 @@ impl ContextLease {
 
     pub fn flush(&self) {
         self.select();
-        state::wait_for_signal();
+        self.renderer.wait_for_signal();
     }
 
     /// Execute committed drawing without presenting a frame.
@@ -542,7 +590,7 @@ impl ContextLease {
     }
 
     pub fn replace_font(&self, font: Option<FontLease>) {
-        let context = self.0;
+        let context = self.context;
         let font = font.as_ref().map(FontLease::font);
         self.selected(|g| {
             let previous = g.hold_font(context, font);
@@ -556,15 +604,18 @@ impl ContextLease {
     }
 
     pub fn font_lease(&self) -> Option<FontLease> {
-        state::with(|g| g.context(self.0).font).map(FontLease::held)
+        self.renderer
+            .with(|g| g.context(self.context).font)
+            .map(|font| FontLease::held(&self.renderer, font))
     }
 
     pub fn font_effect(&self) -> ContextFrame {
-        ContextFrame::retain(state::with(|g| g.context(self.0).font_effect))
+        let effect = self.renderer.with(|g| g.context(self.context).font_effect);
+        ContextFrame::retain_in(&self.renderer, effect)
     }
 
     pub fn set_font_effect(&self, effect: ContextFrame) {
-        let context = self.0;
+        let context = self.context;
         self.selected(|g| {
             let previous = g.hold_effect(context, effect.frame());
             g.set_font_effect(effect.frame());
@@ -605,7 +656,7 @@ impl ContextLease {
         color: Color,
         characters: u16,
     ) {
-        let context = self.0;
+        let context = self.context;
         self.selected(|g| {
             let previous = g.hold_font(context, Some(font.font()));
             g.release_held_font(previous);
@@ -629,7 +680,7 @@ impl ContextLease {
         color: Color,
         trace: Color,
     ) {
-        let context = self.0;
+        let context = self.context;
         self.selected(|g| {
             let previous = g.hold_font(context, Some(font.font()));
             g.release_held_font(previous);
@@ -686,20 +737,22 @@ impl ContextLease {
     /// Copy an area relative to the clip into a new drawable (C:
     /// `CopyContextRect`); the previous selection is restored.
     pub(crate) fn copy_rect(&self, area: Option<Rect>) -> Option<DrawableId> {
-        self.with_selected(|| state::with(|g| g.copy_context_rect(area)))
+        self.with_selected(|| self.renderer.with(|g| g.copy_context_rect(area)))
     }
 
     #[cfg(feature = "debug-process")]
     pub fn diagnostic_contexts(&self) -> Vec<Self> {
-        state::with(|g| g.contexts.order.clone())
+        self.renderer
+            .with(|g| g.contexts.order.clone())
             .into_iter()
-            .map(Self::retain)
+            .map(|context| self.retain_sibling(context))
             .collect()
     }
 
     #[cfg(feature = "debug-process")]
     pub fn diagnostic_name(&self) -> std::ffi::CString {
-        state::with(|g| g.context(self.0).name.to_owned())
+        self.renderer
+            .with(|g| g.context(self.context).name.to_owned())
     }
 }
 

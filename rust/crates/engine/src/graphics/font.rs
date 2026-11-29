@@ -1,6 +1,7 @@
 //! Bitmap fonts, ported from font.c and gfxload.c (GPL-2.0-or-later).
 use super::canvas::Canvas;
 use super::geometry::{Extent, HotSpot, Point, Rect, TextAlign};
+use super::renderer::Renderer;
 use super::state::{self, Graphics};
 use crate::strings::unicode::{next_char, UniChar};
 use std::ffi::CStr;
@@ -376,14 +377,18 @@ impl Graphics {
     }
 }
 
-/// A held font.
+/// A held font of one renderer.
 #[derive(Debug, PartialEq, Eq)]
-pub struct FontLease(FontId);
+pub struct FontLease {
+    renderer: Renderer,
+    font: FontId,
+}
 
 impl FontLease {
     /// Hold a loaded font whose owner has not released it.
     pub fn retain(font: FontId) -> Self {
-        state::with(|g| {
+        let renderer = state::thread_renderer();
+        renderer.with(|g| {
             let entry = g
                 .fonts
                 .entries
@@ -392,26 +397,34 @@ impl FontLease {
                 .unwrap_or_else(|| panic!("font is unowned or retired: {font:?}"));
             entry.leases += 1;
         });
-        Self(font)
+        Self { renderer, font }
     }
 
     /// Hold a font another holder keeps alive (a context's selection),
     /// whether or not its owner has released it.
-    pub(crate) fn held(font: FontId) -> Self {
-        state::with(|g| g.retain_font(font));
-        Self(font)
+    pub(crate) fn held(renderer: &Renderer, font: FontId) -> Self {
+        renderer.with(|g| g.retain_font(font));
+        Self {
+            renderer: renderer.clone(),
+            font,
+        }
     }
 
     pub fn font(&self) -> FontId {
-        self.0
+        self.font
+    }
+
+    /// The renderer that owns this font.
+    pub fn renderer(&self) -> &Renderer {
+        &self.renderer
     }
 
     pub fn same_font(&self, other: &Self) -> bool {
-        self.0 == other.0
+        self.font == other.font && self.renderer == other.renderer
     }
 
     pub fn leading(&self) -> i16 {
-        state::with(|g| g.font(self.0).leading as i16)
+        self.renderer.with(|g| g.font(self.font).leading as i16)
     }
 
     pub fn measure(
@@ -448,8 +461,8 @@ impl FontLease {
             align,
             char_count: measured.characters,
         };
-        state::with(|g| {
-            let font = g.font(self.0);
+        self.renderer.with(|g| {
+            let font = g.font(self.font);
             measured.leading = font.leading as i16;
             (measured.visible, measured.rect) =
                 Font::measure(Some(font), &mut text, Some(&mut measured.deltas));
@@ -461,14 +474,13 @@ impl FontLease {
 
 impl Clone for FontLease {
     fn clone(&self) -> Self {
-        state::with(|g| g.retain_font(self.0));
-        Self(self.0)
+        Self::held(&self.renderer, self.font)
     }
 }
 
 impl Drop for FontLease {
     fn drop(&mut self) {
-        state::with(|g| g.release_font(self.0));
+        self.renderer.with(|g| g.release_font(self.font));
     }
 }
 
@@ -489,11 +501,20 @@ pub struct LoadedFont {
 }
 
 impl LoadedFont {
+    /// Register a built font in `renderer`.
+    pub(crate) fn adopt_in(renderer: &Renderer, font: Font) -> Self {
+        let font = renderer.with(|g| g.add_font(font));
+        Self {
+            lease: FontLease {
+                renderer: renderer.clone(),
+                font,
+            },
+        }
+    }
+
     /// Register a built font.
     pub(crate) fn adopt(font: Font) -> Self {
-        Self {
-            lease: FontLease(state::with(|g| g.add_font(font))),
-        }
+        Self::adopt_in(&state::thread_renderer(), font)
     }
 
     /// Load a font resource.
@@ -512,7 +533,7 @@ impl LoadedFont {
         files: &crate::io::Dir,
         path: &CStr,
     ) -> Result<Self, crate::resource::FileError> {
-        super::load::load_font_file(files, path)
+        super::load::load_font_file(&state::thread_renderer(), files, path)
     }
 
     pub fn lease(&self) -> FontLease {
@@ -520,14 +541,14 @@ impl LoadedFont {
     }
 
     pub fn font(&self) -> FontId {
-        self.lease.0
+        self.lease.font
     }
 }
 
 impl Drop for LoadedFont {
     fn drop(&mut self) {
-        let font = self.lease.0;
-        state::with(|g| {
+        let font = self.lease.font;
+        self.lease.renderer.with(|g| {
             let entry = g
                 .fonts
                 .entries

@@ -3,17 +3,13 @@
 //! is presented on.
 //!
 //! One value replaces the C globals of dcqueue.c, cmap.c, context.c,
-//! drawable.c, gfx_common.c, sdl_common.c and bbox.c. Graphics belong to the
-//! thread that draws (the game thread), so the state is thread-local. It is
-//! reached through [`with`], which must not be re-entered: every function
-//! here takes the state for one step and releases it before calling out
-//! (callbacks, event pumping, presentation observers). Screen commands a step
-//! queues are pushed after it releases the state, because a full queue is
-//! flushed first.
+//! drawable.c, gfx_common.c, sdl_common.c and bbox.c. A
+//! [`Renderer`](super::renderer::Renderer) owns it; the functions here reach
+//! the renderer of the calling thread.
 use super::arena::Arena;
 use super::bbox::BoundingBox;
-use super::canvas::{Canvas, PixelFormat};
-use super::colormap::{ColorMap, ColorMapTable, ColorMaps};
+use super::canvas::Canvas;
+use super::colormap::{ColorMap, ColorMaps};
 use super::context::{ContextId, Contexts};
 use super::dcq::{DrawCommand, Queue, Screen};
 use super::drawable::{Drawables, FrameId, FrameKind};
@@ -21,7 +17,7 @@ use super::font::{FontId, Fonts, Glyph};
 use super::geometry::{Color, DrawMode, Point, Rect};
 use super::image::{self, Image, ImageRef};
 use super::present::Presentation;
-use std::cell::RefCell;
+use super::renderer::Renderer;
 use std::sync::Arc;
 
 /// `GSCALE_IDENTITY`.
@@ -108,7 +104,7 @@ pub(crate) struct Graphics {
 }
 
 impl Graphics {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             images: Arena::new(),
             drawables: Drawables::default(),
@@ -180,6 +176,11 @@ impl Graphics {
         self.pending.push(command);
     }
 
+    /// The screen commands queued by the current step.
+    pub(super) fn take_pending(&mut self) -> Vec<DrawCommand> {
+        std::mem::take(&mut self.pending)
+    }
+
     pub(crate) fn screen(&mut self, screen: Screen) -> &mut Canvas {
         assert!(
             !self.screens.is_empty(),
@@ -195,60 +196,29 @@ impl Graphics {
 }
 
 thread_local! {
-    static GRAPHICS: RefCell<Graphics> = RefCell::new(Graphics::new());
+    // Transitional: the renderer of the thread that draws, until callers
+    // hold their renderer explicitly.
+    static GRAPHICS: Renderer = Renderer::new();
 }
 
-/// Run `step` on the graphics state, then push the screen commands it
-/// queued.
+/// The renderer of this thread.
+pub(crate) fn thread_renderer() -> Renderer {
+    GRAPHICS.with(Renderer::clone)
+}
+
+/// Run `step` on this thread's graphics state.
 pub(crate) fn with<R>(step: impl FnOnce(&mut Graphics) -> R) -> R {
-    let (result, pending) = GRAPHICS.with(|cell| {
-        let mut graphics = cell
-            .try_borrow_mut()
-            .unwrap_or_else(|_| panic!("graphics state re-entered"));
-        let result = step(&mut graphics);
-        (result, std::mem::take(&mut graphics.pending))
-    });
-    for command in pending {
-        push(command);
-    }
-    result
-}
-
-/// C: `TFB_DrawCommandQueue_Push`, flushing first when the queue is full.
-fn push(command: DrawCommand) {
-    while with(|g| g.queue.full()) {
-        reset_batch();
-        flush_ex(true);
-    }
-    with(|g| g.queue.push(command));
+    thread_renderer().with(step)
 }
 
 // ----- lifecycle -----------------------------------------------------------
 
-/// Create the screens, queue and bounding box for `mode` and show them on
-/// `display` (C: `TFB_InitGraphics` after the window exists).
 pub(crate) fn init(mode: VideoMode, display: Option<Presentation>) {
-    with(|g| {
-        assert!(g.screens.is_empty(), "graphics already initialized");
-        g.video = mode;
-        g.screens = Screen::ALL
-            .iter()
-            .map(|_| Canvas::new(PixelFormat::Rgbx, SCREEN_WIDTH, SCREEN_HEIGHT))
-            .collect();
-        g.queue = Queue::new();
-        g.bbox = BoundingBox::new();
-        g.bbox.init(SCREEN_WIDTH, SCREEN_HEIGHT);
-        g.display = display;
-    });
+    thread_renderer().init(mode, display);
 }
 
-/// Release the screens and the display (C: `TFB_UninitGraphics`).
 pub(crate) fn uninit() -> Option<Presentation> {
-    purge();
-    with(|g| {
-        g.screens.clear();
-        g.display.take()
-    })
+    thread_renderer().uninit()
 }
 
 /// Lend the observing run's sink to this thread's graphics session.
@@ -256,36 +226,32 @@ pub fn install_trace(trace: crate::collections::observation::Sink) {
     with(|g| g.trace = trace);
 }
 
-/// Screens without a display, for headless replay and tests. Panics when
-/// graphics are already initialized.
 pub fn init_headless(mode: VideoMode) {
-    init(mode, None);
+    thread_renderer().init_headless(mode);
 }
 
-/// Release headless screens.
 pub fn uninit_headless() {
-    assert!(uninit().is_none(), "headless graphics had a display");
+    thread_renderer().uninit_headless();
 }
 
 pub fn initialized() -> bool {
-    with(|g| !g.screens.is_empty())
+    thread_renderer().initialized()
 }
 
-/// Fail fast when `what` runs before graphics are initialized on this thread.
 pub fn require_initialized(what: &str) {
-    assert!(initialized(), "{what} requires initialized graphics");
+    thread_renderer().require_initialized(what);
 }
 
 pub fn video_mode() -> VideoMode {
-    with(|g| g.video)
+    thread_renderer().video_mode()
 }
 
 pub fn quit_posted() -> bool {
-    with(|g| g.quit_posted)
+    thread_renderer().quit_posted()
 }
 
 pub fn game_active() -> bool {
-    with(|g| g.game_active)
+    thread_renderer().game_active()
 }
 
 /// The logical screen size (C: `ScreenWidth`, `ScreenHeight`).
@@ -293,220 +259,100 @@ pub fn screen_dimensions() -> (i32, i32) {
     (SCREEN_WIDTH, SCREEN_HEIGHT)
 }
 
-/// C: `TFB_DrawScreen_ReinitVideo`: queue a mode switch.
 pub fn reinit_video(mode: VideoMode) {
-    with(|g| g.enqueue(DrawCommand::ReinitVideo(mode)));
+    thread_renderer().reinit_video(mode);
 }
 
-/// Draw directly onto a screen canvas, outside the queue (movie frames).
 pub fn draw_on_screen<R>(screen: Screen, draw: impl FnOnce(&mut Canvas) -> R) -> R {
-    with(|g| draw(g.screen(screen)))
+    thread_renderer().draw_on_screen(screen, draw)
 }
 
-// ----- scale and transition ------------------------------------------------
-
-/// C: `SetGraphicScale`; zero means identity. Returns the previous scale.
 pub fn set_graphic_scale(scale: i32) -> i32 {
-    with(|g| {
-        std::mem::replace(
-            &mut g.scale,
-            if scale == 0 { GSCALE_IDENTITY } else { scale },
-        )
-    })
+    thread_renderer().set_graphic_scale(scale)
 }
 
 pub fn graphic_scale() -> i32 {
-    with(|g| g.scale)
+    thread_renderer().graphic_scale()
 }
 
-/// C: `SetGraphicScaleMode`. Returns the previous mode.
 pub fn set_graphic_scale_mode(mode: i32) -> i32 {
-    assert!((1..=3).contains(&mode), "graphic scale mode {mode}");
-    with(|g| std::mem::replace(&mut g.scale_mode, mode))
+    thread_renderer().set_graphic_scale_mode(mode)
 }
 
 pub fn graphic_scale_mode() -> i32 {
-    with(|g| g.scale_mode)
+    thread_renderer().graphic_scale_mode()
 }
 
-// ----- colour maps ---------------------------------------------------------
-
-fn now() -> u32 {
-    crate::time::counter_abi::get_time_counter()
-}
-
-/// C: `InitColorMaps`.
 pub fn init_color_maps() {
-    with(|g| g.colormaps.init());
+    thread_renderer().init_color_maps();
 }
 
-/// C: `UninitColorMaps`.
 pub fn uninit_color_maps() {
-    with(|g| g.colormaps.uninit());
+    thread_renderer().uninit_color_maps();
 }
 
-/// C: `SetColorMap`. A malformed table (game content) is reported and
-/// leaves every map unchanged.
 pub fn set_color_map(bytes: &[u8]) {
-    match ColorMapTable::parse(bytes) {
-        Ok(table) => with(|g| g.colormaps.set(table)),
-        Err(error) => log::error!("SetColorMap: {error}"),
-    }
+    thread_renderer().set_color_map(bytes);
 }
 
-/// C: `GetFadeAmount`.
 pub fn fade_amount() -> i32 {
-    let now = now();
-    with(|g| g.colormaps.fade_amount(now))
+    thread_renderer().fade_amount()
 }
 
-/// C: `FadeScreen`: start a fade; returns the tick it ends.
 pub fn fade_screen(kind: u32, interval: i16) -> u32 {
-    let now = now();
-    with(|g| {
-        let quit = g.quit_posted;
-        g.colormaps.fade_screen(kind, interval, now, quit)
-    })
+    thread_renderer().fade_screen(kind, interval)
 }
 
-/// C: `XFormColorMap`: returns the tick the transform ends; a malformed
-/// table is reported and starts nothing.
 pub fn xform_color_map(bytes: &[u8], interval: i16) -> u32 {
-    let table = match ColorMapTable::parse(bytes) {
-        Ok(table) => table,
-        Err(error) => {
-            log::error!("XFormColorMap: {error}");
-            return 0;
-        }
-    };
-    let now = now();
-    with(|g| {
-        let quit = g.quit_posted;
-        g.colormaps.xform(table, interval, now, quit)
-    })
+    thread_renderer().xform_color_map(bytes, interval)
 }
 
-/// C: `XFormColorMap_step`.
 pub fn step_color_map_xforms() -> bool {
-    let now = now();
-    with(|g| g.colormaps.step(now))
+    thread_renderer().step_color_map_xforms()
 }
 
-/// C: `FlushColorXForms`.
 pub fn flush_color_xforms() {
-    with(|g| g.colormaps.flush_xforms());
+    thread_renderer().flush_color_xforms();
 }
 
-// ----- the draw command queue ----------------------------------------------
-
-/// C: `TFB_BatchGraphics`.
 pub fn batch() {
-    with(|g| g.queue.batch());
+    thread_renderer().batch();
 }
 
-/// C: `TFB_UnbatchGraphics`.
 pub fn unbatch() {
-    with(|g| g.queue.unbatch());
+    thread_renderer().unbatch();
 }
 
-/// C: `TFB_GetBatchDepth`.
 pub fn batch_depth() -> i32 {
-    with(|g| g.queue.batch_depth())
+    thread_renderer().batch_depth()
 }
 
-/// Apply exactly `levels` batch corrections: positive ends batches,
-/// negative begins them.
 pub fn correct_batch_by(levels: i32) {
-    for _ in 0..levels.max(0) {
-        unbatch();
-    }
-    for _ in 0..(-levels).max(0) {
-        batch();
-    }
+    thread_renderer().correct_batch_by(levels);
 }
 
-/// C: `TFB_DrawScreen_Callback`: run `callback` when the queue reaches it.
 pub fn callback(callback: impl FnOnce() + 'static) {
-    with(|g| g.enqueue(DrawCommand::Callback(Box::new(callback))));
+    thread_renderer().callback(callback);
 }
 
-/// C: `TFB_BatchReset`.
 pub fn reset_batch() {
-    with(|g| g.queue.reset_batch());
+    thread_renderer().reset_batch();
 }
 
-/// C: `TFB_FlushGraphics`: replay the queue and present.
 pub fn flush() {
-    flush_ex(false);
+    thread_renderer().flush();
 }
 
-/// C: `FlushGraphics` / `TFB_DrawScreen_WaitForSignal`: replay the queue,
-/// presenting unless batching is active.
 pub fn wait_for_signal() {
-    if batch_depth() > 0 {
-        unbatch();
-        flush_ex(true);
-        batch();
-    } else {
-        flush();
-    }
+    thread_renderer().wait_for_signal();
 }
 
-/// C: `TFB_FlushGraphicsEx`.
 pub fn flush_ex(skip_swap: bool) {
-    if with(|g| g.queue.visible() == 0) {
-        let fade = fade_amount();
-        let (swap, transition) = with(|g| {
-            let transition = g.transition_amount;
-            let last = &g.flush;
-            let swap = !skip_swap
-                && ((fade != 255 && fade != last.last_fade)
-                    || (transition != 255 && transition != last.last_transition)
-                    || (fade == 255 && last.last_fade != 255)
-                    || (transition == 255 && last.last_transition != 255));
-            (swap, transition)
-        });
-        if swap {
-            super::present::swap_buffers(super::present::Redraw::Fading);
-        } else {
-            crate::threading::task_switch();
-        }
-        with(|g| {
-            g.flush.last_fade = fade;
-            g.flush.last_transition = transition;
-        });
-        return;
-    }
-    if with(|g| g.video.flags & GFXFLAGS_SHOWFPS != 0) {
-        compute_fps();
-    }
-    with(|g| g.bbox.reset());
-    while let Some(command) = with(|g| g.queue.pop()) {
-        execute(command);
-    }
-    if !skip_swap {
-        super::present::swap_buffers(super::present::Redraw::No);
-    }
-    with(|g| g.flush.rendered_frames += 1);
+    thread_renderer().flush_ex(skip_swap);
 }
 
-fn compute_fps() {
-    let now = now();
-    with(|g| {
-        let f = &mut g.flush;
-        let delta = now.wrapping_sub(f.last_time);
-        f.last_time = now;
-        f.fps_counter = f.fps_counter.wrapping_add(delta);
-        if f.fps_counter > 840 / 100 {
-            log::info!(
-                "fps {:.2}, effective {:.2}",
-                840.0f32 / delta as f32,
-                840.0f32 * f.rendered_frames as f32 / f.fps_counter as f32
-            );
-            f.fps_counter = 0;
-            f.rendered_frames = 0;
-        }
-    });
+pub fn purge() {
+    thread_renderer().purge();
 }
 
 fn register_image(
@@ -532,15 +378,7 @@ fn register_image(
     });
 }
 
-fn execute(command: DrawCommand) {
-    match command {
-        DrawCommand::Callback(callback) => callback(),
-        DrawCommand::ReinitVideo(mode) => super::present::reinit_video(mode),
-        command => with(|g| execute_drawing(g, command)),
-    }
-}
-
-fn execute_drawing(g: &mut Graphics, command: DrawCommand) {
+pub(super) fn execute_drawing(g: &mut Graphics, command: DrawCommand) {
     if matches!(
         command,
         DrawCommand::Image { .. } | DrawCommand::FilledImage { .. } | DrawCommand::FontChar { .. }
@@ -739,18 +577,6 @@ pub(crate) fn pixel_rect(rect: Rect) -> super::canvas::PixelRect {
         i32::from(rect.extent.width),
         i32::from(rect.extent.height),
     )
-}
-
-/// Discard visible and hidden work. Command-owned storage is released outside
-/// the state borrow because callbacks may hold contexts or drawable owners.
-pub fn purge() {
-    loop {
-        let commands: Vec<_> = with(|g| g.queue.drain().collect());
-        if commands.is_empty() {
-            break;
-        }
-        drop(commands);
-    }
 }
 
 #[cfg(test)]

@@ -8,6 +8,7 @@ use super::context::{ContextId, ContextLease};
 use super::drawable::{ContextFrame, FrameId, LoadedDrawable, WANT_PIXMAP};
 use super::flash_math;
 use super::geometry::{Color, DrawMode, Point, Rect};
+use super::renderer::Renderer;
 use super::state::{self, Graphics};
 use crate::callback::AlarmId;
 use crate::time::counter_abi::{get_time_counter, ONE_SECOND};
@@ -77,13 +78,9 @@ impl Graphics {
     }
 }
 
-fn select(context: Option<ContextId>) -> Option<ContextId> {
-    state::with(|g| g.set_context(context))
-}
-
 impl Flash {
     fn new(context: ContextLease, kind: Kind) -> Self {
-        state::with(|g| g.flash_work_context());
+        context.renderer().with(|g| g.flash_work_context());
         Self {
             context,
             rect: Rect::default(),
@@ -107,6 +104,14 @@ impl Flash {
         }
     }
 
+    fn renderer(&self) -> &Renderer {
+        self.context.renderer()
+    }
+
+    fn select(&self, context: Option<ContextId>) -> Option<ContextId> {
+        self.renderer().with(|g| g.set_context(context))
+    }
+
     fn original_frame(&self) -> FrameId {
         self.original
             .as_ref()
@@ -121,18 +126,21 @@ impl Flash {
 
     fn grab_original(&mut self) {
         self.original = None;
-        let old = select(Some(self.context.context()));
+        let old = self.select(Some(self.context.context()));
         let rect = self.rect;
-        self.original = state::with(|g| g.copy_context_rect(Some(rect))).map(LoadedDrawable::adopt);
-        select(old);
-        state::wait_for_signal();
+        let renderer = self.renderer().clone();
+        self.original = renderer
+            .with(|g| g.copy_context_rect(Some(rect)))
+            .map(|drawable| LoadedDrawable::adopt_in(&renderer, drawable));
+        self.select(old);
+        renderer.wait_for_signal();
     }
 
     fn draw_frame(&self, frame: FrameId) {
-        let old = select(Some(self.context.context()));
+        let old = self.select(Some(self.context.context()));
         let corner = self.rect.corner;
-        state::with(|g| g.draw_stamp(frame, corner));
-        select(old);
+        self.renderer().with(|g| g.draw_stamp(frame, corner));
+        self.select(old);
     }
 
     /// C: `Flash_makeFrame`: draw the blend `n/d` into `dest`.
@@ -145,7 +153,7 @@ impl Flash {
             Kind::Highlight => None,
             Kind::Overlay(frame) => Some(frame.as_ref().map_or(FrameId::NULL, ContextFrame::frame)),
         };
-        state::with(|g| {
+        self.renderer().with(|g| {
             let work = g.flash_work_context();
             let old = g.set_context(Some(work));
             g.set_context_fg_frame(dest);
@@ -176,7 +184,8 @@ impl Flash {
         if self.cache[i].is_some() {
             return;
         }
-        let drawable = LoadedDrawable::create(
+        let drawable = LoadedDrawable::create_in(
+            self.renderer(),
             WANT_PIXMAP,
             self.rect.extent.width,
             self.rect.extent.height,
@@ -417,7 +426,8 @@ impl Highlight {
     /// Start the flash and keep it running from alarms until dropped.
     pub fn schedule(mut self) -> ScheduledHighlight {
         self.start();
-        let id = state::with(|g| {
+        let renderer = self.0.renderer().clone();
+        let id = renderer.with(|g| {
             let scheduled = &mut g.highlights;
             scheduled.next = scheduled
                 .next
@@ -432,7 +442,7 @@ impl Highlight {
             paused: false,
             update_depth: 0,
         }));
-        state::with(|g| g.highlights.live.insert(id, Rc::downgrade(&state)));
+        renderer.with(|g| g.highlights.live.insert(id, Rc::downgrade(&state)));
         state.borrow_mut().schedule();
         ScheduledHighlight(state)
     }
@@ -518,7 +528,10 @@ impl Drop for ScheduledState {
     fn drop(&mut self) {
         cancel_alarm(self.alarm.take());
         let id = self.id;
-        state::with(|g| g.highlights.live.remove(&id));
+        self.highlight
+            .0
+            .renderer()
+            .with(|g| g.highlights.live.remove(&id));
     }
 }
 

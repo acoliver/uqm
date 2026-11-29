@@ -24,6 +24,7 @@ pub mod palette_cycle;
 pub mod present;
 pub mod presentation_diagnostics;
 pub mod presented_frame;
+pub mod renderer;
 pub mod screen;
 pub mod software_scalers;
 pub mod state;
