@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 use uqm_content::ships::DescriptorLoader;
 use uqm_engine::battle::RaceDesc;
+use uqm_engine::collections::observation::{Event, Sink};
 use uqm_engine::species::species_id::SPECIES_ID_ARILOU_ID;
 use uqm_engine::species::species_id::SPECIES_ID_NUM_SPECIES_ID;
 use uqm_engine::species::species_id::SPECIES_ID_UR_QUAN_PROBE_ID;
@@ -16,14 +17,16 @@ use std::{
 };
 
 static UNINIT: AtomicUsize = AtomicUsize::new(0);
+thread_local! {
+    /// The fixture game's sink, for the race callback that runs mid-unload.
+    static TRACE: std::cell::RefCell<Sink> = std::cell::RefCell::default();
+}
 fn uninit(_: &mut uqm_engine::battle::World, stats: &mut uqm_engine::battle::views::RaceStats) {
     assert_eq!(stats.ship_info.ship_cost, 16);
-    assert!(!uqm_engine::collections::observation::drain()
+    assert!(!TRACE
+        .with(|trace| trace.borrow().drain())
         .iter()
-        .any(|event| matches!(
-            event,
-            uqm_engine::collections::observation::Event::ResourcesFree { .. }
-        )));
+        .any(|event| matches!(event, Event::ResourcesFree { .. })));
     UNINIT.fetch_add(1, Ordering::SeqCst);
 }
 static TEARDOWN_RACE: uqm_engine::battle::Race = uqm_engine::battle::Race {
@@ -102,11 +105,23 @@ fn code_resources_and_species_loader_preserve_mapping_copy_ownership_and_failure
                 let key = CString::new(format!("ship.{key}.code")).unwrap();
                 let species = i as u32 + 1;
                 let mut first = crate::battle_context::with(|cx| {
-                    RaceDesc::load(&cx.kernel.content(), cx.world, species, false)
+                    RaceDesc::load(
+                        &cx.kernel.content(),
+                        cx.kernel.trace(),
+                        cx.world,
+                        species,
+                        false,
+                    )
                 })
                 .unwrap();
                 let second = crate::battle_context::with(|cx| {
-                    RaceDesc::load(&cx.kernel.content(), cx.world, species, false)
+                    RaceDesc::load(
+                        &cx.kernel.content(),
+                        cx.kernel.trace(),
+                        cx.world,
+                        species,
+                        false,
+                    )
                 })
                 .unwrap();
                 assert_ne!(first.address(), second.address(), "{key:?}");
@@ -114,18 +129,25 @@ fn code_resources_and_species_loader_preserve_mapping_copy_ownership_and_failure
                 first.fixture_info_mut().ship_cost = 254;
                 assert_eq!(second.info().ship_cost, original);
                 let loaded = crate::battle_context::with(|cx| {
-                    RaceDesc::load(&cx.kernel.content(), cx.world, species, false)
+                    RaceDesc::load(
+                        &cx.kernel.content(),
+                        cx.kernel.trace(),
+                        cx.world,
+                        species,
+                        false,
+                    )
                 })
                 .unwrap();
                 assert_eq!(loaded.info().ship_cost, original);
                 assert!(loaded.race().is_some());
                 assert_eq!(loaded.callbacks(), first.callbacks());
-                crate::battle_context::with(|cx| first.unload(cx.world, false));
-                crate::battle_context::with(|cx| second.unload(cx.world, false));
-                crate::battle_context::with(|cx| loaded.unload(cx.world, false));
+                crate::battle_context::with(|cx| first.unload(cx.world, cx.kernel.trace(), false));
+                crate::battle_context::with(|cx| second.unload(cx.world, cx.kernel.trace(), false));
+                crate::battle_context::with(|cx| loaded.unload(cx.world, cx.kernel.trace(), false));
             }
             assert!(crate::battle_context::with(|cx| RaceDesc::load(
                 &cx.kernel.content(),
+                cx.kernel.trace(),
                 cx.world,
                 SPECIES_ID_NUM_SPECIES_ID,
                 false
@@ -133,6 +155,7 @@ fn code_resources_and_species_loader_preserve_mapping_copy_ownership_and_failure
             .is_none());
             assert!(crate::battle_context::with(|cx| RaceDesc::load(
                 &cx.kernel.content(),
+                cx.kernel.trace(),
                 cx.world,
                 u32::MAX,
                 false
@@ -141,30 +164,37 @@ fn code_resources_and_species_loader_preserve_mapping_copy_ownership_and_failure
             // No graphics are registered in the fixture, so required battle art fails.
             assert!(crate::battle_context::with(|cx| RaceDesc::load(
                 &cx.kernel.content(),
+                cx.kernel.trace(),
                 cx.world,
                 SPECIES_ID_ARILOU_ID,
                 true
             ))
             .is_none());
             let mut loaded = crate::battle_context::with(|cx| {
-                RaceDesc::load(&cx.kernel.content(), cx.world, SPECIES_ID_ARILOU_ID, false)
+                RaceDesc::load(
+                    &cx.kernel.content(),
+                    cx.kernel.trace(),
+                    cx.world,
+                    SPECIES_ID_ARILOU_ID,
+                    false,
+                )
             })
             .unwrap();
             assert!(loaded.race().is_some());
             loaded.set_race(&TEARDOWN_RACE);
-            uqm_engine::collections::observation::enable();
-            uqm_engine::collections::observation::drain();
-            crate::battle_context::with(|cx| loaded.unload(cx.world, true));
+            let trace = crate::battle_context::observe();
+            trace.drain();
+            TRACE.with(|observed| *observed.borrow_mut() = trace.clone());
+            crate::battle_context::with(|cx| loaded.unload(cx.world, cx.kernel.trace(), true));
             assert_eq!(UNINIT.load(Ordering::SeqCst), 1);
-            assert!(uqm_engine::collections::observation::drain()
+            assert!(trace
+                .drain()
                 .iter()
-                .any(|event| matches!(
-                    event,
-                    uqm_engine::collections::observation::Event::ResourcesFree { .. }
-                )));
+                .any(|event| matches!(event, Event::ResourcesFree { .. })));
             let mut probe = crate::battle_context::with(|cx| {
                 RaceDesc::load(
                     &cx.kernel.content(),
+                    cx.kernel.trace(),
                     cx.world,
                     SPECIES_ID_UR_QUAN_PROBE_ID,
                     false,
@@ -175,20 +205,18 @@ fn code_resources_and_species_loader_preserve_mapping_copy_ownership_and_failure
             // The shared callback fixture expects this scalar and must run before observation.
             probe.fixture_info_mut().ship_cost = 16;
             let descriptor = probe.address();
-            uqm_engine::collections::observation::drain();
+            trace.drain();
             crate::battle_context::with(|cx| {
                 let world = &mut cx.world;
-                let assets = probe.into_campaign_probe(world);
+                let assets = probe.into_campaign_probe(world, cx.kernel.trace());
                 world.retain_campaign_probe(assets);
                 world.reset_game_data();
             });
             assert_eq!(UNINIT.load(Ordering::SeqCst), 2);
-            assert!(
-                matches!(uqm_engine::collections::observation::drain().as_slice(),
-                [uqm_engine::collections::observation::Event::ResourcesFree {
+            assert!(matches!(trace.drain().as_slice(),
+                [Event::ResourcesFree {
                     descriptor: address, icons: false, battle: false
-                }] if *address == descriptor)
-            );
+                }] if *address == descriptor));
             let decoy = uqm_engine::graphics::drawable::LoadedDrawable::create(2, 0, 0, 1).unwrap();
             let decoy_frames = decoy.lease();
             crate::battle_context::with(|cx| {
@@ -198,7 +226,7 @@ fn code_resources_and_species_loader_preserve_mapping_copy_ownership_and_failure
                 fleets.get_mut(id).melee_icon = decoy_frames.frame(0).unwrap();
                 fleets.put(id);
             });
-            uqm_engine::collections::observation::drain();
+            trace.drain();
             crate::battle_context::with(|cx| {
                 uqm_modes::navigation::globals::uninit_game_structures(cx);
                 assert_eq!(cx.world.avail_races_ref().count(), 0);
@@ -209,7 +237,7 @@ fn code_resources_and_species_loader_preserve_mapping_copy_ownership_and_failure
                 cx.world.release_campaign_probe();
             });
             assert_eq!(UNINIT.load(Ordering::SeqCst), 2);
-            assert!(uqm_engine::collections::observation::drain().is_empty());
+            assert!(trace.drain().is_empty());
             assert!(decoy_frames.frame(0).is_some());
             drop(decoy);
             drop(mount);

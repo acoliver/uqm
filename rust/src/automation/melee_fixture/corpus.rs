@@ -1,7 +1,7 @@
 //! Fourteen bounded production engagements for each seven-ship fleet.
 
 use super::*;
-use uqm_engine::collections::observation::{inspect_pending, Event};
+use uqm_engine::collections::observation::{Event, Sink};
 use uqm_engine::species::species_id::SPECIES_ID_NO_ID;
 
 pub(super) struct Run {
@@ -17,26 +17,27 @@ pub(super) struct Run {
 
 struct Observations {
     coverage: CorpusCoverage,
-    parents: BTreeMap<usize, usize>,
+    parents: BTreeMap<uqm_engine::collections::observation::SlotKey, usize>,
     registry: Vec<(usize, &'static str)>,
     seen_pending: usize,
+    trace: Sink,
 }
 
 impl Observations {
     fn observe(&mut self, checkpoint: &dyn Fn()) -> Result<(), String> {
-        inspect_pending(|events| -> Result<(), String> {
+        self.trace.inspect_pending(|events| -> Result<(), String> {
             for event in &events[self.seen_pending..] {
                 match event {
                     Event::Spawn {
-                        address,
+                        ship,
                         side,
                         species,
                     } => {
                         self.coverage.spawn(*side, *species)?;
-                        self.parents.insert(*address, *side as usize);
+                        self.parents.insert(*ship, *side as usize);
                     }
                     Event::Hook { parent, callback } => {
-                        if let Some(side) = self.parents.get(parent) {
+                        if let Some(side) = parent.and_then(|parent| self.parents.get(&parent)) {
                             self.coverage.hook(
                                 *side,
                                 uqm_modes::battle::hook_registry::name(&self.registry, *callback),
@@ -51,8 +52,9 @@ impl Observations {
                     | Event::Frame { .. }
                     | Event::FrameSet { .. }
                     | Event::ImageFrame { .. }
-                    | Event::ImageSet { .. }
-                    | Event::ImageCopy { .. }
+                    | Event::ElementFrame { .. }
+                    | Event::ElementSet { .. }
+                    | Event::ElementCopy { .. }
                     | Event::DrawableFree(_)
                     | Event::ResourcesFree { .. } => {}
                 }
@@ -60,7 +62,7 @@ impl Observations {
             Ok(())
         })?;
         checkpoint();
-        self.seen_pending = inspect_pending(<[_]>::len);
+        self.seen_pending = self.trace.inspect_pending(<[_]>::len);
         Ok(())
     }
 }
@@ -69,6 +71,7 @@ impl Run {
     pub(super) fn new(
         request: CorpusRequest,
         registry: Vec<(usize, &'static str)>,
+        trace: Sink,
     ) -> Result<Self, String> {
         Ok(Self {
             request,
@@ -83,6 +86,7 @@ impl Run {
                 parents: BTreeMap::new(),
                 registry,
                 seen_pending: 0,
+                trace,
             },
         })
     }

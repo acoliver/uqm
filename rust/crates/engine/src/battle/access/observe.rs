@@ -2,33 +2,32 @@
 use super::super::ElementId;
 use super::super::ElementTable;
 use super::super::{
-    link_queue::{LinkId, LinkQueue, Starship},
+    link_queue::{LinkId, LinkView, Starship},
     record::*,
     views::*,
 };
-use std::ffi::c_void;
+use crate::collections::observation::SlotKey;
 impl super::super::Cx<'_> {
-    pub fn element_parent_address(&self, id: ElementId) -> *mut c_void {
+    /// The journal key of the ship or group that owns an element.
+    pub fn element_parent_key(&self, id: ElementId) -> Option<SlotKey> {
         use super::super::Parent;
         match self.kernel.elements[id].parent {
-            Parent::None => std::ptr::null_mut(),
-            Parent::Ship(ship) => self.kernel.races[usize::from(ship.side())]
-                .pool
-                .retired_address(usize::from(ship.slot()))
-                as *mut c_void,
-            Parent::IpGroup(group) => self.groups().journal_address(group) as *mut c_void,
+            Parent::None => None,
+            Parent::Ship(ship) => Some(ship.slot_key()),
+            Parent::IpGroup(group) => Some(group.slot_key()),
         }
     }
 }
 
+/// A linked element with its neighbours, parent and target named by journal key.
 #[derive(Clone)]
 pub struct ElementObservation {
     pub state: ElementState,
-    pub address: usize,
-    pub pred: usize,
-    pub succ: usize,
-    pub parent: usize,
-    pub target: usize,
+    pub identity: SlotKey,
+    pub pred: Option<SlotKey>,
+    pub succ: Option<SlotKey>,
+    pub parent: Option<SlotKey>,
+    pub target: Option<SlotKey>,
     pub primitive: u16,
     pub intersect: crate::graphics::intersection::IntersectControl,
 }
@@ -39,52 +38,45 @@ impl std::ops::Deref for ElementObservation {
     }
 }
 
-impl ElementObservation {
-    pub fn decode(record: &ElementRecord, parent: usize, target: usize) -> Self {
-        Self {
-            state: crate::battle::access::observe_element_record(record),
-            address: std::ptr::from_ref(record) as usize,
-            pred: 0,
-            succ: 0,
-            parent,
-            target,
-            primitive: record.prim_index,
-            intersect: record.intersect_control,
-        }
-    }
-}
-
-pub fn element(table: &ElementTable, id: ElementId, parent: usize) -> ElementObservation {
+pub fn element(table: &ElementTable, id: ElementId, parent: Option<SlotKey>) -> ElementObservation {
     let record = &table[id];
-    let target = record.target.map_or(0, |id| table.raw(id) as usize);
-    let mut value = ElementObservation::decode(record, parent, target);
-    value.pred = table.pred(id).map_or(0, |id| table.raw(id) as usize);
-    value.succ = table.succ(id).map_or(0, |id| table.raw(id) as usize);
-    value
+    let target = record.target.map(|target| {
+        assert!(table.contains(target), "stale element target {target:?}");
+        target.slot_key()
+    });
+    ElementObservation {
+        state: record.state.clone(),
+        identity: id.slot_key(),
+        pred: table.pred(id).map(ElementId::slot_key),
+        succ: table.succ(id).map(ElementId::slot_key),
+        parent,
+        target,
+        primitive: record.prim_index,
+        intersect: record.intersect_control,
+    }
 }
 pub struct ShipRecordObservation {
     pub state: ShipState,
     pub pick: super::super::link_queue::PickShip,
-    pub address: usize,
-    pub pred: usize,
-    pub succ: usize,
-    pub element: usize,
+    pub identity: SlotKey,
+    pub pred: Option<SlotKey>,
+    pub succ: Option<SlotKey>,
+    pub element: Option<SlotKey>,
 }
 
 pub fn ship_record(
     pool: &super::super::link_queue::RacePool,
     id: LinkId<Starship>,
-    elements: &ElementTable,
 ) -> ShipRecordObservation {
-    let ships = LinkQueue::<Starship>::borrow(pool);
-    let s = pool.pool.get(ships.key(id));
+    let ships = LinkView::<Starship>::borrow(pool);
+    let s = ships.record(id);
     ShipRecordObservation {
-        state: ShipState::decode(s),
+        state: s.state,
         pick: ships.get(id),
-        address: ships.raw(id) as usize,
-        pred: ships.pred(id).map_or(0, |id| ships.raw(id) as usize),
-        succ: ships.succ(id).map_or(0, |id| ships.raw(id) as usize),
-        element: s.ship_element.map_or(0, |id| elements.journal_address(id)),
+        identity: id.slot_key(),
+        pred: ships.pred(id).map(LinkId::slot_key),
+        succ: ships.succ(id).map(LinkId::slot_key),
+        element: s.ship_element.map(ElementId::slot_key),
     }
 }
 
@@ -109,8 +101,7 @@ pub fn ship_resources(
     pool: &super::super::link_queue::RacePool,
     id: LinkId<Starship>,
 ) -> ShipResourceObservation<'_> {
-    let ships = LinkQueue::<Starship>::borrow(pool);
-    let s = pool.pool.get(ships.key(id));
+    let s = LinkView::<Starship>::borrow(pool).into_record(id);
     let icons = s
         .picker_resources
         .as_ref()
@@ -152,22 +143,22 @@ mod owner_tests {
         let mut ships = game.kernel.ships(0);
         let link = ships.alloc().unwrap();
         let record = ships.record_mut(link);
-        record.ship_facing = 9;
-        record.crew_level = 42;
+        record.state.facing = 9;
+        record.state.crew = 42;
         let mut descriptor = crate::battle::record::RaceDescriptor::EMPTY;
         descriptor.ship_info.icons = crate::graphics::drawable::FrameId::from_bits(0x1234 << 16);
         descriptor.ship_info.race_strings =
             Some(crate::strings::owned_table::EntryRef::new(0x5678, 0));
         record.descriptor = Some(Box::new(descriptor));
         ships.put(link);
-        let observed = super::ship_record(&game.kernel.races[0], link, &game.kernel.elements);
+        let observed = super::ship_record(&game.kernel.races[0], link);
         assert_eq!(observed.state.facing, 9);
         assert_eq!(observed.state.crew, 42);
         assert_eq!(observed.pick.crew, 42);
-        assert_ne!(observed.address, 0);
-        assert_eq!(observed.pred, 0);
-        assert_eq!(observed.succ, 0);
-        assert_eq!(observed.element, 0);
+        assert_eq!(observed.identity, link.slot_key());
+        assert_eq!(observed.pred, None);
+        assert_eq!(observed.succ, None);
+        assert_eq!(observed.element, None);
     }
 
     #[test]
@@ -177,17 +168,13 @@ mod owner_tests {
         let mut ships = game.kernel.ships(1);
         let link = ships.alloc().unwrap();
         let ship = ships.ship_id(link);
-        let address = ships.raw(link);
         let element = game.kernel.elements.alloc().unwrap();
         game.kernel.elements.record_mut(element).parent = Parent::Ship(ship);
         let mut battle = Battle::new();
         let cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
-        assert_eq!(cx.element_parent_address(element), address);
-        let observed = super::element(
-            cx.elements(),
-            element,
-            cx.element_parent_address(element) as usize,
-        );
-        assert_eq!(observed.parent, address as usize);
+        assert_eq!(cx.element_parent_key(element), Some(ship.slot_key()));
+        let observed = super::element(cx.elements(), element, cx.element_parent_key(element));
+        assert_eq!(observed.parent, Some(ship.slot_key()));
+        assert_eq!(observed.identity, element.slot_key());
     }
 }

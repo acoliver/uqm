@@ -168,7 +168,7 @@ pub mod engine {
         cx.element_mut(e).flags |= CHANGING as u16;
         let life = cx.element(e).life;
         if life > DESTRUCT_SWITCH {
-            let mut primitive = cx.primitive_style_mut(e);
+            let primitive = cx.primitive_style_mut(e);
             primitive.kind = STAMPFILL_PRIMITIVE;
             primitive.color = if life == DESTRUCT_SWITCH + 2 {
                 rgb15(31, 31, 10)

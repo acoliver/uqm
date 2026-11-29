@@ -79,9 +79,13 @@ impl Ship {
 
 pub struct Descriptor(Option<uqm_engine::battle::RaceDesc>);
 impl Descriptor {
-    pub fn free(self, world: &mut uqm_engine::World) {
+    pub fn free(
+        self,
+        world: &mut uqm_engine::World,
+        trace: &uqm_engine::collections::observation::Sink,
+    ) {
         if let Some(descriptor) = self.0 {
-            descriptor.unload(world, true);
+            descriptor.unload(world, trace, true);
         }
     }
 }
@@ -89,9 +93,8 @@ impl Descriptor {
 #[cfg(any(test, feature = "test-support"))]
 impl Element {
     pub fn new() -> Self {
-        let record = uqm_engine::battle::record::ElementRecord::default();
         Self {
-            state: uqm_engine::battle::access::fixture_element_state(&record),
+            state: uqm_engine::battle::views::ElementState::default(),
             parent: Parent::None,
             target: None,
             pred: None,
@@ -108,7 +111,7 @@ impl Default for Element {
 impl Ship {
     pub fn for_test(s: &ShipRecord, d: &RaceDescriptor, element: ElementId) -> Self {
         Self {
-            state: uqm_engine::battle::access::observe_ship_record(s),
+            state: s.state,
             species: s.species_id,
             index: s.index,
             element: Some(element),
@@ -139,7 +142,6 @@ pub trait FixtureOps {
     fn fixture_element(&self, id: ElementId) -> Element;
     fn fixture_ship(&self, id: ShipId) -> Ship;
     fn apply_fixture_ship(&mut self, id: ShipId, ship: &Ship);
-    fn ship_address(&self, id: ShipId) -> usize;
     fn detach_descriptor(&mut self, id: ShipId) -> Descriptor;
     fn fixture_spawn(&mut self, id: ShipId) -> bool;
     fn fixture_damage(&mut self, id: ElementId, damage: i16);
@@ -212,9 +214,6 @@ impl FixtureOps for Cx<'_> {
         if let Some(data) = &ship.data {
             self.set_captain_special(id, data.captain_special.clone());
         }
-    }
-    fn ship_address(&self, id: ShipId) -> usize {
-        self.ship_pointer(id) as usize
     }
     fn detach_descriptor(&mut self, id: ShipId) -> Descriptor {
         Descriptor(self.take_descriptor(id))

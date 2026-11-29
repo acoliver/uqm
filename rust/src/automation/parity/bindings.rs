@@ -1,8 +1,7 @@
 //! Image assignments and copies retain the identity observed at the write boundary.
 use super::{Fields, Journal};
 use std::collections::BTreeMap;
-use uqm_engine::battle::record::{ElementImage, ElementRecord as Element, ElementVisual};
-use uqm_engine::graphics::{intersection::IntersectControl, intersection::Stamp};
+use uqm_engine::collections::observation::{ElementImage, ImageCopy, SlotKey};
 
 type Frame = (String, u16);
 
@@ -23,10 +22,17 @@ struct SourceSet {
     frames: Vec<Frame>,
     role: String,
 }
+/// Where a frame or frame set is stored: an image field of an element, or
+/// engine-global storage outside the element table.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum ImageSlot {
+    Element(SlotKey, ElementImage),
+    Global(usize),
+}
 #[derive(Default)]
 pub(super) struct Bindings {
-    frames: BTreeMap<usize, FrameReference>,
-    sets: BTreeMap<usize, SetReference>,
+    frames: BTreeMap<ImageSlot, FrameReference>,
+    sets: BTreeMap<ImageSlot, SetReference>,
     sources: BTreeMap<usize, SourceSet>,
     next_source: u64,
 }
@@ -62,34 +68,37 @@ impl Journal {
                         "unregistered source view at {slot:#x}"
                     );
                 } else {
-                    self.assign_image_frame(slot, address);
+                    self.assign_image_frame(ImageSlot::Global(slot), address);
                 }
             }
-            Event::ImageSet {
-                slot,
-                address,
+            Event::ElementFrame {
+                element,
+                image,
+                frame,
+            } => self.assign_image_frame(ImageSlot::Element(element, image), frame),
+            Event::ElementSet {
+                element,
+                image,
+                frames,
                 single,
-            } => self.assign_image_set(slot, address, single),
-            Event::ImageCopy {
+            } => self.assign_image_set(ImageSlot::Element(element, image), frames, single),
+            Event::ElementCopy {
                 target,
                 source,
-                bytes,
-            } => self.copy_images(target, source, bytes),
+                images,
+            } => self.copy_images(target, source, images),
             _ => unreachable!("non-image event dispatched to image observer"),
         }
     }
 
-    pub(super) fn forget_element_images(&mut self, address: usize) {
-        self.forget_image_range(address, std::mem::size_of::<Element>());
+    pub(super) fn forget_element_images(&mut self, element: SlotKey) {
+        let owned =
+            |slot: &ImageSlot| matches!(slot, ImageSlot::Element(key, _) if *key == element);
+        self.bindings.frames.retain(|slot, _| !owned(slot));
+        self.bindings.sets.retain(|slot, _| !owned(slot));
     }
 
-    fn forget_image_range(&mut self, address: usize, bytes: usize) {
-        let range = address..address + bytes;
-        self.bindings.frames.retain(|slot, _| !range.contains(slot));
-        self.bindings.sets.retain(|slot, _| !range.contains(slot));
-    }
-
-    pub(super) fn assign_image_frame(&mut self, slot: usize, address: usize) {
+    fn assign_image_frame(&mut self, slot: ImageSlot, address: usize) {
         let frame = self.frame_identity(address);
         self.bindings
             .frames
@@ -154,7 +163,7 @@ impl Journal {
         self.register_frame_set(address, frames, role);
     }
 
-    pub(super) fn assign_image_set(&mut self, slot: usize, address: usize, single: Option<usize>) {
+    fn assign_image_set(&mut self, slot: ImageSlot, address: usize, single: Option<usize>) {
         if let Some(frame) = single {
             let role = match self.bindings.sources.get(&address) {
                 Some(source) if source.role.starts_with("engine-global:") => source.role.clone(),
@@ -179,77 +188,48 @@ impl Journal {
         );
     }
 
-    pub(super) fn copy_images(&mut self, target: usize, source: usize, bytes: usize) {
-        let frames: Vec<_> = self
-            .bindings
-            .frames
-            .range(source..source + bytes)
-            .map(|(slot, reference)| (target + (slot - source), reference.clone()))
+    /// Bindings follow copied image fields, replacing what the targets held.
+    fn copy_images(&mut self, target: SlotKey, source: SlotKey, images: ImageCopy) {
+        let slot = |element, image| ImageSlot::Element(element, image);
+        let pairs = images.pairs();
+        let frames: Vec<_> = pairs
+            .iter()
+            .filter_map(|&(from, to)| {
+                let reference = self.bindings.frames.get(&slot(source, from))?;
+                Some((slot(target, to), reference.clone()))
+            })
             .collect();
-        let sets: Vec<_> = self
-            .bindings
-            .sets
-            .range(source..source + bytes)
-            .map(|(slot, reference)| (target + (slot - source), reference.clone()))
+        let sets: Vec<_> = pairs
+            .iter()
+            .filter_map(|&(from, to)| {
+                let reference = self.bindings.sets.get(&slot(source, from))?;
+                Some((slot(target, to), reference.clone()))
+            })
             .collect();
-        self.forget_image_range(target, bytes);
+        for &(_, to) in pairs {
+            self.bindings.frames.remove(&slot(target, to));
+            self.bindings.sets.remove(&slot(target, to));
+        }
         self.bindings.frames.extend(frames);
         self.bindings.sets.extend(sets);
     }
 
-    fn image_slot(&self, element: &str, name: &str) -> usize {
-        let (slot, generation) = element
-            .split_once(':')
-            .unwrap_or_else(|| panic!("invalid element identity {element}"));
-        let identity = (
-            slot.parse::<u64>()
-                .unwrap_or_else(|_| panic!("invalid element slot {element}")),
-            generation
-                .parse::<u64>()
-                .unwrap_or_else(|_| panic!("invalid element generation {element}")),
-        );
-        let (&address, _) = self
-            .slots
-            .iter()
-            .find(|(_, value)| **value == identity)
-            .unwrap_or_else(|| panic!("unobserved element identity {element}"));
-        let current = std::mem::offset_of!(Element, current);
-        let next = std::mem::offset_of!(Element, next);
-        let frame =
-            std::mem::offset_of!(ElementVisual, image) + std::mem::offset_of!(ElementImage, frame);
-        let set =
-            std::mem::offset_of!(ElementVisual, image) + std::mem::offset_of!(ElementImage, frames);
-        address
-            + match name {
-                "current.frame" => current + frame,
-                "next.frame" => next + frame,
-                "current.farray" => current + set,
-                "next.farray" => next + set,
-                "intersect.frame" => {
-                    std::mem::offset_of!(Element, intersect_control)
-                        + std::mem::offset_of!(IntersectControl, intersect_stamp)
-                        + std::mem::offset_of!(Stamp, frame)
-                }
-                _ => panic!("unknown element image slot {name}"),
-            }
-    }
-
     pub(in crate::automation) fn write_element_frame(
         &mut self,
-        element: &str,
-        name: &str,
+        element: SlotKey,
+        image: ElementImage,
         address: usize,
         fields: &mut Fields,
         prefix: &str,
     ) {
-        let slot = self.image_slot(element, name);
+        let slot = ImageSlot::Element(element, image);
         if !self.bindings.frames.contains_key(&slot) {
             self.assign_image_frame(slot, address);
         }
         let reference = &self.bindings.frames[&slot];
         assert_eq!(
             reference.address, address,
-            "unobserved frame assignment to {element}.{name}"
+            "unobserved frame assignment to {element:?}.{image:?}"
         );
         self.write_frame_identity(&reference.frame, fields, prefix);
     }
@@ -274,13 +254,13 @@ impl Journal {
 
     pub(in crate::automation) fn write_element_frame_set(
         &mut self,
-        element: &str,
-        name: &str,
+        element: SlotKey,
+        image: ElementImage,
         address: usize,
         fields: &mut Fields,
         prefix: &str,
     ) {
-        let slot = self.image_slot(element, name);
+        let slot = ImageSlot::Element(element, image);
         if !self.bindings.sets.contains_key(&slot) {
             self.assign_image_set(slot, address, None);
         }
@@ -302,7 +282,7 @@ impl Journal {
         let reference = &self.bindings.sets[&slot];
         assert_eq!(
             reference.address, address,
-            "unobserved frame-set assignment to {element}.{name}"
+            "unobserved frame-set assignment to {element:?}.{image:?}"
         );
         self.write_frame_identity(&reference.frames[0], fields, prefix);
         if let Some(role) = &reference.role {

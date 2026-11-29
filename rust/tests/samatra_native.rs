@@ -93,7 +93,7 @@ fn live_observation_projects_owned_events_generators_hazards_and_player() {
                 [4, 4],
             );
             player.ship_mut().species_id = SPECIES_ID_SIS_SHIP_ID;
-            player.ship_mut().ship_facing = 19;
+            player.ship_mut().state.facing = 19;
             crate::battle_context::with(|cx| {
                 set_game_state(cx.world, uqm_engine::StoryKey::BOMB_CARRIER, 1)
             });
@@ -117,8 +117,8 @@ fn live_observation_projects_owned_events_generators_hazards_and_player() {
             assert_eq!(snapshot.selected_species, Some(SPECIES_ID_SIS_SHIP_ID));
             assert_eq!(snapshot.player.unwrap().facing, 3);
             assert_eq!(snapshot.velocity, (0, 0));
-            ship.ship_mut().weapon_counter = 0;
-            ship.ship_mut().special_counter = 0;
+            ship.ship_mut().state.weapon_counter = 0;
+            ship.ship_mut().state.special_counter = 0;
             ship.postprocess();
             assert_eq!(
                 crate::battle_context::with(|cx| observe(cx))
@@ -130,9 +130,9 @@ fn live_observation_projects_owned_events_generators_hazards_and_player() {
             );
             let sentinel = queued()
                 .into_iter()
-                .find(|h| battle::get(*h).hits == 10)
+                .find(|h| battle::get(*h).state.hits == 10)
                 .unwrap();
-            battle::get_mut(sentinel).state_flags |= DISAPPEARING as u16;
+            battle::get_mut(sentinel).state.flags |= DISAPPEARING as u16;
             assert_eq!(
                 crate::battle_context::with(|cx| observe(cx))
                     .1
@@ -148,7 +148,7 @@ fn live_observation_projects_owned_events_generators_hazards_and_player() {
             let gate = queued()
                 .into_iter()
                 .find(|h| {
-                    battle::get(*h).collision_func.is_some_and(|hook| {
+                    battle::get(*h).state.collide.is_some_and(|hook| {
                         uqm_modes::battle::hook_registry::name(
                             &uqm_modes::battle::hook_registry::hooks(),
                             hook.address(),
@@ -220,7 +220,7 @@ fn lifecycle_counts_each_identity_once_and_retains_gate_entry() {
             let gate = queued()
                 .into_iter()
                 .find(|h| {
-                    battle::get(*h).collision_func.is_some_and(|hook| {
+                    battle::get(*h).state.collide.is_some_and(|hook| {
                         uqm_modes::battle::hook_registry::name(
                             &uqm_modes::battle::hook_registry::hooks(),
                             hook.address(),
@@ -286,13 +286,13 @@ fn sentinel_tracking_preserves_absent_owner_element() {
         let battle = Battle::new(64);
         {
             let mut ship = boss(&battle);
-            ship.ship_mut().special_counter = 0;
+            ship.ship_mut().state.special_counter = 0;
             ship.postprocess();
             let sentinel = queued()
                 .into_iter()
-                .find(|h| battle::get(*h).hits == 10)
+                .find(|h| battle::get(*h).state.hits == 10)
                 .unwrap_or_else(|| panic!("sentinel"));
-            battle::get_mut(sentinel).turn = 0;
+            battle::get_mut(sentinel).state.turn = 0;
             ship.ship_mut().ship_element = None;
             crate::battle_context::with(|cx| {
                 assert_eq!(cx.optional_ship_element(ship.ship_id), None);
@@ -300,7 +300,7 @@ fn sentinel_tracking_preserves_absent_owner_element() {
             with_rng(5, 0, || {
                 call_element("ships::races::samatra::sentinel_preprocess", sentinel)
             });
-            assert_eq!(battle::get(sentinel).turn, 1);
+            assert_eq!(battle::get(sentinel).state.turn, 1);
         }
     });
 }
@@ -328,7 +328,7 @@ fn boss(battle: &Battle) -> Ship<'_> {
         [32; 3],
         [4, 4],
     );
-    battle::get_mut(ship.id).state_flags |= APPEARING as u16;
+    battle::get_mut(ship.id).state.flags |= APPEARING as u16;
     with_rng(7, 8, || ship.preprocess());
     ship
 }
@@ -341,23 +341,26 @@ fn generators_spawn_at_exact_offsets_and_decrement_once_before_gate_opens() {
             assert_eq!(ship.descriptor_mut().characteristics.max_thrust, 8);
             {
                 let record = ship.ship_mut();
-                assert_eq!((record.weapon_counter, record.special_counter), (120, 36));
+                assert_eq!(
+                    (record.state.weapon_counter, record.state.special_counter),
+                    (120, 36)
+                );
             }
             let all = queued();
             assert_eq!(all.len(), 11);
             let generators: Vec<_> = all
                 .iter()
                 .copied()
-                .filter(|h| battle::get(*h).death_func.is_some())
+                .filter(|h| battle::get(*h).state.death.is_some())
                 .collect();
             let mut positions: Vec<_> = generators
                 .iter()
                 .map(|h| {
                     let e = *h;
-                    assert_eq!(battle::get(e).hits, 15);
+                    assert_eq!(battle::get(e).state.hits, 15);
                     (
-                        battle::get(e).current.location.x,
-                        battle::get(e).current.location.y,
+                        battle::get(e).state.current.location.x,
+                        battle::get(e).state.current.location.y,
                     )
                 })
                 .collect();
@@ -379,29 +382,29 @@ fn generators_spawn_at_exact_offsets_and_decrement_once_before_gate_opens() {
             assert_eq!(positions, expected);
             let gate = *all
                 .iter()
-                .find(|h| battle::get(**h).state_flags & FINITE_LIFE as u16 != 0)
+                .find(|h| battle::get(**h).state.flags & FINITE_LIFE as u16 != 0)
                 .unwrap();
             for (i, h) in generators.iter().enumerate() {
-                hooks::invoke_element(battle::get(gate).preprocess_func.unwrap(), gate);
+                hooks::invoke_element(battle::get(gate).state.pre.unwrap(), gate);
                 assert_eq!(battle::prim(gate).kind, STAMP_PRIMITIVE);
                 let g = *h;
-                hooks::invoke_element(battle::get(g).death_func.unwrap(), g);
+                hooks::invoke_element(battle::get(g).state.death.unwrap(), g);
                 assert_eq!(
                     ship.descriptor_mut().characteristics.max_thrust,
                     7 - i as u16
                 );
-                assert_eq!((battle::get(g).current.image.frame.raw()).index(), 9);
-                hooks::invoke_element(battle::get(g).death_func.unwrap(), g);
+                assert_eq!((battle::get(g).state.current.image.frame.raw()).index(), 9);
+                hooks::invoke_element(battle::get(g).state.death.unwrap(), g);
                 assert_eq!(
                     ship.descriptor_mut().characteristics.max_thrust,
                     7 - i as u16
                 );
             }
-            hooks::invoke_element(battle::get(gate).preprocess_func.unwrap(), gate);
-            assert!(battle::get(gate).preprocess_func.is_none());
-            assert_eq!(battle::get(gate).state_flags & FINITE_LIFE as u16, 0);
+            hooks::invoke_element(battle::get(gate).state.pre.unwrap(), gate);
+            assert!(battle::get(gate).state.pre.is_none());
+            assert_eq!(battle::get(gate).state.flags & FINITE_LIFE as u16, 0);
             assert_eq!(battle::prim(gate).kind, STAMPFILL_PRIMITIVE);
-            assert_eq!(battle::get(gate).life, 2);
+            assert_eq!(battle::get(gate).state.life, 2);
         }
     })
 }
@@ -416,7 +419,7 @@ fn only_player_ship_bomb_carrier_through_open_gate_finishes_battle() {
             let mut ship = boss(&_battle);
             let gate = *queued()
                 .iter()
-                .find(|h| battle::get(**h).state_flags & FINITE_LIFE as u16 != 0)
+                .find(|h| battle::get(**h).state.flags & FINITE_LIFE as u16 != 0)
                 .unwrap();
             let player = Ship::with_frames(
                 &_battle,
@@ -427,11 +430,11 @@ fn only_player_ship_bomb_carrier_through_open_gate_finishes_battle() {
             );
             let mut point = Point { x: 0, y: 0 };
             let mut other_point = point;
-            let collide = battle::get(gate).collision_func.unwrap();
+            let collide = battle::get(gate).state.collide.unwrap();
             for generators in [8, 1, 0] {
                 ship.descriptor_mut().characteristics.max_thrust = generators;
                 if generators == 0 {
-                    hooks::invoke_element(battle::get(gate).preprocess_func.unwrap(), gate);
+                    hooks::invoke_element(battle::get(gate).state.pre.unwrap(), gate);
                 }
                 for bomb in [0, 1] {
                     for is_ship in [false, true] {
@@ -440,8 +443,8 @@ fn only_player_ship_bomb_carrier_through_open_gate_finishes_battle() {
                             crate::battle_context::with(|cx| {
                                 set_game_state(cx.world, uqm_engine::StoryKey::BOMB_CARRIER, bomb)
                             });
-                            battle::get_mut(player.id).player_nr = owner as i16;
-                            battle::get_mut(player.id).state_flags = if is_ship {
+                            battle::get_mut(player.id).state.player = owner as i16;
+                            battle::get_mut(player.id).state.flags = if is_ship {
                                 PLAYER_SHIP as u16
                             } else {
                                 FINITE_LIFE as u16
@@ -474,25 +477,28 @@ fn postprocess_spawns_comets_and_sentinels_only_while_generators_live() {
         let _battle = Battle::new(64);
         {
             let mut ship = boss(&_battle);
-            ship.ship_mut().weapon_counter = 0;
-            ship.ship_mut().special_counter = 0;
+            ship.ship_mut().state.weapon_counter = 0;
+            ship.ship_mut().state.special_counter = 0;
             with_rng(5, 1, || ship.postprocess());
             assert_eq!(queued().len(), 13);
             {
                 let record = ship.ship_mut();
-                assert_eq!((record.weapon_counter, record.special_counter), (240, 72));
+                assert_eq!(
+                    (record.state.weapon_counter, record.state.special_counter),
+                    (240, 72)
+                );
             }
             let comet = *queued()
                 .iter()
-                .find(|h| (battle::get(**h).current.image.frame.raw()).index() == 24)
+                .find(|h| (battle::get(**h).state.current.image.frame.raw()).index() == 24)
                 .unwrap();
-            battle::get_mut(comet).next = battle::get(comet).current.clone();
+            battle::get_mut(comet).state.next = battle::get(comet).state.current.clone();
             with_rng(5, 0, || {
-                hooks::invoke_element(battle::get(comet).preprocess_func.unwrap(), comet)
+                hooks::invoke_element(battle::get(comet).state.pre.unwrap(), comet)
             });
             assert_eq!(ship.descriptor_mut().characteristics.weapon_wait, 1);
             assert_eq!(queued().len(), 14);
-            assert_ne!(battle::get(comet).state_flags & NONSOLID as u16, 0);
+            assert_ne!(battle::get(comet).state.flags & NONSOLID as u16, 0);
             crate::battle_context::with(|cx| {
                 cx.world.set_activity(IN_LAST_BATTLE as u16 | IN_BATTLE)
             });
@@ -505,15 +511,15 @@ fn postprocess_spawns_comets_and_sentinels_only_while_generators_live() {
             assert_eq!(hazards.iter().filter(|h| h.solid).count(), 2);
             let sentinel = *queued()
                 .iter()
-                .find(|h| battle::get(**h).hits == 10)
+                .find(|h| battle::get(**h).state.hits == 10)
                 .unwrap();
-            battle::get_mut(sentinel).next = battle::get(sentinel).current.clone();
-            hooks::invoke_element(battle::get(sentinel).preprocess_func.unwrap(), sentinel);
+            battle::get_mut(sentinel).state.next = battle::get(sentinel).state.current.clone();
+            hooks::invoke_element(battle::get(sentinel).state.pre.unwrap(), sentinel);
             assert_eq!(ship.descriptor_mut().characteristics.special_wait, 1);
-            assert_eq!(battle::get(sentinel).life, 3);
+            assert_eq!(battle::get(sentinel).state.life, 3);
             ship.descriptor_mut().characteristics.max_thrust = 0;
-            ship.ship_mut().weapon_counter = 0;
-            ship.ship_mut().special_counter = 0;
+            ship.ship_mut().state.weapon_counter = 0;
+            ship.ship_mut().state.special_counter = 0;
             ship.postprocess();
             assert_eq!(queued().len(), 14);
         }
@@ -526,11 +532,11 @@ fn sentinel_recoil_stuns_live_player_caps_velocity_and_preserves_sentinel() {
         let _battle = Battle::new(64);
         {
             let mut ship = boss(&_battle);
-            ship.ship_mut().special_counter = 0;
+            ship.ship_mut().state.special_counter = 0;
             ship.postprocess();
             let sentinel = *queued()
                 .iter()
-                .find(|h| battle::get(**h).hits == 10)
+                .find(|h| battle::get(**h).state.hits == 10)
                 .unwrap();
             let mut player = Ship::with_frames(
                 &_battle,
@@ -540,41 +546,43 @@ fn sentinel_recoil_stuns_live_player_caps_velocity_and_preserves_sentinel() {
                 [4, 4],
             );
             player.descriptor_mut().ship_info.crew_level = 20;
-            battle::get_mut(player.id).hits = 20;
-            battle::get_mut(player.id).mass = 10;
-            player.ship_mut().cur_status_flags = (SHIP_AT_MAX_SPEED | SHIP_BEYOND_MAX_SPEED) as u16;
-            battle::get_mut(player.id).velocity.set_components(5000, 0);
+            battle::get_mut(player.id).state.hits = 20;
+            battle::get_mut(player.id).state.mass = 10;
+            player.ship_mut().state.status = (SHIP_AT_MAX_SPEED | SHIP_BEYOND_MAX_SPEED) as u16;
+            battle::get_mut(player.id)
+                .state
+                .velocity
+                .set_components(5000, 0);
             uqm_modes::battle::velocity::set_velocity_vector(
-                &mut battle::get_mut(sentinel).velocity,
+                &mut battle::get_mut(sentinel).state.velocity,
                 32,
                 4,
             );
             let mut p = Point { x: 0, y: 0 };
             let mut q = p;
             hooks::invoke_collision(
-                battle::get(sentinel).collision_func.unwrap(),
+                battle::get(sentinel).state.collide.unwrap(),
                 sentinel,
                 &mut p,
                 player.id,
                 &mut q,
             );
-            assert_eq!(battle::get(sentinel).hits, 10);
-            assert_eq!(battle::get(sentinel).life, 2);
-            assert_eq!(battle::get(sentinel).turn, 12);
-            assert_ne!(battle::get(sentinel).state_flags & DEFY_PHYSICS as u16, 0);
-            assert_eq!(battle::get(sentinel).state_flags & DISAPPEARING as u16, 0);
+            assert_eq!(battle::get(sentinel).state.hits, 10);
+            assert_eq!(battle::get(sentinel).state.life, 2);
+            assert_eq!(battle::get(sentinel).state.turn, 12);
+            assert_ne!(battle::get(sentinel).state.flags & DEFY_PHYSICS as u16, 0);
+            assert_eq!(battle::get(sentinel).state.flags & DISAPPEARING as u16, 0);
             assert_eq!(
-                player.ship_mut().cur_status_flags
-                    & (SHIP_AT_MAX_SPEED | SHIP_BEYOND_MAX_SPEED) as u16,
+                player.ship_mut().state.status & (SHIP_AT_MAX_SPEED | SHIP_BEYOND_MAX_SPEED) as u16,
                 0
             );
-            assert_eq!(battle::get(player.id).turn, 1);
-            assert_eq!(battle::get(player.id).thrust, 3);
+            assert_eq!(battle::get(player.id).state.turn, 1);
+            assert_eq!(battle::get(player.id).state.thrust, 3);
             let (velocity_x, velocity_y) =
-                (battle::get(player.id).velocity).get_current_components();
+                (battle::get(player.id).state.velocity).get_current_components();
             let (dx, dy) = (velocity_x as i16, velocity_y as i16);
             assert_eq!((dx, dy), (5120, 0));
-            assert_eq!(velocity(&battle::get(sentinel).velocity), [0; 9]);
+            assert_eq!(velocity(&battle::get(sentinel).state.velocity), [0; 9]);
         }
     })
 }

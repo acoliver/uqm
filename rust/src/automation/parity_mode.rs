@@ -128,9 +128,8 @@ fn groups(fields: &mut Fields, world: &uqm_engine::World, journal: &mut super::p
     while let Some(id) = next {
         next = groups.succ(id);
         let group = groups.get(id);
-        let address = std::ptr::from_ref(group) as usize;
-        journal.register_parent(address, format!("group:{}", group.group_id));
-        journal.owner(address, -1, u32::from(group.race_id) + 1);
+        journal.register_parent(id.slot_key(), format!("group:{}", group.group_id));
+        journal.owner(id.slot_key(), -1, u32::from(group.race_id) + 1);
         let prefix = format!("mode.groups.{}", group.group_id);
         for (name, number) in [
             ("counter", i32::from(group.group_counter)),

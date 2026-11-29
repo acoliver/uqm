@@ -42,18 +42,17 @@ impl AutomationObserver {
         setup: &mut crate::automation::input_admission::Target<'_>,
         sink: &mut dyn uqm_engine::observe::Observer,
     ) -> Result<Option<String>, String> {
-        let checkpoint = |cx: &uqm_engine::battle::Cx<'_>| self.parity_checkpoint(cx, "fixture");
         crate::automation::input_admission::with_context(setup, |cx| -> Result<(), String> {
-            let witnesses = uqm_engine::collections::observation::take_saves();
+            let witnesses = cx.kernel.trace().take_saves();
             if let Some(run) = inner.parity_fixture.as_mut() {
                 for (slot, loading) in witnesses {
                     if loading {
-                        run.loaded(cx, slot, &checkpoint)?;
+                        run.loaded(cx, slot, self)?;
                     } else {
-                        run.saved(cx, slot, &checkpoint)?;
+                        run.saved(cx, slot, self)?;
                     }
                 }
-                run.advance(cx, &checkpoint)?;
+                run.advance(cx, self)?;
             }
             Ok(())
         })?;
@@ -69,21 +68,20 @@ impl AutomationObserver {
             }
             Some(Action::ConfigureParityMelee(request)) => {
                 request.validate()?;
-                uqm_engine::collections::observation::enable();
                 setup.configure_fleet(request.ships, request.cyborg)?;
                 Ok(Some("parity_melee_configured".into()))
             }
             _ => crate::automation::input_admission::with_context(setup, |cx| {
                 match self.actions.get(inner.sched_state.step_index) {
                     Some(Action::RunParityCorpus(request)) => {
-                        melee_fixture::corpus(cx, *request, &checkpoint)?;
+                        melee_fixture::corpus(cx, *request, self)?;
                         Ok(Some(format!("parity_corpus_completed:{}", request.fleet)))
                     }
                     Some(Action::RunParityFixture(request)) => {
                         if inner.parity_fixture.is_some() {
                             return Err("a parity fixture is already active".into());
                         }
-                        inner.parity_fixture = Some(melee_fixture::run(cx, request, &checkpoint)?);
+                        inner.parity_fixture = Some(melee_fixture::run(cx, request, self)?);
                         Ok(Some("parity_fixture_started".into()))
                     }
                     Some(Action::AssertParityFixture) => {
@@ -97,6 +95,16 @@ impl AutomationObserver {
                 }
             }),
         }
+    }
+}
+
+impl melee_fixture::Report for AutomationObserver {
+    fn checkpoint(&self, cx: &uqm_engine::battle::Cx<'_>) {
+        self.parity_checkpoint(cx, "fixture");
+    }
+
+    fn battle_frame(&self) {
+        self.battle.frames.advance();
     }
 }
 

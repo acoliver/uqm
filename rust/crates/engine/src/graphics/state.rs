@@ -102,6 +102,8 @@ pub(crate) struct Graphics {
     pub current: Selection,
     /// The context flashes draw with, created on first use.
     pub flash_work: Option<ContextId>,
+    /// The observing run's sink, lent by its kernel.
+    pub trace: crate::collections::observation::Sink,
 }
 
 impl Graphics {
@@ -138,6 +140,7 @@ impl Graphics {
             display: None,
             current: Selection::default(),
             flash_work: None,
+            trace: crate::collections::observation::Sink::default(),
         }
     }
 
@@ -256,6 +259,11 @@ pub(crate) fn uninit() -> Option<Presentation> {
         g.screens.clear();
         g.display.take()
     })
+}
+
+/// Lend the observing run's sink to this thread's graphics session.
+pub fn install_trace(trace: crate::collections::observation::Sink) {
+    with(|g| g.trace = trace);
 }
 
 /// Screens without a display, for headless replay and tests. Panics when
@@ -769,10 +777,8 @@ mod thread_tests {
     use super::super::{context::LoadedContext, drawable::LoadedDrawable};
 
     /// #891: graphics state belongs to the thread that uses it, so threads
-    /// allocate and release without racing each other's registries. (The
-    /// observation log is process-wide, hence the serial guard.)
+    /// allocate and release without racing each other's registries.
     #[test]
-    #[serial_test::serial]
     fn parallel_threads_allocate_and_release_independently() {
         let workers: Vec<_> = (0..4)
             .map(|worker| {

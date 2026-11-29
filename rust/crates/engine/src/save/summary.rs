@@ -22,7 +22,7 @@
 //! `ShipList` and `DeviceList` is zero, where C writes whatever the caller's
 //! `SUMMARY_DESC` held. The fixed escort pool cannot exceed `ShipList`.
 
-use super::super::battle::link_queue::LinkQueue;
+use super::super::battle::link_queue::LinkView;
 use super::super::world::queues::Fragment;
 use std::fmt;
 
@@ -207,7 +207,7 @@ pub fn capture_summary(
     activity: u16,
     sis: &CSisState,
     calendar: &CampaignCalendar,
-    escorts: LinkQueue<'_, Fragment, 12>,
+    escorts: LinkView<'_, Fragment, 12>,
     story: &Option<StoryState>,
     solar: SessionSummary,
     name: &[u8],

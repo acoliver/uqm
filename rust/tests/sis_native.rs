@@ -59,16 +59,18 @@ fn target(origin: ElementId, dx: i16, dy: i16) -> PoolElement {
     {
         let fixture = PoolElement::new();
         let e = fixture.id;
-        battle::get_mut(e).player_nr = 1;
-        battle::get_mut(e).hits = 1;
-        battle::get_mut(e).mass = 1;
-        battle::get_mut(e).next.location = Point {
+        battle::get_mut(e).state.player = 1;
+        battle::get_mut(e).state.hits = 1;
+        battle::get_mut(e).state.mass = 1;
+        battle::get_mut(e).state.next.location = Point {
             x: battle::get(origin)
+                .state
                 .next
                 .location
                 .x
                 .wrapping_add(dx << ONE_SHIFT),
             y: battle::get(origin)
+                .state
                 .next
                 .location
                 .y
@@ -118,8 +120,8 @@ fn module_configuration_preserves_weapon_order_energy_caps_and_drive_rounding() 
             );
             let out = ship.weapon_handles(6);
             for (h, damage) in out.iter().zip([2, 4, 4, 6, 6, 2]) {
-                assert_eq!(battle::get(h.unwrap()).mass, damage);
-                assert_eq!(battle::get(h.unwrap()).turn, 17);
+                assert_eq!(battle::get(h.unwrap()).state.mass, damage);
+                assert_eq!(battle::get(h.unwrap()).state.turn, 17);
                 battle_context::dispose(h.unwrap());
             }
             ship.descriptor_mut().ship_info.crew_level = 4;
@@ -152,15 +154,15 @@ fn no_weapons_disable_inputs_and_bomb_state_marks_carrier() {
                 )),
                 1
             );
-            ship.ship_mut().cur_status_flags = (SPECIAL | WEAPON) as u16;
+            ship.ship_mut().state.status = (SPECIAL | WEAPON) as u16;
             ship.preprocess();
-            assert_eq!(
-                ship.ship_mut().cur_status_flags & (SPECIAL | WEAPON) as u16,
-                0
-            );
+            assert_eq!(ship.ship_mut().state.status & (SPECIAL | WEAPON) as u16, 0);
             {
                 let record = ship.ship_mut();
-                assert_eq!((record.weapon_counter, record.special_counter), (2, 2));
+                assert_eq!(
+                    (record.state.weapon_counter, record.state.special_counter),
+                    (2, 2)
+                );
             }
             ship.uninit();
             crate::battle_context::with(|cx| {
@@ -186,24 +188,25 @@ fn hyperspace_fuel_brakes_and_quasispace_allows_thrust_without_fuel() {
             assert!(ship.descriptor_mut().callbacks()[3] == 0);
             assert_eq!(ship.descriptor_mut().characteristics.max_thrust, 8);
             assert!(ship.descriptor_mut().ship_info.icons_rsc.is_none());
-            (battle::get_mut(ship.id).velocity).set_components(256, 0);
-            ship.ship_mut().cur_status_flags = THRUST as u16;
+            (battle::get_mut(ship.id).state.velocity).set_components(256, 0);
+            ship.ship_mut().state.status = THRUST as u16;
             crate::battle_context::with(|cx| {
                 set_game_state(cx.world, uqm_engine::StoryKey::ARILOU_SPACE_SIDE, 0)
             });
             ship.preprocess();
-            let (velocity_x, velocity_y) = (battle::get(ship.id).velocity).get_current_components();
+            let (velocity_x, velocity_y) =
+                (battle::get(ship.id).state.velocity).get_current_components();
             let (x, y) = (velocity_x as i16, velocity_y as i16);
             assert_eq!((x, y), (128, 0));
-            assert_eq!(ship.ship_mut().cur_status_flags & THRUST as u16, 0);
-            assert_eq!(ship.ship_mut().weapon_counter, 1);
+            assert_eq!(ship.ship_mut().state.status & THRUST as u16, 0);
+            assert_eq!(ship.ship_mut().state.weapon_counter, 1);
             crate::battle_context::with(|cx| {
                 set_game_state(cx.world, uqm_engine::StoryKey::ARILOU_SPACE_SIDE, 2)
             });
-            ship.ship_mut().cur_status_flags = THRUST as u16;
-            battle::get_mut(ship.id).thrust = 0;
+            ship.ship_mut().state.status = THRUST as u16;
+            battle::get_mut(ship.id).state.thrust = 0;
             ship.preprocess();
-            assert_ne!(ship.ship_mut().cur_status_flags & THRUST as u16, 0);
+            assert_ne!(ship.ship_mut().state.status & THRUST as u16, 0);
             ship.postprocess();
             assert_eq!(
                 velocity(&crate::battle_context::with(|cx| cx
@@ -211,7 +214,7 @@ fn hyperspace_fuel_brakes_and_quasispace_allows_thrust_without_fuel() {
                     .data
                     .game
                     .velocity)),
-                velocity(&battle::get(ship.id).velocity)
+                velocity(&battle::get(ship.id).state.velocity)
             );
             ship.uninit();
             crate::battle_context::with(|cx| {
@@ -238,16 +241,14 @@ fn autopilot_accelerates_toward_target_and_cancels_on_manual_turn() {
             });
             let mut ship =
                 Ship::with_frames(&_battle, SPECIES_ID_SIS_SHIP_ID, 0, [16, 32, 16], [4, 4]);
-            ship.ship_mut().ship_facing = 4;
+            ship.ship_mut().state.facing = 4;
             ship.preprocess();
-            let (velocity_x, velocity_y) = (battle::get(ship.id).velocity).get_current_components();
+            let (velocity_x, velocity_y) =
+                (battle::get(ship.id).state.velocity).get_current_components();
             let (x, y) = (velocity_x as i16, velocity_y as i16);
             assert_eq!((x, y), (128, 0));
-            assert_ne!(
-                ship.ship_mut().cur_status_flags & SHIP_AT_MAX_SPEED as u16,
-                0
-            );
-            ship.ship_mut().cur_status_flags = LEFT as u16;
+            assert_ne!(ship.ship_mut().state.status & SHIP_AT_MAX_SPEED as u16, 0);
+            ship.ship_mut().state.status = LEFT as u16;
             ship.preprocess();
             assert_eq!(
                 crate::battle_context::with(|cx| (
@@ -281,7 +282,7 @@ fn point_defense_zaps_each_nearby_target_and_pays_energy_once() {
             );
             {
                 let mut element = ship.element_mut();
-                element.next = element.current.clone();
+                element.state.next = element.state.current.clone();
             }
             let origin = ship.id;
             let near = target(origin, 30, 40);
@@ -290,9 +291,9 @@ fn point_defense_zaps_each_nearby_target_and_pays_energy_once() {
             let cloaked = target(origin, 10, 0);
             battle::prim_mut(cloaked.id).kind = EMPTY_PRIMITIVE;
             let solid_not = target(origin, 0, 10);
-            battle::get_mut(solid_not.id).state_flags = NONSOLID as u16;
-            ship.ship_mut().cur_status_flags = SPECIAL as u16;
-            ship.ship_mut().special_counter = 0;
+            battle::get_mut(solid_not.id).state.flags = NONSOLID as u16;
+            ship.ship_mut().state.status = SPECIAL as u16;
+            ship.ship_mut().state.special_counter = 0;
             ship.postprocess();
             let defense = battle::tail().unwrap();
             assert_ne!(defense, origin);
@@ -305,10 +306,10 @@ fn point_defense_zaps_each_nearby_target_and_pays_energy_once() {
                 energy - (2 << 2)
             );
             let special_wait = ship.descriptor_mut().characteristics.special_wait;
-            assert_eq!(ship.ship_mut().special_counter, special_wait);
+            assert_eq!(ship.ship_mut().state.special_counter, special_wait);
             for beam in &queued()[before..] {
                 let beam = *beam;
-                assert_eq!(battle::get(beam).mass, 2);
+                assert_eq!(battle::get(beam).state.mass, 2);
                 assert_eq!(battle::get(beam).parent, battle::get(origin).parent);
             }
             drop((near, edge, beyond, cloaked, solid_not));
@@ -332,12 +333,12 @@ fn point_defense_fires_nothing_when_the_flagship_cannot_pay() {
             );
             {
                 let mut element = ship.element_mut();
-                element.next = element.current.clone();
+                element.state.next = element.state.current.clone();
             }
             let origin = ship.id;
             let near = target(origin, 30, 40);
-            ship.ship_mut().cur_status_flags = SPECIAL as u16;
-            ship.ship_mut().special_counter = 0;
+            ship.ship_mut().state.status = SPECIAL as u16;
+            ship.ship_mut().state.special_counter = 0;
             ship.postprocess();
             let defense = battle::tail().unwrap();
             ship.descriptor_mut().ship_info.energy_level = 4;
@@ -345,7 +346,7 @@ fn point_defense_fires_nothing_when_the_flagship_cannot_pay() {
             call_element("ships::races::sis_native::spawn_point_defense", defense);
             assert_eq!(queued().len(), before);
             assert_eq!(ship.descriptor_mut().ship_info.energy_level, 4);
-            assert_eq!(ship.ship_mut().special_counter, 0);
+            assert_eq!(ship.ship_mut().state.special_counter, 0);
             drop(near);
         }
     })
@@ -369,17 +370,17 @@ fn blasters_animate_retarget_and_spend_themselves_on_impact() {
             let blasters = ship.weapon_handles(6);
             for (handle, mass) in blasters.iter().zip([2u8, 4, 4, 6, 6, 2]) {
                 let element = handle.unwrap();
-                assert_eq!(battle::get(element).mass, mass);
-                battle::get_mut(element).hits = 3;
+                assert_eq!(battle::get(element).state.mass, mass);
+                battle::get_mut(element).state.hits = 3;
                 call_element("ships::races::sis_native::blaster_preprocess", element);
                 assert_eq!(
-                    battle::get(element).turn,
+                    battle::get(element).state.turn,
                     16,
                     "countdown to the next retarget"
                 );
                 call_element("ships::races::sis_native::blaster_preprocess", element);
                 assert_eq!(
-                    battle::get(element).turn,
+                    battle::get(element).state.turn,
                     17,
                     "retarget restarts the countdown"
                 );
@@ -393,13 +394,13 @@ fn blasters_animate_retarget_and_spend_themselves_on_impact() {
                     &mut on,
                 );
                 assert_ne!(
-                    battle::get(element).state_flags & COLLISION as u16,
+                    battle::get(element).state.flags & COLLISION as u16,
                     0,
                     "a blaster is consumed by what it hits"
                 );
                 let blast = battle::tail().unwrap();
                 assert_eq!(
-                    battle::get(blast).life,
+                    battle::get(blast).state.life,
                     match mass {
                         2 => 2,
                         4 => 6,
@@ -456,11 +457,11 @@ fn ai_with_point_defense_fires_it_only_for_imminent_threats() {
                 (0, 3, 5, false),
                 (1, 1, 1, false),
             ] {
-                ship.ship_mut().special_counter = counter;
-                ship.ship_mut().ship_input_state = SPECIAL as u8;
+                ship.ship_mut().state.special_counter = counter;
+                ship.ship_mut().state.input = SPECIAL as u8;
                 let concerns = think(&mut ship, Some(threat), enemy.id, (soon, enemy_turn), 0);
                 assert_eq!(
-                    ship.ship_mut().ship_input_state & SPECIAL as u8 != 0,
+                    ship.ship_mut().state.input & SPECIAL as u8 != 0,
                     expected,
                     "{counter} {soon} {enemy_turn}"
                 );
@@ -486,7 +487,7 @@ fn ai_without_point_defense_pursues_weapons_that_entice_it() {
             let enemy = Ship::with_frames(&battle, SPECIES_ID_SIS_SHIP_ID, 1, [16, 32, 16], [4, 4]);
             let missile = PoolElement::new();
             let threat = missile.id;
-            battle::get_mut(missile.id).state_flags = 0;
+            battle::get_mut(missile.id).state.flags = 0;
             let concerns = think(
                 &mut ship,
                 Some(threat),
@@ -498,8 +499,8 @@ fn ai_without_point_defense_pursues_weapons_that_entice_it() {
                 concerns[ENEMY_WEAPON_INDEX as usize].movement,
                 MOVEMENT_STATE_PURSUE
             );
-            battle::get_mut(missile.id).state_flags = FINITE_LIFE as u16;
-            battle::get_mut(missile.id).mass = 3;
+            battle::get_mut(missile.id).state.flags = FINITE_LIFE as u16;
+            battle::get_mut(missile.id).state.mass = 3;
             let concerns = think(
                 &mut ship,
                 Some(threat),
@@ -511,7 +512,7 @@ fn ai_without_point_defense_pursues_weapons_that_entice_it() {
                 concerns[ENEMY_WEAPON_INDEX as usize].movement,
                 MOVEMENT_STATE_ENTICE
             );
-            battle::get_mut(missile.id).mass = 4;
+            battle::get_mut(missile.id).state.mass = 4;
             let concerns = think(
                 &mut ship,
                 Some(threat),
@@ -547,26 +548,26 @@ fn ai_with_trackers_fires_blasters_that_bear_on_the_enemy() {
             );
             let mut enemy =
                 Ship::with_frames(&battle, SPECIES_ID_SIS_SHIP_ID, 1, [16, 32, 16], [4, 4]);
-            ship.element_mut().current.location = Point { x: 4000, y: 4000 };
+            ship.element_mut().state.current.location = Point { x: 4000, y: 4000 };
             for (enemy_y, expected) in [(3000, true), (5000, false)] {
-                enemy.element_mut().current.location = Point {
+                enemy.element_mut().state.current.location = Point {
                     x: 4000,
                     y: enemy_y,
                 };
-                ship.ship_mut().weapon_counter = 0;
-                ship.ship_mut().ship_input_state = 0;
+                ship.ship_mut().state.weapon_counter = 0;
+                ship.ship_mut().state.input = 0;
                 think(&mut ship, None, enemy.id, (0, 10), 0);
                 assert_eq!(
-                    ship.ship_mut().ship_input_state & WEAPON as u8 != 0,
+                    ship.ship_mut().state.input & WEAPON as u8 != 0,
                     expected,
                     "enemy at y={enemy_y}"
                 );
             }
-            ship.ship_mut().weapon_counter = 3;
-            ship.ship_mut().ship_input_state = 0;
-            enemy.element_mut().current.location = Point { x: 4000, y: 3000 };
+            ship.ship_mut().state.weapon_counter = 3;
+            ship.ship_mut().state.input = 0;
+            enemy.element_mut().state.current.location = Point { x: 4000, y: 3000 };
             think(&mut ship, None, enemy.id, (0, 10), 0);
-            assert_eq!(ship.ship_mut().ship_input_state & WEAPON as u8, 0);
+            assert_eq!(ship.ship_mut().state.input & WEAPON as u8, 0);
         }
     })
 }

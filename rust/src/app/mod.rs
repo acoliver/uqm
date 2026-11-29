@@ -17,6 +17,12 @@ impl Application {
         game.world.set_catalog(std::borrow::Cow::Borrowed(
             &uqm_modes::planets::tables::STARMAP_ARRAY,
         ));
+        if let Some(sink) = observer
+            .as_ref()
+            .and_then(|observer| observer.parity_sink())
+        {
+            game.kernel.install_trace(sink);
+        }
         Self { observer, game }
     }
 

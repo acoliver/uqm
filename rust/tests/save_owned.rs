@@ -205,13 +205,13 @@ fn hyper_save_uses_unpublished_owners_and_leaves_absent_flagship_state_unchanged
 mod late_restore_transaction {
     use super::*;
     use uqm_engine::{
-        battle::link_queue::{LinkId, LinkQueue, QueueRecord},
+        battle::link_queue::{LinkId, LinkView, QueueRecord},
         world::{queues::ShipFragment, story::get_state_32_raw},
         StoryKey,
     };
 
     fn rows<T: QueueRecord, const N: usize, R>(
-        queue: LinkQueue<'_, T, N>,
+        queue: LinkView<'_, T, N>,
         project: impl Fn(&T::Record) -> R,
     ) -> Vec<(LinkId<T>, R)> {
         let mut result = Vec::new();

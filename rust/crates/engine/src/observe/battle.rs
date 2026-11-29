@@ -213,19 +213,19 @@ mod tests {
             ship.descriptor = Some(Box::new(descriptor));
             ship.species_id = 13 + side as u32;
             ship.ship_element = Some(element);
-            ship.ship_facing = 3 + side as u16;
-            ship.ship_input_state = 1 << side;
-            ship.cur_status_flags = 17;
+            ship.state.facing = 3 + side as u16;
+            ship.state.input = 1 << side;
+            ship.state.status = 17;
             let record = kernel.elements.fixture_record_mut(element);
-            record.state_flags = 1 << 2;
+            record.state.flags = 1 << 2;
             record.parent = crate::battle::Parent::Ship(owner);
-            record.current.location.x = 100 + side as i16;
-            record.current.location.y = -50;
-            record.velocity.set_components(256, -512);
+            record.state.current.location.x = 100 + side as i16;
+            record.state.current.location.y = -50;
+            record.state.velocity.set_components(256, -512);
             kernel.elements.put(element);
         }
         let projectile = kernel.elements.alloc().unwrap();
-        kernel.elements.fixture_record_mut(projectile).state_flags = 0;
+        kernel.elements.fixture_record_mut(projectile).state.flags = 0;
         kernel.elements.put(projectile);
         let cx = crate::battle::Cx::new(&mut battle, &mut world, &mut kernel);
         let tick = capture(&cx, &Default::default(), BattlePhase::Advanced);

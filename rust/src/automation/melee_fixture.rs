@@ -156,29 +156,24 @@ impl FixtureRun {
         }
     }
 
-    pub fn advance(&mut self, cx: &mut Cx<'_>, checkpoint: &dyn Fn(&Cx<'_>)) -> Result<(), String> {
+    pub fn advance(&mut self, cx: &mut Cx<'_>, report: &dyn Report) -> Result<(), String> {
         if self.fixture == FixtureName::StarContact {
-            execute(cx, Operation::Advance(self), checkpoint)?;
+            execute(cx, Operation::Advance(self), report)?;
         }
         Ok(())
     }
 
-    pub fn saved(
-        &mut self,
-        cx: &mut Cx<'_>,
-        slot: u16,
-        checkpoint: &dyn Fn(&Cx<'_>),
-    ) -> Result<(), String> {
-        execute(cx, Operation::SaveWitness(self, slot, false), checkpoint).map(|_| ())
+    pub fn saved(&mut self, cx: &mut Cx<'_>, slot: u16, report: &dyn Report) -> Result<(), String> {
+        execute(cx, Operation::SaveWitness(self, slot, false), report).map(|_| ())
     }
 
     pub fn loaded(
         &mut self,
         cx: &mut Cx<'_>,
         slot: u16,
-        checkpoint: &dyn Fn(&Cx<'_>),
+        report: &dyn Report,
     ) -> Result<(), String> {
-        execute(cx, Operation::SaveWitness(self, slot, true), checkpoint).map(|_| ())
+        execute(cx, Operation::SaveWitness(self, slot, true), report).map(|_| ())
     }
 
     fn require(&mut self, condition: bool, check: &'static str) -> Result<(), String> {
@@ -314,13 +309,19 @@ impl CorpusCoverage {
     }
 }
 
+/// What a fixture reports to its run: parity checkpoints and the battle
+/// frames its production redraws advance.
+pub trait Report {
+    fn checkpoint(&self, cx: &Cx<'_>);
+    fn battle_frame(&self);
+}
+
 pub(crate) fn run(
     cx: &mut Cx<'_>,
     request: &FixtureRequest,
-    checkpoint: &dyn Fn(&Cx<'_>),
+    report: &dyn Report,
 ) -> Result<FixtureRun, String> {
-    uqm_engine::collections::observation::enable();
-    let proof = execute(cx, Operation::Fixture(request.fixture), checkpoint)?
+    let proof = execute(cx, Operation::Fixture(request.fixture), report)?
         .ok_or("fixture operation returned no proof")?;
     if request.fixture != FixtureName::StarContact {
         proof.verify()?;
@@ -331,20 +332,20 @@ pub(crate) fn run(
 pub(crate) fn corpus(
     cx: &mut Cx<'_>,
     request: CorpusRequest,
-    checkpoint: &dyn Fn(&Cx<'_>),
+    report: &dyn Report,
 ) -> Result<(), String> {
     request.validate()?;
-    uqm_engine::collections::observation::enable();
-    execute(cx, Operation::Corpus(request), checkpoint).map(|_| ())
+    let trace = cx.kernel.ensure_trace().clone();
+    execute(cx, Operation::Corpus(request, trace), report).map(|_| ())
 }
 
-pub(crate) fn trigger(cx: &mut Cx<'_>, checkpoint: &dyn Fn(&Cx<'_>)) -> Result<(), String> {
-    execute(cx, Operation::MutualLoss, checkpoint).map(|_| ())
+pub(crate) fn trigger(cx: &mut Cx<'_>, report: &dyn Report) -> Result<(), String> {
+    execute(cx, Operation::MutualLoss, report).map(|_| ())
 }
 
 enum Operation<'a> {
     Fixture(FixtureName),
-    Corpus(CorpusRequest),
+    Corpus(CorpusRequest, uqm_engine::collections::observation::Sink),
     MutualLoss,
     Advance(&'a mut FixtureRun),
     SaveWitness(&'a mut FixtureRun, u16, bool),

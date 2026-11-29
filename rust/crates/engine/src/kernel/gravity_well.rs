@@ -110,15 +110,12 @@ impl Kernel {
                     .unwrap_or(crate::graphics::drawable::FrameId::NULL)
             });
         }
-        crate::collections::observation::observe_views(
-            &self.planet,
-            "engine-global:planet",
-            |frame| frame.bits(),
-        );
+        self.trace
+            .observe_views(&self.planet, "engine-global:planet", |frame| frame.bits());
     }
 
     pub fn free_gravity_well(&mut self) {
-        crate::battle::frames::free_image(&mut self.planet, "engine-global:planet");
+        crate::battle::frames::free_image(&self.trace, &mut self.planet, "engine-global:planet");
     }
 }
 

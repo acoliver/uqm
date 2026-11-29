@@ -754,7 +754,7 @@ fn with_built_ships<R>(
 fn with_avail_races<R>(
     world: &World,
     operation: impl FnOnce(
-        &uqm_engine::battle::link_queue::LinkQueue<'_, uqm_engine::world::queues::Fleet, 24>,
+        &uqm_engine::battle::link_queue::LinkView<'_, uqm_engine::world::queues::Fleet, 24>,
     ) -> R,
 ) -> R {
     operation(&world.avail_races_ref())

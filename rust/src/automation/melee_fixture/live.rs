@@ -345,7 +345,9 @@ impl<'a> Task<'a> {
     fn new(operation: Operation<'a>, registry: Vec<(usize, &'static str)>) -> Result<Self, String> {
         Ok(match operation {
             Operation::Fixture(name) => Self::Battle(Battle::new(name)),
-            Operation::Corpus(request) => Self::Corpus(corpus::Run::new(request, registry)?),
+            Operation::Corpus(request, trace) => {
+                Self::Corpus(corpus::Run::new(request, registry, trace)?)
+            }
             Operation::MutualLoss => Self::Mutual(Battle::new(FixtureName::MixedCollision)),
             Operation::Advance(proof) => {
                 let mut run = Battle::new(proof.fixture);
@@ -457,7 +459,10 @@ mod tests {
         };
         assert_eq!(proof.star.phase, 1);
         let Admission::Task(mut task) = admit(
-            Operation::Corpus(CorpusRequest { fleet: 0 }),
+            Operation::Corpus(
+                CorpusRequest { fleet: 0 },
+                uqm_engine::collections::observation::Sink::default(),
+            ),
             0,
             position,
             vec![],

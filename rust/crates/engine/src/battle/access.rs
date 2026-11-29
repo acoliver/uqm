@@ -2,16 +2,13 @@
 impl Cx<'_> {
     pub fn alloc_element(&mut self) -> Option<ElementId> {
         let allocated = self.kernel.elements.alloc();
-        let address = if let Some(id) = allocated {
+        if let Some(id) = allocated {
             self.assign_primitive(id);
             self.primitive_style_mut(id).kind = 7;
-            self.kernel.elements.raw(id) as usize
-        } else {
-            0
-        };
-        crate::collections::observation::record(crate::collections::observation::Event::Allocate(
-            address,
-        ));
+        }
+        self.kernel
+            .trace
+            .record(|| Event::Allocate(allocated.map(ElementId::slot_key)));
         allocated
     }
 
@@ -20,12 +17,9 @@ impl Cx<'_> {
             !self.kernel.elements.linked(id),
             "dispose requires an unlinked element"
         );
-        let address = self.kernel.elements.raw(id) as usize;
         let index = self.kernel.elements[id].prim_index;
         self.release_primitive(index);
-        crate::collections::observation::record(crate::collections::observation::Event::Free(
-            address,
-        ));
+        self.kernel.trace.record(|| Event::Free(id.slot_key()));
         self.kernel.elements.free(id);
     }
 
@@ -151,47 +145,112 @@ impl Cx<'_> {
     }
 
     pub fn set_frame(&mut self, id: ElementId, next: bool, frame: FrameSelection) {
-        use crate::collections::observation::image;
-        if next {
-            image!(frame;self.kernel.elements.record_mut(id).next.image.frame,frame);
+        let image = if next {
+            ElementImage::NextFrame
         } else {
-            image!(frame;self.kernel.elements.record_mut(id).current.image.frame,frame);
+            ElementImage::CurrentFrame
+        };
+        observe_frame(&self.kernel.trace, id, image, frame.raw());
+        let record = self.kernel.elements.record_mut(id);
+        if next {
+            record.state.next.image.frame = frame;
+        } else {
+            record.state.current.image.frame = frame;
         }
     }
     pub fn set_single_frames(&mut self, id: ElementId, frames: Frames, frame: FrameSelection) {
-        crate::collections::observation::image!(single; self.kernel.elements.record_mut(id).current.image.frames, frames, frame.raw());
+        observe_frames(
+            &self.kernel.trace,
+            id,
+            ElementImage::CurrentFrames,
+            &frames,
+            Some(frame.raw()),
+        );
+        self.kernel
+            .elements
+            .record_mut(id)
+            .state
+            .current
+            .image
+            .frames = frames;
     }
 
     pub fn set_frames(&mut self, id: ElementId, next: bool, frames: Frames) {
-        use crate::collections::observation::image;
-        if next {
-            image!(set;self.kernel.elements.record_mut(id).next.image.frames,frames);
+        let image = if next {
+            ElementImage::NextFrames
         } else {
-            image!(set;self.kernel.elements.record_mut(id).current.image.frames,frames);
+            ElementImage::CurrentFrames
+        };
+        observe_frames(&self.kernel.trace, id, image, &frames, None);
+        let record = self.kernel.elements.record_mut(id);
+        if next {
+            record.state.next.image.frames = frames;
+        } else {
+            record.state.current.image.frames = frames;
         }
     }
+}
+
+use crate::collections::observation::{ElementImage, Event, ImageCopy, Sink, SlotKey};
+
+/// Assignments are observed even when the frame does not change.
+fn observe_frame(trace: &Sink, id: ElementId, image: ElementImage, frame: FrameId) {
+    trace.record(|| Event::ElementFrame {
+        element: id.slot_key(),
+        image,
+        frame: frame.bits(),
+    });
+}
+
+fn observe_frames(
+    trace: &Sink,
+    id: ElementId,
+    image: ElementImage,
+    frames: &Frames,
+    single: Option<FrameId>,
+) {
+    trace.record(|| Event::ElementSet {
+        element: id.slot_key(),
+        image,
+        frames: frames.raw() as usize,
+        single: single.map(FrameId::bits),
+    });
+}
+
+fn observe_copy(trace: &Sink, target: ElementId, source: ElementId, images: ImageCopy) {
+    trace.record(|| Event::ElementCopy {
+        target: target.slot_key(),
+        source: source.slot_key(),
+        images,
+    });
 }
 
 impl Cx<'_> {
     #[inline]
     pub fn copy_visual_to_next(&mut self, id: ElementId, visual: Visual) {
-        self.kernel.elements.record_mut(id).next.location = visual.location;
+        self.kernel.elements.record_mut(id).state.next.location = visual.location;
         self.set_frame(id, true, visual.image.frame);
         self.set_frames(id, true, visual.image.frames);
     }
     pub fn element_frame_set_first(&self, id: ElementId, next: bool) -> FrameRef<'_> {
         let record = &self.kernel.elements[id];
         let image = if next {
-            &record.next.image
+            &record.state.next.image
         } else {
-            &record.current.image
+            &record.state.current.image
         };
         image.frames.view(0)
     }
     pub fn set_intersect_frame(&mut self, id: ElementId, frame: FrameSelection) {
-        use crate::collections::observation::image;
-        image!(frame;self.kernel.elements.record_mut(id).intersect_control.intersect_stamp.frame,frame.raw());
-        self.kernel.elements.record_mut(id).intersect_frame = frame;
+        observe_frame(
+            &self.kernel.trace,
+            id,
+            ElementImage::IntersectFrame,
+            frame.raw(),
+        );
+        let record = self.kernel.elements.record_mut(id);
+        record.intersect_control.intersect_stamp.frame = frame.raw();
+        record.intersect_frame = frame;
     }
 }
 
@@ -222,11 +281,11 @@ impl Cx<'_> {
 impl Cx<'_> {
     #[inline]
     pub fn element(&self, id: ElementId) -> ElementState {
-        ElementState::decode(&self.kernel.elements[id])
+        self.kernel.elements[id].state.clone()
     }
     #[inline]
     pub fn ship_state(&self, id: ShipId) -> ShipState {
-        ShipState::decode(self.ship(id))
+        self.ship(id).state
     }
     #[inline]
     pub fn race_stats(&self, id: ShipId) -> RaceStats {
@@ -235,13 +294,21 @@ impl Cx<'_> {
     /// Records a SPECIAL activation that runs inline in a race callback under
     /// that race's `special` hook. `marker` only names the hook; it is not called.
     pub fn observe_special(&self, ship: ShipId, marker: fn(&mut Cx<'_>, ShipId)) {
-        crate::collections::observation::observe(marker as usize, self.ship_pointer(ship) as usize);
+        self.kernel
+            .trace
+            .observe(marker as usize, Some(ship.slot_key()));
     }
 }
 
-pub fn invoke<R>(callback: usize, parent: usize, call: impl FnOnce() -> R) -> R {
-    crate::collections::observation::observe(callback, parent);
-    call()
+/// Observe a hook call, then make it; `parent` is the journal key of its owner.
+pub fn invoke<R>(
+    cx: &mut Cx<'_>,
+    callback: usize,
+    parent: Option<SlotKey>,
+    call: impl FnOnce(&mut Cx<'_>) -> R,
+) -> R {
+    cx.kernel.trace.observe(callback, parent);
+    call(cx)
 }
 
 impl Cx<'_> {
@@ -314,37 +381,22 @@ impl Cx<'_> {
     #[inline]
     pub fn init_intersect_start(&mut self, id: ElementId) {
         let e = self.kernel.elements.record_mut(id);
-        e.intersect_control.intersect_stamp.origin.x = e.current.location.x >> 2;
-        e.intersect_control.intersect_stamp.origin.y = e.current.location.y >> 2;
+        e.intersect_control.intersect_stamp.origin.x = e.state.current.location.x >> 2;
+        e.intersect_control.intersect_stamp.origin.y = e.state.current.location.y >> 2;
     }
 
     #[inline]
     pub fn init_intersect_end(&mut self, id: ElementId) {
         let e = self.kernel.elements.record_mut(id);
-        e.intersect_control.end_point.x = e.next.location.x >> 2;
-        e.intersect_control.end_point.y = e.next.location.y >> 2;
+        e.intersect_control.end_point.x = e.state.next.location.x >> 2;
+        e.intersect_control.end_point.y = e.state.next.location.y >> 2;
     }
 }
 
 impl Cx<'_> {
-    pub fn primitive_style_mut(
-        &mut self,
-        id: ElementId,
-    ) -> impl std::ops::DerefMut<Target = PrimitiveStyle> + '_ {
-        fn apply(p: &mut super::display::DisplayPrimitive, v: PrimitiveStyle) {
-            p.kind = v.kind;
-            p.color = v.color;
-        }
-        let record = self.primitive(id);
-        let value = PrimitiveStyle {
-            kind: record.kind,
-            color: record.color,
-        };
-        Edit {
-            value,
-            record,
-            commit: apply,
-        }
+    /// The element's display primitive; only its kind and colour are public.
+    pub fn primitive_style_mut(&mut self, id: ElementId) -> &mut super::display::DisplayPrimitive {
+        self.primitive(id)
     }
 }
 
@@ -405,7 +457,7 @@ impl Cx<'_> {
     ) {
         assert!(resolution < 3, "invalid frame resolution {resolution}");
         let array = self.ship_array(ship, role);
-        array.replace_view(resolution, frame.view());
+        array.replace_view(&self.kernel.trace, resolution, frame.view());
     }
     pub fn captain_special(&self, ship: ShipId) -> FrameRef<'_> {
         self.desc(ship).ship_data.captain_control.special.view()
@@ -432,12 +484,8 @@ impl Cx<'_> {
         let source_index = usize::from(self.kernel.elements[source].prim_index);
         let primitive = self.kernel.display.get(source_index as u16).clone();
         let value = self.kernel.elements[source].clone();
-        let address = std::ptr::from_ref(&self.kernel.elements[source]) as usize;
-        crate::collections::observation::copy_image(
-            self.kernel.elements.record_mut(destination),
-            value,
-            address,
-        );
+        observe_copy(&self.kernel.trace, destination, source, ImageCopy::Whole);
+        *self.kernel.elements.record_mut(destination) = value;
         self.kernel.elements.record_mut(destination).prim_index = index;
         *self.primitive(destination) = primitive;
     }
@@ -462,7 +510,7 @@ impl Cx<'_> {
     }
 
     pub fn queued_ships(&self, side: u8) -> Vec<ShipId> {
-        let queue = super::link_queue::LinkQueue::borrow(&self.kernel.races[usize::from(side)]);
+        let queue = super::link_queue::LinkView::borrow(&self.kernel.races[usize::from(side)]);
         let mut result = Vec::new();
         let mut next = queue.head();
         while let Some(id) = next {
@@ -473,13 +521,12 @@ impl Cx<'_> {
     }
 
     pub fn first_ship(&self, side: usize) -> Option<ShipId> {
-        let ships = super::link_queue::LinkQueue::borrow(&self.kernel.races[side]);
+        let ships = super::link_queue::LinkView::borrow(&self.kernel.races[side]);
         ships.head().map(|id| ships.ship_id(id))
     }
 
     pub fn pick_ship(&self, id: crate::battle::ShipId) -> crate::battle::link_queue::PickShip {
-        let ships =
-            super::link_queue::LinkQueue::borrow(&self.kernel.races[usize::from(id.side())]);
+        let ships = super::link_queue::LinkView::borrow(&self.kernel.races[usize::from(id.side())]);
         ships.get(ships.link(id))
     }
     pub fn subject_style(&self, subject: &Subject) -> crate::battle::views::PrimitiveStyle {
@@ -527,7 +574,7 @@ impl Cx<'_> {
         self.kernel
             .display
             .get_mut(element.prim_index)
-            .set_image(origin, element.next.image.frame.clone());
+            .set_image(origin, element.state.next.image.frame.clone());
     }
 
     pub fn set_primitive_stamp(
@@ -539,13 +586,15 @@ impl Cx<'_> {
     }
 
     pub fn copy_current_to_next(&mut self, id: ElementId) {
+        observe_copy(&self.kernel.trace, id, id, ImageCopy::CurrentToNext);
         let record = self.kernel.elements.record_mut(id);
-        crate::collections::observation::image!(copy; record.next, record.current);
+        record.state.next = record.state.current.clone();
     }
 
     pub fn copy_next_to_current(&mut self, id: ElementId) {
+        observe_copy(&self.kernel.trace, id, id, ImageCopy::NextToCurrent);
         let record = self.kernel.elements.record_mut(id);
-        crate::collections::observation::image!(copy; record.current, record.next);
+        record.state.current = record.state.next.clone();
     }
 }
 
@@ -553,15 +602,6 @@ impl Cx<'_> {
     pub fn has_descriptor(&self, ship: ShipId) -> bool {
         !self.ship(ship).descriptor.is_none()
     }
-}
-
-fn observe_element_record(record: &super::record::ElementRecord) -> ElementState {
-    ElementState::decode(record)
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn observe_ship_record(record: &super::record::ShipRecord) -> ShipState {
-    ShipState::decode(record)
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -576,7 +616,20 @@ impl Cx<'_> {
     }
 
     pub fn copy_next_frame_set(&mut self, destination: ElementId, source: ElementId) {
-        crate::collections::observation::image!(copy; self.kernel.elements.record_mut(destination).current.image.frames, self.kernel.elements[source].next.image.frames);
+        let frames = self.kernel.elements[source].state.next.image.frames.clone();
+        observe_copy(
+            &self.kernel.trace,
+            destination,
+            source,
+            ImageCopy::NextFramesToCurrent,
+        );
+        self.kernel
+            .elements
+            .record_mut(destination)
+            .state
+            .current
+            .image
+            .frames = frames;
     }
 }
 
@@ -605,7 +658,7 @@ impl Cx<'_> {
 
     pub fn next_ship(&self, ship: ShipId) -> Option<ShipId> {
         let queue =
-            super::link_queue::LinkQueue::borrow(&self.kernel.races[usize::from(ship.side())]);
+            super::link_queue::LinkView::borrow(&self.kernel.races[usize::from(ship.side())]);
         queue.succ(queue.link(ship)).map(|id| queue.ship_id(id))
     }
     pub fn reset_ships(&mut self, side: usize) {
@@ -624,10 +677,11 @@ impl Cx<'_> {
 impl Cx<'_> {
     pub fn refresh_intersect_frame(&mut self, id: ElementId) {
         let e = self.kernel.elements.record_mut(id);
-        let first = e.next.image.frames.view(0).to_owned();
-        let raw = first.raw().equal_index(e.next.image.frame.raw());
+        let first = e.state.next.image.frames.view(0).to_owned();
+        let raw = first.raw().equal_index(e.state.next.image.frame.raw());
         e.intersect_frame = first.with_raw(raw);
-        crate::collections::observation::image!(frame; e.intersect_control.intersect_stamp.frame, raw);
+        e.intersect_control.intersect_stamp.frame = raw;
+        observe_frame(&self.kernel.trace, id, ElementImage::IntersectFrame, raw);
     }
 }
 
@@ -662,15 +716,16 @@ mod intersection_projection_tests {
             let mut kernel = KernelOwner::new();
             kernel.elements.reset_capacity(1);
             let id = kernel.elements.alloc().unwrap();
-            kernel.elements.record_mut(id).current.location = Point { x: 44, y: 52 };
-            kernel.elements.record_mut(id).next.location = Point { x: 60, y: 68 };
-            kernel.elements.record_mut(id).next.image.frames = crate::battle::views::Frames::shared(
-                crate::battle::frames::SharedFrames::Fixture(0),
-                crate::battle::frames::FrameArray::fixture(
-                    [crate::graphics::drawable::FrameId::NULL; 3],
-                    (),
-                ),
-            );
+            kernel.elements.record_mut(id).state.current.location = Point { x: 44, y: 52 };
+            kernel.elements.record_mut(id).state.next.location = Point { x: 60, y: 68 };
+            kernel.elements.record_mut(id).state.next.image.frames =
+                crate::battle::views::Frames::shared(
+                    crate::battle::frames::SharedFrames::Fixture(0),
+                    crate::battle::frames::FrameArray::fixture(
+                        [crate::graphics::drawable::FrameId::NULL; 3],
+                        (),
+                    ),
+                );
             let mut world = World::new();
             let mut cx = Cx::new(&mut battle, &mut world, &mut kernel);
             cx.init_intersect_start(id);
@@ -687,16 +742,6 @@ mod intersection_projection_tests {
                 .intersect_stamp
                 .frame
                 .is_null());
-            assert_eq!(
-                cx.elements()
-                    .id(std::ptr::NonNull::new(cx.elements().raw(id))),
-                Some(id)
-            );
-            assert_eq!(
-                cx.elements()
-                    .id(std::ptr::NonNull::new(std::ptr::null_mut())),
-                None
-            );
             let primitive = cx.display_pool().alloc().unwrap();
             cx.kernel.display.get_mut(primitive).kind = 3;
             assert_eq!(cx.display_primitive(primitive).kind, 3);
@@ -768,11 +813,6 @@ pub mod template;
 pub mod views;
 #[path = "vux_template.rs"]
 pub mod vux_template;
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn fixture_element_state(record: &super::record::ElementRecord) -> ElementState {
-    observe_element_record(record)
-}
 
 #[path = "access/processing.rs"]
 mod processing;

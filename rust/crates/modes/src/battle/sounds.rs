@@ -211,6 +211,89 @@ mod tests {
     }
 
     #[test]
+    #[serial_test::serial]
+    fn retired_source_reuse_does_not_retarget_queued_audio_or_drop_clips() {
+        use uqm_engine::graphics::geometry::Point;
+        use uqm_engine::sound::types::SoundPosition;
+
+        for stereo in [0, 1] {
+            let mut game = uqm_engine::Game::new();
+            let mut preferences = game.kernel.configuration.preferences();
+            preferences.stereo_sfx = stereo;
+            game.kernel.configuration.set_preferences(preferences);
+            let mut battle = uqm_engine::battle::Battle::new();
+            let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+            let retired = cx.alloc_element().unwrap();
+            let survivor = cx.alloc_element().unwrap();
+            cx.put(retired);
+            cx.put(survivor);
+            cx.project_display_stamp(retired, Point { x: 17, y: 23 });
+            assert!(engine::position(&mut cx, Some(retired)).positional);
+            let stale_token = encode_object(Some(retired));
+            assert_eq!(cx.kernel.element_sound_source(stale_token), Some(retired));
+            let bank = fixture_bank();
+            let identities = [0, 1, 2].map(|i| bank.clip(i).identity());
+            cx.kernel.sounds.push(Some(bank.clip(0)), Some(retired));
+            cx.kernel.sounds.push(Some(bank.clip(1)), Some(survivor));
+
+            engine::unlink(&mut cx, retired);
+            assert!(cx.elements().contains(retired));
+            cx.dispose(retired);
+            let replacement = cx.alloc_element().unwrap();
+            cx.put(replacement);
+            assert_eq!(replacement.slot(), retired.slot());
+            assert_ne!(replacement.generation(), retired.generation());
+            assert!(!cx.elements().contains(retired));
+            assert!(cx.elements().linked(replacement));
+            assert_ne!(encode_object(Some(replacement)), stale_token);
+            cx.project_display_stamp(replacement, Point { x: 101, y: 73 });
+            cx.kernel.sounds.push(Some(bank.clip(2)), Some(replacement));
+            drop(bank);
+
+            assert_eq!(cx.kernel.element_sound_source(stale_token), None);
+            assert_eq!(cx.elements().sound_source(stale_token), None);
+            assert_eq!(
+                engine::position(&mut cx, Some(retired)),
+                SoundPosition::non_positional()
+            );
+            let retained = if stereo == 0 { Some(retired) } else { None };
+            assert_eq!(cx.kernel.sounds.objects[0], retained);
+            let queued_source = cx.kernel.sounds.objects[0];
+            assert_eq!(
+                engine::position(&mut cx, queued_source),
+                SoundPosition::non_positional()
+            );
+            let live = cx
+                .kernel
+                .element_sound_source(encode_object(Some(replacement)));
+            assert_eq!(live, Some(replacement));
+            let (width, height) = cx.screen_dimensions();
+            assert_eq!(
+                engine::position(&mut cx, live),
+                SoundPosition {
+                    positional: true,
+                    x: 101 - ((width - 64) >> 1),
+                    y: 73 - (height >> 1),
+                }
+            );
+
+            engine::remove_sounds(cx.kernel, Some(retired));
+            assert_eq!(cx.kernel.sounds.count, 3);
+            assert_eq!(
+                &cx.kernel.sounds.objects[..3],
+                &[None, Some(survivor), Some(replacement)]
+            );
+            assert_eq!(
+                cx.kernel.sounds.sounds[..3]
+                    .iter()
+                    .map(|clip| clip.as_ref().unwrap().identity())
+                    .collect::<Vec<_>>(),
+                identities
+            );
+        }
+    }
+
+    #[test]
     fn positional_tokens_keep_generation_and_owner_without_pointer_identity() {
         let mut elements = uqm_engine::battle::ElementTable::with_capacity(1);
         assert_eq!(elements.sound_source(encode_object(None)), None);

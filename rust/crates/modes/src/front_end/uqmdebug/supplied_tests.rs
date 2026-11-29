@@ -184,7 +184,7 @@ fn battle_refills_borrow_the_player_descriptor_and_restore_status_selection() {
     let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     let element = cx.alloc_element().unwrap();
     {
-        let mut state = cx.element_mut(element);
+        let state = cx.element_mut(element);
         state.flags = PLAYER_SHIP;
         state.player = RPG_PLAYER_NUM as i16;
     }

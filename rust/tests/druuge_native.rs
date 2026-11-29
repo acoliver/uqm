@@ -12,7 +12,6 @@ use uqm_engine::battle::ai_constants::{
 };
 use uqm_engine::battle::flags::SHIP_AT_MAX_SPEED;
 use uqm_engine::battle::Concern;
-use uqm_engine::collections::observation;
 use uqm_engine::graphics::geometry::Point;
 use uqm_engine::species::species_id::SPECIES_ID_DRUUGE_ID;
 
@@ -85,16 +84,16 @@ fn cannon_launch_uses_mass_driver_missile_parameters() {
         let _battle = Battlefield::new(8);
         {
             let mut ship = Ship::bare(&_battle, SPECIES_ID_DRUUGE_ID, 0);
-            ship.ship_mut().ship_facing = 5;
-            ship.element_mut().next.location = Point { x: 100, y: 200 };
+            ship.ship_mut().state.facing = 5;
+            ship.element_mut().state.next.location = Point { x: 100, y: 200 };
             let slots = ship.weapon(1);
             let out = [slots[0].expect("allocated weapon")];
             let missile = out[0];
-            assert_eq!(battle::get(missile).life, 20);
-            assert_eq!(battle::get(missile).hits, 4);
-            assert_eq!(battle::get(missile).mass, 6);
-            assert_eq!(battle::get(missile).thrust, 6);
-            assert_ne!(battle::get(missile).state_flags & IGNORE_SIMILAR as u16, 0);
+            assert_eq!(battle::get(missile).state.life, 20);
+            assert_eq!(battle::get(missile).state.hits, 4);
+            assert_eq!(battle::get(missile).state.mass, 6);
+            assert_eq!(battle::get(missile).state.thrust, 6);
+            assert_ne!(battle::get(missile).state.flags & IGNORE_SIMILAR as u16, 0);
             battle_context::dispose(out[0]);
         }
     })
@@ -106,25 +105,25 @@ fn furnace_burns_one_crew_and_adds_sixteen_energy_at_boundaries() {
         let _battle = Battlefield::new(8);
         {
             let mut ship = Ship::bare(&_battle, SPECIES_ID_DRUUGE_ID, 0);
-            battle::get_mut(ship.id).hits = 2;
+            battle::get_mut(ship.id).state.hits = 2;
             ship.descriptor_mut().ship_info.energy_level = 15;
-            ship.ship_mut().cur_status_flags = SPECIAL as u16;
-            observation::enable();
-            observation::drain();
+            ship.ship_mut().state.status = SPECIAL as u16;
+            battle_context::observe();
+            battle_context::events();
             ship.preprocess();
-            assert_eq!(special_hooks::count(&observation::drain(), "druuge"), 1);
-            assert_eq!(battle::get(ship.id).hits, 1);
+            assert_eq!(special_hooks::count(&battle_context::events(), "druuge"), 1);
+            assert_eq!(battle::get(ship.id).state.hits, 1);
             assert_eq!(ship.descriptor_mut().ship_info.energy_level, 31);
-            assert_eq!(ship.ship_mut().special_counter, 30);
+            assert_eq!(ship.ship_mut().state.special_counter, 30);
 
             ship.descriptor_mut().ship_info.energy_level = 32;
-            ship.ship_mut().cur_status_flags = SPECIAL as u16;
-            ship.ship_mut().special_counter = 0;
+            ship.ship_mut().state.status = SPECIAL as u16;
+            ship.ship_mut().state.special_counter = 0;
             ship.preprocess();
             // Full energy ends the burn before it starts, so nothing activates.
-            assert_eq!(special_hooks::count(&observation::drain(), "druuge"), 0);
-            assert_eq!(battle::get(ship.id).hits, 1);
-            assert_eq!(ship.ship_mut().cur_status_flags & SPECIAL as u16, 0);
+            assert_eq!(special_hooks::count(&battle_context::events(), "druuge"), 0);
+            assert_eq!(battle::get(ship.id).state.hits, 1);
+            assert_eq!(ship.ship_mut().state.status & SPECIAL as u16, 0);
         }
     })
 }
@@ -137,8 +136,8 @@ fn intelligence_selects_pursuit_and_furnace_for_weapon_energy_shortfall() {
             let mut ship = Ship::bare(&_battle, SPECIES_ID_DRUUGE_ID, 0);
             let enemy = Ship::bare(&_battle, SPECIES_ID_DRUUGE_ID, 1);
             ship.descriptor_mut().ship_info.energy_level = 3;
-            ship.element_mut().hits = 14;
-            battle::get_mut(ship.id).thrust = 0;
+            ship.element_mut().state.hits = 14;
+            battle::get_mut(ship.id).state.thrust = 0;
             let mut concerns: [Concern; 4] = [Concern::default(); 4];
             concerns[ENEMY_SHIP_INDEX as usize].object = Some(enemy.id);
             concerns[ENEMY_SHIP_INDEX as usize].which_turn = 10;
@@ -147,15 +146,9 @@ fn intelligence_selects_pursuit_and_furnace_for_weapon_energy_shortfall() {
                 concerns[ENEMY_SHIP_INDEX as usize].movement,
                 MOVEMENT_STATE_PURSUE
             );
-            assert_eq!(battle::get(ship.id).thrust, 11);
-            assert_ne!(
-                ship.ship_mut().ship_input_state & (WEAPON | SPECIAL) as u8,
-                0
-            );
-            assert_eq!(
-                ship.ship_mut().ship_input_state & SPECIAL as u8,
-                SPECIAL as u8
-            );
+            assert_eq!(battle::get(ship.id).state.thrust, 11);
+            assert_ne!(ship.ship_mut().state.input & (WEAPON | SPECIAL) as u8, 0);
+            assert_eq!(ship.ship_mut().state.input & SPECIAL as u8, SPECIAL as u8);
         }
     })
 }
@@ -166,31 +159,29 @@ fn cannon_recoil_is_applied_only_on_the_firing_frame_and_caps_speed() {
         let _battle = Battlefield::new(8);
         {
             let mut ship = Ship::bare(&_battle, SPECIES_ID_DRUUGE_ID, 0);
-            ship.ship_mut().ship_facing = 4;
-            ship.ship_mut().cur_status_flags = (WEAPON | SHIP_AT_MAX_SPEED) as u16;
-            ship.ship_mut().weapon_counter = 9;
+            ship.ship_mut().state.facing = 4;
+            ship.ship_mut().state.status = (WEAPON | SHIP_AT_MAX_SPEED) as u16;
+            ship.ship_mut().state.weapon_counter = 9;
             ship.postprocess();
-            let (velocity_x, velocity_y) = (ship.element_mut().velocity).get_current_components();
+            let (velocity_x, velocity_y) =
+                (ship.element_mut().state.velocity).get_current_components();
             let (mut dx, mut dy) = (velocity_x as i16, velocity_y as i16);
             assert_eq!((dx, dy), (0, 0));
-            ship.ship_mut().weapon_counter = 10;
+            ship.ship_mut().state.weapon_counter = 10;
             ship.postprocess();
             {
                 let (velocity_x, velocity_y) =
-                    (ship.element_mut().velocity).get_current_components();
+                    (ship.element_mut().state.velocity).get_current_components();
                 (dx, dy) = (velocity_x as i16, velocity_y as i16);
             };
             assert_eq!((dx, dy), (-768, 0));
-            assert_eq!(
-                ship.ship_mut().cur_status_flags & SHIP_AT_MAX_SPEED as u16,
-                0
-            );
+            assert_eq!(ship.ship_mut().state.status & SHIP_AT_MAX_SPEED as u16, 0);
             for _ in 0..5 {
                 ship.postprocess();
             }
             {
                 let (velocity_x, velocity_y) =
-                    (ship.element_mut().velocity).get_current_components();
+                    (ship.element_mut().state.velocity).get_current_components();
                 (dx, dy) = (velocity_x as i16, velocity_y as i16);
             };
             assert_eq!((dx, dy), (-3072, 0));

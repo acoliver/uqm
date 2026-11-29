@@ -258,14 +258,14 @@ pub mod engine {
         } else if cx.element(ship).next.image.frames == special {
             const INPUT_KEYS: u16 = (LEFT | RIGHT | THRUST | WEAPON | SPECIAL) as u16;
             {
-                let mut state = cx.ship_state_mut(ss);
+                let state = cx.ship_state_mut(ss);
                 state.status = (state.status & !INPUT_KEYS) | (state.old_status & INPUT_KEYS);
                 state.weapon_counter = state.weapon_counter.wrapping_add(1);
                 state.special_counter = state.special_counter.wrapping_add(1);
                 state.energy_counter = state.energy_counter.wrapping_add(1);
             }
             {
-                let mut state = cx.element_mut(ship);
+                let state = cx.element_mut(ship);
                 state.turn = state.turn.wrapping_add(1);
                 state.thrust = state.thrust.wrapping_add(1);
             }

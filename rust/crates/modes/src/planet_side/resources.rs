@@ -74,7 +74,7 @@ pub(crate) mod tests {
     #[test]
     #[serial_test::serial]
     fn packaged_load_failures_release_each_acquired_graphic_in_reverse_order() {
-        use uqm_engine::collections::observation::{self, Event};
+        use uqm_engine::collections::observation::{Event, Sink};
         with_packaged_resources(|game| {
             let keys = [
                 "graphics.lander",
@@ -87,20 +87,21 @@ pub(crate) mod tests {
                 "graphics.orbview",
                 "sounds.lander",
             ];
-            observation::enable();
+            let trace = Sink::recording();
+            uqm_engine::graphics::state::install_trace(trace.clone());
             for (successful, key) in keys.into_iter().enumerate() {
                 uqm_engine::test_support::native_session::reload_content_index(
                     &mut game.kernel,
                     "uqm.rmp",
                 );
                 uqm_engine::test_support::native_probe::flush_graphics();
-                observation::drain();
+                trace.drain();
                 uqm_engine::test_support::native_session::remove_resource(&mut game.kernel, key);
                 assert!(
                     matches!(LanderResources::load(&game.kernel.content()), Err(failed) if failed.key == key)
                 );
                 uqm_engine::test_support::native_probe::flush_graphics();
-                let events = observation::drain();
+                let events = trace.drain();
                 let acquired: Vec<_> = events
                     .iter()
                     .filter_map(|event| match event {

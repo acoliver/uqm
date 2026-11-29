@@ -151,21 +151,21 @@ fn bubble_is_launched_with_the_c_missile_block() {
         let _battle = Battle::new(32);
         {
             let mut ship = Ship::bare(&_battle, SPECIES_ID_ANDROSYNTH_ID, 0).guardian_form();
-            ship.ship_mut().ship_facing = 4;
-            ship.element_mut().next.location = Point { x: 1000, y: 2000 };
+            ship.ship_mut().state.facing = 4;
+            ship.element_mut().state.next.location = Point { x: 1000, y: 2000 };
             let bubbles = ship.weapon(1);
 
             let bubble = bubbles[0].expect("allocated weapon");
-            assert_eq!(battle::get(bubble).life, 200);
-            assert_eq!(battle::get(bubble).hits, 3);
-            assert_eq!(battle::get(bubble).mass, 2);
-            assert_eq!(battle::get(bubble).turn, 0);
-            assert_eq!(battle::get(bubble).thrust, 3);
-            assert_ne!(battle::get(bubble).state_flags & IGNORE_SIMILAR as u16, 0);
-            assert!(battle::get(bubble).preprocess_func.is_some());
+            assert_eq!(battle::get(bubble).state.life, 200);
+            assert_eq!(battle::get(bubble).state.hits, 3);
+            assert_eq!(battle::get(bubble).state.mass, 2);
+            assert_eq!(battle::get(bubble).state.turn, 0);
+            assert_eq!(battle::get(bubble).state.thrust, 3);
+            assert_ne!(battle::get(bubble).state.flags & IGNORE_SIMILAR as u16, 0);
+            assert!(battle::get(bubble).state.pre.is_some());
             // DISPLAY_TO_WORLD (8) world units per tick along the ship facing.
             assert_eq!(
-                velocity_fields(&battle::get(bubble).velocity),
+                velocity_fields(&battle::get(bubble).state.velocity),
                 velocity_toward(32, 4)
             );
             battle_context::dispose(bubble);
@@ -181,34 +181,34 @@ fn bubble_wait_nibbles_count_down_then_retarget_with_the_c_rng_order() {
             let mut ship = Ship::bare(&_battle, SPECIES_ID_ANDROSYNTH_ID, 0).guardian_form();
             let bubbles = ship.weapon(1);
             let bubble = bubbles[0].expect("allocated weapon");
-            let preprocess = battle::get(bubble).preprocess_func.unwrap();
+            let preprocess = battle::get(bubble).state.pre.unwrap();
 
             // thrust wait in the high nibble, turn wait in the low nibble.
-            let launch_velocity = velocity_fields(&battle::get(bubble).velocity);
-            battle::get_mut(bubble).turn = 0x32;
+            let launch_velocity = velocity_fields(&battle::get(bubble).state.velocity);
+            battle::get_mut(bubble).state.turn = 0x32;
             hooks::invoke_element(preprocess, bubble);
-            assert_eq!(battle::get(bubble).turn, 0x21);
+            assert_eq!(battle::get(bubble).state.turn, 0x21);
             hooks::invoke_element(preprocess, bubble);
-            assert_eq!(battle::get(bubble).turn, 0x10);
-            assert_eq!(battle::get(bubble).state_flags & CHANGING as u16, 0);
+            assert_eq!(battle::get(bubble).state.turn, 0x10);
+            assert_eq!(battle::get(bubble).state.flags & CHANGING as u16, 0);
             assert_eq!(
-                velocity_fields(&battle::get(bubble).velocity),
+                velocity_fields(&battle::get(bubble).state.velocity),
                 launch_velocity
             );
 
             // Thrust wait expires and the turn wait is zero: one draw for the new
             // thrust wait, then no target in the queue so one draw for the facing.
-            battle::get_mut(bubble).turn = 0;
+            battle::get_mut(bubble).state.turn = 0;
             seed_random(0x5eed);
             let thrust_draw = random();
             let facing_draw = random();
             seed_random(0x5eed);
             hooks::invoke_element(preprocess, bubble);
             let thrust_wait = (thrust_draw as u16 & 3) as u8;
-            assert_eq!(battle::get(bubble).turn, make_byte(2, thrust_wait));
-            assert_ne!(battle::get(bubble).state_flags & CHANGING as u16, 0);
+            assert_eq!(battle::get(bubble).state.turn, make_byte(2, thrust_wait));
+            assert_ne!(battle::get(bubble).state.flags & CHANGING as u16, 0);
             assert_eq!(
-                velocity_fields(&battle::get(bubble).velocity),
+                velocity_fields(&battle::get(bubble).state.velocity),
                 velocity_toward(32, facing_draw as u16)
             );
             // Exactly two draws were consumed.
@@ -230,9 +230,9 @@ fn bubble_steers_toward_the_nearest_enemy_with_a_random_wobble() {
             let mut ship = Ship::bare(&_battle, SPECIES_ID_ANDROSYNTH_ID, 0).guardian_form();
             let bubbles = ship.weapon(1);
             let bubble = bubbles[0].expect("allocated weapon");
-            let preprocess = battle::get(bubble).preprocess_func.unwrap();
-            battle::get_mut(bubble).current.location = Point { x: 0, y: 0 };
-            battle::get_mut(bubble).next.location = Point { x: 0, y: 0 };
+            let preprocess = battle::get(bubble).state.pre.unwrap();
+            battle::get_mut(bubble).state.current.location = Point { x: 0, y: 0 };
+            battle::get_mut(bubble).state.next.location = Point { x: 0, y: 0 };
 
             // East of the bubble: a short turn (delta facing 4), then a positive
             // wobble. West of it: delta facing 12, then a negative wobble.
@@ -242,9 +242,9 @@ fn bubble_steers_toward_the_nearest_enemy_with_a_random_wobble() {
             ] {
                 let mut enemy_ship = Ship::bare(&_battle, SPECIES_ID_ANDROSYNTH_ID, 1);
                 enemy_ship.descriptor_mut().ship_info.crew_level = 5;
-                enemy_ship.element_mut().set_life_span(1);
-                enemy_ship.element_mut().current.location = location;
-                enemy_ship.element_mut().next.location = location;
+                enemy_ship.element_mut().state.set_life_span(1);
+                enemy_ship.element_mut().state.current.location = location;
+                enemy_ship.element_mut().state.next.location = location;
                 battle::prim_mut(enemy_ship.id).kind = STAMP_PRIMITIVE;
                 enemy_ship.queue();
                 let enemy = enemy_ship.id;
@@ -257,7 +257,7 @@ fn bubble_steers_toward_the_nearest_enemy_with_a_random_wobble() {
                 assert_eq!((delta > 0 && delta < 8), turn_is_short, "delta {delta}");
                 assert!(delta > 0 && delta != 8);
 
-                battle::get_mut(bubble).turn = 0x30;
+                battle::get_mut(bubble).state.turn = 0x30;
                 seed_random(77);
                 let wobble = random() as u16 & 7;
                 seed_random(77);
@@ -267,9 +267,9 @@ fn bubble_steers_toward_the_nearest_enemy_with_a_random_wobble() {
                 } else {
                     tracked_facing.wrapping_sub(wobble)
                 };
-                assert_eq!(battle::get(bubble).turn, make_byte(2, 2));
+                assert_eq!(battle::get(bubble).state.turn, make_byte(2, 2));
                 assert_eq!(
-                    velocity_fields(&battle::get(bubble).velocity),
+                    velocity_fields(&battle::get(bubble).state.velocity),
                     velocity_toward(32, facing)
                 );
 
@@ -286,7 +286,7 @@ fn bubble_steers_toward_the_nearest_enemy_with_a_random_wobble() {
 /// Runs the Guardian to Blazer switch exactly as consecutive engine frames do:
 /// preprocess picks the form, postprocess finishes the transformation.
 fn enter_blazer(ship: &mut Ship) {
-    ship.ship_mut().cur_status_flags = (SPECIAL | WEAPON) as u16;
+    ship.ship_mut().state.status = (SPECIAL | WEAPON) as u16;
     ship.preprocess();
     ship.postprocess();
 }
@@ -297,34 +297,34 @@ fn special_switches_to_blazer_and_saves_the_collision_function() {
         let _battle = Battle::new(32);
         {
             let mut ship = Ship::bare(&_battle, SPECIES_ID_ANDROSYNTH_ID, 0).guardian_form();
-            ship.element_mut().collision_func = Some(uqm_engine::battle::CollisionHook::Native(
+            ship.element_mut().state.collide = Some(uqm_engine::battle::CollisionHook::Native(
                 original_collision,
             ));
-            ship.element_mut().mass = 6;
-            ship.element_mut().turn = 3;
-            ship.element_mut().thrust = 3;
+            ship.element_mut().state.mass = 6;
+            ship.element_mut().state.turn = 3;
+            ship.element_mut().state.thrust = 3;
 
-            ship.ship_mut().cur_status_flags = (SPECIAL | WEAPON) as u16;
+            ship.ship_mut().state.status = (SPECIAL | WEAPON) as u16;
             ship.preprocess();
-            let frames = ship.element_mut().next.image.frames.clone();
+            let frames = ship.element_mut().state.next.image.frames.clone();
             assert_eq!(frames, ship.special_frames());
             // Weapon is suppressed on the switching frame; special is still held.
-            assert_eq!(ship.ship_mut().cur_status_flags, SPECIAL as u16);
-            assert_ne!(ship.element_mut().state_flags & CHANGING as u16, 0);
+            assert_eq!(ship.ship_mut().state.status, SPECIAL as u16);
+            assert_ne!(ship.element_mut().state.flags & CHANGING as u16, 0);
             assert!(matches!(ship.descriptor_mut().race_state, RaceState::None));
 
             ship.postprocess();
             let c = ship.descriptor_mut().characteristics;
             assert_eq!(c.energy_regeneration, 0xff, "BLAZER_DEGENERATION as BYTE");
-            assert_eq!(ship.ship_mut().energy_counter, 8);
-            assert_eq!(ship.element_mut().turn, 0);
-            assert_eq!(ship.element_mut().thrust, 0);
+            assert_eq!(ship.ship_mut().state.energy_counter, 8);
+            assert_eq!(ship.element_mut().state.turn, 0);
+            assert_eq!(ship.element_mut().state.thrust, 0);
             assert_eq!(
                 c.special_wait, 4,
                 "special_wait keeps the Guardian turn_wait"
             );
             assert_eq!(c.turn_wait, 1);
-            assert_eq!(ship.element_mut().mass, 1);
+            assert_eq!(ship.element_mut().state.mass, 1);
 
             // The engine copy owns a block that remembers the original handler.
             assert!(matches!(
@@ -338,9 +338,9 @@ fn special_switches_to_blazer_and_saves_the_collision_function() {
                     original_collision
                 )))
             );
-            assert!(ship.element_mut().collision_func.is_some());
+            assert!(ship.element_mut().state.collide.is_some());
             assert_ne!(
-                address(ship.element_mut().collision_func),
+                address(ship.element_mut().state.collide),
                 address(Some(uqm_engine::battle::CollisionHook::Native(
                     original_collision
                 )))
@@ -368,13 +368,13 @@ fn low_energy_special_flashes_text_without_switching() {
         {
             let mut ship = Ship::bare(&_battle, SPECIES_ID_ANDROSYNTH_ID, 0).guardian_form();
             ship.descriptor_mut().ship_info.energy_level = 1;
-            ship.ship_mut().cur_status_flags = (SPECIAL | WEAPON) as u16;
+            ship.ship_mut().state.status = (SPECIAL | WEAPON) as u16;
             ship.preprocess();
-            let frames = ship.element_mut().next.image.frames.clone();
+            let frames = ship.element_mut().state.next.image.frames.clone();
             assert_eq!(frames, ship.ship_frames());
-            assert_eq!(ship.element_mut().state_flags & CHANGING as u16, 0);
+            assert_eq!(ship.element_mut().state.flags & CHANGING as u16, 0);
             // The status word written back is the one read before DeltaEnergy.
-            assert_eq!(ship.ship_mut().cur_status_flags, (SPECIAL | WEAPON) as u16);
+            assert_eq!(ship.ship_mut().state.status, (SPECIAL | WEAPON) as u16);
             assert_eq!(ship.descriptor_mut().ship_info.energy_level, 1);
         }
     })
@@ -389,42 +389,42 @@ fn blazer_thrusts_on_its_own_and_turns_one_facing_per_tick() {
             enter_blazer(&mut ship);
 
             // Thrust wait ticks down before the blazer accelerates.
-            ship.element_mut().thrust = 2;
-            ship.ship_mut().cur_status_flags = (THRUST | WEAPON | SPECIAL | LEFT) as u16;
+            ship.element_mut().state.thrust = 2;
+            ship.ship_mut().state.status = (THRUST | WEAPON | SPECIAL | LEFT) as u16;
             ship.preprocess();
-            assert_eq!(ship.element_mut().thrust, 1);
-            assert_eq!(ship.ship_mut().cur_status_flags, LEFT as u16);
-            assert_eq!(velocity_fields(&ship.element_mut().velocity), [0; 9]);
+            assert_eq!(ship.element_mut().state.thrust, 1);
+            assert_eq!(ship.ship_mut().state.status, LEFT as u16);
+            assert_eq!(velocity_fields(&ship.element_mut().state.velocity), [0; 9]);
 
-            ship.element_mut().thrust = 0;
-            ship.ship_mut().ship_facing = 5;
-            ship.ship_mut().cur_status_flags = (THRUST | WEAPON | SPECIAL | LEFT) as u16;
+            ship.element_mut().state.thrust = 0;
+            ship.ship_mut().state.facing = 5;
+            ship.ship_mut().state.status = (THRUST | WEAPON | SPECIAL | LEFT) as u16;
             ship.preprocess();
             assert_eq!(
-                ship.ship_mut().cur_status_flags,
+                ship.ship_mut().state.status,
                 (LEFT | SHIP_AT_MAX_SPEED | SHIP_BEYOND_MAX_SPEED) as u16
             );
             assert_eq!(
-                velocity_fields(&ship.element_mut().velocity),
+                velocity_fields(&ship.element_mut().state.velocity),
                 velocity_toward(60, 4)
             );
 
-            ship.ship_mut().ship_facing = 15;
-            ship.ship_mut().cur_status_flags = RIGHT as u16;
+            ship.ship_mut().state.facing = 15;
+            ship.ship_mut().state.status = RIGHT as u16;
             ship.preprocess();
             // facing 16 wraps to 0
             assert_eq!(
-                velocity_fields(&ship.element_mut().velocity),
+                velocity_fields(&ship.element_mut().state.velocity),
                 velocity_toward(60, 0)
             );
 
             // A blocked turn keeps the facing.
-            ship.element_mut().turn = 1;
-            ship.ship_mut().ship_facing = 15;
-            ship.ship_mut().cur_status_flags = RIGHT as u16;
+            ship.element_mut().state.turn = 1;
+            ship.ship_mut().state.facing = 15;
+            ship.ship_mut().state.status = RIGHT as u16;
             ship.preprocess();
             assert_eq!(
-                velocity_fields(&ship.element_mut().velocity),
+                velocity_fields(&ship.element_mut().state.velocity),
                 velocity_toward(60, 15)
             );
         }
@@ -440,8 +440,8 @@ fn blazer_clamps_turn_wait_against_vux_slowing() {
             enter_blazer(&mut ship);
             ship.descriptor_mut().characteristics.turn_wait = 5;
             ship.descriptor_mut().characteristics.special_wait = 4;
-            ship.element_mut().thrust = 1;
-            ship.ship_mut().cur_status_flags = 0;
+            ship.element_mut().state.thrust = 1;
+            ship.ship_mut().state.status = 0;
             ship.preprocess();
             assert_eq!(ship.descriptor_mut().characteristics.turn_wait, 1);
             assert_eq!(ship.descriptor_mut().characteristics.special_wait, 8);
@@ -455,37 +455,37 @@ fn exhausted_blazer_reverts_and_restores_the_saved_collision_function() {
         let _battle = Battle::new(32);
         {
             let mut ship = Ship::bare(&_battle, SPECIES_ID_ANDROSYNTH_ID, 0).guardian_form();
-            ship.element_mut().collision_func = Some(uqm_engine::battle::CollisionHook::Native(
+            ship.element_mut().state.collide = Some(uqm_engine::battle::CollisionHook::Native(
                 original_collision,
             ));
             enter_blazer(&mut ship);
-            let blazer_handler = address(ship.element_mut().collision_func);
+            let blazer_handler = address(ship.element_mut().state.collide);
             let blazer_farray = ship.special_frames();
-            assert_eq!(ship.element_mut().next.image.frames, blazer_farray);
+            assert_eq!(ship.element_mut().state.next.image.frames, blazer_farray);
 
             // Moving, turning and out of energy.
             uqm_modes::battle::velocity::set_velocity_vector(
-                &mut ship.element_mut().velocity,
+                &mut ship.element_mut().state.velocity,
                 60,
                 3,
             );
             ship.descriptor_mut().ship_info.energy_level = 0;
-            ship.ship_mut().cur_status_flags =
+            ship.ship_mut().state.status =
                 (LEFT | RIGHT | THRUST | SHIP_AT_MAX_SPEED | SHIP_BEYOND_MAX_SPEED) as u16;
-            ship.element_mut().state_flags &= !(CHANGING as u16);
+            ship.element_mut().state.flags &= !(CHANGING as u16);
             ship.preprocess();
 
-            let frames = ship.element_mut().next.image.frames.clone();
+            let frames = ship.element_mut().state.next.image.frames.clone();
             assert_eq!(frames, ship.ship_frames());
-            assert_ne!(ship.element_mut().state_flags & CHANGING as u16, 0);
-            assert_eq!(velocity_fields(&ship.element_mut().velocity), [0; 9]);
-            assert_eq!(ship.ship_mut().cur_status_flags, 0);
+            assert_ne!(ship.element_mut().state.flags & CHANGING as u16, 0);
+            assert_eq!(velocity_fields(&ship.element_mut().state.velocity), [0; 9]);
+            assert_eq!(ship.ship_mut().state.status, 0);
             assert_eq!(ship.descriptor_mut().characteristics.turn_wait, 4);
             assert_eq!(ship.descriptor_mut().characteristics.energy_regeneration, 1);
-            assert_eq!(ship.element_mut().mass, 6);
-            assert_ne!(address(ship.element_mut().collision_func), blazer_handler);
+            assert_eq!(ship.element_mut().state.mass, 6);
+            assert_ne!(address(ship.element_mut().state.collide), blazer_handler);
             assert_eq!(
-                address(ship.element_mut().collision_func),
+                address(ship.element_mut().state.collide),
                 address(Some(uqm_engine::battle::CollisionHook::Native(
                     original_collision
                 )))
@@ -508,7 +508,7 @@ fn transforming_again_replaces_the_saved_block_instead_of_leaking_it() {
         let _battle = Battle::new(32);
         {
             let mut ship = Ship::bare(&_battle, SPECIES_ID_ANDROSYNTH_ID, 0).guardian_form();
-            ship.element_mut().collision_func = Some(uqm_engine::battle::CollisionHook::Native(
+            ship.element_mut().state.collide = Some(uqm_engine::battle::CollisionHook::Native(
                 original_collision,
             ));
             enter_blazer(&mut ship);
@@ -520,11 +520,11 @@ fn transforming_again_replaces_the_saved_block_instead_of_leaking_it() {
 
             // Revert, restore the original handler, then transform a second time.
             ship.descriptor_mut().ship_info.energy_level = 0;
-            ship.ship_mut().cur_status_flags = 0;
+            ship.ship_mut().state.status = 0;
             ship.preprocess();
             ship.descriptor_mut().ship_info.energy_level = 24;
             assert_eq!(
-                address(ship.element_mut().collision_func),
+                address(ship.element_mut().state.collide),
                 address(Some(uqm_engine::battle::CollisionHook::Native(
                     original_collision
                 )))
@@ -571,7 +571,7 @@ fn blazer_ai_ignores_crew_and_avoids_only_finite_life_weapons() {
                 (0, false),
             ] {
                 let mut weapon = Object::new(&_battle);
-                weapon.element_mut().state_flags = flags;
+                weapon.element_mut().state.flags = flags;
                 let mut concerns: [Concern; 4] = [Concern::default(); 4];
                 concerns[concern_slot(CREW_OBJECT_INDEX)].object = Some(other.id);
                 concerns[weapon_slot].object = Some(weapon.id);
@@ -588,7 +588,7 @@ fn blazer_ai_ignores_crew_and_avoids_only_finite_life_weapons() {
 
             // Weapons that are not luring keep their state.
             let mut weapon = Object::new(&_battle);
-            weapon.element_mut().state_flags = 0;
+            weapon.element_mut().state.flags = 0;
             let mut concerns: [Concern; 4] = [Concern::default(); 4];
             concerns[weapon_slot].object = Some(weapon.id);
             concerns[weapon_slot].movement = MOVEMENT_STATE_PURSUE;
@@ -608,7 +608,7 @@ impl<'a> Opponent<'a> {
         let mut ship = Ship::bare(_battle, SPECIES_ID_ANDROSYNTH_ID, 1);
         ship.descriptor_mut().cyborg_control.weapon_range = weapon_range;
         ship.descriptor_mut().cyborg_control.maneuverability_index = maneuverability;
-        ship.element_mut().hits = crew;
+        ship.element_mut().state.hits = crew;
         Self { ship }
     }
 }
@@ -648,7 +648,7 @@ impl<'a> Duel<'a> {
     }
 
     fn input(&mut self) -> u8 {
-        self.ship.ship_mut().ship_input_state
+        self.ship.ship_mut().state.input
     }
 }
 
@@ -680,7 +680,7 @@ fn guardian_ai_entices_only_under_the_c_conditions() {
                 Opponent::new(&_battle, range, crew, maneuver),
                 turn,
             );
-            duel.ship.ship_mut().special_counter = counter;
+            duel.ship.ship_mut().state.special_counter = counter;
             duel.ship.descriptor_mut().ship_info.energy_level = energy;
             duel.run();
             let expected = if enticing {
@@ -712,7 +712,7 @@ fn guardian_ai_morphs_when_threatened_or_when_outranging_is_possible() {
                 );
                 duel.ship.descriptor_mut().ship_info.energy_level = energy;
                 if preset {
-                    duel.ship.ship_mut().ship_input_state = SPECIAL as u8;
+                    duel.ship.ship_mut().state.input = SPECIAL as u8;
                 }
                 if let Some(threat_turn) = threat {
                     duel = duel.weapon_threat(missile.id, threat_turn);
@@ -741,8 +741,8 @@ fn guardian_ai_morphs_when_threatened_or_when_outranging_is_possible() {
             assert!(!run(1000, 5, 0, 17, 24, None, true));
             // And is kept while the special is cooling down.
             let mut duel = Duel::new(&_battle, Opponent::new(&_battle, 1000, 5, 0), 17);
-            duel.ship.ship_mut().special_counter = 3;
-            duel.ship.ship_mut().ship_input_state = SPECIAL as u8;
+            duel.ship.ship_mut().state.special_counter = 3;
+            duel.ship.ship_mut().state.input = SPECIAL as u8;
             duel.run();
             assert_ne!(duel.input() & SPECIAL as u8, 0);
         }
@@ -758,16 +758,16 @@ fn guardian_ai_fires_when_close_or_when_the_target_is_ahead_of_the_drift() {
             // let the enemy hold any state other than pursuit.
             let fire = |turn: u16, enemy_north: bool, weapon_counter: u8| {
                 let mut duel = Duel::new(&_battle, Opponent::new(&_battle, 1000, 5, 0), turn);
-                duel.ship.ship_mut().special_counter = 1;
-                duel.ship.ship_mut().weapon_counter = weapon_counter;
-                duel.ship.element_mut().next.location = Point { x: 5000, y: 5000 };
+                duel.ship.ship_mut().state.special_counter = 1;
+                duel.ship.ship_mut().state.weapon_counter = weapon_counter;
+                duel.ship.element_mut().state.next.location = Point { x: 5000, y: 5000 };
                 let dy = if enemy_north { -400 } else { 400 };
-                duel.enemy.ship.element_mut().next.location = Point {
+                duel.enemy.ship.element_mut().state.next.location = Point {
                     x: 5000,
                     y: 5000 + dy,
                 };
                 uqm_modes::battle::velocity::set_velocity_vector(
-                    &mut duel.ship.element_mut().velocity,
+                    &mut duel.ship.element_mut().state.velocity,
                     20,
                     0,
                 );
@@ -803,10 +803,10 @@ fn guardian_preprocess_keeps_an_absent_optional_image_set() {
         let pool = Battle::new(8);
         let mut ship = Ship::bare(&pool, SPECIES_ID_ANDROSYNTH_ID, 0);
         {
-            assert!(ship.element_mut().current.image.frames.is_absent());
+            assert!(ship.element_mut().state.current.image.frames.is_absent());
             ship.preprocess();
-            assert!(ship.element_mut().current.image.frames.is_absent());
-            assert!(ship.element_mut().next.image.frames.is_absent());
+            assert!(ship.element_mut().state.current.image.frames.is_absent());
+            assert!(ship.element_mut().state.next.image.frames.is_absent());
             assert_eq!(ship.descriptor_mut().ship_info.energy_level, 24);
         }
     });

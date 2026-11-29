@@ -101,6 +101,16 @@ pub fn kernel() -> RefMut<'static, Kernel> {
     RefMut::map(lend(), |(game, _)| &mut game.kernel)
 }
 
+/// Record the fixture game's events from here on and return its sink.
+pub fn observe() -> uqm_engine::collections::observation::Sink {
+    kernel().ensure_trace().clone()
+}
+
+/// Take the events the fixture game recorded.
+pub fn events() -> Vec<uqm_engine::collections::observation::Event> {
+    kernel().trace().drain()
+}
+
 pub fn dispose(id: uqm_engine::battle::ElementId) {
     with(|cx| cx.dispose(id));
 }

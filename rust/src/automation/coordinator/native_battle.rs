@@ -24,7 +24,7 @@ impl AutomationObserver {
             self.inner
                 .lock()
                 .pkunk_rebirth
-                .observe(uqm_engine::collections::observation::current_frame(), tick);
+                .observe(self.battle.frames.current(), tick);
         }
         self.trace_native_battle(Some(*tick), None);
     }
@@ -70,7 +70,7 @@ impl AutomationObserver {
             checkpoint: None,
             failure: None,
             native_battle: Some(NativeBattleEvidence {
-                frame: uqm_engine::collections::observation::current_frame(),
+                frame: self.battle.frames.current(),
                 tick,
                 gate,
                 picker_active: active,
@@ -99,7 +99,7 @@ impl AutomationObserver {
             Action::WaitForBattleShipLoss(wait) => {
                 match inner.battle_loss.observe(
                     mode::require_live(world, &self.ui, self.scene.lock().active_scene()),
-                    crate::automation::battle_observer::current_frame(),
+                    self.battle.frames.current(),
                     battle_outcome::live_fleets(world),
                     wait.minimum_ships,
                 ) {
@@ -132,7 +132,7 @@ impl AutomationObserver {
         wait: &crate::automation::script::WaitForBattleFramesStep,
         mut scheduler_event: SchedulerEvent,
     ) -> Option<SchedulerEvent> {
-        let actual = crate::automation::battle_observer::current_frame();
+        let actual = self.battle.frames.current();
         if battle_frame_floor_reached(actual, wait.minimum) {
             inner.verified_battle_frames = inner.verified_battle_frames.max(actual);
             scheduler_event = SchedulerEvent::ConditionReached;

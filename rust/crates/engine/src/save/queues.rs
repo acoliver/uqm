@@ -38,7 +38,7 @@
 //! templates. The "IGpQ" and "Enct" queues are in `groups`, which uses the same
 //! typed traversal order.
 
-use super::super::battle::link_queue::{LinkQueue, QueueRecord};
+use super::super::battle::link_queue::{LinkQueue, LinkView, QueueRecord};
 use super::super::clock::NUM_EVENTS;
 use super::super::world::fleet::captain_name;
 use super::super::world::queues::{FleetInfo, Fragment, ShipFragment};
@@ -247,7 +247,7 @@ fn validate_ships(
 }
 
 pub fn entries<T: QueueRecord, const N: usize, R>(
-    view: LinkQueue<'_, T, N>,
+    view: LinkView<'_, T, N>,
     mut map: impl FnMut(usize, &T::Record) -> R,
 ) -> Vec<R> {
     let mut values = Vec::with_capacity(view.count());
@@ -260,7 +260,7 @@ pub fn entries<T: QueueRecord, const N: usize, R>(
 }
 
 fn capture_ships<const N: usize>(
-    queue: LinkQueue<'_, Fragment, N>,
+    queue: LinkView<'_, Fragment, N>,
     kind: QueueKind,
     race_count: usize,
 ) -> Result<Vec<ShipFragmentEntry>, QueueError> {

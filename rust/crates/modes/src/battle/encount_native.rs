@@ -236,7 +236,7 @@ pub(crate) mod engine {
     }
 
     fn copy_fragments<const N: usize>(
-        queue: link_queue::LinkQueue<'_, uqm_engine::world::queues::Fragment, N>,
+        queue: link_queue::LinkView<'_, uqm_engine::world::queues::Fragment, N>,
     ) -> Vec<(FragmentId, ShipFragment)> {
         let mut records = Vec::new();
         let mut next = queue.head();

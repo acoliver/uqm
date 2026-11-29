@@ -167,14 +167,14 @@ impl<'a> Ship<'a> {
         {
             let mut ship = ship_record(ship_id);
             ship.descriptor = Some(descriptor);
-            ship.player_nr = player;
+            ship.state.player = player;
             ship.species_id = species;
         }
         let id = alloc_element();
         {
             let mut element = get_mut(id);
-            element.player_nr = player;
-            element.state_flags = PLAYER_SHIP as u16;
+            element.state.player = player;
+            element.state.flags = PLAYER_SHIP as u16;
             element.parent = uqm_engine::battle::Parent::Ship(ship_id);
         }
         ship_record(ship_id).ship_element = Some(id);
@@ -222,16 +222,16 @@ impl<'a> Ship<'a> {
         let ship_frames = ship.ship_frames();
         {
             let mut element = ship.element_mut();
-            element.collision_func = Some(uqm_engine::battle::CollisionHook::Native(
+            element.state.collide = Some(uqm_engine::battle::CollisionHook::Native(
                 uqm_engine::battle::motion::collision,
             ));
-            element.set_life_span(NORMAL_LIFE as u16);
-            element.set_hit_points(crew);
-            element.set_mass_points(mass);
-            element.current.location = Point { x: 4000, y: 4000 };
-            element.current.image.frames = ship_frames;
-            element.current.image.frame = frames[0].selection(0);
-            element.next = element.current.clone();
+            element.state.set_life_span(NORMAL_LIFE as u16);
+            element.state.set_hit_points(crew);
+            element.state.set_mass_points(mass);
+            element.state.current.location = Point { x: 4000, y: 4000 };
+            element.state.current.image.frames = ship_frames;
+            element.state.current.image.frame = frames[0].selection(0);
+            element.state.next = element.state.current.clone();
             element.intersect_control.intersect_stamp.frame = frames[0].frame(0);
         }
         prim_mut(ship.id).kind = STAMP_PRIMITIVE;
@@ -337,12 +337,12 @@ impl<'a> Ship<'a> {
     }
     pub fn guardian_form(mut self) -> Self {
         let frames = self.ship_frames();
-        self.element_mut().next.image.frames = frames;
+        self.element_mut().state.next.image.frames = frames;
         self
     }
     pub fn blazer_form(mut self) -> Self {
         let frames = self.special_frames();
-        self.element_mut().next.image.frames = frames;
+        self.element_mut().state.next.image.frames = frames;
         self
     }
     pub fn preprocess(&mut self) {
@@ -438,7 +438,7 @@ pub fn call_element(name: &str, id: ElementId) {
         .unwrap_or_else(|| panic!("{}", "registered element hook"));
     crate::battle_context::with(|cx| {
         let e = &cx.elements()[id];
-        let callback = [e.preprocess_func, e.postprocess_func, e.death_func]
+        let callback = [e.state.pre, e.state.post, e.state.death]
             .into_iter()
             .flatten()
             .find(|h| h.address() == address)

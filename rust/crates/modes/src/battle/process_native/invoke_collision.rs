@@ -11,10 +11,12 @@ pub fn invoke_collision(
     b: ElementId,
     pb: &mut Point,
 ) {
-    let parent = cx.element_parent_address(a) as usize;
+    let parent = cx.element_parent_key(a);
     match hook {
         CollisionHook::Native(callback) => {
-            super::dispatch::invoke(callback as usize, parent, || callback(cx, a, pa, b, pb))
+            super::dispatch::invoke(cx, callback as usize, parent, |cx| {
+                callback(cx, a, pa, b, pb);
+            });
         }
     }
 }
@@ -30,7 +32,8 @@ pub fn invoke_pair(
     for index in super::dispatch::collision_order(test_is_player) {
         let (first, second) = if index == 0 { (a, b) } else { (b, a) };
         let hook = cx.elements()[first]
-            .collision_func
+            .state
+            .collide
             .unwrap_or_else(|| panic!("{}", "solid element has no collision hook"));
         if index == 0 {
             invoke_collision(cx, hook, first, pa, second, pb);

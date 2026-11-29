@@ -232,16 +232,16 @@ pub mod engine {
     }
 
     fn preprocess(cx: &mut Cx<'_>, e: ElementId) {
-        if cx.elements()[e].life == 0 {
+        if cx.elements()[e].state.life == 0 {
             if cx.elements()[e].parent != uqm_engine::battle::Parent::None {
                 cx.untarget(e);
             }
             cx.element_mut(e).flags |= DISAPPEARING as u16;
-            if let Some(death) = cx.elements()[e].death_func {
+            if let Some(death) = cx.elements()[e].state.death {
                 invoke_element(cx, death, e);
             }
         }
-        let mut flags = cx.elements()[e].state_flags;
+        let mut flags = cx.elements()[e].state.flags;
         if flags & DISAPPEARING as u16 == 0 {
             if flags & APPEARING as u16 != 0 {
                 cx.copy_current_to_next(e);
@@ -254,10 +254,10 @@ pub mod engine {
                     flags &= !(APPEARING as u16);
                 }
             }
-            if let Some(pre) = cx.elements()[e].preprocess_func {
+            if let Some(pre) = cx.elements()[e].state.pre {
                 if flags & APPEARING as u16 == 0 {
                     invoke_element(cx, pre, e);
-                    flags = cx.elements()[e].state_flags;
+                    flags = cx.elements()[e].state.flags;
                     if flags & CHANGING as u16 != 0 && colliding(cx.element(e).flags) {
                         cx.refresh_intersect_frame(e);
                     }
@@ -269,16 +269,16 @@ pub mod engine {
                 if dx != 0 || dy != 0 {
                     flags |= CHANGING as u16;
                     cx.element_mut(e).next.location.x =
-                        cx.elements()[e].next.location.x.wrapping_add(dx);
+                        cx.elements()[e].state.next.location.x.wrapping_add(dx);
                     cx.element_mut(e).next.location.y =
-                        cx.elements()[e].next.location.y.wrapping_add(dy);
+                        cx.elements()[e].state.next.location.y.wrapping_add(dy);
                 }
             }
             if colliding(cx.element(e).flags) {
                 cx.init_intersect_end(e);
             }
             if flags & FINITE_LIFE as u16 != 0 {
-                cx.element_mut(e).life = cx.elements()[e].life.wrapping_sub(1);
+                cx.element_mut(e).life = cx.elements()[e].state.life.wrapping_sub(1);
             }
         }
         cx.element_mut(e).flags =
@@ -365,7 +365,7 @@ pub mod engine {
         process_flags: u16,
     ) -> u16 {
         while let Some(test) = next_test {
-            if cx.elements()[test].state_flags & process_flags == 0 {
+            if cx.elements()[test].state.flags & process_flags == 0 {
                 preprocess(cx, test);
             }
             // A death callback can retire every element owned by its ship,
@@ -379,20 +379,20 @@ pub mod engine {
                 continue;
             }
             if collision_eligible(
-                cx.elements()[test].state_flags,
-                cx.elements()[el].state_flags,
+                cx.elements()[test].state.flags,
+                cx.elements()[el].state.flags,
                 cx.elements()[test].parent == cx.elements()[el].parent,
-                cx.elements()[test].mass,
-                cx.elements()[el].mass,
+                cx.elements()[test].state.mass,
+                cx.elements()[el].state.mass,
             ) {
-                let mut state_flags = cx.elements()[el].state_flags;
-                let mut test_state_flags = cx.elements()[test].state_flags;
+                let mut state_flags = cx.elements()[el].state.flags;
+                let mut test_state_flags = cx.elements()[test].state.flags;
                 let finite_life = FINITE_LIFE as u16;
                 let mut time_value;
                 if (state_flags | test_state_flags) & finite_life != 0
-                    && (((state_flags & APPEARING as u16 != 0) && cx.elements()[el].life > 1)
+                    && (((state_flags & APPEARING as u16 != 0) && cx.elements()[el].state.life > 1)
                         || ((test_state_flags & APPEARING as u16 != 0)
-                            && cx.elements()[test].life > 1))
+                            && cx.elements()[test].state.life > 1))
                 {
                     time_value = 0;
                 } else {
@@ -411,10 +411,10 @@ pub mod engine {
                             cx.init_intersect_start(test);
                         }
                         if time_value == 1 {
-                            let cur = cx.elements()[el].current.image.frame.clone();
-                            let next = cx.elements()[el].next.image.frame.clone();
-                            let tcur = cx.elements()[test].current.image.frame.clone();
-                            let tnext = cx.elements()[test].next.image.frame.clone();
+                            let cur = cx.elements()[el].state.current.image.frame.clone();
+                            let next = cx.elements()[el].state.next.image.frame.clone();
+                            let tcur = cx.elements()[test].state.current.image.frame.clone();
+                            let tnext = cx.elements()[test].state.next.image.frame.clone();
                             if next == cur && tnext == tcur {
                                 if test_state_flags & APPEARING as u16 != 0 {
                                     damage(cx, test);
@@ -424,7 +424,7 @@ pub mod engine {
                                         cx.untarget(test);
                                     }
                                     cx.element_mut(test).flags |= (COLLISION | DISAPPEARING) as u16;
-                                    if let Some(death) = cx.elements()[test].death_func {
+                                    if let Some(death) = cx.elements()[test].state.death {
                                         invoke_element(cx, death, test);
                                     }
                                 }
@@ -435,7 +435,7 @@ pub mod engine {
                                         cx.untarget(el);
                                     }
                                     cx.element_mut(el).flags |= (COLLISION | DISAPPEARING) as u16;
-                                    if let Some(death) = cx.elements()[el].death_func {
+                                    if let Some(death) = cx.elements()[el].state.death {
                                         invoke_element(cx, death, el);
                                     }
                                     return COLLISION_BIT;
@@ -449,16 +449,16 @@ pub mod engine {
                                 cx.refresh_intersect_frame(el);
                                 if state_flags & PLAYER_SHIP as u16 != 0 {
                                     let owner = cx.owner(el);
-                                    cx.ship_state_mut(owner).facing =
-                                        cx.frame_number(cx.elements()[el].next.image.frame.view());
+                                    let frame = &cx.elements()[el].state.next.image.frame;
+                                    cx.ship_state_mut(owner).facing = cx.frame_number(frame.view());
                                 }
                                 cx.init_intersect_start(test);
                                 cx.init_intersect_end(test);
                                 cx.refresh_intersect_frame(test);
                                 if test_state_flags & PLAYER_SHIP as u16 != 0 {
                                     let owner = cx.owner(test);
-                                    cx.ship_state_mut(owner).facing = cx
-                                        .frame_number(cx.elements()[test].next.image.frame.view());
+                                    let frame = &cx.elements()[test].state.next.image.frame;
+                                    cx.ship_state_mut(owner).facing = cx.frame_number(frame.view());
                                 }
                             }
                         }
@@ -486,7 +486,7 @@ pub mod engine {
                             && (test_state_flags & COLLISION_BIT != 0
                                 || process_collisions(
                                     cx,
-                                    if cx.elements()[test].state_flags & APPEARING as u16 == 0 {
+                                    if cx.elements()[test].state.flags & APPEARING as u16 == 0 {
                                         cx.elements().succ(el)
                                     } else {
                                         cx.elements().head()
@@ -496,8 +496,8 @@ pub mod engine {
                                     process_flags,
                                 ) == 0));
                     if collided {
-                        state_flags = cx.elements()[el].state_flags;
-                        test_state_flags = cx.elements()[test].state_flags;
+                        state_flags = cx.elements()[el].state.flags;
+                        test_state_flags = cx.elements()[test].state.flags;
                         super::invoke_collision::invoke_pair(
                             cx,
                             el,
@@ -506,7 +506,7 @@ pub mod engine {
                             &mut test_save,
                             test_state_flags & PLAYER_SHIP as u16 != 0,
                         );
-                        if cx.elements()[test].state_flags & COLLISION_BIT != 0
+                        if cx.elements()[test].state.flags & COLLISION_BIT != 0
                             && test_state_flags & COLLISION_BIT == 0
                         {
                             cx.set_intersect_origin(test, test_save);
@@ -514,7 +514,7 @@ pub mod engine {
                             cx.element_mut(test).next.location.y = test_save.y << ONE_SHIFT;
                             cx.init_intersect_end(test);
                         }
-                        if cx.elements()[el].state_flags & COLLISION_BIT != 0 {
+                        if cx.elements()[el].state.flags & COLLISION_BIT != 0 {
                             if state_flags & COLLISION_BIT == 0 {
                                 cx.set_intersect_origin(el, save);
                                 cx.element_mut(el).next.location.x = save.x << ONE_SHIFT;
@@ -550,7 +550,7 @@ pub mod engine {
                 }
             }
         }
-        cx.elements()[el].state_flags & COLLISION_BIT
+        cx.elements()[el].state.flags & COLLISION_BIT
     }
 
     fn view_dimensions(cx: &Cx<'_>) -> (i32, i32) {
@@ -563,17 +563,17 @@ pub mod engine {
         let mut bounds = queue_view::CameraBounds::new(scale == SCALE_STEP, view_dimensions(cx));
         let mut handle = cx.elements().head();
         while let Some(e) = handle {
-            if cx.elements()[e].state_flags & PRE_PROCESS_BIT == 0 {
+            if cx.elements()[e].state.flags & PRE_PROCESS_BIT == 0 {
                 preprocess(cx, e);
             }
             let next = cx.elements().succ(e);
-            if colliding(cx.element(e).flags) && cx.elements()[e].state_flags & COLLISION_BIT == 0 {
+            if colliding(cx.element(e).flags) && cx.elements()[e].state.flags & COLLISION_BIT == 0 {
                 process_collisions(cx, next, e, MAX_TIME_VALUE as u16, PRE_PROCESS_BIT);
             }
-            if cx.elements()[e].state_flags & PLAYER_SHIP as u16 != 0 {
+            if cx.elements()[e].state.flags & PLAYER_SHIP as u16 != 0 {
                 bounds.include(
-                    cx.elements()[e].next.location,
-                    cx.elements()[e].player_nr,
+                    cx.elements()[e].state.next.location,
+                    cx.elements()[e].state.player,
                     active_sides,
                     &queue_view::ViewConfig {
                         limit: cx.b.max_zoom_out,
@@ -591,7 +591,7 @@ pub mod engine {
     }
 
     fn postprocess(cx: &mut Cx<'_>, e: ElementId) {
-        if let Some(post) = cx.elements()[e].postprocess_func {
+        if let Some(post) = cx.elements()[e].state.post {
             invoke_element(cx, post, e);
         }
         cx.copy_next_to_current(e);
@@ -599,7 +599,7 @@ pub mod engine {
             cx.init_intersect_start(e);
             cx.init_intersect_end(e);
         }
-        cx.element_mut(e).flags = (cx.elements()[e].state_flags
+        cx.element_mut(e).flags = (cx.elements()[e].state.flags
             & !((PRE_PROCESS | CHANGING | APPEARING) as u16))
             | POST_PROCESS_BIT;
     }
@@ -669,7 +669,7 @@ pub mod engine {
         };
         let mut handle = cx.elements().head();
         while let Some(e) = handle {
-            let mut flags = cx.elements()[e].state_flags;
+            let mut flags = cx.elements()[e].state.flags;
             let (delta_x, delta_y, next_handle);
             if flags & PRE_PROCESS_BIT != 0 {
                 if flags & COLLISION_BIT == 0 {
@@ -685,12 +685,12 @@ pub mod engine {
             } else {
                 let mut pending = handle;
                 while let Some(post) = pending {
-                    if cx.elements()[post].state_flags & PRE_PROCESS_BIT == 0 {
+                    if cx.elements()[post].state.flags & PRE_PROCESS_BIT == 0 {
                         preprocess(cx, post);
                     }
                     let next = cx.elements().succ(post);
                     if colliding(cx.element(post).flags)
-                        && cx.elements()[post].state_flags & COLLISION_BIT == 0
+                        && cx.elements()[post].state.flags & COLLISION_BIT == 0
                     {
                         process_collisions(
                             cx,
@@ -706,7 +706,7 @@ pub mod engine {
                 scroll_y = 0;
                 delta_x = 0;
                 delta_y = 0;
-                flags = cx.elements()[e].state_flags;
+                flags = cx.elements()[e].state.flags;
             }
             if flags & DISAPPEARING as u16 != 0 {
                 next_handle = cx.elements().succ(e);
@@ -727,16 +727,16 @@ pub mod engine {
                     let next;
                     if kind == LINE_PRIMITIVE {
                         let (location, first, second) = projection.line(
-                            cx.elements()[e].current.location,
-                            cx.elements()[e].next.location,
+                            cx.elements()[e].state.current.location,
+                            cx.elements()[e].state.next.location,
                             (delta_x, delta_y),
                         );
                         next = location;
                         let line = Line { first, second };
                         cx.display_primitive(index).set_line(line);
                     } else {
-                        next =
-                            projection.scroll(cx.elements()[e].next.location, (delta_x, delta_y));
+                        next = projection
+                            .scroll(cx.elements()[e].state.next.location, (delta_x, delta_y));
                         cx.display_primitive(index)
                             .set_point(projection.display(next));
                         if kind == STAMP_PRIMITIVE || kind == STAMPFILL_PRIMITIVE {
@@ -746,22 +746,20 @@ pub mod engine {
                                 } else {
                                     calc_zoom_stuff(cx.b.zoom_out)
                                 };
+                                let image = &cx.elements()[e].state.next.image;
                                 let frame = cx.equivalent_frame(
-                                    cx.elements()[e].next.image.frames.view(usize::from(index)),
-                                    cx.elements()[e].next.image.frame.view(),
+                                    image.frames.view(usize::from(index)),
+                                    image.frame.view(),
                                 );
                                 cx.set_frame(e, true, frame);
                                 if scale_mode == SCALE_TRILINEAR
                                     && index < 2
                                     && scale != GSCALE_IDENTITY as u16
                                 {
-                                    let frame = cx.elements()[e].next.image.frame.clone();
+                                    let image = &cx.elements()[e].state.next.image;
+                                    let frame = image.frame.clone();
                                     let mmframe = cx.equivalent_frame(
-                                        cx.elements()[e]
-                                            .next
-                                            .image
-                                            .frames
-                                            .view(usize::from(index) + 1),
+                                        image.frames.view(usize::from(index) + 1),
                                         frame.view(),
                                     );
                                     if !frame.is_absent() && !mmframe.is_absent() {

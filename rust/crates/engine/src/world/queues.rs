@@ -5,7 +5,7 @@ pub const STATION_RADIUS: u32 = 1600;
 pub const ORBIT_RADIUS: u32 = 2400;
 
 use super::super::battle::link_queue::{
-    queue_record, LinkId, LinkQueue, MutableQueueRecord, QueueRecord,
+    queue_record, LinkId, LinkQueue, MutableQueueRecord, PoolBorrow, QueueRecord,
 };
 use crate::collections::pool::OrderedPool;
 use crate::graphics::{drawable::FrameId, geometry::Point};
@@ -60,7 +60,7 @@ pub struct BriefShipInfo {
 
 #[derive(Debug, Copy, Clone, Default)]
 pub struct EncounterRecord {
-    pub h_element: *mut std::ffi::c_void,
+    pub h_element: Option<crate::battle::ElementId>,
     pub transition_state: i16,
     pub origin: Point,
     pub radius: u16,
@@ -103,7 +103,7 @@ impl MutableQueueRecord for Fleet {}
 impl QueueRecord for Fleet {
     type Record = FleetInfo;
 }
-impl<const N: usize> LinkQueue<'_, Fleet, N> {
+impl<const N: usize, P: PoolBorrow<FleetInfo, N>> LinkQueue<'_, Fleet, N, P> {
     pub fn get(&self, id: LinkId<Fleet>) -> &FleetInfo {
         self.record(id)
     }
@@ -116,7 +116,7 @@ impl MutableQueueRecord for Fragment {}
 impl QueueRecord for Fragment {
     type Record = ShipFragment;
 }
-impl<const N: usize> LinkQueue<'_, Fragment, N> {
+impl<const N: usize, P: PoolBorrow<ShipFragment, N>> LinkQueue<'_, Fragment, N, P> {
     pub fn get(&self, id: LinkId<Fragment>) -> &ShipFragment {
         self.record(id)
     }
@@ -129,7 +129,7 @@ impl MutableQueueRecord for Group {}
 impl QueueRecord for Group {
     type Record = IpGroup;
 }
-impl<const N: usize> LinkQueue<'_, Group, N> {
+impl<const N: usize, P: PoolBorrow<IpGroup, N>> LinkQueue<'_, Group, N, P> {
     pub fn get(&self, id: LinkId<Group>) -> &IpGroup {
         self.record(id)
     }
@@ -142,7 +142,7 @@ impl MutableQueueRecord for Encounter {}
 impl QueueRecord for Encounter {
     type Record = EncounterRecord;
 }
-impl<const N: usize> LinkQueue<'_, Encounter, N> {
+impl<const N: usize, P: PoolBorrow<EncounterRecord, N>> LinkQueue<'_, Encounter, N, P> {
     pub fn get(&self, id: LinkId<Encounter>) -> &EncounterRecord {
         self.record(id)
     }

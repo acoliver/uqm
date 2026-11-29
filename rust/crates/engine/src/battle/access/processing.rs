@@ -14,12 +14,20 @@ impl Cx<'_> {
     }
 
     pub fn copy_current_image_to_next(&mut self, id: ElementId) {
+        super::observe_copy(
+            &self.kernel.trace,
+            id,
+            id,
+            crate::collections::observation::ImageCopy::CurrentToNext,
+        );
         let record = self.kernel.elements.record_mut(id);
-        crate::collections::observation::image!(copy; record.next.image, record.current.image);
+        record.state.next.image = record.state.current.image.clone();
     }
 
     pub fn reset_elements(&mut self) {
-        crate::collections::observation::record(crate::collections::observation::Event::ResetPool);
-        self.kernel.elements.records_mut().reinit();
+        self.kernel
+            .trace
+            .record(|| crate::collections::observation::Event::ResetPool);
+        self.kernel.elements.reinit();
     }
 }

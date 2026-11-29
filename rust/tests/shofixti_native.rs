@@ -105,9 +105,9 @@ impl<'a> Ship<'a> {
         drop(desc);
         let frames = inner.frame_set(0);
         let mut el = inner.element_mut();
-        el.current.image.frames = frames;
-        el.current.image.frame = ship_frames.selection(0);
-        el.next = el.current.clone();
+        el.state.current.image.frames = frames;
+        el.state.current.image.frame = ship_frames.selection(0);
+        el.state.next = el.state.current.clone();
         el.intersect_control.intersect_stamp.frame = ship_frames.frame(0);
         el.intersect_control.end_point = Point { x: 1000, y: 1000 };
         el.intersect_control.intersect_stamp.origin = Point { x: 1000, y: 1000 };
@@ -142,14 +142,16 @@ impl<'a> Ship<'a> {
             .ship_data
             .captain_control
             .special = self.captain.selection(16);
-        self.inner.ship_mut().old_status_flags = 0;
-        self.inner.ship_mut().cur_status_flags = SPECIAL as u16;
+        self.inner.ship_mut().state.old_status = 0;
+        self.inner.ship_mut().state.status = SPECIAL as u16;
         let old = battle::tail();
         self.inner.postprocess();
         if old == battle::tail() {
             None
         } else {
-            battle::get(battle::tail().unwrap_or_else(|| panic!("queued element"))).death_func
+            battle::get(battle::tail().unwrap_or_else(|| panic!("queued element")))
+                .state
+                .death
         }
     }
 }
@@ -182,12 +184,12 @@ fn object<'a>(
 ) -> battle::Object<'a> {
     let object = battle::Object::new(&battle.inner);
     let e = object.id;
-    battle::get_mut(e).state_flags = flags;
-    battle::get_mut(e).player_nr = -1;
-    battle::get_mut(e).life = 50;
-    battle::get_mut(e).hits = hp;
-    battle::get_mut(e).mass = mass;
-    battle::get_mut(e).next.location = Point {
+    battle::get_mut(e).state.flags = flags;
+    battle::get_mut(e).state.player = -1;
+    battle::get_mut(e).state.life = 50;
+    battle::get_mut(e).state.hits = hp;
+    battle::get_mut(e).state.mass = mass;
+    battle::get_mut(e).state.next.location = Point {
         x: (4000 + dx) as i16,
         y: (4000 + dy) as i16,
     };
@@ -336,8 +338,8 @@ fn darts_use_next_location_exact_facing_offset_speed_and_failure_count() {
         let _battle = Battle::new(2);
         let mut ship = Ship::new(&_battle, 1);
         for facing in [0, 4, 7, 15, u16::MAX] {
-            ship.inner.ship_mut().ship_facing = facing;
-            battle::get_mut(ship.id).next.location = Point {
+            ship.inner.ship_mut().state.facing = facing;
+            battle::get_mut(ship.id).state.next.location = Point {
                 x: i16::MAX - 5,
                 y: i16::MIN + 5,
             };
@@ -348,52 +350,53 @@ fn darts_use_next_location_exact_facing_offset_speed_and_failure_count() {
             assert!(out.is_some());
             let dart = out.unwrap();
             assert_eq!(
-                battle::get(dart).state_flags,
+                battle::get(dart).state.flags,
                 (APPEARING | FINITE_LIFE | IGNORE_SIMILAR) as u16
             );
             assert_eq!(
                 (
-                    battle::get(dart).life,
-                    battle::get(dart).hits,
-                    battle::get(dart).mass,
-                    battle::get(dart).thrust
+                    battle::get(dart).state.life,
+                    battle::get(dart).state.hits,
+                    battle::get(dart).state.mass,
+                    battle::get(dart).state.thrust
                 ),
                 (10, 1, 1, 1)
             );
-            assert_eq!(battle::get(dart).player_nr, 1);
+            assert_eq!(battle::get(dart).state.player, 1);
             assert_eq!(
-                (battle::get(dart).current.image.frame.raw()).index(),
+                (battle::get(dart).state.current.image.frame.raw()).index(),
                 facing % 16
             );
             assert_eq!(
-                battle::get(dart).current.image.frame.raw(),
+                battle::get(dart).state.current.image.frame.raw(),
                 ship.weapon_frames.frame((facing % 16) as usize)
             );
             assert_eq!(
-                battle::get(dart).current.image.frames,
+                battle::get(dart).state.current.image.frames,
                 ship.inner.frame_set(1)
             );
             assert!(
-                battle::get(dart).preprocess_func.is_none()
-                    && battle::get(dart).postprocess_func.is_none()
-                    && battle::get(dart).death_func.is_none()
-                    && battle::get(dart).collision_func.is_some()
+                battle::get(dart).state.pre.is_none()
+                    && battle::get(dart).state.post.is_none()
+                    && battle::get(dart).state.death.is_none()
+                    && battle::get(dart).state.collide.is_some()
             );
             assert!(battle::get(dart).parent == uqm_engine::battle::Parent::None);
             let angle = facing_to_angle(facing as i32) as u16;
             let vx = cosine(angle as i32, 96 << VELOCITY_SHIFT);
             let vy = sine(angle as i32, 96 << VELOCITY_SHIFT);
-            let (velocity_x, velocity_y) = (battle::get(dart).velocity).get_current_components();
+            let (velocity_x, velocity_y) =
+                (battle::get(dart).state.velocity).get_current_components();
             let (x, y) = (velocity_x as i16, velocity_y as i16);
             assert_eq!((x, y), (vx, vy));
             let origin_x = ((i32::from(i16::MAX) - 5) + i32::from(cosine(angle as i32, 60))) as i16;
             let origin_y = ((i32::from(i16::MIN) + 5) + i32::from(sine(angle as i32, 60))) as i16;
             assert_eq!(
-                battle::get(dart).current.location.x,
+                battle::get(dart).state.current.location.x,
                 origin_x.wrapping_sub(vx >> VELOCITY_SHIFT)
             );
             assert_eq!(
-                battle::get(dart).current.location.y,
+                battle::get(dart).state.current.location.y,
                 origin_y.wrapping_sub(vy >> VELOCITY_SHIFT)
             );
             let mut failure = Some(ship.id);
@@ -434,22 +437,22 @@ fn glory_ai_toggles_the_switch_and_checks_all_deterministic_threat_branches() {
             } else {
                 uqm_engine::battle::frames::FrameArray::EMPTY
             };
-            ship.inner.ship_mut().ship_input_state =
+            ship.inner.ship_mut().state.input =
                 WEAPON as u8 | if start { SPECIAL as u8 } else { 0 };
-            ship.inner.ship_mut().special_counter = counter;
-            battle::get_mut(ship.id).hits = crew;
-            battle::get_mut(enemy.id).current.location = Point { x: 6000, y: 6000 };
-            battle::get_mut(enemy.id).mass = 0;
+            ship.inner.ship_mut().state.special_counter = counter;
+            battle::get_mut(ship.id).state.hits = crew;
+            battle::get_mut(enemy.id).state.current.location = Point { x: 6000, y: 6000 };
+            battle::get_mut(enemy.id).state.mass = 0;
             concerns[0].object = Some(enemy.id);
             concerns[0].which_turn = enemy_turn;
             concerns[2].object = if immediate { Some(enemy.id) } else { None };
             with_rng(88, 0, || ship.ai(&mut concerns));
             assert_eq!(
-                ship.inner.ship_mut().ship_input_state & WEAPON as u8,
+                ship.inner.ship_mut().state.input & WEAPON as u8,
                 0,
                 "shared AI runs even during special cooldown"
             );
-            assert_eq!(ship.inner.ship_mut().ship_input_state & SPECIAL as u8 != 0, expected, "remaining {remaining}, turn {enemy_turn}, immediate {immediate}, crew {crew}, start {start}, counter {counter}");
+            assert_eq!(ship.inner.ship_mut().state.input & SPECIAL as u8 != 0, expected, "remaining {remaining}, turn {enemy_turn}, immediate {immediate}, crew {crew}, start {start}, counter {counter}");
         }
     })
 }
@@ -468,7 +471,7 @@ fn glory_ai_intercept_damage_and_random_parity_short_circuit_exactly() {
             .ship_data
             .captain_control
             .special = ship.captain.selection(15);
-        battle::get_mut(threat.id).state_flags = 0;
+        battle::get_mut(threat.id).state.flags = 0;
         assert_ne!(
             battle::plot_intercept(threat.id, ship.id, 2, 0),
             0,
@@ -479,23 +482,23 @@ fn glory_ai_intercept_damage_and_random_parity_short_circuit_exactly() {
         for seed in 1..32 {
             seed_random(seed);
             let parity = random() & 1 != 0;
-            battle::get_mut(threat.id).mass = 6;
-            ship.inner.ship_mut().ship_input_state = 0;
+            battle::get_mut(threat.id).state.mass = 6;
+            ship.inner.ship_mut().state.input = 0;
             with_rng(seed, 1, || ship.ai(&mut concerns));
             assert_eq!(
-                ship.inner.ship_mut().ship_input_state & SPECIAL as u8 != 0,
+                ship.inner.ship_mut().state.input & SPECIAL as u8 != 0,
                 parity
             );
-            battle::get_mut(threat.id).mass = 5;
-            ship.inner.ship_mut().ship_input_state = 0;
+            battle::get_mut(threat.id).state.mass = 5;
+            ship.inner.ship_mut().state.input = 0;
             with_rng(seed, 0, || ship.ai(&mut concerns));
-            assert_eq!(ship.inner.ship_mut().ship_input_state & SPECIAL as u8, 0);
+            assert_eq!(ship.inner.ship_mut().state.input & SPECIAL as u8, 0);
         }
-        battle::get_mut(threat.id).current.location.x += 500;
-        battle::get_mut(threat.id).mass = 255;
+        battle::get_mut(threat.id).state.current.location.x += 500;
+        battle::get_mut(threat.id).state.mass = 255;
         assert_eq!(battle::plot_intercept(threat.id, ship.id, 2, 0), 0);
         with_rng(55, 0, || ship.ai(&mut concerns));
-        assert_eq!(ship.inner.ship_mut().ship_input_state & SPECIAL as u8, 0);
+        assert_eq!(ship.inner.ship_mut().state.input & SPECIAL as u8, 0);
     })
 }
 
@@ -512,8 +515,8 @@ fn both_switch_edges_advance_and_only_the_third_remaining_frame_detonates() {
             (SPECIAL as u16, 0, 16),
             (0, SPECIAL as u16, 17),
         ] {
-            ship.inner.ship_mut().old_status_flags = old;
-            ship.inner.ship_mut().cur_status_flags = current;
+            ship.inner.ship_mut().state.old_status = old;
+            ship.inner.ship_mut().state.status = current;
             with_rng(11, 0, || ship.inner.postprocess());
             assert_eq!(
                 (ship
@@ -526,30 +529,33 @@ fn both_switch_edges_advance_and_only_the_third_remaining_frame_detonates() {
                 .index(),
                 index
             );
-            assert_eq!(battle::get(ship.id).hits, if index == 17 { 0 } else { 6 });
+            assert_eq!(
+                battle::get(ship.id).state.hits,
+                if index == 17 { 0 } else { 6 }
+            );
         }
         let deferred = battle::tail().unwrap();
         assert_ne!(deferred, ship.id);
         assert_eq!(
-            battle::get(deferred).state_flags,
+            battle::get(deferred).state.flags,
             (APPEARING | NONSOLID | FINITE_LIFE) as u16
         );
-        assert_eq!(battle::get(deferred).life, 0);
+        assert_eq!(battle::get(deferred).state.life, 0);
         assert_eq!(battle::get(deferred).parent, battle::get(ship.id).parent);
         assert_eq!(
             (
-                battle::get(deferred).next.location.x,
-                battle::get(deferred).next.location.y
+                battle::get(deferred).state.next.location.x,
+                battle::get(deferred).state.next.location.y
             ),
             (4000, 4000)
         );
         assert!(
-            battle::get(deferred).target.is_none() && battle::get(deferred).death_func.is_some()
+            battle::get(deferred).target.is_none() && battle::get(deferred).state.death.is_some()
         );
         assert_eq!(ship.inner.descriptor_mut().ship_info.crew_level, 0);
-        assert_eq!(battle::get(ship.id).life, 0);
-        assert_ne!(battle::get(ship.id).state_flags & NONSOLID as u16, 0);
-        assert!(battle::get(ship.id).death_func.is_some());
+        assert_eq!(battle::get(ship.id).state.life, 0);
+        assert_ne!(battle::get(ship.id).state.flags & NONSOLID as u16, 0);
+        assert!(battle::get(ship.id).state.death.is_some());
     })
 }
 
@@ -561,7 +567,7 @@ fn deferred_glory_damage_obeys_solidity_marine_identity_radius_and_gravity() {
         let mut enemy = Ship::new(&_battle, 1);
         enemy.inner.descriptor_mut().ship_info.max_crew = 50;
         enemy.inner.descriptor_mut().ship_info.crew_level = 50;
-        battle::get_mut(enemy.id).hits = 50;
+        battle::get_mut(enemy.id).state.hits = 50;
         let mut objects = Vec::new();
         for (flags, mass, dx, dy, expected) in [
             (0, 1, 0, 0, 11),
@@ -580,42 +586,46 @@ fn deferred_glory_damage_obeys_solidity_marine_identity_radius_and_gravity() {
         }
         let marine_owner = object(&_battle, (NONSOLID | DISAPPEARING) as u16, 1, 1, 0, 0);
         let marine = marine_owner.id;
-        battle::get_mut(marine).preprocess_func =
+        battle::get_mut(marine).state.pre =
             Some(uqm_engine::battle::ElementHook::Native(intruder_preprocess));
-        battle::get_mut(marine).collision_func =
+        battle::get_mut(marine).state.collide =
             Some(uqm_engine::battle::CollisionHook::Native(marine_collision));
         let preprocess_only_owner = object(&_battle, NONSOLID as u16, 1, 1, 0, 0);
         let preprocess_only = preprocess_only_owner.id;
-        battle::get_mut(preprocess_only).preprocess_func =
+        battle::get_mut(preprocess_only).state.pre =
             Some(uqm_engine::battle::ElementHook::Native(intruder_preprocess));
         let collision_only_owner = object(&_battle, NONSOLID as u16, 1, 1, 0, 0);
         let collision_only = collision_only_owner.id;
-        battle::get_mut(collision_only).collision_func =
+        battle::get_mut(collision_only).state.collide =
             Some(uqm_engine::battle::CollisionHook::Native(marine_collision));
         let fragile_owner = object(&_battle, 0, 1, 19, 0, 0);
         let fragile = fragile_owner.id;
         let kill = ship.arm().unwrap();
         let deferred = battle::tail().unwrap();
-        assert_eq!(battle::get(enemy.id).hits, 50, "damage must be deferred");
+        assert_eq!(
+            battle::get(enemy.id).state.hits,
+            50,
+            "damage must be deferred"
+        );
         with_rng(2, 0, || hooks::invoke_element(kill, deferred));
-        assert_eq!(battle::get(enemy.id).hits, 31);
+        assert_eq!(battle::get(enemy.id).state.hits, 31);
         assert_eq!(enemy.inner.descriptor_mut().ship_info.crew_level, 31);
         for (object, hp) in &mut objects {
             let obj = object.id;
-            assert_eq!(battle::get(obj).hits, *hp);
-            assert_eq!(battle::get(obj).life, 50);
+            assert_eq!(battle::get(obj).state.hits, *hp);
+            assert_eq!(battle::get(obj).state.life, 50);
         }
         for obj in [marine, fragile] {
-            assert_eq!(battle::get(obj).hits, 0);
-            assert_eq!(battle::get(obj).life, 0);
+            assert_eq!(battle::get(obj).state.hits, 0);
+            assert_eq!(battle::get(obj).state.life, 0);
         }
         for obj in [preprocess_only, collision_only] {
-            assert_eq!(battle::get(obj).hits, 1);
+            assert_eq!(battle::get(obj).state.hits, 1);
         }
         enemy.inner.descriptor_mut().ship_info.crew_level = 1;
-        battle::get_mut(enemy.id).hits = 1;
+        battle::get_mut(enemy.id).state.hits = 1;
         hooks::invoke_element(kill, deferred);
-        assert_eq!(battle::get(enemy.id).life, 0);
+        assert_eq!(battle::get(enemy.id).state.life, 0);
         assert_eq!(enemy.inner.descriptor_mut().ship_info.crew_level, 0);
     })
 }
@@ -627,10 +637,10 @@ fn failed_deferred_allocation_still_kills_the_ship() {
         let mut ship = Ship::new(&_battle, 0);
         assert!(with_rng(4, 0, || ship.arm()).is_none());
         assert_eq!({ battle::tail() }, Some(ship.id));
-        assert_eq!(battle::get(ship.id).life, 0);
-        assert_eq!(battle::get(ship.id).hits, 0);
+        assert_eq!(battle::get(ship.id).state.life, 0);
+        assert_eq!(battle::get(ship.id).state.hits, 0);
         assert_eq!(ship.inner.descriptor_mut().ship_info.crew_level, 0);
-        assert!(battle::get(ship.id).death_func.is_some());
+        assert!(battle::get(ship.id).state.death.is_some());
     })
 }
 
@@ -649,7 +659,7 @@ fn glory_death_selects_the_winner_preserves_prior_winners_and_counts_the_death()
             let mut ship = Ship::new(&_battle, 0);
             let mut other = Ship::new(&_battle, 1);
             other.inner.descriptor_mut().ship_info.crew_level = other_crew;
-            battle::get_mut(other.id).mass = other_mass;
+            battle::get_mut(other.id).state.mass = other_mass;
             if prior == 1 {
                 crate::battle_context::with(|cx| {
                     uqm_modes::battle::tactrans_native::set_winner_ship(
@@ -667,7 +677,7 @@ fn glory_death_selects_the_winner_preserves_prior_winners_and_counts_the_death()
                 });
             }
             ship.arm();
-            let death = battle::get(ship.id).death_func.unwrap();
+            let death = battle::get(ship.id).state.death.unwrap();
             with_rng(13, 0, || hooks::invoke_element(death, ship.id));
             assert_eq!(
                 crate::battle_context::with(|cx| cx.winner()),
@@ -678,19 +688,19 @@ fn glory_death_selects_the_winner_preserves_prior_winners_and_counts_the_death()
                 })
             );
             let expected_status = if expected_self {
-                ship.inner.ship_mut().cur_status_flags
+                ship.inner.ship_mut().state.status
             } else {
-                other.inner.ship_mut().cur_status_flags
+                other.inner.ship_mut().state.status
             };
             assert_eq!(expected_status & 0x200 != 0, ditty);
             assert_eq!(crate::battle_context::with(|cx| cx.b.counters[0]), 9);
-            assert_eq!(battle::get(ship.id).life, 36);
+            assert_eq!(battle::get(ship.id).state.life, 36);
             assert_eq!(ship.inner.descriptor_mut().ship_info.energy_level, 0);
-            assert_eq!(battle::get(ship.id).velocity.travel_angle, 0);
+            assert_eq!(battle::get(ship.id).state.velocity.travel_angle, 0);
             assert!(
-                battle::get(ship.id).preprocess_func.is_some()
-                    && battle::get(ship.id).postprocess_func.is_some()
-                    && battle::get(ship.id).death_func.is_some()
+                battle::get(ship.id).state.pre.is_some()
+                    && battle::get(ship.id).state.post.is_some()
+                    && battle::get(ship.id).state.death.is_some()
             );
         }
     })
@@ -702,56 +712,56 @@ fn glory_flash_switch_and_explosion_color_sequence_use_twelve_frame_ship_death()
         let _battle = Battle::new(8);
         let mut ship = Ship::new(&_battle, 0);
         ship.arm();
-        hooks::invoke_element(battle::get(ship.id).death_func.unwrap(), ship.id);
-        let flash = battle::get(ship.id).preprocess_func.unwrap();
+        hooks::invoke_element(battle::get(ship.id).state.death.unwrap(), ship.id);
+        let flash = battle::get(ship.id).state.pre.unwrap();
         for (life, color) in [
             (36, (255, 255, 255, 255)),
             (35, (255, 255, 82, 255)),
             (34, (255, 255, 255, 255)),
         ] {
-            battle::get_mut(ship.id).life = life;
+            battle::get_mut(ship.id).state.life = life;
             with_rng(3, 0, || hooks::invoke_element(flash, ship.id));
             assert_eq!(battle::prim(ship.id).kind, STAMPFILL_PRIMITIVE);
             assert_eq!(rgba(battle::prim(ship.id).color), color);
-            assert_ne!(battle::get(ship.id).state_flags & CHANGING as u16, 0);
+            assert_ne!(battle::get(ship.id).state.flags & CHANGING as u16, 0);
         }
-        battle::get_mut(ship.id).life = 33;
+        battle::get_mut(ship.id).state.life = 33;
         with_rng(3, 0, || hooks::invoke_element(flash, ship.id));
-        assert!(battle::get(ship.id).preprocess_func.is_none());
+        assert!(battle::get(ship.id).state.pre.is_none());
         assert_eq!(battle::prim(ship.id).kind, EMPTY_PRIMITIVE);
         let explosion = battle::tail().unwrap();
         assert_ne!(explosion, ship.id);
         assert_eq!(
-            battle::get(explosion).state_flags,
+            battle::get(explosion).state.flags,
             (APPEARING | FINITE_LIFE | NONSOLID) as u16
         );
-        assert_eq!(battle::get(explosion).player_nr, -1);
-        assert_eq!(battle::get(explosion).life, 10);
-        assert_eq!(battle::get(explosion).hits, 0);
-        assert_eq!(battle::get(explosion).mass, 0);
+        assert_eq!(battle::get(explosion).state.player, -1);
+        assert_eq!(battle::get(explosion).state.life, 10);
+        assert_eq!(battle::get(explosion).state.hits, 0);
+        assert_eq!(battle::get(explosion).state.mass, 0);
         assert_eq!(battle::get(explosion).parent, battle::get(ship.id).parent);
         assert_eq!(
-            battle::get(explosion).current.image.frame.raw(),
+            battle::get(explosion).state.current.image.frame.raw(),
             ship.special_frames.frame(0)
         );
         assert_eq!(
-            battle::get(explosion).current.image.frames,
+            battle::get(explosion).state.current.image.frames,
             ship.inner.frame_set(2)
         );
         assert_eq!(
             (
-                battle::get(explosion).current.location.x,
-                battle::get(explosion).current.location.y
+                battle::get(explosion).state.current.location.x,
+                battle::get(explosion).state.current.location.y
             ),
             (4000, 4000)
         );
         assert_eq!(battle::prim(explosion).kind, STAMPFILL_PRIMITIVE);
         assert_eq!(rgba(battle::prim(explosion).color), (255, 255, 255, 255));
         assert!(
-            battle::get(explosion).postprocess_func.is_none()
-                && battle::get(explosion).death_func.is_none()
+            battle::get(explosion).state.post.is_none()
+                && battle::get(explosion).state.death.is_none()
         );
-        let animate = battle::get(explosion).preprocess_func.unwrap();
+        let animate = battle::get(explosion).state.pre.unwrap();
         for color in [
             (255, 255, 82, 255),
             (255, 82, 82, 255),
@@ -759,10 +769,10 @@ fn glory_flash_switch_and_explosion_color_sequence_use_twelve_frame_ship_death()
             (165, 0, 0, 255),
             (165, 0, 0, 255),
         ] {
-            battle::get_mut(explosion).next.image.frame = ship.special_frames.selection(7);
+            battle::get_mut(explosion).state.next.image.frame = ship.special_frames.selection(7);
             with_rng(3, 0, || hooks::invoke_element(animate, explosion));
             assert_eq!(
-                (battle::get(explosion).next.image.frame.raw()).index(),
+                (battle::get(explosion).state.next.image.frame.raw()).index(),
                 1,
                 "advance current, not next frame"
             );
@@ -789,12 +799,12 @@ fn failed_visual_explosion_allocation_still_hides_the_ship() {
         let _battle = Battle::new(1);
         let mut ship = Ship::new(&_battle, 0);
         ship.arm();
-        hooks::invoke_element(battle::get(ship.id).death_func.unwrap(), ship.id);
-        battle::get_mut(ship.id).life = 33;
-        hooks::invoke_element(battle::get(ship.id).preprocess_func.unwrap(), ship.id);
+        hooks::invoke_element(battle::get(ship.id).state.death.unwrap(), ship.id);
+        battle::get_mut(ship.id).state.life = 33;
+        hooks::invoke_element(battle::get(ship.id).state.pre.unwrap(), ship.id);
         assert_eq!({ battle::tail() }, Some(ship.id));
         assert_eq!(battle::prim(ship.id).kind, EMPTY_PRIMITIVE);
-        assert!(battle::get(ship.id).preprocess_func.is_none());
+        assert!(battle::get(ship.id).state.pre.is_none());
     })
 }
 
@@ -885,7 +895,7 @@ fn glory_mutual_loss_applies_both_rosters_and_selects_both_replacements() {
                         };
                         reserves[side].record().species_id = SPECIES_ID_SHOFIXTI_ID;
                         reserves[side].record().index = 1;
-                        reserves[side].record().player_nr = side as i16;
+                        reserves[side].record().state.player = side as i16;
                         crate::battle_context::with(|cx| {
                             let mut ships = cx.kernel.ships(side);
                             let active = ships.link(active);
@@ -903,7 +913,7 @@ fn glory_mutual_loss_applies_both_rosters_and_selects_both_replacements() {
                     let own = ship.inner.descriptor_mut().ship_info.crew_level;
                     let rival = other.inner.descriptor_mut().ship_info.crew_level;
                     assert_eq!((own, rival), (0, 0));
-                    hooks::invoke_element(battle::get(ship.id).death_func.unwrap(), ship.id);
+                    hooks::invoke_element(battle::get(ship.id).state.death.unwrap(), ship.id);
                     core(transitions::ship_death, other.id);
                     let remaining = crate::battle_context::with(|cx| cx.b.counters);
                     assert_eq!(remaining, [initial[0] - 1, initial[1] - 1]);

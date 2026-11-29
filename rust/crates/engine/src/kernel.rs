@@ -127,6 +127,8 @@ pub struct Kernel {
     pub pilot_flash: std::cell::RefCell<PilotFlash>,
     pub roster_flash: roster_flash::RosterFlash,
     pub device_observation: crate::observe::DeviceObservation,
+    /// The observing run's sink; absent unless a run observes this game.
+    pub(crate) trace: crate::collections::observation::Sink,
     pub planet_animation: std::rc::Rc<planet_animation::PlanetAnimation>,
     pub instant_move: bool,
     pub sis_highlight: std::rc::Rc<SisHighlight>,
@@ -186,6 +188,22 @@ impl Kernel {
         self.content
             .clone()
             .unwrap_or_else(|| panic!("content not admitted"))
+    }
+    /// The observing run's sink, absent unless one was installed.
+    pub fn trace(&self) -> &crate::collections::observation::Sink {
+        &self.trace
+    }
+    /// Lend a run's sink to this game and its graphics session.
+    pub fn install_trace(&mut self, trace: crate::collections::observation::Sink) {
+        crate::graphics::state::install_trace(trace.clone());
+        self.trace = trace;
+    }
+    /// Record from here on, keeping a sink the run already lent.
+    pub fn ensure_trace(&mut self) -> &crate::collections::observation::Sink {
+        if !self.trace.is_recording() {
+            self.install_trace(crate::collections::observation::Sink::recording());
+        }
+        &self.trace
     }
     pub fn install_game_text(&mut self, text: crate::strings::owned_table::LoadedTextTable) {
         self.assets.game_text = Some(text);
@@ -334,6 +352,7 @@ impl Kernel {
             pilot_flash: std::cell::RefCell::default(),
             roster_flash: roster_flash::RosterFlash::default(),
             device_observation: crate::observe::DeviceObservation::default(),
+            trace: crate::collections::observation::Sink::default(),
             planet_animation: std::rc::Rc::default(),
             instant_move: false,
             sis_highlight: std::rc::Rc::new(SisHighlight::default()),

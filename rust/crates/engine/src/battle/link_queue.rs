@@ -21,21 +21,13 @@ impl RacePool {
     pub fn reinit(&mut self) {
         self.pool.reinit();
     }
-    fn ship_key(&self, id: ShipId) -> Id<ShipRecord> {
-        let key = self
-            .pool
-            .id_at(usize::from(id.slot))
-            .unwrap_or_else(|| panic!("invalid ship {id:?}"));
-        assert_eq!(id.owner, self.pool.storage_identity(), "foreign ship owner");
-        assert_eq!(id.gen, key.generation(), "stale ship {id:?}");
-        key
-    }
     pub(in crate::battle) fn ship(&self, id: ShipId) -> &ShipRecord {
-        self.pool.get(self.ship_key(id))
+        assert_eq!(id.side, self.side, "ship belongs to another side");
+        self.pool.get(id.id)
     }
     pub(in crate::battle) fn ship_mut(&mut self, id: ShipId) -> &mut ShipRecord {
-        let key = self.ship_key(id);
-        self.pool.get_mut(key)
+        assert_eq!(id.side, self.side, "ship belongs to another side");
+        self.pool.get_mut(id.id)
     }
 }
 
@@ -59,47 +51,56 @@ use std::marker::PhantomData;
 #[derive(Debug, PartialEq, Eq)]
 pub enum Starship {}
 
-#[derive(Debug, PartialEq, Eq)]
-pub struct LinkId<T> {
-    slot: usize,
-    pool: u64,
-    generation: u32,
-    marker: PhantomData<T>,
+/// A live entry of a typed queue; the pool checks owner and generation.
+pub struct LinkId<T: QueueRecord> {
+    id: Id<T::Record>,
 }
-impl<T> Copy for LinkId<T> {}
-impl<T> Clone for LinkId<T> {
+impl<T: QueueRecord> Copy for LinkId<T> {}
+impl<T: QueueRecord> Clone for LinkId<T> {
     fn clone(&self) -> Self {
         *self
     }
 }
+impl<T: QueueRecord> PartialEq for LinkId<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+impl<T: QueueRecord> Eq for LinkId<T> {}
+impl<T: QueueRecord> LinkId<T> {
+    /// The journal key of this entry's slot; retired parents keep it.
+    pub fn slot_key(self) -> crate::collections::pool::SlotKey {
+        self.id.slot_key()
+    }
+}
+impl<T: QueueRecord> std::fmt::Debug for LinkId<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LinkId")
+            .field("slot", &self.id.index())
+            .field("generation", &self.id.generation())
+            .finish()
+    }
+}
 
-pub struct LinkQueue<'a, T: QueueRecord, const N: usize = 32> {
-    queue: QueueBorrow<'a, T::Record, N>,
+/// A typed link-order view of one pool. The owner's queue holds `&mut` and
+/// edits; a [`LinkView`] holds `&` and has no mutating operations.
+pub struct LinkQueue<
+    'a,
+    T: QueueRecord,
+    const N: usize = 32,
+    P = &'a mut OrderedPool<<T as QueueRecord>::Record, N>,
+> {
+    queue: P,
     side: u8,
-    marker: PhantomData<T>,
+    marker: PhantomData<(&'a (), T)>,
 }
+/// A read-only queue view.
+pub type LinkView<'a, T, const N: usize = 32> =
+    LinkQueue<'a, T, N, &'a OrderedPool<<T as QueueRecord>::Record, N>>;
 
-enum QueueBorrow<'a, T, const N: usize> {
-    Shared(&'a OrderedPool<T, N>),
-    Exclusive(&'a mut OrderedPool<T, N>),
-}
-impl<T, const N: usize> std::ops::Deref for QueueBorrow<'_, T, N> {
-    type Target = OrderedPool<T, N>;
-    fn deref(&self) -> &Self::Target {
-        match self {
-            Self::Shared(q) => q,
-            Self::Exclusive(q) => q,
-        }
-    }
-}
-impl<T, const N: usize> std::ops::DerefMut for QueueBorrow<'_, T, N> {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        match self {
-            Self::Exclusive(q) => q,
-            Self::Shared(_) => panic!("cannot mutate a read-only queue view"),
-        }
-    }
-}
+/// The pool borrow behind a queue view, either `&mut` or `&`.
+pub trait PoolBorrow<R, const N: usize>: std::ops::Deref<Target = OrderedPool<R, N>> {}
+impl<R, const N: usize, P: std::ops::Deref<Target = OrderedPool<R, N>>> PoolBorrow<R, N> for P {}
 
 /// Picker and fleet fields, independent of descriptor and element lifetimes.
 #[derive(Clone, Copy, Debug)]
@@ -115,72 +116,35 @@ pub struct PickShip {
     pub control: u8,
 }
 
-impl<'a, T: QueueRecord, const N: usize> LinkQueue<'a, T, N> {
-    fn identify(&self, id: Id<T::Record>) -> LinkId<T> {
-        LinkId {
-            slot: id.index(),
-            generation: id.generation(),
-            pool: self.queue.storage_identity(),
-            marker: PhantomData,
-        }
-    }
-    pub(super) fn key(&self, id: LinkId<T>) -> Id<T::Record> {
-        assert_eq!(
-            id.pool,
-            self.queue.storage_identity(),
-            "ship link belongs to another pool"
-        );
-        let key = self
-            .queue
-            .id_at(id.slot)
-            .unwrap_or_else(|| panic!("ship link addresses free storage"));
-        assert_eq!(key.generation(), id.generation, "stale ship link");
-        key
-    }
+impl<T: QueueRecord, const N: usize, P: PoolBorrow<T::Record, N>> LinkQueue<'_, T, N, P> {
     pub fn contains(&self, id: LinkId<T>) -> bool {
-        id.pool == self.queue.storage_identity()
-            && self
-                .queue
-                .id_at(id.slot)
-                .is_some_and(|key| key.generation() == id.generation)
+        self.queue.contains(id.id)
     }
     pub fn id_at(&self, slot: usize) -> Option<LinkId<T>> {
-        self.queue.id_at(slot).map(|id| self.identify(id))
+        self.queue.id_at(slot).map(|id| LinkId { id })
     }
     pub fn slot(&self, id: LinkId<T>) -> u8 {
-        self.key(id).index() as u8
+        assert!(self.contains(id), "stale queue link {id:?}");
+        id.id.index() as u8
     }
-    /// Retired parents retain their journal identity, without reading a freed record.
-    pub fn journal_address(&self, id: LinkId<T>) -> usize {
-        assert_eq!(
-            id.pool,
-            self.queue.storage_identity(),
-            "foreign journal identity"
-        );
-        self.queue.retired_address(id.slot)
-    }
-    pub fn into_record(self, id: LinkId<T>) -> &'a T::Record {
-        let key = self.key(id);
-        match self.queue {
-            QueueBorrow::Shared(queue) => queue.get(key),
-            QueueBorrow::Exclusive(queue) => queue.get(key),
-        }
+    pub fn record(&self, id: LinkId<T>) -> &T::Record {
+        self.queue.get(id.id)
     }
 
     pub fn head(&self) -> Option<LinkId<T>> {
-        self.queue.head().map(|id| self.identify(id))
+        self.queue.head().map(|id| LinkId { id })
     }
     pub fn tail(&self) -> Option<LinkId<T>> {
-        self.queue.tail().map(|id| self.identify(id))
+        self.queue.tail().map(|id| LinkId { id })
     }
     pub fn succ(&self, id: LinkId<T>) -> Option<LinkId<T>> {
-        self.queue.succ(self.key(id)).map(|id| self.identify(id))
+        self.queue.succ(id.id).map(|id| LinkId { id })
     }
     pub fn pred(&self, id: LinkId<T>) -> Option<LinkId<T>> {
-        self.queue.pred(self.key(id)).map(|id| self.identify(id))
+        self.queue.pred(id.id).map(|id| LinkId { id })
     }
     pub fn linked(&self, id: LinkId<T>) -> bool {
-        self.queue.linked(self.key(id))
+        self.queue.linked(id.id)
     }
     pub fn find(&self, mut matches: impl FnMut(&T::Record) -> bool) -> Option<LinkId<T>> {
         let mut next = self.head();
@@ -209,7 +173,7 @@ impl<'a, T: QueueRecord, const N: usize> LinkQueue<'a, T, N> {
     }
 }
 
-impl LinkQueue<'_, Starship> {
+impl<P: PoolBorrow<ShipRecord, 32>> LinkQueue<'_, Starship, 32, P> {
     /// Draw names from the game's stream until one is unused by this species.
     pub fn captain_name(&self, species: u32, random: &mut crate::math::RandomContext) -> u8 {
         loop {
@@ -251,37 +215,71 @@ impl LinkQueue<'_, Starship> {
         }
         None
     }
+    pub fn get(&self, id: LinkId<Starship>) -> PickShip {
+        let s = self.record(id);
+        PickShip {
+            species: s.species_id,
+            captain: s.captains_name_index,
+            crew: s.state.crew,
+            max_crew: s.max_crew,
+            cost: s.ship_cost,
+            index: s.index,
+            energy_counter: s.state.energy_counter,
+            player: s.state.player,
+            control: s.state.control,
+        }
+    }
+    pub fn ship_id(&self, id: LinkId<Starship>) -> ShipId {
+        assert!(self.contains(id), "stale ship link {id:?}");
+        ShipId {
+            side: self.side,
+            id: id.id,
+        }
+    }
+    pub fn link(&self, id: ShipId) -> LinkId<Starship> {
+        assert_eq!(id.side, self.side, "ship belongs to another side");
+        let link = LinkId { id: id.id };
+        assert!(self.contains(link), "stale or foreign ship {id:?}");
+        link
+    }
+    pub fn facing(&self, id: LinkId<Starship>) -> u16 {
+        self.record(id).state.facing
+    }
+    pub fn element_handle(
+        &self,
+        id: LinkId<Starship>,
+    ) -> Option<super::super::super::battle::ElementId> {
+        self.record(id).ship_element
+    }
+    pub fn resources(&self, id: LinkId<Starship>) -> PickerResources<'_> {
+        PickerResources {
+            owner: self
+                .record(id)
+                .picker_resources
+                .as_ref()
+                .unwrap_or_else(|| panic!("ship has no admitted picker resources")),
+        }
+    }
+}
+
+impl LinkQueue<'_, Starship> {
     pub fn build(&mut self, species: u32) -> Option<LinkId<Starship>> {
         let id = self.alloc()?;
         self.record_mut(id).species_id = species;
         self.put(id);
         Some(id)
     }
-    pub fn get(&self, id: LinkId<Starship>) -> PickShip {
-        let s = self.record(id);
-        PickShip {
-            species: s.species_id,
-            captain: s.captains_name_index,
-            crew: s.crew_level,
-            max_crew: s.max_crew,
-            cost: s.ship_cost,
-            index: s.index,
-            energy_counter: s.energy_counter,
-            player: s.player_nr,
-            control: s.control,
-        }
-    }
     pub fn set(&mut self, id: LinkId<Starship>, value: PickShip) {
         let s = self.record_mut(id);
         s.species_id = value.species;
         s.captains_name_index = value.captain;
-        s.crew_level = value.crew;
+        s.state.crew = value.crew;
         s.max_crew = value.max_crew;
         s.ship_cost = value.cost;
         s.index = value.index;
-        s.energy_counter = value.energy_counter;
-        s.player_nr = value.player;
-        s.control = value.control;
+        s.state.energy_counter = value.energy_counter;
+        s.state.player = value.player;
+        s.state.control = value.control;
     }
     pub fn edit(&mut self, id: LinkId<Starship>, edit: impl FnOnce(&mut PickShip)) {
         let mut value = self.get(id);
@@ -291,28 +289,8 @@ impl LinkQueue<'_, Starship> {
     pub fn clear_descriptor(&mut self, id: LinkId<Starship>) {
         self.record_mut(id).descriptor = None;
     }
-    pub fn ship_id(&self, id: LinkId<Starship>) -> ShipId {
-        self.raw(id);
-        ShipId {
-            side: self.side,
-            slot: id.slot as u8,
-            gen: id.generation,
-            owner: id.pool,
-        }
-    }
-    pub fn link(&self, id: ShipId) -> LinkId<Starship> {
-        assert_eq!(id.side, self.side, "ship belongs to another side");
-        assert_eq!(
-            id.owner,
-            self.queue.storage_identity(),
-            "ship belongs to another pool"
-        );
-        let key = self
-            .queue
-            .id_at(usize::from(id.slot))
-            .unwrap_or_else(|| panic!("invalid ship {id:?}"));
-        assert_eq!(id.gen, key.generation(), "stale ship {id:?}");
-        self.identify(key)
+    pub fn set_picker_resources(&mut self, id: LinkId<Starship>, resources: ShipPickerResources) {
+        self.record_mut(id).picker_resources = Some(resources);
     }
 }
 
@@ -377,86 +355,69 @@ mod tests {
         ships.remove(id);
         ships.free(id);
         assert!(catch_unwind(AssertUnwindSafe(|| ships.get(id))).is_err());
-        assert!(ships.id_at(id.slot).is_none());
+        assert!(ships.id_at(id.id.index()).is_none());
         let replacement = ships.alloc().unwrap();
-        assert_eq!(replacement.slot, id.slot);
-        assert_ne!(replacement.generation, id.generation);
+        assert_eq!(replacement.id.index(), id.id.index());
+        assert_ne!(replacement.id.generation(), id.id.generation());
         assert!(!ships.contains(id));
-        assert!(catch_unwind(AssertUnwindSafe(|| ships.raw(id))).is_err());
+        assert!(catch_unwind(AssertUnwindSafe(|| ships.record(id))).is_err());
         assert_eq!(ships.get(replacement).species, 0);
         ships.clear_descriptor(replacement);
         let ship_id = ships.ship_id(replacement);
         assert_eq!(ships.link(ship_id), replacement);
         ships.reinit();
-        assert!(catch_unwind(AssertUnwindSafe(|| ships.raw(replacement))).is_err());
+        assert!(catch_unwind(AssertUnwindSafe(|| ships.record(replacement))).is_err());
     }
 }
 
-use std::ptr;
+impl<'a, T: QueueRecord, const N: usize> LinkView<'a, T, N> {
+    pub fn borrow_pool(queue: &'a OrderedPool<T::Record, N>) -> Self {
+        Self {
+            queue,
+            side: 0,
+            marker: PhantomData,
+        }
+    }
+    /// The record, borrowed for as long as the pool.
+    pub fn into_record(self, id: LinkId<T>) -> &'a T::Record {
+        self.queue.get(id.id)
+    }
+}
+
 impl<'a, T: QueueRecord, const N: usize> LinkQueue<'a, T, N> {
     pub fn from_pool(queue: &'a mut OrderedPool<T::Record, N>) -> Self {
         Self {
-            queue: QueueBorrow::Exclusive(queue),
+            queue,
             side: 0,
             marker: PhantomData,
         }
-    }
-    pub fn borrow_pool(queue: &'a OrderedPool<T::Record, N>) -> Self {
-        Self {
-            queue: QueueBorrow::Shared(queue),
-            side: 0,
-            marker: PhantomData,
-        }
-    }
-    pub fn raw(&self, id: LinkId<T>) -> *mut std::ffi::c_void {
-        ptr::from_ref(self.record(id)).cast_mut().cast()
-    }
-    pub fn record(&self, id: LinkId<T>) -> &T::Record {
-        self.queue.get(self.key(id))
     }
     pub(super) fn record_mut(&mut self, id: LinkId<T>) -> &mut T::Record {
-        let key = self.key(id);
-        self.queue.get_mut(key)
+        self.queue.get_mut(id.id)
     }
     pub fn alloc(&mut self) -> Option<LinkId<T>>
     where
         T::Record: Default,
     {
-        let key = self.queue.alloc(T::Record::default())?;
-        Some(self.identify(key))
+        let id = self.queue.alloc(T::Record::default())?;
+        Some(LinkId { id })
     }
 
     pub fn insert_before(&mut self, id: LinkId<T>, before: Option<LinkId<T>>) {
-        let key = self.key(id);
-        let before = before.map(|id| self.key(id));
-        self.queue.insert_before(key, before);
+        self.queue
+            .insert_before(id.id, before.map(|other| other.id));
     }
     pub fn put(&mut self, id: LinkId<T>) {
-        let key = self.key(id);
-        self.queue.put(key);
+        self.queue.put(id.id);
     }
     pub fn remove(&mut self, id: LinkId<T>) {
-        let key = self.key(id);
-        self.queue.remove(key);
+        self.queue.remove(id.id);
     }
     pub fn free(&mut self, id: LinkId<T>) {
-        let key = self.key(id);
-        self.queue.free(key);
+        self.queue.free(id.id);
     }
     pub fn reinit(&mut self) {
         self.queue.reinit();
-    }
-}
-
-impl LinkQueue<'_, Starship> {
-    pub fn facing(&self, id: LinkId<Starship>) -> u16 {
-        self.record(id).ship_facing
-    }
-    pub fn element_handle(
-        &self,
-        id: LinkId<Starship>,
-    ) -> Option<super::super::super::battle::ElementId> {
-        self.record(id).ship_element
     }
 }
 
@@ -501,22 +462,6 @@ impl PickerResources<'_> {
         self.owner.icon()
     }
 }
-impl LinkQueue<'_, Starship> {
-    pub fn set_picker_resources(&mut self, id: LinkId<Starship>, resources: ShipPickerResources) {
-        let ship = self.record_mut(id);
-        ship.picker_resources = Some(resources);
-    }
-    pub fn resources(&self, id: LinkId<Starship>) -> PickerResources<'_> {
-        PickerResources {
-            owner: self
-                .record(id)
-                .picker_resources
-                .as_ref()
-                .unwrap_or_else(|| panic!("ship has no admitted picker resources")),
-        }
-    }
-}
-
 #[cfg(any(test, feature = "test-support"))]
 impl RacePool {
     pub fn fixture_pool(
@@ -620,31 +565,23 @@ mod pool_view_tests {
         let mut view = LinkQueue::<Value, 4>::from_pool(&mut pool);
         let id = view.alloc().unwrap();
         assert_eq!(view.slot(id), 0);
-        let address = view.raw(id) as usize;
-        assert_eq!(view.journal_address(id), address);
+        let key = id.slot_key();
         *view.into_record_mut(id) = 17;
-        let shared = LinkQueue::<Value, 4>::borrow_pool(&pool);
+        let shared = LinkView::<Value, 4>::borrow_pool(&pool);
         assert_eq!(*shared.into_record(id), 17);
-        assert!(catch_unwind(AssertUnwindSafe(|| {
-            LinkQueue::<Value, 4>::borrow_pool(&pool).into_record_mut(id);
-        }))
-        .is_err());
         let mut other = OrderedPool::<u32, 4>::new();
         let foreign = LinkQueue::<Value, 4>::from_pool(&mut other)
             .alloc()
             .unwrap();
         assert!(catch_unwind(AssertUnwindSafe(|| {
-            LinkQueue::<Value, 4>::borrow_pool(&pool).into_record(foreign);
+            LinkView::<Value, 4>::borrow_pool(&pool).into_record(foreign);
         }))
         .is_err());
-        assert!(catch_unwind(AssertUnwindSafe(|| {
-            LinkQueue::<Value, 4>::borrow_pool(&pool).journal_address(foreign);
-        }))
-        .is_err());
+        assert_ne!(foreign.slot_key(), key);
         LinkQueue::<Value, 4>::from_pool(&mut pool).free(id);
-        let view = LinkQueue::<Value, 4>::borrow_pool(&pool);
+        let view = LinkView::<Value, 4>::borrow_pool(&pool);
         assert!(!view.contains(id));
-        assert_eq!(view.journal_address(id), address);
+        assert_eq!(id.slot_key(), key);
         assert!(catch_unwind(AssertUnwindSafe(|| {
             LinkQueue::<Value, 4>::from_pool(&mut pool).into_record_mut(id);
         }))
@@ -700,10 +637,10 @@ mod pool_view_tests {
         assert!(!view.contains(b));
         let replacement = view.alloc().unwrap();
         assert_ne!(replacement, b);
-        assert_eq!(replacement.slot, b.slot);
+        assert_eq!(replacement.id.index(), b.id.index());
         assert_eq!(*view.get_mut(replacement), 0);
         assert_eq!(*view.record(a), 17);
-        let view = LinkQueue::<Value, 4>::borrow_pool(&pool);
+        let view = LinkView::<Value, 4>::borrow_pool(&pool);
         assert_eq!(view.head(), Some(a));
         assert_eq!(view.tail(), Some(c));
         assert_eq!(view.count(), 2);
@@ -714,14 +651,16 @@ impl<'a> LinkQueue<'a, Starship> {
     pub fn new(queue: &'a mut RacePool) -> Self {
         Self {
             side: queue.side,
-            queue: QueueBorrow::Exclusive(&mut queue.pool),
+            queue: &mut queue.pool,
             marker: PhantomData,
         }
     }
+}
+impl<'a> LinkView<'a, Starship> {
     pub fn borrow(queue: &'a RacePool) -> Self {
         Self {
             side: queue.side,
-            queue: QueueBorrow::Shared(&queue.pool),
+            queue: &queue.pool,
             marker: PhantomData,
         }
     }
@@ -729,11 +668,7 @@ impl<'a> LinkQueue<'a, Starship> {
 
 impl<'a, T: MutableQueueRecord, const N: usize> LinkQueue<'a, T, N> {
     pub fn into_record_mut(self, id: LinkId<T>) -> &'a mut T::Record {
-        let key = self.key(id);
-        match self.queue {
-            QueueBorrow::Exclusive(queue) => queue.get_mut(key),
-            QueueBorrow::Shared(_) => panic!("cannot mutate a read-only queue view"),
-        }
+        self.queue.get_mut(id.id)
     }
     pub fn get_mut(&mut self, id: LinkId<T>) -> &mut T::Record {
         self.record_mut(id)

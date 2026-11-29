@@ -130,8 +130,12 @@ impl Observer for Handle {
             CheckpointView::PlanetSideReport(active) => {
                 *self.0.planet_side_report.lock() = active;
             }
-            CheckpointView::BattleReset => self.0.reset_pkunk_observation(),
+            CheckpointView::BattleReset => {
+                self.0.battle.frames.reset();
+                self.0.reset_pkunk_observation();
+            }
             CheckpointView::BattleAdvanced => {
+                self.0.battle.frames.advance();
                 self.0
                     .native_battle_frame_completed(crate::mainloop::types::ActivityValue(
                         self.0.activity.activity(),
@@ -140,6 +144,7 @@ impl Observer for Handle {
             CheckpointView::InputSampled(activity) => self.0.parity_input(activity),
             CheckpointView::FlagshipDestroyed => self
                 .0
+                .battle
                 .flagship_destroyed
                 .store(true, std::sync::atomic::Ordering::SeqCst),
             view => self.0.observe_ui_checkpoint(view),

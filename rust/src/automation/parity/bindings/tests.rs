@@ -1,10 +1,9 @@
 use super::*;
-use uqm_engine::battle::record::ElementRecord as Element;
-use uqm_engine::collections::observation::{self, image, Event};
+use uqm_engine::battle::{Battle, Cx, ElementId, ElementTable};
+use uqm_engine::collections::observation::{Event, Sink};
+use uqm_engine::graphics::drawable::FrameId;
 
-fn observed_set(
-    views: &[uqm_engine::graphics::drawable::FrameId],
-) -> uqm_engine::battle::frames::Frames {
+fn observed_set(views: &[FrameId]) -> uqm_engine::battle::frames::Frames {
     use uqm_engine::battle::frames::{FrameArray, Frames, SharedFrames};
     Frames::shared(
         SharedFrames::Fixture(0),
@@ -16,63 +15,115 @@ fn observed_set(
     )
 }
 
-fn observed_frame(
-    raw: uqm_engine::graphics::drawable::FrameId,
-) -> uqm_engine::battle::frames::FrameSelection {
+fn observed_frame(raw: FrameId) -> uqm_engine::battle::frames::FrameSelection {
     uqm_engine::battle::frames::FrameArray::fixture([raw; 3], ())
         .view(0)
         .to_owned()
 }
 
-fn fields(journal: &mut Journal, element: &Element) -> Fields {
-    let identity = journal.identity(std::ptr::from_ref(element) as usize);
+fn fields(journal: &mut Journal, elements: &ElementTable, id: ElementId) -> Fields {
+    let key = id.slot_key();
+    let element = &elements[id].state;
     let mut fields = Fields::new();
-    for (name, frame) in [
-        ("current.frame", element.current.image.frame.raw()),
-        ("next.frame", element.next.image.frame.raw()),
+    for (name, image, frame) in [
+        (
+            "current.frame",
+            ElementImage::CurrentFrame,
+            element.current.image.frame.raw(),
+        ),
+        (
+            "next.frame",
+            ElementImage::NextFrame,
+            element.next.image.frame.raw(),
+        ),
     ] {
-        journal.write_element_frame(&identity, name, (frame).bits(), &mut fields, name);
+        journal.write_element_frame(key, image, frame.bits(), &mut fields, name);
     }
-    for (name, array) in [
-        ("current.farray", &element.current.image.frames),
-        ("next.farray", &element.next.image.frames),
+    for (name, image, array) in [
+        (
+            "current.farray",
+            ElementImage::CurrentFrames,
+            &element.current.image.frames,
+        ),
+        (
+            "next.farray",
+            ElementImage::NextFrames,
+            &element.next.image.frames,
+        ),
     ] {
-        journal.write_element_frame_set(&identity, name, array.raw() as usize, &mut fields, name);
+        journal.write_element_frame_set(key, image, array.raw() as usize, &mut fields, name);
     }
     fields
 }
 
-fn drawable(owner: usize, frame: usize, index: u16) {
-    observation::record(Event::Drawable(owner));
-    observation::record(Event::Frame {
+fn drawable(trace: &Sink, owner: usize, frame: usize, index: u16) {
+    trace.record(|| Event::Drawable(owner));
+    trace.record(|| Event::Frame {
         address: frame,
         owner,
         index,
     });
 }
 
+fn frame_set(trace: &Sink, views: &[FrameId], role: &str) {
+    trace.record(|| Event::FrameSet {
+        address: views.as_ptr() as usize,
+        frames: views.iter().map(|frame| frame.bits()).collect(),
+        role: role.into(),
+    });
+}
+
+/// A frame-array view edited in place, as `FrameArray::replace_view` reports it.
+fn edit_view(trace: &Sink, views: &mut [FrameId], frame: FrameId) {
+    trace.record(|| Event::ImageFrame {
+        slot: views.as_ptr() as usize,
+        address: frame.bits(),
+        source_view: true,
+    });
+    views[0] = frame;
+}
+
+fn journal() -> (tempfile::TempDir, Journal) {
+    let directory = crate::automation::parity_state::test_directory();
+    let journal =
+        Journal::create(directory.path()).unwrap_or_else(|error| panic!("journal: {error}"));
+    (directory, journal)
+}
+
+/// A game that records into the journal's event log.
+fn game(trace: &Sink) -> uqm_engine::Game {
+    let mut game = uqm_engine::Game::new();
+    game.kernel.install_trace(trace.clone());
+    game.kernel.reset_element_capacity(2);
+    game
+}
+
 #[test]
 #[serial_test::serial]
 fn hyperspace_swaps_refresh_the_live_global_view_and_restore_its_owner() {
-    observation::enable();
-    observation::drain();
-    let directory = crate::automation::parity_state::test_directory();
-    let mut journal = Journal::create(directory.path()).expect("journal");
-    let mut element = Element::default();
-    let mut stars = uqm_engine::graphics::drawable::FrameId::from_bits(200 << 16);
-    let mut ambient = uqm_engine::graphics::drawable::FrameId::from_bits(400 << 16);
-    observation::record(Event::Allocate(std::ptr::from_ref(&element) as usize));
-    drawable(100, stars.bits(), 7);
-    drawable(300, ambient.bits(), 14);
-    observation::observe_views(std::slice::from_ref(&stars), "engine-global:stars", |p| {
+    let (_directory, mut journal) = journal();
+    let trace = journal.sink().clone();
+    let mut game = game(&trace);
+    let mut battle = Battle::new();
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+    let id = cx.alloc_element().unwrap();
+    let mut stars = FrameId::from_bits(200 << 16);
+    let mut ambient = FrameId::from_bits(400 << 16);
+    drawable(&trace, 100, stars.bits(), 7);
+    drawable(&trace, 300, ambient.bits(), 14);
+    trace.observe_views(std::slice::from_ref(&stars), "engine-global:stars", |p| {
         p.bits()
     });
-    image!(single; element.current.image.frames, observed_set(std::slice::from_ref(&stars)), stars);
+    cx.set_single_frames(
+        id,
+        observed_set(std::slice::from_ref(&stars)),
+        observed_frame(stars),
+    );
     journal.drain_events(&[]);
-    let before = fields(&mut journal, &element);
-    observation::swap_image_view(&mut ambient, &mut stars);
+    let before = fields(&mut journal, cx.elements(), id);
+    trace.swap_image_view(&mut ambient, &mut stars);
     journal.drain_events(&[]);
-    let inside = fields(&mut journal, &element);
+    let inside = fields(&mut journal, cx.elements(), id);
     assert_eq!(ambient.bits(), 200 << 16);
     assert_eq!(stars.bits(), 400 << 16);
     assert_eq!(inside["current.farray.0.index"], "14");
@@ -80,11 +131,11 @@ fn hyperspace_swaps_refresh_the_live_global_view_and_restore_its_owner() {
         inside["current.farray.0.owner"],
         before["current.farray.0.owner"]
     );
-    observation::swap_image_view(&mut ambient, &mut stars);
+    trace.swap_image_view(&mut ambient, &mut stars);
     journal.drain_events(&[]);
     assert_eq!(ambient.bits(), 400 << 16);
     assert_eq!(stars.bits(), 200 << 16);
-    assert_eq!(fields(&mut journal, &element), before);
+    assert_eq!(fields(&mut journal, cx.elements(), id), before);
 }
 
 #[test]
@@ -94,57 +145,44 @@ fn same_generation_rebind_and_stale_reference_have_different_provenance() {
 }
 
 fn rebind_history(reuse: bool) -> Fields {
-    observation::enable();
-    observation::drain();
-    let directory = crate::automation::parity_state::test_directory();
-    let mut journal =
-        Journal::create(directory.path()).unwrap_or_else(|error| panic!("journal: {error}"));
-    let mut element = Element::default();
-    let pointer = uqm_engine::graphics::drawable::FrameId::from_bits(200 << 16);
+    let (_directory, mut journal) = journal();
+    let trace = journal.sink().clone();
+    let mut game = game(&trace);
+    let mut battle = Battle::new();
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+    let id = cx.alloc_element().unwrap_or_else(|| panic!("element"));
+    let pointer = FrameId::from_bits(200 << 16);
     let mut views = [pointer; 3];
-    let array = views.as_mut_ptr();
-    observation::record(Event::Allocate(std::ptr::from_ref(&element) as usize));
-    drawable(100, pointer.bits(), 7);
-    observation::record(Event::FrameSet {
-        address: array as usize,
-        frames: vec![pointer.bits(); 3],
-        role: "old-set".into(),
-    });
-    image!(frame; element.current.image.frame, observed_frame(pointer));
-    image!(set; element.current.image.frames, observed_set(&views));
+    drawable(&trace, 100, pointer.bits(), 7);
+    frame_set(&trace, &views, "old-set");
+    cx.set_frame(id, false, observed_frame(pointer));
+    cx.set_frames(id, false, observed_set(&views));
     journal.drain_events(&[]);
-    let old = fields(&mut journal, &element);
-    let identity = journal.identity(std::ptr::from_ref(&element) as usize);
-    observation::record(Event::DrawableFree(100));
+    let old = fields(&mut journal, cx.elements(), id);
+    let identity = journal.identity(Some(id.slot_key()));
+    trace.record(|| Event::DrawableFree(100));
     let replacement = if reuse {
         pointer
     } else {
-        uqm_engine::graphics::drawable::FrameId::from_bits(300 << 16)
+        FrameId::from_bits(300 << 16)
     };
-    drawable(100, replacement.bits(), 99);
+    drawable(&trace, 100, replacement.bits(), 99);
     views.fill(replacement);
-    observation::record(Event::FrameSet {
-        address: array as usize,
-        frames: vec![replacement.bits(); 3],
-        role: "new-set".into(),
-    });
+    frame_set(&trace, &views, "new-set");
     journal.drain_events(&[]);
-    let stale = fields(&mut journal, &element);
+    let stale = fields(&mut journal, cx.elements(), id);
     assert_eq!(stale["current.frame.owner"], old["current.frame.owner"]);
     assert_eq!(stale["current.frame.retired"], "true");
     assert_eq!(
         stale["current.farray.2.owner"],
         old["current.farray.2.owner"]
     );
-    image!(copy; element.next, element.current);
-    image!(frame; element.current.image.frame, observed_frame(replacement));
-    image!(set; element.current.image.frames, observed_set(&views));
+    cx.copy_current_to_next(id);
+    cx.set_frame(id, false, observed_frame(replacement));
+    cx.set_frames(id, false, observed_set(&views));
     journal.drain_events(&[]);
-    let rebound = fields(&mut journal, &element);
-    assert_eq!(
-        identity,
-        journal.identity(std::ptr::from_ref(&element) as usize)
-    );
+    let rebound = fields(&mut journal, cx.elements(), id);
+    assert_eq!(identity, journal.identity(Some(id.slot_key())));
     assert_ne!(rebound["current.frame.owner"], old["current.frame.owner"]);
     assert_eq!(rebound["current.frame.index"], "99");
     assert_eq!(rebound["current.frame.retired"], "false");
@@ -163,39 +201,29 @@ fn rebind_history(reuse: bool) -> Fields {
     rebound
 }
 
-fn frame_set(views: &[uqm_engine::graphics::drawable::FrameId], role: &str) {
-    observation::record(Event::FrameSet {
-        address: views.as_ptr() as usize,
-        frames: views.iter().map(|frame| frame.bits()).collect(),
-        role: role.into(),
-    });
-}
-
 #[test]
 #[serial_test::serial]
-fn unsampled_assignments_and_individual_copies_survive_reuse() {
-    observation::enable();
-    observation::drain();
-    let directory = crate::automation::parity_state::test_directory();
-    let mut journal =
-        Journal::create(directory.path()).unwrap_or_else(|error| panic!("journal: {error}"));
-    let mut element = Element::default();
-    let pointer = uqm_engine::graphics::drawable::FrameId::from_bits(200 << 16);
+fn unsampled_assignments_and_image_copies_survive_reuse() {
+    let (_directory, mut journal) = journal();
+    let trace = journal.sink().clone();
+    let mut game = game(&trace);
+    let mut battle = Battle::new();
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+    let id = cx.alloc_element().unwrap();
+    let pointer = FrameId::from_bits(200 << 16);
     let views = [pointer; 3];
-    observation::record(Event::Allocate(std::ptr::from_ref(&element) as usize));
-    drawable(100, pointer.bits(), 7);
-    frame_set(&views, "old-set");
-    image!(frame; element.current.image.frame, observed_frame(pointer));
-    image!(set; element.current.image.frames, observed_set(&views));
-    observation::record(Event::DrawableFree(100));
-    drawable(100, pointer.bits(), 99);
-    frame_set(&views, "new-set");
-    image!(copy; element.next.image.frame, element.current.image.frame);
-    image!(copy; element.next.image.frames, element.current.image.frames);
-    image!(frame; element.current.image.frame, observed_frame(pointer));
-    image!(set; element.current.image.frames, observed_set(&views));
+    drawable(&trace, 100, pointer.bits(), 7);
+    frame_set(&trace, &views, "old-set");
+    cx.set_frame(id, false, observed_frame(pointer));
+    cx.set_frames(id, false, observed_set(&views));
+    trace.record(|| Event::DrawableFree(100));
+    drawable(&trace, 100, pointer.bits(), 99);
+    frame_set(&trace, &views, "new-set");
+    cx.copy_current_image_to_next(id);
+    cx.set_frame(id, false, observed_frame(pointer));
+    cx.set_frames(id, false, observed_set(&views));
     journal.drain_events(&[]);
-    let observed = fields(&mut journal, &element);
+    let observed = fields(&mut journal, cx.elements(), id);
     assert_eq!(observed["next.frame.index"], "7");
     assert_eq!(observed["next.frame.retired"], "true");
     assert_eq!(observed["next.farray.2.index"], "7");
@@ -212,44 +240,43 @@ fn unsampled_assignments_and_individual_copies_survive_reuse() {
 #[test]
 #[serial_test::serial]
 fn array_edits_update_only_references_to_the_written_resource_generation() {
-    observation::enable();
-    observation::drain();
-    let directory = crate::automation::parity_state::test_directory();
-    let mut journal =
-        Journal::create(directory.path()).unwrap_or_else(|error| panic!("journal: {error}"));
-    let mut element = Element::default();
-    let pointer = uqm_engine::graphics::drawable::FrameId::from_bits(200 << 16);
+    let (_directory, mut journal) = journal();
+    let trace = journal.sink().clone();
+    let mut game = game(&trace);
+    let mut battle = Battle::new();
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+    cx.alloc_element().unwrap();
+    let pointer = FrameId::from_bits(200 << 16);
     let mut views = [pointer; 3];
-    observation::record(Event::Allocate(std::ptr::from_ref(&element) as usize));
-    drawable(100, pointer.bits(), 7);
-    frame_set(&views, "old-set");
-    observation::record(Event::ResetPool);
-    observation::record(Event::Allocate(std::ptr::from_ref(&element) as usize));
-    image!(set; element.current.image.frames, observed_set(&views));
-    observation::record(Event::Frame {
+    drawable(&trace, 100, pointer.bits(), 7);
+    frame_set(&trace, &views, "old-set");
+    cx.reset_elements();
+    let id = cx.alloc_element().unwrap();
+    cx.set_frames(id, false, observed_set(&views));
+    trace.record(|| Event::Frame {
         address: 201 << 16,
         owner: 100,
         index: 8,
     });
-    image!(view; views[0], uqm_engine::graphics::drawable::FrameId::from_bits(201 << 16));
-    image!(copy; element.next, element.current);
+    edit_view(&trace, &mut views, FrameId::from_bits(201 << 16));
+    cx.copy_current_to_next(id);
     journal.drain_events(&[]);
-    let before = fields(&mut journal, &element);
+    let before = fields(&mut journal, cx.elements(), id);
     assert_eq!(before["current.farray.0.index"], "8");
     assert_eq!(before["next.farray.0.index"], "8");
-    observation::record(Event::DrawableFree(100));
-    drawable(100, pointer.bits(), 99);
+    trace.record(|| Event::DrawableFree(100));
+    drawable(&trace, 100, pointer.bits(), 99);
     views.fill(pointer);
-    frame_set(&views, "new-set");
-    image!(set; element.current.image.frames, observed_set(&views));
-    observation::record(Event::Frame {
+    frame_set(&trace, &views, "new-set");
+    cx.set_frames(id, false, observed_set(&views));
+    trace.record(|| Event::Frame {
         address: 201 << 16,
         owner: 100,
         index: 100,
     });
-    image!(view; views[0], uqm_engine::graphics::drawable::FrameId::from_bits(201 << 16));
+    edit_view(&trace, &mut views, FrameId::from_bits(201 << 16));
     journal.drain_events(&[]);
-    let after = fields(&mut journal, &element);
+    let after = fields(&mut journal, cx.elements(), id);
     assert_eq!(after["current.farray.0.index"], "100");
     assert_eq!(after["next.farray.0.index"], "8");
     assert_eq!(after["next.farray.0.retired"], "true");
@@ -262,131 +289,113 @@ fn array_edits_update_only_references_to_the_written_resource_generation() {
 
 #[test]
 #[serial_test::serial]
-fn raw_abi_image_and_state_copies_keep_the_source_identity() {
-    use uqm_engine::battle::record::{ElementImage, ElementVisual};
-    use uqm_engine::graphics::geometry::Point;
-    observation::enable();
-    observation::drain();
-    let directory = crate::automation::parity_state::test_directory();
-    let mut journal =
-        Journal::create(directory.path()).unwrap_or_else(|error| panic!("journal: {error}"));
-    let mut current = ElementVisual {
-        location: Point { x: 7, y: 9 },
-        image: ElementImage {
-            frame: uqm_engine::battle::frames::FrameSelection::ABSENT,
-            frames: uqm_engine::battle::views::Frames::ABSENT,
-        },
-    };
-    let mut next = current.clone();
-    let pointer = uqm_engine::graphics::drawable::FrameId::from_bits(200 << 16);
+fn image_copies_between_poses_keep_the_source_identity() {
+    let (_directory, mut journal) = journal();
+    let trace = journal.sink().clone();
+    let mut game = game(&trace);
+    let mut battle = Battle::new();
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+    let id = cx.alloc_element().unwrap();
+    let key = id.slot_key();
+    let pointer = FrameId::from_bits(200 << 16);
     let views = [pointer; 3];
-    drawable(100, (pointer).bits(), 7);
-    observation::record(Event::FrameSet {
-        address: views.as_ptr() as usize,
-        frames: vec![(pointer).bits(); 3],
-        role: "old-set".into(),
-    });
-    image!(frame; current.image.frame, observed_frame(pointer));
-    image!(set; current.image.frames, observed_set(&views));
-    observation::record(Event::DrawableFree(100));
-    drawable(100, (pointer).bits(), 99);
-    image!(copy; next.image, current.image);
-    image!(frame; current.image.frame, observed_frame(pointer));
+    drawable(&trace, 100, pointer.bits(), 7);
+    frame_set(&trace, &views, "old-set");
+    cx.set_frame(id, false, observed_frame(pointer));
+    cx.set_frames(id, false, observed_set(&views));
+    trace.record(|| Event::DrawableFree(100));
+    drawable(&trace, 100, pointer.bits(), 99);
+    cx.copy_current_image_to_next(id);
+    cx.set_frame(id, false, observed_frame(pointer));
     journal.drain_events(&[]);
-    let old = &journal.bindings.frames[&(std::ptr::from_ref(&next.image.frame) as usize)].frame;
-    let new = &journal.bindings.frames[&(std::ptr::from_ref(&current.image.frame) as usize)].frame;
+    let frame = |journal: &Journal, image| {
+        journal.bindings.frames[&ImageSlot::Element(key, image)]
+            .frame
+            .clone()
+    };
+    let old = frame(&journal, ElementImage::NextFrame);
+    let new = frame(&journal, ElementImage::CurrentFrame);
     assert_eq!(old.1, 7);
     assert_eq!(new.1, 99);
     assert_ne!(old.0, new.0);
-    image!(copy; current, next);
+    cx.copy_next_to_current(id);
     journal.drain_events(&[]);
-    assert_eq!(current.location.x, 7);
-    assert_eq!(current.location.y, 9);
+    assert_eq!(frame(&journal, ElementImage::CurrentFrame).1, 7);
     assert_eq!(
-        journal.bindings.frames[&(std::ptr::from_ref(&current.image.frame) as usize)]
-            .frame
-            .1,
-        7
-    );
-    assert_eq!(
-        journal.bindings.sets[&(std::ptr::from_ref(&current.image.frames) as usize)].frames[2].1,
+        journal.bindings.sets[&ImageSlot::Element(key, ElementImage::CurrentFrames)].frames[2].1,
         7
     );
 }
 
 #[test]
 #[serial_test::serial]
-fn element_field_assignment_is_not_an_array_edit_at_reused_storage() {
-    observation::enable();
-    observation::drain();
-    let directory = crate::automation::parity_state::test_directory();
-    let mut journal =
-        Journal::create(directory.path()).unwrap_or_else(|error| panic!("journal: {error}"));
-    let mut element = Element::default();
-    let slot = std::ptr::from_ref(&element.current.image.frame) as usize;
-    let pointer = uqm_engine::graphics::drawable::FrameId::from_bits(200 << 16);
-    drawable(100, pointer.bits(), 7);
-    observation::record(Event::FrameSet {
-        address: slot,
-        frames: vec![pointer.bits()],
-        role: "former-array-storage".into(),
-    });
-    observation::record(Event::DrawableFree(100));
-    observation::record(Event::Allocate(std::ptr::from_ref(&element) as usize));
-    drawable(100, pointer.bits(), 99);
-    image!(frame; element.current.image.frame, observed_frame(pointer));
+fn element_field_assignment_is_not_an_array_edit() {
+    let (_directory, mut journal) = journal();
+    let trace = journal.sink().clone();
+    let mut game = game(&trace);
+    let mut battle = Battle::new();
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+    let pointer = FrameId::from_bits(200 << 16);
+    let storage = [pointer];
+    drawable(&trace, 100, pointer.bits(), 7);
+    frame_set(&trace, &storage, "former-array-storage");
+    trace.record(|| Event::DrawableFree(100));
+    let id = cx.alloc_element().unwrap();
+    drawable(&trace, 100, pointer.bits(), 99);
+    cx.set_frame(id, false, observed_frame(pointer));
     journal.drain_events(&[]);
-    let observed = fields(&mut journal, &element);
+    let observed = fields(&mut journal, cx.elements(), id);
     assert_eq!(observed["current.frame.index"], "99");
     assert_eq!(observed["current.frame.retired"], "false");
-    assert_eq!(journal.bindings.sources[&slot].frames[0].1, 7);
-    assert_ne!(
-        journal.bindings.sources[&slot].frames[0].0,
-        observed["current.frame.owner"]
-    );
+    let source = &journal.bindings.sources[&(storage.as_ptr() as usize)];
+    assert_eq!(source.frames[0].1, 7);
+    assert_ne!(source.frames[0].0, observed["current.frame.owner"]);
 }
 
 #[test]
 #[serial_test::serial]
-fn unsampled_whole_element_clones_keep_all_image_owners_after_storage_reuse() {
-    assert_eq!(whole_element_clone(false), whole_element_clone(true));
+fn unsampled_whole_element_copies_keep_all_image_owners_after_storage_reuse() {
+    assert_eq!(whole_element_copy(false), whole_element_copy(true));
 }
 
-fn whole_element_clone(reuse: bool) -> Fields {
-    observation::enable();
-    observation::drain();
-    let directory = crate::automation::parity_state::test_directory();
-    let mut journal = Journal::create(directory.path()).expect("journal");
-    let mut source = Element::default();
-    let mut cloned = Element::default();
-    let pointer = uqm_engine::graphics::drawable::FrameId::from_bits(200 << 16);
+fn whole_element_copy(reuse: bool) -> Fields {
+    let (_directory, mut journal) = journal();
+    let trace = journal.sink().clone();
+    let mut game = game(&trace);
+    let mut battle = Battle::new();
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+    let source = cx.alloc_element().unwrap_or_else(|| panic!("element"));
+    let pointer = FrameId::from_bits(200 << 16);
     let mut views = [pointer; 3];
-    observation::record(Event::Allocate(std::ptr::from_ref(&source) as usize));
-    drawable(100, pointer.bits(), 7);
-    observation::observe_views(&views, "old-clone-set", |p| p.bits());
-    image!(frame; source.current.image.frame, observed_frame(pointer));
-    image!(set; source.current.image.frames, observed_set(&views));
-    image!(copy; source.next, source.current);
-    image!(frame; source.intersect_control.intersect_stamp.frame, pointer);
-    observation::record(Event::Allocate(std::ptr::from_ref(&cloned) as usize));
-    image!(copy; cloned, source);
+    drawable(&trace, 100, pointer.bits(), 7);
+    trace.observe_views(&views, "old-clone-set", |p| p.bits());
+    cx.set_frame(source, false, observed_frame(pointer));
+    cx.set_frames(source, false, observed_set(&views));
+    cx.copy_current_to_next(source);
+    cx.set_intersect_frame(source, observed_frame(pointer));
+    let copy = cx.alloc_element().unwrap_or_else(|| panic!("element"));
+    cx.copy_allocated_element(copy, source);
     journal.drain_events(&[]);
-    let generation = journal.identity(std::ptr::from_ref(&cloned) as usize);
-    observation::record(Event::DrawableFree(100));
+    let generation = journal.identity(Some(copy.slot_key()));
+    trace.record(|| Event::DrawableFree(100));
     let replacement = if reuse {
         pointer
     } else {
-        uqm_engine::graphics::drawable::FrameId::from_bits(300 << 16)
+        FrameId::from_bits(300 << 16)
     };
-    drawable(100, replacement.bits(), 99);
+    drawable(&trace, 100, replacement.bits(), 99);
     views.fill(replacement);
-    observation::observe_views(&views, "replacement-clone-set", |p| p.bits());
+    trace.observe_views(&views, "replacement-clone-set", |p| p.bits());
     journal.drain_events(&[]);
-    let mut observed = fields(&mut journal, &cloned);
+    let mut observed = fields(&mut journal, cx.elements(), copy);
     journal.write_element_frame(
-        &generation,
-        "intersect.frame",
-        (cloned.intersect_control.intersect_stamp.frame).bits(),
+        copy.slot_key(),
+        ElementImage::IntersectFrame,
+        cx.elements()[copy]
+            .intersect_control
+            .intersect_stamp
+            .frame
+            .bits(),
         &mut observed,
         "intersect",
     );
@@ -406,9 +415,6 @@ fn whole_element_clone(reuse: bool) -> Fields {
     }
     assert_eq!(observed["current.farray.role"], "old-clone-set");
     assert_eq!(observed["next.farray.role"], "old-clone-set");
-    assert_eq!(
-        generation,
-        journal.identity(std::ptr::from_ref(&cloned) as usize)
-    );
+    assert_eq!(generation, journal.identity(Some(copy.slot_key())));
     observed
 }

@@ -341,7 +341,7 @@ pub struct AutomationObserver {
     /// The runtime model reference (borrowed from input_ffi's global).
     pub(crate) runtime: Arc<RuntimeModel>,
     orbit_exit_phase: AtomicU64,
-    pub(crate) flagship_destroyed: std::sync::atomic::AtomicBool,
+    pub(crate) battle: super::battle_observer::BattleObservation,
     /// Mutable inner state.
     inner: Mutex<CoordInner>,
 }
@@ -466,7 +466,7 @@ impl AutomationObserver {
             output_root,
             runtime,
             orbit_exit_phase: AtomicU64::new(0),
-            flagship_destroyed: Default::default(),
+            battle: Default::default(),
             inner: Mutex::new(CoordInner::new(now, PendingStartScene::new(start_scene), 0)),
         };
 
@@ -771,7 +771,7 @@ impl AutomationObserver {
             boss: &|| crate::automation::samatra::observe(cx),
             ui: &self.ui,
             ending: *self.ending.lock(),
-            flagship_destroyed: self.flagship_destroyed.load(Ordering::SeqCst),
+            flagship_destroyed: self.battle.flagship_destroyed.load(Ordering::SeqCst),
         };
         campaign_state::evaluate(predicate, &source)
     }
@@ -1947,7 +1947,7 @@ impl AutomationObserver {
         if let Some(Action::AssertBattleFrames(assertion)) =
             self.actions.get(inner.sched_state.step_index)
         {
-            match crate::automation::battle_observer::assert_progress(assertion.minimum) {
+            match self.battle.frames.assert_progress(assertion.minimum) {
                 Ok(actual) => {
                     inner.verified_battle_frames = inner.verified_battle_frames.max(actual);
                     self.write_trace_labeled(
@@ -2985,7 +2985,7 @@ mod tests {
         let mut handle = application.game.kernel.input_runtime().observer();
         handle.checkpoint(&uqm_engine::observe::CheckpointView::FlagshipDestroyed);
         drop(handle);
-        assert!(observer.flagship_destroyed.load(Ordering::SeqCst));
+        assert!(observer.battle.flagship_destroyed.load(Ordering::SeqCst));
         drop(application);
         assert_eq!(Arc::strong_count(&observer), 1);
     }

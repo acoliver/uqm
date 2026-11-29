@@ -248,7 +248,7 @@ pub mod engine {
                 }
             }
             if let Parent::Ship(ship) = parent {
-                if cx.ship(ship).cur_status_flags & PLAY_VICTORY_DITTY as u16 != 0 {
+                if cx.ship(ship).state.status & PLAY_VICTORY_DITTY as u16 != 0 {
                     music_started = true;
                     cx.play_ditty(ship);
                     cx.ship_state_mut(ship).status &= !(PLAY_VICTORY_DITTY as u16);
@@ -333,7 +333,7 @@ pub mod engine {
         let descriptor = cx
             .take_descriptor(ship)
             .unwrap_or_else(|| panic!("dead ship descriptor"));
-        descriptor.unload(cx.world, true);
+        descriptor.unload(cx.world, cx.kernel.trace(), true);
 
         let _pause = cx.kernel.space_context.map(|context| {
             uqm_engine::graphics::context::ContextLease::retain(context).pause_batch()
@@ -528,7 +528,7 @@ pub mod engine {
             cx.element_mut(e).pre = None;
         } else if let Some(image) = cx.alloc_element() {
             cx.put(image);
-            let angle = facing_to_angle(cx.ship(owner).ship_facing as i32);
+            let angle = facing_to_angle(cx.ship(owner).state.facing as i32);
             cx.element_mut(image).player = NEUTRAL_PLAYER_NUM as i16;
             cx.element_mut(image).flags = (APPEARING | FINITE_LIFE | NONSOLID) as u16;
             cx.element_mut(image).set_thrust_wait(1);

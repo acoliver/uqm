@@ -138,8 +138,11 @@ pub(super) trait FixturePool {
     fn remaining(&self) -> usize;
     fn identity(&self) -> String;
 }
-impl<T: uqm_engine::battle::link_queue::QueueRecord + std::fmt::Debug, const N: usize> FixturePool
-    for uqm_engine::battle::link_queue::LinkQueue<'_, T, N>
+impl<
+        T: uqm_engine::battle::link_queue::QueueRecord + std::fmt::Debug,
+        const N: usize,
+        P: uqm_engine::battle::link_queue::PoolBorrow<T::Record, N>,
+    > FixturePool for uqm_engine::battle::link_queue::LinkQueue<'_, T, N, P>
 {
     fn remaining(&self) -> usize {
         N - self.count()
@@ -154,8 +157,12 @@ impl<T: uqm_engine::battle::link_queue::QueueRecord + std::fmt::Debug, const N: 
         format!("{ids:?}")
     }
 }
-pub(super) fn records<T: uqm_engine::battle::link_queue::QueueRecord, const N: usize>(
-    queue: &uqm_engine::battle::link_queue::LinkQueue<'_, T, N>,
+pub(super) fn records<
+    T: uqm_engine::battle::link_queue::QueueRecord,
+    const N: usize,
+    P: uqm_engine::battle::link_queue::PoolBorrow<T::Record, N>,
+>(
+    queue: &uqm_engine::battle::link_queue::LinkQueue<'_, T, N, P>,
 ) -> Vec<T::Record>
 where
     T::Record: Copy,

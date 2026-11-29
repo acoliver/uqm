@@ -147,12 +147,12 @@ fn real_death_and_unlink_services_use_only_the_supplied_owners() {
 }
 
 fn intelligence(cx: &mut Cx<'_>, ship: ShipId, concerns: &mut uqm_engine::battle::Concerns) {
-    use uqm_engine::collections::observation::{self, Event};
-    observation::inspect_pending(|events| {
+    use uqm_engine::collections::observation::Event;
+    cx.kernel.trace().inspect_pending(|events| {
         assert!(events.iter().any(|event| matches!(event,
             Event::Hook { callback, parent }
             if *callback == intelligence as *const () as usize
-                && *parent == cx.ship_pointer(ship) as usize)));
+                && *parent == Some(ship.slot_key()))));
     });
     concerns.subject.turn = 7;
     concerns.objects[4].which_turn = 19;
@@ -172,7 +172,6 @@ static RACE: uqm_engine::battle::Race = uqm_engine::battle::Race {
 #[serial_test::serial]
 fn engine_intelligence_dispatch_observes_before_mutating_the_supplied_projection() {
     use uqm_engine::battle::{Concern, Concerns};
-    use uqm_engine::collections::observation;
     with_context(|cx| {
         let (ship, element) = owner(cx, 0);
         let mut descriptor = uqm_engine::battle::record::RaceDescriptor::EMPTY;
@@ -190,13 +189,12 @@ fn engine_intelligence_dispatch_observes_before_mutating_the_supplied_projection
             }; 10],
             count: 4,
         };
-        observation::enable();
-        observation::drain();
+        cx.kernel.ensure_trace();
         assert!(cx.race_intelligence(ship, &mut concerns));
         assert_eq!(concerns.subject.turn, 7);
         assert_eq!(concerns.objects[4].which_turn, 19);
         assert_eq!(cx.element(element).turn, 0);
         assert_eq!(cx.ship_state(ship).input, 3);
-        assert_eq!(observation::drain().len(), 1);
+        assert_eq!(cx.kernel.trace().drain().len(), 1);
     });
 }

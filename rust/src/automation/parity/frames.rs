@@ -82,12 +82,13 @@ mod tests {
     }
 
     #[test]
-    fn group_and_icon_slot_can_share_an_address_without_sharing_identity() -> std::io::Result<()> {
+    fn group_and_icon_slot_numbered_alike_keep_separate_identities() -> std::io::Result<()> {
         let directory = crate::automation::parity_state::test_directory();
         let mut journal = Journal::create(directory.path())?;
-        journal.register_parent(17, "group:1".into());
+        let group = uqm_engine::collections::observation::SlotKey::fixture(u64::MAX, 17);
+        journal.register_parent(group, "group:1".into());
         journal.register_frame_set(17, vec![0], "frame-single:none".into());
-        assert_eq!(journal.parent(17), "group:1");
+        assert_eq!(journal.parent(Some(group)), "group:1");
         assert_eq!(journal.frame_set(17), Some([0].as_slice()));
         assert_eq!(journal.frame_role(17), "frame-single:none");
         Ok(())

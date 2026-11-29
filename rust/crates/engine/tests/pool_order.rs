@@ -2,17 +2,19 @@
 fn retired_slot_identity_does_not_require_a_live_value() {
     let mut pool = uqm_engine::collections::pool::OrderedPool::<u32, 1>::new();
     let id = pool.alloc(7).unwrap();
-    let address = std::ptr::from_ref(pool.get(id)) as usize;
-    assert_eq!(pool.retired_address(id.index()), address);
+    let key = id.slot_key();
     pool.free(id);
     assert!(!pool.contains(id));
-    assert_eq!(pool.retired_address(id.index()), address);
+    assert_eq!(id.slot_key(), key);
     pool.reinit();
-    assert_eq!(pool.retired_address(id.index()), address);
     let replacement = pool.alloc(9).unwrap();
     assert_ne!(id, replacement);
-    assert_eq!(pool.retired_address(id.index()), address);
+    assert_eq!(replacement.slot_key(), key);
     assert!(std::panic::catch_unwind(|| pool.get(id)).is_err());
+    let other = uqm_engine::collections::pool::OrderedPool::<u32, 1>::new()
+        .alloc(1)
+        .unwrap();
+    assert_ne!(other.slot_key(), key);
 }
 
 use uqm_engine::collections::pool::OrderedPool;
@@ -108,6 +110,7 @@ fn randomized_queue_equivalence() {
     let mut free: Vec<_> = (0..N).rev().collect();
     let mut order = Vec::new();
     let mut state = 0x4d59_5df4_d0f3_3173_u64;
+    let mut removed_head_with_successor = false;
     for step in 0..50_000 {
         state ^= state << 13;
         state ^= state >> 7;
@@ -134,8 +137,12 @@ fn randomized_queue_equivalence() {
                 linked[slot] = true;
             }
             (3, Some(id), true) => {
-                order.retain(|&ix| ix != slot);
+                let position = order.iter().position(|&ix| ix == slot).unwrap();
+                let successor = order.get(position + 1).and_then(|&ix| slots[ix]);
+                removed_head_with_successor |= position == 0 && successor.is_some();
+                order.remove(position);
                 pool.remove(id);
+                assert_eq!(pool.succ(id), successor, "removed successor at step {step}");
                 linked[slot] = false;
             }
             (4, Some(id), false) => {
@@ -169,6 +176,7 @@ fn randomized_queue_equivalence() {
         assert_eq!(pool.tail(), previous);
         assert_eq!(pool.count(), order.len());
     }
+    assert!(removed_head_with_successor);
 }
 
 #[test]

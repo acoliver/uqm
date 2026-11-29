@@ -13,7 +13,7 @@ use super::dcq::DrawCommand;
 use super::geometry::{Color, Extent, HotSpot, Point, Rect};
 use super::image::{Image, ImageId};
 use super::state::{self, Graphics};
-use crate::collections::observation::{self, Event};
+use crate::collections::observation::Event;
 use std::num::NonZeroU64;
 
 /// C: `ROM_DRAWABLE`, `RAM_DRAWABLE` and `SCREEN_DRAWABLE`.
@@ -287,9 +287,9 @@ impl Graphics {
         self.drawables.next += 1;
         let id = NonZeroU64::new(self.drawables.next).unwrap_or_else(|| unreachable!());
         let drawable = DrawableId(id);
-        observation::record(Event::Drawable(drawable.bits()));
+        self.trace.record(|| Event::Drawable(drawable.bits()));
         for index in 0..count {
-            observation::record(Event::Frame {
+            self.trace.record(|| Event::Frame {
                 address: FrameId::new(drawable, index).bits(),
                 owner: drawable.bits(),
                 index,
@@ -408,7 +408,7 @@ impl Graphics {
         if self.current.frame.drawable() == Some(drawable) {
             self.set_context_fg_frame(FrameId::NULL);
         }
-        observation::record(Event::DrawableFree(drawable.bits()));
+        self.trace.record(|| Event::DrawableFree(drawable.bits()));
         let entry = self.drawable_mut(drawable);
         assert!(entry.owned, "drawable {drawable:?} destroyed twice");
         entry.owned = false;

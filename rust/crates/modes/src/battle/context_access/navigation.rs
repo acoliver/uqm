@@ -187,9 +187,7 @@ impl NavigationOps for Cx<'_> {
         group: uqm_engine::battle::link_queue::LinkId<uqm_engine::world::queues::Group>,
     ) {
         let record = self.group_record(group);
-        let role = uqm_engine::battle::views::SharedFrames::GroupIcon(
-            self.world.ip_groups_ref().raw(group) as usize,
-        );
+        let role = uqm_engine::battle::views::SharedFrames::GroupIcon(group.slot_key());
         let frame = uqm_engine::battle::views::FrameSelection::retain(record.melee_icon);
         let frames = uqm_engine::battle::views::Frames::retain_shared(
             role,

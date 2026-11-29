@@ -1,16 +1,31 @@
 //! Fixed-capacity storage with the allocation and visit order of QUEUE_TABLE.
+//!
+//! A slot is free, detached (allocated, never linked), linked, or unlinked
+//! (removed from the order but still allocated, keeping its old neighbours
+//! until it is freed or linked again).
+use portable_atomic::AtomicU64;
 use std::{
     fmt,
     marker::PhantomData,
     ops::{Index, IndexMut},
+    sync::atomic::Ordering,
 };
 
 type SlotIx = u16;
 
+/// Pool serials keep IDs of two pools, or of two games, apart. They are a
+/// process-wide uniqueness source, not observation state.
+static NEXT_POOL: AtomicU64 = AtomicU64::new(1);
+
+fn next_pool_serial() -> u64 {
+    NEXT_POOL
+        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
+        .unwrap_or_else(|_| panic!("pool serials exhausted"))
+}
+
 pub struct Id<T> {
     ix: SlotIx,
     owner: u64,
-    token: u64,
     generation: u32,
     marker: PhantomData<fn() -> T>,
 }
@@ -55,11 +70,43 @@ impl<T> Id<T> {
     pub fn index(self) -> usize {
         usize::from(self.ix)
     }
-    pub fn token(self) -> u64 {
-        self.token
-    }
     pub fn generation(self) -> u32 {
         self.generation
+    }
+    /// The serial of the pool that issued this ID.
+    pub fn owner(self) -> u64 {
+        self.owner
+    }
+    /// The journal key of this ID's slot, valid after the ID is retired.
+    pub fn slot_key(self) -> SlotKey {
+        SlotKey {
+            pool: self.owner,
+            slot: self.ix,
+        }
+    }
+    /// An ID that no pool accepts, for value-only fixtures.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn detached(ix: u16, generation: u32) -> Self {
+        Self {
+            ix,
+            owner: 0,
+            generation,
+            marker: PhantomData,
+        }
+    }
+}
+
+/// Journal identity of one slot of one pool. It outlives each allocation in
+/// the slot, so an observer can count allocations without a live ID.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SlotKey {
+    pool: u64,
+    slot: SlotIx,
+}
+#[cfg(any(test, feature = "test-support"))]
+impl SlotKey {
+    pub fn fixture(pool: u64, slot: u16) -> Self {
+        Self { pool, slot }
     }
 }
 
@@ -68,10 +115,8 @@ struct Slot<T> {
     pred: Option<SlotIx>,
     succ: Option<SlotIx>,
     generation: u32,
-    token: u64,
     value: Option<T>,
     linked: bool,
-    retired_address: usize,
 }
 
 /// A clone keeps every slot's generation, so a clone moved back into place
@@ -106,10 +151,8 @@ impl<T, const N: usize> OrderedPool<T, N> {
                 pred: None,
                 succ: (ix + 1 < capacity).then_some((ix + 1) as SlotIx),
                 generation: 0,
-                token: 0,
                 value: None,
                 linked: false,
-                retired_address: 0,
             })
             .collect::<Vec<_>>()
             .into_boxed_slice()
@@ -117,7 +160,7 @@ impl<T, const N: usize> OrderedPool<T, N> {
             .unwrap_or_else(|_| unreachable!("pool capacity"));
         Self {
             slots,
-            identity: super::observation::next_pool_identity(),
+            identity: next_pool_serial(),
             head: None,
             tail: None,
             free: (capacity != 0).then_some(0),
@@ -130,18 +173,10 @@ impl<T, const N: usize> OrderedPool<T, N> {
         self.identity
     }
 
-    /// Identity only: a retired value must never be dereferenced through this address.
-    pub fn retired_address(&self, index: usize) -> usize {
-        let address = self.slots[index].retired_address;
-        assert_ne!(address, 0, "pool slot has never been allocated: {index}");
-        address
-    }
-
     fn id(&self, ix: SlotIx) -> Id<T> {
         Id {
             ix,
             owner: self.identity,
-            token: self.slots[usize::from(ix)].token,
             generation: self.slots[usize::from(ix)].generation,
             marker: PhantomData,
         }
@@ -198,16 +233,17 @@ impl<T, const N: usize> OrderedPool<T, N> {
             .filter(|slot| slot.value.is_some())
             .map(|_| self.id(index as SlotIx))
     }
+    /// Allocate a detached value; `None` when every slot is in use.
     pub fn alloc(&mut self, value: T) -> Option<Id<T>> {
         let ix = self.free?;
         let slot = &mut self.slots[usize::from(ix)];
         self.free = slot.succ;
         slot.pred = None;
         slot.succ = None;
-        slot.token = super::observation::next_pool_identity();
-        slot.retired_address = std::ptr::from_mut(slot.value.insert(value)) as usize;
+        slot.value = Some(value);
         Some(self.id(ix))
     }
+    /// Retire a value that is not linked; its ID and every copy become stale.
     pub fn free(&mut self, id: Id<T>) -> T {
         assert!(!self.slot(id).linked, "cannot free linked slot {id:?}");
         let free = self.free;
@@ -242,6 +278,11 @@ impl<T, const N: usize> OrderedPool<T, N> {
     pub fn count(&self) -> usize {
         self.count
     }
+    /// Visit linked values in order. The borrow forbids changing the order
+    /// during the visit; a callback that edits the list uses `succ` instead.
+    pub fn iter(&self) -> impl Iterator<Item = Id<T>> + '_ {
+        std::iter::successors(self.head(), |id| self.succ(*id))
+    }
     pub fn put(&mut self, id: Id<T>) {
         self.insert_before(id, None);
     }
@@ -271,6 +312,7 @@ impl<T, const N: usize> OrderedPool<T, N> {
         slot.linked = true;
         self.count += 1;
     }
+    /// Unlink a value without retiring it.
     pub fn remove(&mut self, id: Id<T>) {
         let slot = self.slot(id);
         assert!(slot.linked, "slot is not linked {id:?}");

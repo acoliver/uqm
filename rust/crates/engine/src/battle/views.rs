@@ -27,17 +27,17 @@ pub struct FlagshipConfig {
 }
 
 pub use crate::battle::frames::{FrameRef, FrameSelection, Frames, SharedFrames};
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Image {
     pub frame: FrameSelection,
     pub frames: Frames,
 }
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Visual {
     pub location: Point,
     pub image: Image,
 }
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct ElementState {
     pub player: i16,
     pub flags: u16,
@@ -97,7 +97,7 @@ impl ElementState {
         self.thrust = value;
     }
 }
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct ShipState {
     pub facing: u16,
     pub control: u8,

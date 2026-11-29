@@ -19,7 +19,7 @@ pub use access::table;
 pub use access::views;
 pub use access::vux_template;
 pub use context::{Battle, Cx, World};
-pub use hooks::{CollisionFn, CollisionHook, ElementFn, ElementHook, ElementHooks};
+pub use hooks::{CollisionFn, CollisionHook, ElementFn, ElementHook};
 pub use race::{Callbacks, Selection};
 pub use race::{
     Concern, Concerns, Race, RaceDesc, RaceState, StoryKey, Subject, WeaponOrigin, WeaponSpawn,

@@ -20,9 +20,8 @@ impl Cx<'_> {
         let Some(callback) = race.intelligence else {
             return false;
         };
-        let parent = self.ship_pointer(ship) as usize;
-        super::access::invoke(callback as usize, parent, || {
-            callback(self, ship, concerns);
+        super::access::invoke(self, callback as usize, Some(ship.slot_key()), |cx| {
+            callback(cx, ship, concerns);
         });
         true
     }

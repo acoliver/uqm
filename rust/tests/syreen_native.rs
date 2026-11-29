@@ -117,21 +117,21 @@ fn dagger_is_launched_with_the_c_missile_block() {
         let _battle = Battlefield::new(QUEUE_SLOTS + 5);
         {
             let mut ship = Ship::bare(&_battle, SPECIES_ID_SYREEN_ID, 0);
-            ship.ship_mut().ship_facing = 4;
-            ship.element_mut().next.location = Point { x: 1000, y: 2000 };
+            ship.ship_mut().state.facing = 4;
+            ship.element_mut().state.next.location = Point { x: 1000, y: 2000 };
             let slots = ship.weapon(1);
             let daggers = [slots[0].expect("allocated weapon")];
 
             let dagger = daggers[0];
-            assert_eq!(battle::get(dagger).life, 10);
-            assert_eq!(battle::get(dagger).hits, 1);
-            assert_eq!(battle::get(dagger).mass, 2);
-            assert_eq!(battle::get(dagger).thrust, 3);
-            assert_ne!(battle::get(dagger).state_flags & IGNORE_SIMILAR as u16, 0);
-            assert!(battle::get(dagger).preprocess_func.is_none());
+            assert_eq!(battle::get(dagger).state.life, 10);
+            assert_eq!(battle::get(dagger).state.hits, 1);
+            assert_eq!(battle::get(dagger).state.mass, 2);
+            assert_eq!(battle::get(dagger).state.thrust, 3);
+            assert_ne!(battle::get(dagger).state.flags & IGNORE_SIMILAR as u16, 0);
+            assert!(battle::get(dagger).state.pre.is_none());
             // DISPLAY_TO_WORLD (30) world units per tick along the ship facing.
             assert_eq!(
-                velocity_fields(&battle::get(dagger).velocity),
+                velocity_fields(&battle::get(dagger).state.velocity),
                 velocity_toward(120, 4)
             );
             battle_context::dispose(daggers[0]);
@@ -146,24 +146,24 @@ fn song_needs_the_special_key_a_ready_cooldown_and_energy() {
         {
             let mut ship = Ship::bare(&_battle, SPECIES_ID_SYREEN_ID, 0);
 
-            ship.ship_mut().cur_status_flags = 0;
+            ship.ship_mut().state.status = 0;
             ship.postprocess();
             assert!(battle::tail().is_none());
-            assert_eq!(ship.ship_mut().special_counter, 0);
+            assert_eq!(ship.ship_mut().state.special_counter, 0);
 
-            ship.ship_mut().cur_status_flags = SPECIAL as u16;
-            ship.ship_mut().special_counter = 3;
+            ship.ship_mut().state.status = SPECIAL as u16;
+            ship.ship_mut().state.special_counter = 3;
             ship.postprocess();
             assert!(battle::tail().is_none());
-            assert_eq!(ship.ship_mut().special_counter, 3);
+            assert_eq!(ship.ship_mut().state.special_counter, 3);
             assert_eq!(ship.descriptor_mut().ship_info.energy_level, 16);
 
             // Too little energy: the engine records the shortage and nothing starts.
-            ship.ship_mut().special_counter = 0;
+            ship.ship_mut().state.special_counter = 0;
             ship.descriptor_mut().ship_info.energy_level = 4;
             ship.postprocess();
             assert!(battle::tail().is_none());
-            assert_eq!(ship.ship_mut().special_counter, 0);
+            assert_eq!(ship.ship_mut().state.special_counter, 0);
             assert_eq!(ship.descriptor_mut().ship_info.energy_level, 4);
         }
     })
@@ -175,29 +175,29 @@ fn song_pays_energy_and_queues_the_deferred_scan() {
         let _battle = Battlefield::new(QUEUE_SLOTS + 5);
         {
             let mut ship = Ship::bare(&_battle, SPECIES_ID_SYREEN_ID, 0);
-            ship.element_mut().next.location = Point { x: 1234, y: 4321 };
-            ship.ship_mut().cur_status_flags = SPECIAL as u16;
+            ship.element_mut().state.next.location = Point { x: 1234, y: 4321 };
+            ship.ship_mut().state.status = SPECIAL as u16;
             ship.postprocess();
 
             assert_eq!(ship.descriptor_mut().ship_info.energy_level, 16 - 5);
-            assert_eq!(ship.ship_mut().special_counter, 20);
+            assert_eq!(ship.ship_mut().state.special_counter, 20);
             let scan = battle::tail().unwrap();
             assert_eq!(
-                battle::get(scan).state_flags,
+                battle::get(scan).state.flags,
                 (APPEARING | NONSOLID | FINITE_LIFE) as u16
             );
-            assert_eq!(battle::get(scan).life, 0);
-            assert_eq!(battle::get(scan).player_nr, 0);
+            assert_eq!(battle::get(scan).state.life, 0);
+            assert_eq!(battle::get(scan).state.player, 0);
             assert_eq!(
                 (
-                    battle::get(scan).next.location.x,
-                    battle::get(scan).next.location.y
+                    battle::get(scan).state.next.location.x,
+                    battle::get(scan).state.next.location.y
                 ),
                 (1234, 4321)
             );
             assert_eq!(battle::get(scan).parent, ship.element_mut().parent);
             assert!(battle::get(scan).target.is_none());
-            assert!(battle::get(scan).death_func.is_some());
+            assert!(battle::get(scan).state.death.is_some());
 
             // The song cannot be restarted during the cooldown.
             ship.postprocess();
@@ -208,21 +208,22 @@ fn song_pays_energy_and_queues_the_deferred_scan() {
 }
 
 fn enter_battle(ship: &mut Ship<'_>, location: Point, crew: u16) {
-    ship.element_mut().next.location = location;
-    ship.element_mut().set_hit_points(crew);
+    ship.element_mut().state.next.location = location;
+    ship.element_mut().state.set_hit_points(crew);
     ship.descriptor_mut().ship_info.crew_level = crew;
     ship.queue();
 }
 
 /// The scan the song queues, ready to be run as the element's death function.
 fn queued_scan(ship: &mut Ship) -> (ElementId, uqm_engine::battle::ElementHook) {
-    ship.ship_mut().cur_status_flags = SPECIAL as u16;
+    ship.ship_mut().state.status = SPECIAL as u16;
     ship.postprocess();
     let scan = battle::tail().unwrap_or_else(|| panic!("queued scan"));
     (
         scan,
         battle::get(scan)
-            .death_func
+            .state
+            .death
             .unwrap_or_else(|| panic!("scan has a death hook")),
     )
 }
@@ -233,7 +234,7 @@ fn deferred_scan_requeues_nothing_and_leaves_out_of_range_crews_alone() {
         let _battle = Battlefield::new(QUEUE_SLOTS + 5);
         {
             let mut ship = Ship::bare(&_battle, SPECIES_ID_SYREEN_ID, 0);
-            ship.element_mut().next.location = Point { x: 5000, y: 5000 };
+            ship.element_mut().state.next.location = Point { x: 5000, y: 5000 };
             let (scan, run_scan) = queued_scan(&mut ship);
 
             // Queue candidates the scan must skip: a far ship, a friendly ship, a
@@ -252,7 +253,7 @@ fn deferred_scan_requeues_nothing_and_leaves_out_of_range_crews_alone() {
             let mut last_crew = Ship::bare(&_battle, SPECIES_ID_SYREEN_ID, 1);
             enter_battle(&mut last_crew, Point { x: 5100, y: 5000 }, 1);
             let mut shot = Ship::bare(&_battle, SPECIES_ID_SYREEN_ID, 1);
-            shot.element_mut().state_flags = 0;
+            shot.element_mut().state.flags = 0;
             enter_battle(&mut shot, Point { x: 5100, y: 5000 }, 10);
 
             let before = (battle::head(), battle::tail());
@@ -264,8 +265,8 @@ fn deferred_scan_requeues_nothing_and_leaves_out_of_range_crews_alone() {
             );
             for handle in walk_queue() {
                 let queued = handle;
-                if battle::get(queued).state_flags & PLAYER_SHIP as u16 != 0 {
-                    let crew = battle::get(queued).hits;
+                if battle::get(queued).state.flags & PLAYER_SHIP as u16 != 0 {
+                    let crew = battle::get(queued).state.hits;
                     assert!(matches!(crew, 1 | 10), "crew {crew}");
                 }
             }
@@ -289,7 +290,7 @@ fn deferred_scan_survives_a_ship_in_range_when_no_crew_elements_are_available() 
         let _battle = Battlefield::new(QUEUE_SLOTS + 5);
         {
             let mut ship = Ship::bare(&_battle, SPECIES_ID_SYREEN_ID, 0);
-            ship.element_mut().next.location = Point { x: 5000, y: 5000 };
+            ship.element_mut().state.next.location = Point { x: 5000, y: 5000 };
             let (scan, run_scan) = queued_scan(&mut ship);
 
             // A ship at the edge of the abandon range reaches AbandonShip. With
@@ -311,7 +312,7 @@ fn deferred_scan_survives_a_ship_in_range_when_no_crew_elements_are_available() 
             let before = walk_queue();
             hooks::invoke_element(run_scan, scan);
             assert_eq!(walk_queue(), before);
-            assert_eq!(battle::get(before[1]).hits, 10);
+            assert_eq!(battle::get(before[1]).state.hits, 10);
             for handle in ghosts {
                 battle_context::dispose(handle);
             }
@@ -332,7 +333,7 @@ impl<'a> Duel<'a> {
             enemy: Ship::bare(_battle, SPECIES_ID_SYREEN_ID, 1),
             concerns: Default::default(),
         };
-        duel.enemy.element_mut().hits = 5;
+        duel.enemy.element_mut().state.hits = 5;
         let slot = &mut duel.concerns[ENEMY_SHIP_INDEX as usize];
         slot.object = Some(duel.enemy.id);
         slot.which_turn = which_turn;
@@ -347,7 +348,7 @@ impl<'a> Duel<'a> {
     }
 
     fn input(&mut self) -> u8 {
-        self.ship.ship_mut().ship_input_state
+        self.ship.ship_mut().state.input
     }
 }
 
@@ -364,28 +365,28 @@ fn ai_sings_only_when_it_can_drain_a_reachable_crew() {
 
             drop(duel);
             let mut duel = Duel::new(&_battle, 15);
-            duel.ship.ship_mut().ship_input_state = special;
+            duel.ship.ship_mut().state.input = special;
             duel.run();
             assert_eq!(duel.input(), 0, "too many turns away drops the request");
 
             drop(duel);
             let mut duel = Duel::new(&_battle, 14);
-            duel.ship.ship_mut().special_counter = 1;
-            duel.ship.ship_mut().ship_input_state = special;
+            duel.ship.ship_mut().state.special_counter = 1;
+            duel.ship.ship_mut().state.input = special;
             duel.run();
             assert_eq!(duel.input(), 0, "cooling down");
 
             drop(duel);
             let mut duel = Duel::new(&_battle, 14);
-            duel.enemy.element_mut().hits = 1;
-            duel.ship.ship_mut().ship_input_state = special;
+            duel.enemy.element_mut().state.hits = 1;
+            duel.ship.ship_mut().state.input = special;
             duel.run();
             assert_eq!(duel.input(), 0, "nothing to take from a last crew member");
 
             drop(duel);
             let mut duel = Duel::new(&_battle, 14);
             duel.enemy.descriptor_mut().ship_info.ship_flags = CREW_IMMUNE as u16;
-            duel.ship.ship_mut().ship_input_state = special;
+            duel.ship.ship_mut().state.input = special;
             duel.run();
             assert_eq!(duel.input(), 0, "crew immune");
 
@@ -393,7 +394,7 @@ fn ai_sings_only_when_it_can_drain_a_reachable_crew() {
             drop(duel);
             let mut duel = Duel::new(&_battle, 14);
             duel.concerns[ENEMY_SHIP_INDEX as usize].object = None;
-            duel.ship.ship_mut().ship_input_state = special;
+            duel.ship.ship_mut().state.input = special;
             duel.run();
             assert_eq!(duel.input(), special);
         }

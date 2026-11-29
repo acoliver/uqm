@@ -11,8 +11,12 @@ pub(super) fn element(
     journal: &Journal,
     hooks: &[(usize, &'static str)],
 ) {
-    for (name, address) in [("identity", e.address), ("pred", e.pred), ("succ", e.succ)] {
-        value(fields, prefix, name, journal.identity(address));
+    for (name, element) in [
+        ("identity", Some(e.identity)),
+        ("pred", e.pred),
+        ("succ", e.succ),
+    ] {
+        value(fields, prefix, name, journal.identity(element));
     }
     value(fields, prefix, "parent", journal.parent(e.parent));
     for (name, number) in [
@@ -101,31 +105,37 @@ mod tests {
         let second = elements.alloc().unwrap();
         elements.put(first);
         elements.put(second);
-        let first_address = elements.raw(first) as usize;
-        let second_address = elements.raw(second) as usize;
-        journal.allocate(first_address);
-        journal.allocate(second_address);
-        journal.register_parent(second_address, "ship:0:3:5".into());
+        journal.allocate(Some(first.slot_key()));
+        journal.allocate(Some(second.slot_key()));
+        let owner = uqm_engine::collections::observation::SlotKey::fixture(u64::MAX, 3);
+        journal.register_parent(owner, "ship:0:3:5".into());
         elements.fixture_record_mut(first).target = Some(second);
-        elements.fixture_record_mut(first).velocity.error.width = -23;
+        elements
+            .fixture_record_mut(first)
+            .state
+            .velocity
+            .error
+            .width = -23;
         elements
             .fixture_record_mut(first)
             .intersect_control
             .last_time_val = 19;
-        let mut view = uqm_engine::battle::access::observe::element(&elements, first, 0);
+        let mut view = uqm_engine::battle::access::observe::element(&elements, first, Some(owner));
         let mut fields = Fields::new();
         element(&mut fields, "first", &view, &journal, &[]);
         assert_eq!(fields["first.identity"], "0:1");
         assert_eq!(fields["first.succ"], "1:1");
         assert_eq!(fields["first.target"], "1:1");
+        assert_eq!(fields["first.parent"], "ship:0:3:5");
         assert_eq!(fields["first.velocity.error.width"], "-23");
         assert_eq!(fields["first.intersect.time"], "19");
-        let second_view = uqm_engine::battle::access::observe::element(&elements, second, 0);
+        let second_view = uqm_engine::battle::access::observe::element(&elements, second, None);
         element(&mut fields, "second", &second_view, &journal, &[]);
         assert_eq!(fields["second.pred"], "0:1");
-        view.target = 0;
+        assert_eq!(fields["second.parent"], "none");
+        view.target = None;
         element(&mut fields, "first", &view, &journal, &[]);
-        assert_eq!(fields["first.target"], journal.identity(0));
+        assert_eq!(fields["first.target"], journal.identity(None));
         assert!(!fields.values().any(|value| value.contains("0x")));
     }
 }

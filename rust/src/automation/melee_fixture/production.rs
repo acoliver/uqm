@@ -2,6 +2,7 @@
 
 use super::*;
 use uqm_modes::battle::context_access::fixture::FixtureOps;
+use uqm_modes::battle::process_native::dispatch::invoke;
 
 fn zoom_matches(
     view: usize,
@@ -48,7 +49,7 @@ fn hooks() -> Hooks {
 pub(in crate::automation::melee_fixture) fn execute(
     cx: &mut Cx<'_>,
     operation: Operation<'_>,
-    checkpoint: &dyn Fn(&Cx<'_>),
+    report: &dyn Report,
 ) -> Result<Option<FixtureRun>, String> {
     let hooks = hooks();
     let mut registry = uqm_modes::battle::hook_registry::hooks();
@@ -77,7 +78,7 @@ pub(in crate::automation::melee_fixture) fn execute(
                 (index, master.species)
             })
             .collect();
-        drive(cx, *task, &hooks, &catalog, checkpoint)
+        drive(cx, *task, &hooks, &catalog, report)
     };
     run(cx)
 }
@@ -87,7 +88,7 @@ fn drive(
     mut task: Task<'_>,
     hooks: &Hooks,
     catalog: &BTreeMap<u8, u32>,
-    checkpoint: &dyn Fn(&Cx<'_>),
+    report: &dyn Report,
 ) -> Result<Option<FixtureRun>, String> {
     let mut retained: Option<uqm_modes::battle::context_access::fixture::Descriptor> = None;
     let mut retained_owner = None;
@@ -95,7 +96,7 @@ fn drive(
     loop {
         let mut world = borrow_world(cx);
         // Planning owns only copied values; its checkpoint reads the committed context.
-        let effects = task.advance(&mut world, hooks, catalog, &|| checkpoint(cx));
+        let effects = task.advance(&mut world, hooks, catalog, &|| report.checkpoint(cx));
         world.commit(cx);
         let elements = world.order;
         let ships = world.ship_order;
@@ -115,23 +116,24 @@ fn drive(
                             retained = Some(cx.detach_descriptor(owner));
                             retained_owner = None;
                         }
-                        apply(cx, Effect::Spawn(owner), checkpoint)?
+                        apply(cx, Effect::Spawn(owner), report)?
                     }
                     Effect::FreeRetained => {
                         uqm_modes::input::frame::drain_committed_draws();
                         retained
                             .take()
                             .unwrap_or_else(|| panic!("retained fixture descriptor"))
-                            .free(cx.world);
+                            .free(cx.world, cx.kernel.trace());
                         Reply::None
                     }
                     Effect::Reset => {
                         uqm_modes::input::frame::drain_committed_draws();
                         uqm_modes::battle::tactrans_native::reset_winner(cx.kernel);
                         cx.b.counters = [7, 7];
-                        apply(cx, Effect::Remove(elements.clone()), checkpoint)?;
+                        apply(cx, Effect::Remove(elements.clone()), report)?;
                         for &owner in &ships {
-                            cx.detach_descriptor(owner).free(cx.world);
+                            cx.detach_descriptor(owner)
+                                .free(cx.world, cx.kernel.trace());
                         }
                         Reply::None
                     }
@@ -148,7 +150,7 @@ fn drive(
                             .update_preferences(|options| options.melee_scale = old_scale);
                         Reply::None
                     }
-                    other => apply(cx, other, checkpoint)?,
+                    other => apply(cx, other, report)?,
                 }
             };
             task.reply(reply)?;
@@ -190,12 +192,12 @@ pub(super) enum Reply {
 
 /// Apply one committed plan effect. Handles and callback addresses come from
 /// the just-dropped live graph; no borrowed record crosses this call.
-fn apply(cx: &mut Cx<'_>, effect: Effect, checkpoint: &dyn Fn(&Cx<'_>)) -> Result<Reply, String> {
+fn apply(cx: &mut Cx<'_>, effect: Effect, report: &dyn Report) -> Result<Reply, String> {
     {
         match effect {
             Effect::Redraw(check) => {
                 uqm_modes::battle::process_native::engine::redraw_queue(cx, false);
-                redrawn(check, &|| checkpoint(cx));
+                redrawn(cx, check, report);
                 return Ok(Reply::None);
             }
             Effect::ClearStar => {
@@ -263,12 +265,9 @@ fn apply(cx: &mut Cx<'_>, effect: Effect, checkpoint: &dyn Fn(&Cx<'_>)) -> Resul
                 }
                 Effect::NativeShip(callback, id) => {
                     let ship = cx.owner(id);
-                    let parent = cx.ship_address(ship);
-                    uqm_modes::battle::process_native::dispatch::invoke(
-                        callback as usize,
-                        parent,
-                        || callback(cx, ship),
-                    );
+                    invoke(cx, callback as usize, Some(ship.slot_key()), |cx| {
+                        callback(cx, ship)
+                    });
                 }
                 Effect::Weapon(id) => uqm_modes::battle::ship_native::ship_postprocess(cx, id),
                 Effect::Death(id) => {
@@ -312,18 +311,19 @@ fn apply(cx: &mut Cx<'_>, effect: Effect, checkpoint: &dyn Fn(&Cx<'_>)) -> Resul
     }
 }
 
+/// A production redraw is a battle frame; `check` also takes a checkpoint.
+fn redrawn(cx: &Cx<'_>, check: bool, report: &dyn Report) {
+    report.battle_frame();
+    if check {
+        report.checkpoint(cx);
+    }
+}
+
 pub(super) fn loaded(reply: Reply) -> Result<(), String> {
     match reply {
         Reply::None | Reply::Loaded(true) => Ok(()),
         Reply::Loaded(false) => Err("production fixture ship load failed".into()),
         _ => panic!("unexpected production corpus reply"),
-    }
-}
-
-fn redrawn(check: bool, checkpoint: &dyn Fn()) {
-    uqm_engine::collections::observation::advance();
-    if check {
-        checkpoint();
     }
 }
 

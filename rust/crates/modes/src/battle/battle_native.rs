@@ -81,13 +81,11 @@ fn seed(
 }
 
 fn reset_observation(io: &mut uqm_engine::observe::Io<'_>) {
-    uqm_engine::collections::observation::reset();
     io.observer
         .checkpoint(&uqm_engine::observe::CheckpointView::BattleReset);
 }
 
 fn advance_observation(cx: &uqm_engine::battle::Cx<'_>, io: &mut uqm_engine::observe::Io<'_>) {
-    uqm_engine::collections::observation::advance();
     io.observer
         .checkpoint(&uqm_engine::observe::CheckpointView::BattleAdvanced);
     io.observer.simulation(cx, "battle");
@@ -531,9 +529,9 @@ mod tests {
     enum Observed {
         Fallback,
         Seed(u32, u32),
-        Reset(u64),
-        Advanced(u64),
-        Simulated(u64),
+        Reset,
+        Advanced,
+        Simulated,
     }
 
     struct Recording {
@@ -559,15 +557,13 @@ mod tests {
 
         fn simulation(&mut self, _: &Cx<'_>, boundary: &str) {
             assert_eq!(boundary, "battle");
-            let frame = uqm_engine::collections::observation::current_frame();
-            self.events.borrow_mut().push(Observed::Simulated(frame));
+            self.events.borrow_mut().push(Observed::Simulated);
         }
 
         fn checkpoint(&mut self, view: &CheckpointView<'_>) {
-            let frame = uqm_engine::collections::observation::current_frame();
             self.events.borrow_mut().push(match view {
-                CheckpointView::BattleReset => Observed::Reset(frame),
-                CheckpointView::BattleAdvanced => Observed::Advanced(frame),
+                CheckpointView::BattleReset => Observed::Reset,
+                CheckpointView::BattleAdvanced => Observed::Advanced,
                 _ => panic!("unexpected checkpoint {view:?}"),
             });
         }
@@ -616,14 +612,12 @@ mod tests {
     }
 
     #[test]
-    #[serial_test::serial]
-    fn retained_battle_observer_sees_counter_changes_before_checkpoints() {
+    fn retained_battle_observer_sees_reset_then_each_advance_before_its_simulation() {
         let events = Rc::new(RefCell::new(Vec::new()));
         let mut observer = Recording {
             events: events.clone(),
             seed: None,
         };
-        uqm_engine::collections::observation::advance();
         with_context(|cx| {
             let mut io = Io {
                 observer: &mut observer,
@@ -635,11 +629,11 @@ mod tests {
         assert_eq!(
             *events.borrow(),
             [
-                Observed::Reset(0),
-                Observed::Advanced(1),
-                Observed::Simulated(1),
-                Observed::Advanced(2),
-                Observed::Simulated(2)
+                Observed::Reset,
+                Observed::Advanced,
+                Observed::Simulated,
+                Observed::Advanced,
+                Observed::Simulated
             ]
         );
     }

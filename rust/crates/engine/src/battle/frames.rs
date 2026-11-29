@@ -65,23 +65,21 @@ impl FrameArray {
         std::array::from_fn(|index| self.view(index))
     }
 
-    fn set_view(&self, index: usize, frame: FrameRef<'_>) {
+    fn set_view(&self, trace: &Sink, index: usize, frame: FrameRef<'_>) {
         let array = self
             .0
             .as_ref()
             .unwrap_or_else(|| panic!("absent frame array"));
         let view = &array.views[index];
-        crate::collections::observation::record(
-            crate::collections::observation::Event::ImageFrame {
-                slot: view.as_ptr() as usize,
-                address: frame.raw().bits(),
-                source_view: true,
-            },
-        );
+        trace.record(|| Event::ImageFrame {
+            slot: view.as_ptr() as usize,
+            address: frame.raw().bits(),
+            source_view: true,
+        });
         view.set(frame.raw());
     }
 
-    pub fn replace_view(&self, index: usize, frame: FrameRef<'_>) {
+    pub fn replace_view(&self, trace: &Sink, index: usize, frame: FrameRef<'_>) {
         let array = self
             .0
             .as_ref()
@@ -95,7 +93,7 @@ impl FrameArray {
                     .any(|lease| lease.owns_frame(previous) && lease.owns_frame(frame.raw())),
             "owning frame slot cannot change drawable"
         );
-        self.set_view(index, frame);
+        self.set_view(trace, index, frame);
     }
 
     fn frame_index(&self, resolution: usize, frame: FrameId) -> usize {
@@ -160,11 +158,11 @@ impl FrameArray {
         })))
     }
 
-    pub fn observe(&self, role: &str) {
+    pub fn observe(&self, trace: &Sink, role: &str) {
         if self.is_absent() {
             return;
         }
-        crate::collections::observation::record(crate::collections::observation::Event::FrameSet {
+        trace.record(|| Event::FrameSet {
             address: self.as_ptr() as usize,
             frames: self
                 .views()
@@ -175,11 +173,11 @@ impl FrameArray {
         });
     }
 
-    pub fn retire_views(&self) {
+    pub fn retire_views(&self, trace: &Sink) {
         if self.is_absent() {
             return;
         }
-        crate::collections::observation::record(crate::collections::observation::Event::FrameSet {
+        trace.record(|| Event::FrameSet {
             address: self.as_ptr() as usize,
             frames: vec![0; 3],
             role: "animation".into(),
@@ -236,7 +234,7 @@ pub enum SharedFrames {
     Portal,
     Flagship,
     Planet,
-    GroupIcon(usize),
+    GroupIcon(crate::collections::pool::SlotKey),
     Fixture(u32),
 }
 
@@ -282,11 +280,6 @@ impl PartialEq for FrameSetRef {
     }
 }
 impl Eq for FrameSetRef {}
-impl crate::collections::observation::ImagePointer for Frames {
-    fn address(&self) -> usize {
-        self.raw() as usize
-    }
-}
 
 /// Optional image binding; a present set always owns its frame allocation lease.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -432,7 +425,6 @@ impl Eq for FrameSelection {}
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::collections::observation::{self, Event};
 
     #[test]
     #[serial_test::serial]
@@ -495,24 +487,22 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn absent_arrays_do_not_publish_a_frame_source() {
-        observation::enable();
-        observation::drain();
-        FrameArray::EMPTY.observe("absent");
-        FrameArray::EMPTY.retire_views();
-        assert!(observation::drain().is_empty());
+        let trace = Sink::recording();
+        FrameArray::EMPTY.observe(&trace, "absent");
+        FrameArray::EMPTY.retire_views(&trace);
+        assert!(trace.drain().is_empty());
     }
 
     #[test]
     #[serial_test::serial]
     fn array_edits_and_retirement_observe_storage_without_releasing_clones() {
-        observation::enable();
-        observation::drain();
+        let trace = Sink::recording();
         let array = FrameArray::fixture([FrameId::NULL; 3], ());
         let copied = array.clone();
-        array.observe("test-array");
-        array.set_view(1, FrameArray::EMPTY.view(0));
-        array.retire_views();
-        let events = observation::drain();
+        array.observe(&trace, "test-array");
+        array.set_view(&trace, 1, FrameArray::EMPTY.view(0));
+        array.retire_views(&trace);
+        let events = trace.drain();
         assert!(
             matches!(&events[0], Event::FrameSet { address, frames, role } if *address == array.as_ptr() as usize && frames == &[0; 3] && role == "test-array")
         );
@@ -546,10 +536,14 @@ mod replacement_tests {
         let other = FrameArray::from_native([b.first_frame(); 3]);
         let foreign = other.view(0);
         let array = FrameArray::retain([first; 3]);
-        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(
-            || array.replace_view(0, foreign)
-        ))
-        .is_err());
+        assert!(
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| array.replace_view(
+                &Sink::default(),
+                0,
+                foreign
+            )))
+            .is_err()
+        );
         assert_eq!(array.view(0), first);
         let set = FrameSetRef::shared(SharedFrames::Blast, array.clone());
         let selected = set.view(0).to_owned();
@@ -561,20 +555,14 @@ mod replacement_tests {
                 .owner,
             set.owner
         );
-        array.replace_view(0, sibling);
+        array.replace_view(&Sink::default(), 0, sibling);
         assert_eq!(array.view(0), sibling);
         assert_eq!(selected.raw(), first.raw());
         assert_eq!(selected.with_raw(sibling.raw()).raw(), sibling.raw());
     }
 }
 
-impl crate::collections::observation::ImagePointer for FrameSelection {
-    fn address(&self) -> usize {
-        self.raw().bits()
-    }
-}
-
-use crate::collections::observation::observe_views;
+use crate::collections::observation::{Event, Sink};
 use crate::graphics::drawable::LoadedDrawable;
 
 /// Clear every slot, releasing each distinct drawable once; false when a
@@ -608,6 +596,7 @@ pub fn load_graphic(
 
 pub fn load_animation(
     content: &crate::resource::Content,
+    trace: &Sink,
     frames: &mut [FrameId; 3],
     keys: [Option<&std::ffi::CStr>; 3],
     role: &str,
@@ -621,18 +610,18 @@ pub fn load_animation(
         }
         frames[index + 1] = frame;
     }
-    observe_views(frames, role, |frame| frame.bits());
+    trace.observe_views(frames, role, |frame| frame.bits());
     Ok(true)
 }
 
 /// Release frames loaded by [`load_animation`] or [`load_graphic`].
-pub fn free_image<const N: usize>(frames: &mut [FrameId; N], role: &str) -> u32 {
+pub fn free_image<const N: usize>(trace: &Sink, frames: &mut [FrameId; N], role: &str) -> u32 {
     let _held = retain_frames(frames);
     let freed = release_images(frames, |frame| {
         drop(LoadedDrawable::from_frame(frame));
         true
     });
-    observe_views(frames, role, |frame| frame.bits());
+    trace.observe_views(frames, role, |frame| frame.bits());
     freed as u32
 }
 

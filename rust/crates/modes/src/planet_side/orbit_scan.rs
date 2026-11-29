@@ -241,7 +241,8 @@ pub(crate) fn sync_positions(
 #[cfg(test)]
 mod retrieval_tests {
     use super::*;
-    use crate::battle::element::Element;
+    use uqm_engine::battle::views::ElementState;
+    use uqm_engine::graphics::geometry::Point;
 
     #[test]
     #[serial_test::serial]
@@ -364,17 +365,15 @@ mod retrieval_tests {
     }
 
     fn sync_node_position(
-        element: &mut Element,
+        element: &mut ElementState,
         positions: &[(
             super::super::generation::ScanType,
             super::super::generation::ScanNodeId,
             super::super::model::SurfacePoint,
         )],
     ) {
-        if let Some((x, y)) =
-            synced_node_position(element.life_span, element.state_flags.bits(), positions)
-        {
-            element.current.location = crate::battle::element::Point::new(x, y);
+        if let Some((x, y)) = synced_node_position(element.life, element.flags, positions) {
+            element.current.location = Point { x, y };
         }
     }
     #[test]
@@ -427,16 +426,17 @@ mod retrieval_tests {
             position: SurfacePoint { x: 80, y: 100 },
             finite_life: None,
         });
-        let mut bio_dot = Element::new();
-        bio_dot.life_span = (1 << 8) | 2;
-        bio_dot.state_flags |= ElementFlags::APPEARING;
-        bio_dot.current.location.x = 241;
-        bio_dot.current.location.y = 12;
-        let mut mineral_dot = Element::new();
-        mineral_dot.life_span = 1 << 8;
-        mineral_dot.state_flags |= ElementFlags::APPEARING;
-        mineral_dot.current.location.x = 20;
-        mineral_dot.current.location.y = 25;
+        let dot = |life: u16, x: i16, y: i16| {
+            let mut state = ElementState {
+                life,
+                flags: ElementFlags::APPEARING.bits(),
+                ..ElementState::default()
+            };
+            state.current.location = Point { x, y };
+            state
+        };
+        let mut bio_dot = dot((1 << 8) | 2, 241, 12);
+        let mut mineral_dot = dot(1 << 8, 20, 25);
         step_world(
             &mut world,
             WorldStepInputs {
@@ -460,15 +460,9 @@ mod retrieval_tests {
         ];
         sync_node_position(&mut bio_dot, &positions);
         sync_node_position(&mut mineral_dot, &positions);
-        assert_eq!(
-            bio_dot.current.location,
-            crate::battle::element::Point::new(0, 12)
-        );
-        assert_eq!(
-            mineral_dot.current.location,
-            crate::battle::element::Point::new(20, 25)
-        );
-        bio_dot.state_flags.remove(ElementFlags::APPEARING);
+        assert_eq!(bio_dot.current.location, Point { x: 0, y: 12 });
+        assert_eq!(mineral_dot.current.location, Point { x: 20, y: 25 });
+        bio_dot.flags &= !ElementFlags::APPEARING.bits();
         bio_dot.current.location.x = 123;
         sync_node_position(&mut bio_dot, &positions);
         assert_eq!(bio_dot.current.location.x, 123);
@@ -478,27 +472,17 @@ mod retrieval_tests {
     fn retrieved_blips_stay_hidden_on_redraw_and_rescan_for_every_category() {
         let mut info = PlanetInfo::default();
         for scan in 0..3 {
-            let mut element = Element::new();
-            element.life_span = (32 << 8) | scan;
-            element.state_flags |= ElementFlags::APPEARING;
-            assert!(node_visible(
-                element.state_flags.bits(),
-                element.life_span,
-                &info
-            ));
+            let mut element = ElementState {
+                life: (32 << 8) | scan,
+                flags: ElementFlags::APPEARING.bits(),
+                ..ElementState::default()
+            };
+            assert!(node_visible(element.flags, element.life, &info));
             crate::planets::scan::set_node_retrieved(&mut info, scan as u8, 31);
-            assert!(node_retrieved(element.life_span, &info));
-            assert!(!node_visible(
-                element.state_flags.bits(),
-                element.life_span,
-                &info
-            ));
-            element.state_flags |= ElementFlags::APPEARING;
-            assert!(!node_visible(
-                element.state_flags.bits(),
-                element.life_span,
-                &info
-            ));
+            assert!(node_retrieved(element.life, &info));
+            assert!(!node_visible(element.flags, element.life, &info));
+            element.flags |= ElementFlags::APPEARING.bits();
+            assert!(!node_visible(element.flags, element.life, &info));
         }
     }
 }

@@ -56,7 +56,7 @@ impl OrbitImages {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use uqm_engine::collections::observation::{self, Event};
+    use uqm_engine::collections::observation::{Event, Sink};
 
     #[test]
     #[serial_test::serial]
@@ -65,13 +65,14 @@ mod tests {
         let display =
             uqm_engine::test_support::campaign_display::CampaignDisplay::install(&mut game)
                 .unwrap();
-        observation::enable();
-        observation::drain();
+        let trace = Sink::recording();
+        uqm_engine::graphics::state::install_trace(trace.clone());
         let mut images = OrbitImages::new(4);
         images.topography = Some(image(2, 4, 75, 1));
         images.shield = Some(image(2 | 8, 89, 89, 1));
         images.throb = Some(image(2 | 8, 89, 89, 2));
-        let allocated: Vec<_> = observation::drain()
+        let allocated: Vec<_> = trace
+            .drain()
             .into_iter()
             .filter_map(|event| match event {
                 Event::Drawable(address) => Some(address),
@@ -80,7 +81,8 @@ mod tests {
             .collect();
         assert_eq!(allocated.len(), 6);
         drop(images);
-        let released: Vec<_> = observation::drain()
+        let released: Vec<_> = trace
+            .drain()
             .into_iter()
             .filter_map(|event| match event {
                 Event::DrawableFree(address) => Some(address),
@@ -89,6 +91,5 @@ mod tests {
             .collect();
         assert_eq!(released, [5, 3, 2, 0, 1, 4].map(|index| allocated[index]));
         display.finish(game);
-        observation::drain();
     }
 }

@@ -44,10 +44,9 @@ fn owned_storage_visits_appends_in_the_same_pass() {
 }
 
 #[test]
-fn resizing_invalidates_old_ids_and_preserves_slot_addresses() {
+fn resizing_invalidates_old_ids_and_keeps_slot_journal_keys() {
     let mut elements = ElementTable::with_capacity(3);
     let old = elements.alloc().unwrap();
-    let address = elements.raw(old);
     elements.reset_capacity(0);
     assert!(!elements.contains(old));
     assert!(elements.alloc().is_none());
@@ -55,12 +54,12 @@ fn resizing_invalidates_old_ids_and_preserves_slot_addresses() {
     let replacement = elements.alloc().unwrap();
     assert_eq!(replacement.slot(), old.slot());
     assert_ne!(replacement.generation(), old.generation());
-    assert_eq!(elements.raw(replacement), address);
+    assert_eq!(replacement.slot_key(), old.slot_key());
     assert!(elements.alloc().is_none());
 }
 
 #[test]
-#[should_panic(expected = "stale element id")]
+#[should_panic(expected = "stale pool id")]
 fn freed_ids_cannot_read_a_reused_slot() {
     let mut elements = ElementTable::with_capacity(1);
     let old = elements.alloc().unwrap();

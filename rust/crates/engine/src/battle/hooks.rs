@@ -1,6 +1,6 @@
 //! Copyable callbacks shared by legacy records and id-based consumers.
 
-use super::{record::ElementRecord, Cx, ElementId};
+use super::{Cx, ElementId};
 use crate::graphics::geometry::Point;
 
 pub type ElementFn = fn(&mut Cx<'_>, ElementId);
@@ -30,22 +30,6 @@ impl CollisionHook {
         }
     }
 }
-#[derive(Clone, Copy, Debug, Default)]
-pub struct ElementHooks {
-    pub pre: Option<ElementFn>,
-    pub post: Option<ElementFn>,
-    pub collide: Option<CollisionFn>,
-    pub death: Option<ElementFn>,
-}
-
-impl ElementHooks {
-    pub fn install(self, e: &mut ElementRecord) {
-        e.preprocess_func = self.pre.map(ElementHook::Native);
-        e.postprocess_func = self.post.map(ElementHook::Native);
-        e.collision_func = self.collide.map(CollisionHook::Native);
-        e.death_func = self.death.map(ElementHook::Native);
-    }
-}
 
 pub fn animation_preprocess(cx: &mut Cx<'_>, e: ElementId) {
     let wait = cx.element(e).turn_wait();
@@ -57,48 +41,5 @@ pub fn animation_preprocess(cx: &mut Cx<'_>, e: ElementId) {
         cx.element_mut(e).flags |= 1 << 5;
         let wait = cx.element(e).thrust_wait();
         cx.element_mut(e).set_turn_wait(wait);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn installation_preserves_callback_addresses_and_clears_absent_hooks() {
-        fn element(_: &mut Cx<'_>, _: ElementId) {}
-        fn collision(_: &mut Cx<'_>, _: ElementId, _: &mut Point, _: ElementId, _: &mut Point) {}
-
-        let mut record = ElementRecord::default();
-        ElementHooks {
-            pre: Some(element),
-            post: Some(element),
-            collide: Some(collision),
-            death: Some(element),
-        }
-        .install(&mut record);
-
-        assert_eq!(
-            record.preprocess_func.map(ElementHook::address),
-            Some(element as ElementFn as usize)
-        );
-        assert_eq!(
-            record.postprocess_func.map(ElementHook::address),
-            Some(element as ElementFn as usize)
-        );
-        assert_eq!(
-            record.collision_func.map(CollisionHook::address),
-            Some(collision as CollisionFn as usize)
-        );
-        assert_eq!(
-            record.death_func.map(ElementHook::address),
-            Some(element as ElementFn as usize)
-        );
-
-        ElementHooks::default().install(&mut record);
-        assert!(record.preprocess_func.is_none());
-        assert!(record.postprocess_func.is_none());
-        assert!(record.collision_func.is_none());
-        assert!(record.death_func.is_none());
     }
 }

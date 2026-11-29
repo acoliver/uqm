@@ -16,25 +16,25 @@ fn legacy_slylandro_receives_the_fifth_junk_concern() {
         {
             let mut ship = Ship::new(&battle, SPECIES_ID_SLYLANDRO_ID, 0);
             let mut junk = Object::new(&battle);
-            let location = ship.element_mut().current.location;
+            let location = ship.element_mut().state.current.location;
             {
                 let mut e = junk.element_mut();
-                e.player_nr = -1;
-                e.set_mass_points(1);
-                e.set_life_span(1);
-                e.current.location = Point {
+                e.state.player = -1;
+                e.state.set_mass_points(1);
+                e.state.set_life_span(1);
+                e.state.current.location = Point {
                     x: location.x + 32,
                     y: location.y,
                 };
-                e.next = e.current.clone();
+                e.state.next = e.state.current.clone();
             }
             battle::put(junk.id);
             ship.descriptor_mut().ship_info.energy_level = 0;
-            ship.ship_mut().special_counter = 0;
+            ship.ship_mut().state.special_counter = 0;
             crate::battle_context::with(|cx| {
                 uqm_engine::battle::cyborg::tactical(cx, ship.ship_id)
             });
-            assert_ne!(ship.ship_mut().ship_input_state & SPECIAL as u8, 0);
+            assert_ne!(ship.ship_mut().state.input & SPECIAL as u8, 0);
         }
     });
 }
@@ -46,8 +46,8 @@ fn typed_ai_uses_the_supplied_subject_projection() {
         {
             let mut ship = Ship::new(&battle, SPECIES_ID_ARILOU_ID, 0);
             let mut target = Ship::new(&battle, SPECIES_ID_ARILOU_ID, 1);
-            ship.element_mut().current.location = Point { x: 1000, y: 1000 };
-            target.element_mut().current.location = Point { x: 3000, y: 1000 };
+            ship.element_mut().state.current.location = Point { x: 1000, y: 1000 };
+            target.element_mut().state.current.location = Point { x: 3000, y: 1000 };
             crate::battle_context::with(|cx| {
                 let live = cx.weapon_origin(ship.id);
                 let other = cx.weapon_origin(target.id);
