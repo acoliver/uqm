@@ -177,14 +177,23 @@ impl<R: Read> Payload<R> {
             height: self.i16()?,
         })
     }
-    /// A state-file image with its 32-bit length.
+    /// A state-file image with its 32-bit length. The image grows with the
+    /// bytes the stream actually yields, so a declared length alone cannot
+    /// reserve memory.
     fn image(&mut self) -> io::Result<Vec<u8>> {
         let len = self.u32()?;
         if len > self.left {
             return Err(io::ErrorKind::UnexpectedEof.into());
         }
-        let mut image = vec![0; len as usize];
-        self.fill(&mut image)?;
+        let mut image = Vec::new();
+        self.input
+            .by_ref()
+            .take(u64::from(len))
+            .read_to_end(&mut image)?;
+        if image.len() != len as usize {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        self.left -= len;
         Ok(image)
     }
     /// A 16-bit count, then that many entries. The vector grows with the
