@@ -98,7 +98,7 @@ fn insufficient_energy_sets_status_without_resetting_counter_or_energy() {
         let owner = Battle::new(4);
         let mut ship = Ship::bare(&owner, SPECIES_ID_VUX_ID, 0);
         {
-            ship.descriptor_mut().ship_info.energy_level = 2;
+            ship.descriptor_mut().stats.ship_info.energy_level = 2;
             crate::battle_context::with(|cx| {
                 cx.ship_state_mut(ship.ship_id).energy_counter = 9;
                 assert!(!cx.delta_energy(ship.id, -3));

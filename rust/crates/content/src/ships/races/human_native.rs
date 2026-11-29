@@ -40,13 +40,14 @@ pub mod engine {
 
     fn descriptor(_world: &mut uqm_engine::battle::World) -> uqm_engine::battle::RaceDesc {
         let d = uqm_engine::battle::template::RaceTemplate {
-            info: uqm_engine::battle::views::Info {
+            info: uqm_engine::battle::record::ShipInfoRecord {
                 ship_flags: (FIRES_FORE | SEEKING_WEAPON | POINT_DEFENSE) as u16,
                 ship_cost: 11,
                 crew_level: 18,
                 max_crew: 18,
                 energy_level: 18,
                 max_energy: 18,
+                ..Default::default()
             },
             resources: uqm_engine::battle::template::RaceResources {
                 strings: Some(c"ship.earthling.text"),

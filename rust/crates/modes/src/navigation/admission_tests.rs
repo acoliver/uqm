@@ -1,6 +1,7 @@
 use super::globals::{init_game_structures, uninit_game_structures};
 use std::borrow::Cow;
-use uqm_content::ships::{master_native::engine, types::SpeciesId};
+use uqm_content::ships::catalog;
+use uqm_engine::species::Species;
 use uqm_engine::{
     battle::{Battle, Cx},
     graphics::{context::LoadedContext, drawable::LoadedDrawable, geometry::Rect},
@@ -35,14 +36,15 @@ fn with_campaign(test: impl FnOnce(&mut Cx<'_>, &ContentMount)) {
         ]));
         game.world
             .set_catalog(Cow::Borrowed(&crate::planets::tables::STARMAP_ARRAY));
-        for species in SpeciesId::Arilou as u32..=SpeciesId::KohrAh as u32 {
-            engine::load_entry(&mut game.world, &mut game.kernel, species);
+        for species in &Species::ALL[..Species::KohrAh as usize] {
+            catalog::load_entry(&mut game.world, &mut game.kernel, *species)
+                .unwrap_or_else(|error| panic!("{error}"));
         }
         let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         test(&mut cx, content);
         uninit_game_structures(&mut cx);
         cx.kernel.release_navigation_graphics();
-        engine::free(cx.world, cx.kernel);
+        catalog::free(cx.world, cx.kernel);
     });
 }
 

@@ -1,7 +1,57 @@
 //! VUX behavior over the battle context's ids and per-ship descriptor.
 pub mod engine {
     fn build_descriptor(_world: &mut uqm_engine::battle::World) -> uqm_engine::battle::RaceDesc {
-        uqm_engine::battle::vux_template::descriptor(&VUX)
+        uqm_engine::battle::RaceTemplate {
+            info: uqm_engine::battle::record::ShipInfoRecord {
+                ship_flags: 128 | 8 | 32,
+                ship_cost: 12,
+                crew_level: 20,
+                max_crew: 20,
+                energy_level: 40,
+                max_energy: 40,
+                ..Default::default()
+            },
+            characteristics: uqm_engine::battle::record::CharacteristicRecord {
+                max_thrust: 21,
+                thrust_increment: 7,
+                energy_regeneration: 1,
+                weapon_energy_cost: 1,
+                special_energy_cost: 2,
+                energy_wait: 8,
+                turn_wait: 6,
+                thrust_wait: 4,
+                weapon_wait: 0,
+                special_wait: 7,
+                ship_mass: 6,
+            },
+            fleet_strength: 900 / 11 * 2,
+            fleet_location: uqm_engine::graphics::geometry::Point { x: 4412, y: 1558 },
+            intelligence: uqm_engine::battle::views::Intelligence {
+                weapon_range: 50 << 2,
+                ..uqm_engine::battle::views::Intelligence::default()
+            },
+            resources: uqm_engine::battle::RaceResources {
+                strings: Some(c"ship.vux.text"),
+                icons: Some(c"ship.vux.icons"),
+                melee_icon: Some(c"ship.vux.meleeicons"),
+                ship: [
+                    Some(c"ship.vux.graphics.intruder.large"),
+                    Some(c"ship.vux.graphics.intruder.medium"),
+                    Some(c"ship.vux.graphics.intruder.small"),
+                ],
+                weapon: [Some(c"ship.vux.graphics.slime"), None, None],
+                special: [
+                    Some(c"ship.vux.graphics.limpets.large"),
+                    Some(c"ship.vux.graphics.limpets.medium"),
+                    Some(c"ship.vux.graphics.limpets.small"),
+                ],
+                captain: Some(c"ship.vux.graphics.captain"),
+                victory: Some(c"ship.vux.ditty"),
+                sounds: Some(c"ship.vux.sounds"),
+            },
+            ..uqm_engine::battle::RaceTemplate::default()
+        }
+        .descriptor(&VUX)
     }
     use crate::ships::native::{angle_to_facing, cosine, facing_to_angle, normalize_facing, sine};
     use uqm_engine::battle::ai_constants::{
@@ -52,7 +102,7 @@ pub mod engine {
     ) {
         if cx.element(b).flags & PLAYER_SHIP as u16 != 0 {
             let other = cx.owner(b);
-            let mut d = cx.race_stats_mut(other);
+            let d = cx.race_stats_mut(other);
             d.characteristics.turn_wait = d.characteristics.turn_wait.wrapping_add(1);
             if d.characteristics.turn_wait == 0 {
                 d.characteristics.turn_wait = d.characteristics.turn_wait.wrapping_sub(1);
@@ -69,7 +119,6 @@ pub mod engine {
                 d.characteristics.max_thrust = d.characteristics.thrust_increment.wrapping_mul(n);
             }
             d.intelligence.maneuverability = 0;
-            drop(d);
             let ss = cx.owner(a);
             cx.process_ship_sound(ss, 2, b);
             let index = cx.random() as u16;

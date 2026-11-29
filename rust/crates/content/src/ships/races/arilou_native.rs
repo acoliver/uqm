@@ -103,13 +103,14 @@ pub mod engine {
 
     fn descriptor(_world: &mut uqm_engine::battle::World) -> uqm_engine::battle::RaceDesc {
         let d = uqm_engine::battle::template::RaceTemplate {
-            info: uqm_engine::battle::views::Info {
+            info: uqm_engine::battle::record::ShipInfoRecord {
                 ship_flags: IMMEDIATE_WEAPON as u16,
                 ship_cost: 16,
                 crew_level: MAX_CREW,
                 max_crew: MAX_CREW,
                 energy_level: MAX_ENERGY,
                 max_energy: MAX_ENERGY,
+                ..Default::default()
             },
             resources: uqm_engine::battle::template::RaceResources {
                 strings: Some(c"ship.arilou.text"),

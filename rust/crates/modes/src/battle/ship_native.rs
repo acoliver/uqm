@@ -4,7 +4,6 @@ use crate::battle::context_access::ContextOps;
 use crate::battle::tactrans_native::engine::{ship_death, ship_transition};
 use crate::starbase::ids::STATUS_WIDTH;
 use crate::supermelee::native::battle_picker::live::get_initial_melee_star_ships;
-use uqm_content::ships::DescriptorLoader;
 use uqm_engine::battle::ai_constants::{IGNORE_SIMILAR, LEFT, RIGHT, SPECIAL, THRUST, WEAPON};
 use uqm_engine::battle::flags::{
     APPEARING, CHANGING, IN_LAST_BATTLE, NORMAL_LIFE, NPC_PLAYER_NUM, PLAYER_SHIP,
@@ -84,7 +83,7 @@ pub(crate) mod engine {
             cx.element(e).flags & APPEARING as u16 != 0,
         );
         if cx.element(e).flags & APPEARING as u16 != 0 {
-            let crew = cx.desc(ship).ship_info.crew_level;
+            let crew = cx.desc(ship).stats.ship_info.crew_level;
             cx.element_mut(e).set_hit_points(crew);
             let activity = cx.world.activity() as u8;
             let player = cx.element(e).player;
@@ -114,13 +113,12 @@ pub(crate) mod engine {
             }
         }
         cx.ship_state_mut(ship).status = flags;
+        let stats = cx.race_stats(ship);
+        let regeneration = i16::from(stats.characteristics.energy_regeneration as i8);
         if cx.ship(ship).state.energy_counter != 0 {
             cx.ship_state_mut(ship).energy_counter -= 1;
-        } else if cx.desc(ship).ship_info.energy_level < cx.desc(ship).ship_info.max_energy
-            || (cx.desc(ship).characteristics.energy_regeneration as i8) < 0
-        {
-            let delta = cx.desc(ship).characteristics.energy_regeneration as i8 as i16;
-            cx.delta_energy(e, delta);
+        } else if stats.ship_info.energy_level < stats.ship_info.max_energy || regeneration < 0 {
+            cx.delta_energy(e, regeneration);
         }
         if cx.invoke_ship_process(ship, false) {
             flags = cx.ship(ship).state.status;
@@ -137,7 +135,7 @@ pub(crate) mod engine {
             let frame = cx.absolute_frame(cx.element(e).next.image.frame.view(), facing);
             cx.set_frame(e, true, frame);
             cx.element_mut(e).flags |= CHANGING as u16;
-            let wait = cx.desc(ship).characteristics.turn_wait;
+            let wait = cx.desc(ship).stats.characteristics.turn_wait;
             cx.element_mut(e).set_turn_wait(wait);
         }
         if cx.element(e).thrust_wait() != 0 {
@@ -146,7 +144,7 @@ pub(crate) mod engine {
         } else if flags & THRUST as u16 != 0 {
             let facing = cx.ship(ship).state.facing;
             let status = cx.ship(ship).state.status;
-            let characteristics = cx.desc(ship).characteristics;
+            let characteristics = cx.desc(ship).stats.characteristics;
             let result = uqm_engine::battle::motion::thrust(
                 &mut cx.element_mut(e).velocity,
                 facing,
@@ -177,7 +175,7 @@ pub(crate) mod engine {
         } else if cx.ship(ship).state.status & WEAPON as u16 != 0
             && cx.delta_energy(
                 e,
-                -i16::from(cx.desc(ship).characteristics.weapon_energy_cost),
+                -i16::from(cx.desc(ship).stats.characteristics.weapon_energy_cost),
             )
         {
             let weapons = uqm_engine::battle::Cx::spawn_weapons(cx, ship, cx.weapon_origin(e));
@@ -195,7 +193,8 @@ pub(crate) mod engine {
                     cx.process_ship_sound(ship, 0, e);
                 }
             }
-            cx.ship_state_mut(ship).weapon_counter = cx.desc(ship).characteristics.weapon_wait;
+            cx.ship_state_mut(ship).weapon_counter =
+                cx.desc(ship).stats.characteristics.weapon_wait;
         }
         if cx.ship(ship).state.special_counter != 0 {
             cx.ship_state_mut(ship).special_counter -= 1;
@@ -206,14 +205,24 @@ pub(crate) mod engine {
         }
     }
 
-    pub fn spawn_ship(cx: &mut Cx<'_>, ship: ShipId) -> u32 {
-        let Some(descriptor) = uqm_engine::battle::RaceDesc::load(
+    /// The battle descriptor for `ship`'s species, or `None` when the species
+    /// has no definition or a required asset fails.
+    fn load_battle_descriptor(
+        cx: &mut Cx<'_>,
+        ship: ShipId,
+    ) -> Option<uqm_engine::battle::RaceDesc> {
+        let species = uqm_engine::species::Species::from_id(cx.ship(ship).species_id)?;
+        uqm_content::ships::load_descriptor(
             &cx.kernel.content(),
             cx.kernel.trace(),
             cx.world,
-            cx.ship(ship).species_id,
+            species,
             true,
-        ) else {
+        )
+    }
+
+    pub fn spawn_ship(cx: &mut Cx<'_>, ship: ShipId) -> u32 {
+        let Some(descriptor) = load_battle_descriptor(cx, ship) else {
             return 0;
         };
         cx.attach_descriptor(ship, descriptor);

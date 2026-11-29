@@ -30,13 +30,13 @@ fn descriptor_saw_launch_hold_release_decelerate_and_tracking() {
         let _battle = Battle::new(64);
         {
             let mut ship = Ship::new(&_battle, SPECIES_ID_KOHR_AH_ID, 0);
-            assert_eq!(ship.descriptor_mut().ship_info.ship_cost, 30);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.ship_cost, 30);
             {
                 let descriptor = ship.descriptor_mut();
                 assert_eq!(
                     (
-                        descriptor.ship_info.crew_level,
-                        descriptor.ship_info.energy_level
+                        descriptor.stats.ship_info.crew_level,
+                        descriptor.stats.ship_info.energy_level
                     ),
                     (42, 42)
                 );
@@ -48,7 +48,7 @@ fn descriptor_saw_launch_hold_release_decelerate_and_tracking() {
                     (6000, 6250)
                 );
             }
-            assert_eq!(ship.descriptor_mut().cyborg_control.weapon_range, 200);
+            assert_eq!(ship.descriptor_mut().stats.intelligence.weapon_range, 200);
             ship.ship_mut().state.facing = 4;
             let h = with_rng(9, 0, || ship.weapon(1))[0];
             let saw = h.expect("allocated weapon");
@@ -63,7 +63,7 @@ fn descriptor_saw_launch_hold_release_decelerate_and_tracking() {
             );
             assert_eq!(velocity(&battle::get(saw).state.velocity), toward(64, 4));
             ship.ship_mut().state.status = WEAPON as u16;
-            ship.descriptor_mut().characteristics.special_wait = 0;
+            ship.descriptor_mut().stats.characteristics.special_wait = 0;
             with_rng(9, 0, || {
                 hooks::invoke_element(battle::get(saw).state.pre.unwrap(), saw)
             });
@@ -72,7 +72,7 @@ fn descriptor_saw_launch_hold_release_decelerate_and_tracking() {
             ship.ship_mut().state.status = 0;
             hooks::invoke_element(battle::get(saw).state.pre.unwrap(), saw);
             assert_eq!(battle::get(saw).state.life, 33);
-            ship.descriptor_mut().characteristics.special_wait = 0;
+            ship.descriptor_mut().stats.characteristics.special_wait = 0;
             let decelerate = battle::get(saw).state.pre.unwrap();
             for speed in [1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1, 0] {
                 hooks::invoke_element(decelerate, saw);
@@ -80,7 +80,7 @@ fn descriptor_saw_launch_hold_release_decelerate_and_tracking() {
                     (battle::get(saw).state.velocity).get_current_components();
                 let (dx, dy) = (velocity_x as i16, velocity_y as i16);
                 assert_eq!((dx, dy), (speed, 0));
-                ship.descriptor_mut().characteristics.special_wait = 0;
+                ship.descriptor_mut().stats.characteristics.special_wait = 0;
             }
             with_rng(9, 0, || {
                 hooks::invoke_element(battle::get(saw).state.pre.unwrap(), saw)
@@ -127,15 +127,15 @@ fn ninth_saw_expires_and_postprocess_requeues_after_ship_with_intersection_point
                 0
             );
             assert_ne!(battle::get(copy).state.flags & POST_PROCESS as u16, 0);
-            ship.descriptor_mut().characteristics.special_wait = 8;
+            ship.descriptor_mut().stats.characteristics.special_wait = 8;
             ship.ship_mut().state.status = WEAPON as u16;
             hooks::invoke_element(battle::get(copy).state.pre.unwrap(), copy);
             assert_eq!(battle::get(copy).state.life, 1);
             assert_ne!(battle::get(copy).state.flags & DISAPPEARING as u16, 0);
-            assert_eq!(ship.descriptor_mut().characteristics.special_wait, 9);
+            assert_eq!(ship.descriptor_mut().stats.characteristics.special_wait, 9);
             ship.ship_mut().state.old_status = WEAPON as u16;
             ship.preprocess();
-            assert_eq!(ship.descriptor_mut().characteristics.special_wait, 0);
+            assert_eq!(ship.descriptor_mut().stats.characteristics.special_wait, 0);
             assert_eq!(ship.ship_mut().state.weapon_counter, 1);
         }
     })
@@ -149,7 +149,7 @@ fn fried_launches_sixteen_clouds_in_facing_order_with_inherited_velocity() {
             ship.ship_mut().state.status = SPECIAL as u16;
             (battle::get_mut(ship.id).state.velocity).set_components(41, -21);
             with_rng(12, 0, || ship.postprocess());
-            assert_eq!(ship.descriptor_mut().ship_info.energy_level, 21);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 21);
             assert_eq!(ship.ship_mut().state.special_counter, 9);
             let all = queued();
             assert_eq!(all.len(), 17);

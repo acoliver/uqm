@@ -98,20 +98,26 @@ fn skiff_descriptor_matches_the_c_template() {
             let template = battle::descriptor(SPECIES_ID_ARILOU_ID);
             let desc = &template;
             assert!(desc.race.is_some());
-            assert_eq!(desc.ship_info.ship_flags, IMMEDIATE_WEAPON as u16);
-            assert_eq!(desc.ship_info.ship_cost, 16);
-            assert_eq!((desc.ship_info.crew_level, desc.ship_info.max_crew), (6, 6));
+            assert_eq!(desc.stats.ship_info.ship_flags, IMMEDIATE_WEAPON as u16);
+            assert_eq!(desc.stats.ship_info.ship_cost, 16);
             assert_eq!(
-                (desc.ship_info.energy_level, desc.ship_info.max_energy),
+                (
+                    desc.stats.ship_info.crew_level,
+                    desc.stats.ship_info.max_crew
+                ),
+                (6, 6)
+            );
+            assert_eq!(
+                (
+                    desc.stats.ship_info.energy_level,
+                    desc.stats.ship_info.max_energy
+                ),
                 (20, 20)
             );
+            assert_eq!(desc.resources.strings.unwrap(), c"ship.arilou.text");
+            assert_eq!(desc.resources.icons.unwrap(), c"ship.arilou.icons");
             assert_eq!(
-                desc.ship_info.race_strings_rsc.unwrap(),
-                c"ship.arilou.text"
-            );
-            assert_eq!(desc.ship_info.icons_rsc.unwrap(), c"ship.arilou.icons");
-            assert_eq!(
-                desc.ship_info.melee_icon_rsc.unwrap(),
+                desc.resources.melee_icon.unwrap(),
                 c"ship.arilou.meleeicons"
             );
             // 250 / SPHERE_RADIUS_INCREMENT * 2
@@ -120,7 +126,7 @@ fn skiff_descriptor_matches_the_c_template() {
                 (desc.fleet.known_loc.x, desc.fleet.known_loc.y),
                 (438, 6372)
             );
-            let c = &desc.characteristics;
+            let c = &desc.stats.characteristics;
             assert_eq!(
                 (c.max_thrust, c.thrust_increment, c.energy_regeneration),
                 (40, 40, 1)
@@ -144,23 +150,23 @@ fn skiff_descriptor_matches_the_c_template() {
                 c"ship.arilou.graphics.warp.small",
             ];
             for i in 0..3 {
-                assert_eq!(data.ship_rsc[i].unwrap(), expected_ship[i]);
-                assert_eq!(data.special_rsc[i].unwrap(), expected_special[i]);
-                assert!(data.weapon_rsc[i].is_none());
+                assert_eq!(desc.resources.ship[i].unwrap(), expected_ship[i]);
+                assert_eq!(desc.resources.special[i].unwrap(), expected_special[i]);
+                assert!(desc.resources.weapon[i].is_none());
                 assert!(data.ship.view(i).is_absent());
                 assert!(data.weapon.view(i).is_absent());
                 assert!(data.special.view(i).is_absent());
             }
             assert_eq!(
-                data.captain_control.captain_rsc.unwrap(),
+                desc.resources.captain.unwrap(),
                 c"ship.arilou.graphics.captain"
             );
-            assert_eq!(data.victory_ditty_rsc.unwrap(), c"ship.arilou.ditty");
-            assert_eq!(data.ship_sounds_rsc.unwrap(), c"ship.arilou.sounds");
+            assert_eq!(desc.resources.victory.unwrap(), c"ship.arilou.ditty");
+            assert_eq!(desc.resources.sounds.unwrap(), c"ship.arilou.sounds");
 
             // LASER_RANGE >> 1, with LASER_RANGE = DISPLAY_TO_WORLD (109).
-            assert_eq!(desc.cyborg_control.maneuverability_index, 0);
-            assert_eq!(desc.cyborg_control.weapon_range, 218);
+            assert_eq!(desc.stats.intelligence.maneuverability, 0);
+            assert_eq!(desc.stats.intelligence.weapon_range, 218);
             assert_ne!(desc.callbacks()[1], 0);
             assert_ne!(desc.callbacks()[3], 0);
             assert_ne!(desc.callbacks()[4], 0);
@@ -417,7 +423,7 @@ fn intelligence_teleports_from_homing_weapons_only_when_close_or_fighters() {
 
             // A seeking weapon aimed through the enemy's weapon frames: only a
             // hit next turn or a crew object (fighters) counts.
-            other.fixture.descriptor_mut().ship_info.ship_flags = SEEKING_WEAPON as u16;
+            other.fixture.descriptor_mut().stats.ship_info.ship_flags = SEEKING_WEAPON as u16;
             battle::get_mut(missile).state.next.image.frames = weapon_frames.clone();
             for (which_turn, flags, expected) in [
                 (1, 0, 1),
@@ -434,7 +440,7 @@ fn intelligence_teleports_from_homing_weapons_only_when_close_or_fighters() {
             }
 
             // The same frames do not count unless the race flags a seeking weapon.
-            other.fixture.descriptor_mut().ship_info.ship_flags = 0;
+            other.fixture.descriptor_mut().stats.ship_info.ship_flags = 0;
             battle::get_mut(missile).state.flags = 0;
             let mut concerns = threat_concerns(missile, 1);
             let used = draws_consumed(taken, || {
@@ -443,7 +449,7 @@ fn intelligence_teleports_from_homing_weapons_only_when_close_or_fighters() {
             assert_eq!(used, 0);
 
             // Seeking specials are matched against the special frames instead.
-            other.fixture.descriptor_mut().ship_info.ship_flags = SEEKING_SPECIAL as u16;
+            other.fixture.descriptor_mut().stats.ship_info.ship_flags = SEEKING_SPECIAL as u16;
             battle::get_mut(missile).state.next.image.frames = special_frames.clone();
             let mut concerns = threat_concerns(missile, 1);
             let used = draws_consumed(taken, || {
@@ -503,10 +509,10 @@ fn intelligence_stops_firing_when_the_skiff_cannot_afford_both() {
             fleet.fixture.ship_mut().state.weapon_counter = 1;
 
             // SPECIAL_ENERGY_COST << 1 is six: at six the weapon is dropped.
-            fleet.fixture.descriptor_mut().ship_info.energy_level = 6;
+            fleet.fixture.descriptor_mut().stats.ship_info.energy_level = 6;
             let input = think(&mut fleet, ship, &mut concerns, WEAPON as u8);
             assert_eq!(input, THRUST as u8);
-            fleet.fixture.descriptor_mut().ship_info.energy_level = 7;
+            fleet.fixture.descriptor_mut().stats.ship_info.energy_level = 7;
             let input = think(&mut fleet, ship, &mut concerns, WEAPON as u8);
             assert_eq!(input, (THRUST | WEAPON) as u8);
         }
@@ -609,7 +615,13 @@ fn special_key_starts_the_teleport() {
 
         assert_eq!(special_hooks::count(&battle_context::events(), "arilou"), 1);
         assert_eq!(
-            skiff.fleet.fixture.descriptor_mut().ship_info.energy_level,
+            skiff
+                .fleet
+                .fixture
+                .descriptor_mut()
+                .stats
+                .ship_info
+                .energy_level,
             17
         );
         assert_eq!(skiff.fleet.fixture.ship_mut().state.special_counter, 2);
@@ -647,13 +659,25 @@ fn teleport_needs_the_key_a_ready_counter_and_energy() {
         {
             skiff.fleet.fixture.ship_mut().state.status = flags;
             skiff.fleet.fixture.ship_mut().state.special_counter = counter;
-            skiff.fleet.fixture.descriptor_mut().ship_info.energy_level = energy;
+            skiff
+                .fleet
+                .fixture
+                .descriptor_mut()
+                .stats
+                .ship_info
+                .energy_level = energy;
             battle_context::events();
             skiff.preprocess();
             assert_eq!(special_hooks::count(&battle_context::events(), "arilou"), 0);
             assert_eq!(battle::get(ship).state.flags, PLAYER_SHIP as u16);
             assert_eq!(
-                skiff.fleet.fixture.descriptor_mut().ship_info.energy_level,
+                skiff
+                    .fleet
+                    .fixture
+                    .descriptor_mut()
+                    .stats
+                    .ship_info
+                    .energy_level,
                 energy
             );
             assert_eq!(

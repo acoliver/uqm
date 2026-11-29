@@ -29,7 +29,7 @@ fn legacy_slylandro_receives_the_fifth_junk_concern() {
                 e.state.next = e.state.current.clone();
             }
             battle::put(junk.id);
-            ship.descriptor_mut().ship_info.energy_level = 0;
+            ship.descriptor_mut().stats.ship_info.energy_level = 0;
             ship.ship_mut().state.special_counter = 0;
             crate::battle_context::with(|cx| {
                 uqm_engine::battle::cyborg::tactical(cx, ship.ship_id)

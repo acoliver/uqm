@@ -5,10 +5,10 @@ use crate::navigation::hyper_units::{SOL_X, SOL_Y};
 use crate::starbase::ids::NAMING_STRING_BASE;
 use crate::starbase::ids::{RADAR_HEIGHT, RADAR_WIDTH, SAFE_X, STATUS_WIDTH};
 use crate::ui::border::init_siscontexts;
-use uqm_content::ships::DescriptorLoader;
-use uqm_content::ships::{master_native::find_master_ship, types::SpeciesId};
+use uqm_content::ships::catalog;
 use uqm_engine::battle::record::{FleetRecord, ShipInfoRecord};
 use uqm_engine::graphics::{geometry::Extent, geometry::Point, geometry::Rect};
+use uqm_engine::species::Species;
 use uqm_engine::world::activity::activity_flags::START_INTERPLANETARY;
 use uqm_engine::world::activity::ActivityKind;
 use uqm_engine::world::new_game::{FleetRoster, FleetTemplate, NewGameInputs};
@@ -53,19 +53,19 @@ fn initialize_races(cx: &mut uqm_engine::battle::Cx<'_>) {
     let kernel = &mut *cx.kernel;
     cx.world.initialize_fleets(
         FleetRoster {
-            first_species: SpeciesId::Arilou as u32,
-            last_species: SpeciesId::KohrAh as u32,
-            rebel_species: SpeciesId::Yehat as u32,
-            probe_species: SpeciesId::UrQuanProbe as u32,
+            first_species: Species::Arilou.id(),
+            last_species: Species::KohrAh.id(),
+            rebel_species: Species::Yehat.id(),
+            probe_species: Species::UrQuanProbe.id(),
             rebel_slot: usize::from(uqm_engine::species::ship::YEHAT_REBEL_SHIP),
         },
         |world, species| {
-            if species == SpeciesId::UrQuanProbe as u32 {
-                if let Some(desc) = uqm_engine::battle::RaceDesc::load(
+            if species == Species::UrQuanProbe.id() {
+                if let Some(desc) = uqm_content::ships::load_descriptor(
                     &content,
                     kernel.trace(),
                     world,
-                    species,
+                    Species::UrQuanProbe,
                     false,
                 ) {
                     let template = fleet_template(desc.info(), desc.fleet());
@@ -77,11 +77,13 @@ fn initialize_races(cx: &mut uqm_engine::battle::Cx<'_>) {
                     FleetTemplate::default()
                 }
             } else {
-                let master = find_master_ship(kernel, species)
-                    .unwrap_or_else(|| panic!("master species {species}"));
+                let species = Species::from_id(species)
+                    .unwrap_or_else(|| panic!("fleet roster species {species}"));
+                let master = catalog::find_master_ship(kernel, species)
+                    .unwrap_or_else(|| panic!("master species {species:?}"));
                 world.retain_fleet_resources(
-                    species,
-                    uqm_content::ships::master_native::engine::picker_resources(kernel, species),
+                    species.id(),
+                    catalog::picker_resources(kernel, species),
                 );
                 fleet_template(&master.info, &master.fleet)
             }

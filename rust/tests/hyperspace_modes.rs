@@ -177,7 +177,6 @@ fn loaded_flagship_keeps_its_hooks_and_skips_the_entry_animation() {
 }
 
 fn flagship_entry(loading: bool) {
-    use uqm_content::ships::types::SpeciesId;
     use uqm_engine::battle::views::FrameSelection;
     use uqm_engine::battle::views::Frames;
     use uqm_engine::battle::views::SharedFrames;
@@ -185,6 +184,7 @@ fn flagship_entry(loading: bool) {
     use uqm_engine::battle::Cx;
     use uqm_engine::battle::ElementHook;
     use uqm_engine::graphics::drawable::LoadedDrawable;
+    use uqm_engine::species::Species;
     use uqm_engine::world::activity::activity_flags::CHECK_LOAD;
     use uqm_engine::world::activity::ActivityKind;
     use uqm_modes::battle::element::APPEARING;
@@ -205,7 +205,7 @@ fn flagship_entry(loading: bool) {
     let ship = game
         .kernel
         .ships(0)
-        .build(SpeciesId::SisShip as u32)
+        .build(Species::SisShip.id())
         .unwrap_or_else(|| panic!("flagship fixture ship capacity exhausted"));
     let ship = game.kernel.ships(0).ship_id(ship);
     let drawable = LoadedDrawable::create(0, 1, 1, 32).unwrap_or_else(|| panic!("frames fixture"));

@@ -270,17 +270,17 @@ fn descriptor_fields(observer: &AutomationObserver, directory: &Path) {
 
 fn update_descriptor(ship: &mut battle::PoolShip) {
     let mut descriptor = descriptor_mut(ship);
-    descriptor.ship_info.max_crew = 37;
-    descriptor.ship_info.ship_cost = 19;
-    descriptor.ship_info.crew_level = 23;
-    descriptor.ship_info.energy_level = 17;
-    descriptor.ship_info.max_energy = 29;
-    descriptor.ship_info.ship_flags = 123;
+    descriptor.stats.ship_info.max_crew = 37;
+    descriptor.stats.ship_info.ship_cost = 19;
+    descriptor.stats.ship_info.crew_level = 23;
+    descriptor.stats.ship_info.energy_level = 17;
+    descriptor.stats.ship_info.max_energy = 29;
+    descriptor.stats.ship_info.ship_flags = 123;
     descriptor.fleet.strength = 31;
     descriptor.fleet.known_loc = Point { x: -7, y: 9 };
-    descriptor.cyborg_control.maneuverability_index = 13;
-    descriptor.cyborg_control.weapon_range = 53;
-    descriptor.characteristics = sample_characteristics();
+    descriptor.stats.intelligence.maneuverability = 13;
+    descriptor.stats.intelligence.weapon_range = 53;
+    descriptor.stats.characteristics = sample_characteristics();
     drop(descriptor);
     let mut ship = ship.record();
     ship.captains_name_index = 7;
@@ -372,7 +372,7 @@ fn race_custom_fields(observer: &AutomationObserver, directory: &Path) {
             let phoenix = phoenix_object.id.slot_key();
             record(|| Event::Allocate(Some(phoenix)));
             let mut owner = battle::Ship::bare(&pool, SPECIES_ID_PKUNK_ID, 0);
-            owner.descriptor_mut().race_state = uqm_engine::battle::RaceState::Pkunk {
+            owner.descriptor_mut().stats.state = uqm_engine::battle::RaceState::Pkunk {
                 phoenix: Some(phoenix_object.id),
                 saved_pre: human,
                 saved_post: human,
@@ -447,13 +447,13 @@ fn race_custom_fields(observer: &AutomationObserver, directory: &Path) {
         ship.record().species_id = SPECIES_ID_UMGAH_ID;
         install_ship(&mut ship);
         ship.record().species_id = SPECIES_ID_UMGAH_ID;
-        descriptor_mut(&mut ship).race_state = uqm_engine::battle::RaceState::Umgah {
+        descriptor_mut(&mut ship).stats.state = uqm_engine::battle::RaceState::Umgah {
             previous_facing: Some(27),
         };
         let (fields, _) = snapshot(observer, directory);
         assert_eq!(fields["ships.0.0.custom.prev_facing"], "27");
         ship.record().species_id = SPECIES_ID_ANDROSYNTH_ID;
-        descriptor_mut(&mut ship).race_state = uqm_engine::battle::RaceState::Androsynth {
+        descriptor_mut(&mut ship).stats.state = uqm_engine::battle::RaceState::Androsynth {
             collision: Some(uqm_engine::battle::CollisionHook::Native(known_collision())),
         };
         let (fields, _) = snapshot(observer, directory);
@@ -461,11 +461,14 @@ fn race_custom_fields(observer: &AutomationObserver, directory: &Path) {
         ship.record().species_id = SPECIES_ID_MMRNMHRM_ID;
         let mut mmrnmhrm = Box::new(
             crate::battle_context::with(|cx| {
-                uqm_content::ships::races::descriptor(cx.world, SPECIES_ID_MMRNMHRM_ID)
+                uqm_content::ships::races::descriptor(
+                    cx.world,
+                    uqm_engine::species::Species::Mmrnmhrm,
+                )
             })
             .into_legacy(),
         );
-        mmrnmhrm.race_state = uqm_engine::battle::RaceState::Mmrnmhrm {
+        mmrnmhrm.stats.state = uqm_engine::battle::RaceState::Mmrnmhrm {
             alternate: sample_characteristics(),
         };
         release_descriptor(&mut ship);
@@ -499,7 +502,7 @@ fn sis_fields(observer: &AutomationObserver, directory: &Path, ship: &mut battle
     ship.record().species_id = SPECIES_ID_SIS_SHIP_ID;
     let descriptor = {
         crate::battle_context::with(|cx| {
-            uqm_content::ships::races::descriptor(cx.world, SPECIES_ID_SIS_SHIP_ID)
+            uqm_content::ships::races::descriptor(cx.world, uqm_engine::species::Species::SisShip)
         })
         .into_legacy()
     };
@@ -541,17 +544,8 @@ fn sis_fields(observer: &AutomationObserver, directory: &Path, ship: &mut battle
             .race
             .unwrap_or_else(|| panic!("Native SIS descriptor"));
         let stats = uqm_engine::battle::views::RaceStats {
-            ship_info: uqm_engine::battle::views::Info {
-                ship_flags: descriptor.ship_info.ship_flags,
-                ship_cost: descriptor.ship_info.ship_cost,
-                crew_level: descriptor.ship_info.crew_level,
-                max_crew: descriptor.ship_info.max_crew,
-                energy_level: descriptor.ship_info.energy_level,
-                max_energy: descriptor.ship_info.max_energy,
-            },
-            characteristics: descriptor.characteristics,
             intelligence: uqm_engine::battle::views::Intelligence::default(),
-            state: descriptor.race_state,
+            ..descriptor.stats
         };
         (race, stats)
     };
@@ -593,32 +587,34 @@ fn descriptor_assets(observer: &AutomationObserver, directory: &Path) {
     let strings = Some(uqm_engine::strings::owned_table::EntryRef::new(0x5000, 3));
     let mut music = ptr::null_mut();
     let frame_pointer = native.frame(9);
-    descriptor.ship_info.race_strings_rsc = Some(c"test.strings");
-    descriptor.ship_info.icons_rsc = Some(c"test.icons");
-    descriptor.ship_info.melee_icon_rsc = Some(c"test.melee");
-    descriptor.ship_info.race_strings = strings;
-    descriptor.ship_info.icons = frame_pointer;
-    descriptor.ship_info.melee_icon = frame_pointer;
-    descriptor.ship_data.ship_rsc = [Some(c"test.ship"); 3];
-    descriptor.ship_data.weapon_rsc = [Some(c"test.weapon"); 3];
-    descriptor.ship_data.special_rsc = [Some(c"test.special"); 3];
+    descriptor.resources.strings = Some(c"test.strings");
+    descriptor.resources.icons = Some(c"test.icons");
+    descriptor.resources.melee_icon = Some(c"test.melee");
+    descriptor.stats.ship_info.race_strings = strings;
+    descriptor.stats.ship_info.icons = frame_pointer;
+    descriptor.stats.ship_info.melee_icon = frame_pointer;
+    descriptor.resources.ship = [Some(c"test.ship"); 3];
+    descriptor.resources.weapon = [Some(c"test.weapon"); 3];
+    descriptor.resources.special = [Some(c"test.special"); 3];
     let view = FrameSelection::retain(frame_pointer);
     descriptor.ship_data.ship = FrameArray::retain([view.view(); 3]);
     descriptor.ship_data.weapon = FrameArray::retain([view.view(); 3]);
     descriptor.ship_data.special = FrameArray::retain([view.view(); 3]);
+    descriptor.resources.captain = Some(c"test.captain");
     descriptor.ship_data.captain_control = CaptainRecord {
-        captain_rsc: Some(c"test.captain"),
         background: frame_pointer,
         turn: frame_pointer,
         thrust: frame_pointer,
         weapon: frame_pointer,
         special: view.clone(),
     };
-    descriptor.ship_data.victory_ditty_rsc = Some(c"test.victory");
-    descriptor.ship_data.ship_sounds_rsc = Some(c"test.sounds");
+    descriptor.resources.victory = Some(c"test.victory");
+    descriptor.resources.sounds = Some(c"test.sounds");
     descriptor.ship_data.ship_sounds = strings;
     descriptor.ship_data.victory_ditty = &mut music;
-    descriptor.race = uqm_content::ships::races::race(SPECIES_ID_EARTHLING_ID);
+    descriptor.race = Some(uqm_content::ships::races::race(
+        uqm_engine::species::Species::Earthling,
+    ));
     ship.record().species_id = SPECIES_ID_EARTHLING_ID;
     install_descriptor(&mut ship, descriptor);
     ship.set_picker_resources(uqm_engine::battle::link_queue::ShipPickerResources::new(
@@ -818,10 +814,10 @@ fn media_identity(observer: &AutomationObserver, directory: &Path, ship: &mut ba
     use uqm_engine::strings::owned_table::EntryRef;
     let mut music_a = ptr::null_mut();
     let mut music_b = ptr::null_mut();
-    descriptor_mut(ship).ship_info.race_strings = Some(EntryRef::new(0xa000, 3));
+    descriptor_mut(ship).stats.ship_info.race_strings = Some(EntryRef::new(0xa000, 3));
     descriptor_mut(ship).ship_data.victory_ditty = &mut music_a;
     let (before, _) = snapshot(observer, directory);
-    descriptor_mut(ship).ship_info.race_strings = Some(EntryRef::new(0xb000, 3));
+    descriptor_mut(ship).stats.ship_info.race_strings = Some(EntryRef::new(0xb000, 3));
     descriptor_mut(ship).ship_data.victory_ditty = &mut music_b;
     let (after, _) = snapshot(observer, directory);
     assert_eq!(
@@ -836,7 +832,7 @@ fn media_identity(observer: &AutomationObserver, directory: &Path, ship: &mut ba
         before["ships.0.0.data.victory.resource_owner"],
         after["ships.0.0.data.victory.resource_owner"]
     );
-    descriptor_mut(ship).ship_info.race_strings = None;
+    descriptor_mut(ship).stats.ship_info.race_strings = None;
     descriptor_mut(ship).ship_data.victory_ditty = ptr::null_mut();
 }
 

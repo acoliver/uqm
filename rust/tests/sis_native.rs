@@ -101,13 +101,13 @@ fn module_configuration_preserves_weapon_order_energy_caps_and_drive_rounding() 
                 let descriptor = ship.descriptor_mut();
                 assert_eq!(
                     (
-                        descriptor.ship_info.max_crew,
-                        descriptor.ship_info.crew_level
+                        descriptor.stats.ship_info.max_crew,
+                        descriptor.stats.ship_info.crew_level
                     ),
                     (101, 10)
                 );
             }
-            let c = ship.descriptor_mut().characteristics;
+            let c = ship.descriptor_mut().stats.characteristics;
             assert_eq!((c.max_thrust, c.thrust_wait, c.turn_wait), (36, 1, 1));
             assert_eq!(
                 (
@@ -124,7 +124,7 @@ fn module_configuration_preserves_weapon_order_energy_caps_and_drive_rounding() 
                 assert_eq!(battle::get(h.unwrap()).state.turn, 17);
                 battle_context::dispose(h.unwrap());
             }
-            ship.descriptor_mut().ship_info.crew_level = 4;
+            ship.descriptor_mut().stats.ship_info.crew_level = 4;
             ship.uninit();
             assert_eq!(
                 { crate::battle_context::with(|cx| cx.world.data.flagship.crew_enlisted) },
@@ -186,8 +186,8 @@ fn hyperspace_fuel_brakes_and_quasispace_allows_thrust_without_fuel() {
             let mut ship =
                 Ship::with_frames(&_battle, SPECIES_ID_SIS_SHIP_ID, 0, [16, 32, 16], [4, 4]);
             assert!(ship.descriptor_mut().callbacks()[3] == 0);
-            assert_eq!(ship.descriptor_mut().characteristics.max_thrust, 8);
-            assert!(ship.descriptor_mut().ship_info.icons_rsc.is_none());
+            assert_eq!(ship.descriptor_mut().stats.characteristics.max_thrust, 8);
+            assert!(ship.descriptor_mut().resources.icons.is_none());
             (battle::get_mut(ship.id).state.velocity).set_components(256, 0);
             ship.ship_mut().state.status = THRUST as u16;
             crate::battle_context::with(|cx| {
@@ -277,7 +277,7 @@ fn point_defense_zaps_each_nearby_target_and_pays_energy_once() {
                 [4, 4],
             );
             assert_ne!(
-                ship.descriptor_mut().ship_info.ship_flags & POINT_DEFENSE as u16,
+                ship.descriptor_mut().stats.ship_info.ship_flags & POINT_DEFENSE as u16,
                 0
             );
             {
@@ -297,15 +297,15 @@ fn point_defense_zaps_each_nearby_target_and_pays_energy_once() {
             ship.postprocess();
             let defense = battle::tail().unwrap();
             assert_ne!(defense, origin);
-            let energy = ship.descriptor_mut().ship_info.energy_level;
+            let energy = ship.descriptor_mut().stats.ship_info.energy_level;
             let before = queued().len();
             call_element("ships::races::sis_native::spawn_point_defense", defense);
             assert_eq!(queued().len(), before + 2);
             assert_eq!(
-                ship.descriptor_mut().ship_info.energy_level,
+                ship.descriptor_mut().stats.ship_info.energy_level,
                 energy - (2 << 2)
             );
-            let special_wait = ship.descriptor_mut().characteristics.special_wait;
+            let special_wait = ship.descriptor_mut().stats.characteristics.special_wait;
             assert_eq!(ship.ship_mut().state.special_counter, special_wait);
             for beam in &queued()[before..] {
                 let beam = *beam;
@@ -341,11 +341,11 @@ fn point_defense_fires_nothing_when_the_flagship_cannot_pay() {
             ship.ship_mut().state.special_counter = 0;
             ship.postprocess();
             let defense = battle::tail().unwrap();
-            ship.descriptor_mut().ship_info.energy_level = 4;
+            ship.descriptor_mut().stats.ship_info.energy_level = 4;
             let before = queued().len();
             call_element("ships::races::sis_native::spawn_point_defense", defense);
             assert_eq!(queued().len(), before);
-            assert_eq!(ship.descriptor_mut().ship_info.energy_level, 4);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 4);
             assert_eq!(ship.ship_mut().state.special_counter, 0);
             drop(near);
         }

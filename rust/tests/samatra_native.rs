@@ -39,14 +39,14 @@ fn terminal_outcome_survives_descriptor_teardown_until_the_next_battle() {
             };
             {
                 let mut descriptor = ship.descriptor_mut();
-                let RaceState::SaMatra(ref mut state) = descriptor.race_state else {
+                let RaceState::SaMatra(ref mut state) = descriptor.stats.state else {
                     panic!("boss owns Sa-Matra state")
                 };
                 state.destroyed = expected.destroyed;
                 state.gate_entered = expected.gate_entered;
             }
             crate::battle_context::with(|cx| cx.finish_battle());
-            assert!(matches!(ship.descriptor_mut().race_state, RaceState::None));
+            assert!(matches!(ship.descriptor_mut().stats.state, RaceState::None));
             drop(ship);
             crate::battle_context::with(|cx| {
                 let scaled = cx.kernel_mut().configuration.preferences().melee_scale == 0;
@@ -186,7 +186,7 @@ fn live_observation_projects_owned_events_generators_hazards_and_player() {
 use uqm_engine::battle::{race::SaMatraState, RaceState};
 
 fn owned_state(ship: &mut Ship<'_>) -> SaMatraState {
-    let RaceState::SaMatra(state) = ({ ship.descriptor_mut() }).race_state else {
+    let RaceState::SaMatra(state) = ({ ship.descriptor_mut() }).stats.state else {
         panic!("boss owns Sa-Matra state")
     };
     state
@@ -307,8 +307,14 @@ fn sentinel_tracking_preserves_absent_owner_element() {
 
 #[test]
 fn assigned_races_use_native_dispatch() {
-    for species in [SPECIES_ID_CHENJESU_ID, SPECIES_ID_SA_MATRA_ID] {
-        assert!(uqm_content::ships::races::race(species).is_some());
+    use uqm_engine::species::Species;
+    let mut world = uqm_engine::World::new();
+    for species in [Species::Chenjesu, Species::SaMatra] {
+        let descriptor = uqm_content::ships::races::descriptor(&mut world, species);
+        let race = uqm_content::ships::races::race(species);
+        assert!(descriptor
+            .race()
+            .is_some_and(|bound| std::ptr::eq(bound, race)));
     }
 }
 
@@ -338,7 +344,7 @@ fn generators_spawn_at_exact_offsets_and_decrement_once_before_gate_opens() {
         let _battle = Battle::new(64);
         {
             let mut ship = boss(&_battle);
-            assert_eq!(ship.descriptor_mut().characteristics.max_thrust, 8);
+            assert_eq!(ship.descriptor_mut().stats.characteristics.max_thrust, 8);
             {
                 let record = ship.ship_mut();
                 assert_eq!(
@@ -390,13 +396,13 @@ fn generators_spawn_at_exact_offsets_and_decrement_once_before_gate_opens() {
                 let g = *h;
                 hooks::invoke_element(battle::get(g).state.death.unwrap(), g);
                 assert_eq!(
-                    ship.descriptor_mut().characteristics.max_thrust,
+                    ship.descriptor_mut().stats.characteristics.max_thrust,
                     7 - i as u16
                 );
                 assert_eq!((battle::get(g).state.current.image.frame.raw()).index(), 9);
                 hooks::invoke_element(battle::get(g).state.death.unwrap(), g);
                 assert_eq!(
-                    ship.descriptor_mut().characteristics.max_thrust,
+                    ship.descriptor_mut().stats.characteristics.max_thrust,
                     7 - i as u16
                 );
             }
@@ -432,7 +438,7 @@ fn only_player_ship_bomb_carrier_through_open_gate_finishes_battle() {
             let mut other_point = point;
             let collide = battle::get(gate).state.collide.unwrap();
             for generators in [8, 1, 0] {
-                ship.descriptor_mut().characteristics.max_thrust = generators;
+                ship.descriptor_mut().stats.characteristics.max_thrust = generators;
                 if generators == 0 {
                     hooks::invoke_element(battle::get(gate).state.pre.unwrap(), gate);
                 }
@@ -496,7 +502,7 @@ fn postprocess_spawns_comets_and_sentinels_only_while_generators_live() {
             with_rng(5, 0, || {
                 hooks::invoke_element(battle::get(comet).state.pre.unwrap(), comet)
             });
-            assert_eq!(ship.descriptor_mut().characteristics.weapon_wait, 1);
+            assert_eq!(ship.descriptor_mut().stats.characteristics.weapon_wait, 1);
             assert_eq!(queued().len(), 14);
             assert_ne!(battle::get(comet).state.flags & NONSOLID as u16, 0);
             crate::battle_context::with(|cx| {
@@ -515,9 +521,9 @@ fn postprocess_spawns_comets_and_sentinels_only_while_generators_live() {
                 .unwrap();
             battle::get_mut(sentinel).state.next = battle::get(sentinel).state.current.clone();
             hooks::invoke_element(battle::get(sentinel).state.pre.unwrap(), sentinel);
-            assert_eq!(ship.descriptor_mut().characteristics.special_wait, 1);
+            assert_eq!(ship.descriptor_mut().stats.characteristics.special_wait, 1);
             assert_eq!(battle::get(sentinel).state.life, 3);
-            ship.descriptor_mut().characteristics.max_thrust = 0;
+            ship.descriptor_mut().stats.characteristics.max_thrust = 0;
             ship.ship_mut().state.weapon_counter = 0;
             ship.ship_mut().state.special_counter = 0;
             ship.postprocess();
@@ -545,7 +551,7 @@ fn sentinel_recoil_stuns_live_player_caps_velocity_and_preserves_sentinel() {
                 [32; 3],
                 [4, 4],
             );
-            player.descriptor_mut().ship_info.crew_level = 20;
+            player.descriptor_mut().stats.ship_info.crew_level = 20;
             battle::get_mut(player.id).state.hits = 20;
             battle::get_mut(player.id).state.mass = 10;
             player.ship_mut().state.status = (SHIP_AT_MAX_SPEED | SHIP_BEYOND_MAX_SPEED) as u16;

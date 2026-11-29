@@ -5,7 +5,8 @@ use super::{
     value, Fields,
 };
 use crate::automation::parity::Journal;
-use uqm_engine::battle::record::{CharacteristicRecord, FleetRecord, IntelRecord, ShipInfoRecord};
+use uqm_engine::battle::record::{CharacteristicRecord, FleetRecord, ShipInfoRecord};
+use uqm_engine::battle::views::Intelligence;
 mod assets;
 
 pub(super) struct Ship<'a> {
@@ -61,7 +62,7 @@ impl<'a> Ship<'a> {
     pub(super) fn resources(&self) -> ShipResources<'_> {
         let state = &self.observation;
         let race = state.race.as_ref().map(|race| {
-            let assets = assets::Assets::borrow(race.info, race.data);
+            let assets = assets::Assets::borrow(race.info, race.resources, race.data);
             Race {
                 species: state.pick.species,
                 address: race.address,
@@ -126,7 +127,7 @@ struct Race<'a> {
     info: &'a ShipInfoRecord,
     fleet: &'a FleetRecord,
     characteristics: &'a CharacteristicRecord,
-    intel: &'a IntelRecord,
+    intel: &'a Intelligence,
     assets: assets::Assets<'a>,
     custom: &'a RaceData<'a>,
     callbacks: [usize; 5],
@@ -157,7 +158,7 @@ impl<'a> Race<'a> {
             ("race.max_energy", i64::from(info.max_energy)),
             (
                 "cyborg.maneuverability",
-                i64::from(self.intel.maneuverability_index),
+                i64::from(self.intel.maneuverability),
             ),
             ("cyborg.range", i64::from(self.intel.weapon_range)),
             ("fleet.strength", i64::from(self.fleet.strength)),
@@ -246,21 +247,25 @@ mod tests {
     #[test]
     fn borrowed_descriptor_resources_register_and_serialize() {
         let mut descriptor = RaceDescriptor::EMPTY;
-        descriptor.ship_info.max_energy = 23;
-        descriptor.ship_info.icons_rsc = Some(c"test.icons");
-        descriptor.characteristics.max_thrust = 513;
-        descriptor.characteristics.thrust_increment = 257;
-        let assets = assets::Assets::borrow(&descriptor.ship_info, &descriptor.ship_data);
+        descriptor.stats.ship_info.max_energy = 23;
+        descriptor.resources.icons = Some(c"test.icons");
+        descriptor.stats.characteristics.max_thrust = 513;
+        descriptor.stats.characteristics.thrust_increment = 257;
+        let assets = assets::Assets::borrow(
+            &descriptor.stats.ship_info,
+            &descriptor.resources,
+            &descriptor.ship_data,
+        );
         let resources = ShipResources {
             icons: Frame(uqm_engine::graphics::drawable::FrameId::NULL),
             strings: StringEntry(None),
             race: Some(Race {
                 species: SPECIES_ID_EARTHLING_ID,
                 address: std::ptr::from_ref(&descriptor) as usize,
-                info: &descriptor.ship_info,
+                info: &descriptor.stats.ship_info,
                 fleet: &descriptor.fleet,
-                characteristics: &descriptor.characteristics,
-                intel: &descriptor.cyborg_control,
+                characteristics: &descriptor.stats.characteristics,
+                intel: &descriptor.stats.intelligence,
                 assets,
                 custom: &RaceData::None,
                 callbacks: [0; 5],

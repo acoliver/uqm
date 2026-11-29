@@ -1,7 +1,6 @@
 //! Shared battle record layouts during the storage transition.
 use crate::graphics::{drawable::FrameId, geometry::Point, intersection::IntersectControl};
 pub use crate::math::velocity::VelocityDesc;
-use crate::resource::ResourceKey;
 use crate::strings::owned_table::EntryRef;
 #[cfg(test)]
 use crate::World as WorldOwner;
@@ -42,18 +41,11 @@ pub type MusicSampleRef = *mut *mut SoundSampleRecord;
 
 #[derive(Debug, Clone)]
 pub struct CaptainRecord {
-    pub captain_rsc: ResourceKey,
     pub background: FrameId,
     pub turn: FrameId,
     pub thrust: FrameId,
     pub weapon: FrameId,
     pub special: crate::battle::frames::FrameSelection,
-}
-
-#[derive(Debug, Copy, Clone)]
-pub struct IntelRecord {
-    pub maneuverability_index: u16,
-    pub weapon_range: u16,
 }
 
 #[derive(Debug, Copy, Clone)]
@@ -71,7 +63,7 @@ pub struct CharacteristicRecord {
     pub ship_mass: u8,
 }
 
-#[derive(Debug, Copy, Clone)]
+#[derive(Debug, Copy, Clone, Default)]
 pub struct ShipInfoRecord {
     pub ship_flags: u16,
     pub ship_cost: u8,
@@ -79,9 +71,6 @@ pub struct ShipInfoRecord {
     pub max_crew: u16,
     pub energy_level: u8,
     pub max_energy: u8,
-    pub race_strings_rsc: ResourceKey,
-    pub icons_rsc: ResourceKey,
-    pub melee_icon_rsc: ResourceKey,
     pub race_strings: Option<EntryRef>,
     pub icons: FrameId,
     pub melee_icon: FrameId,
@@ -95,12 +84,7 @@ pub struct FleetRecord {
 
 #[derive(Debug)]
 pub struct DataRecord {
-    pub ship_rsc: [ResourceKey; 3usize],
-    pub weapon_rsc: [ResourceKey; 3usize],
-    pub special_rsc: [ResourceKey; 3usize],
     pub captain_control: CaptainRecord,
-    pub victory_ditty_rsc: ResourceKey,
-    pub ship_sounds_rsc: ResourceKey,
     pub ship: crate::battle::frames::FrameArray,
     pub weapon: crate::battle::frames::FrameArray,
     pub special: crate::battle::frames::FrameArray,
@@ -159,40 +143,6 @@ impl Default for ElementRecord {
     }
 }
 
-impl RaceStats {
-    pub(super) fn decode(d: &RaceDescriptor) -> Self {
-        let i = d.ship_info;
-        Self {
-            ship_info: Info {
-                ship_flags: i.ship_flags,
-                ship_cost: i.ship_cost,
-                crew_level: i.crew_level,
-                max_crew: i.max_crew,
-                energy_level: i.energy_level,
-                max_energy: i.max_energy,
-            },
-            characteristics: d.characteristics,
-            intelligence: Intelligence {
-                maneuverability: d.cyborg_control.maneuverability_index,
-                weapon_range: d.cyborg_control.weapon_range,
-            },
-            state: d.race_state,
-        }
-    }
-    pub(in crate::battle) fn apply(d: &mut RaceDescriptor, v: Self) {
-        d.ship_info.ship_flags = v.ship_info.ship_flags;
-        d.ship_info.ship_cost = v.ship_info.ship_cost;
-        d.ship_info.crew_level = v.ship_info.crew_level;
-        d.ship_info.max_crew = v.ship_info.max_crew;
-        d.ship_info.energy_level = v.ship_info.energy_level;
-        d.ship_info.max_energy = v.ship_info.max_energy;
-        d.characteristics = v.characteristics;
-        d.cyborg_control.maneuverability_index = v.intelligence.maneuverability;
-        d.cyborg_control.weapon_range = v.intelligence.weapon_range;
-        d.race_state = v.state;
-    }
-}
-
 use crate::battle::views::*;
 use crate::battle::{Cx, ElementId, Parent, ShipId};
 
@@ -236,13 +186,8 @@ impl Cx<'_> {
 }
 
 impl Cx<'_> {
-    pub fn race_stats_mut(&mut self, id: ShipId) -> Edit<'_, RaceStats, RaceDescriptor> {
-        let value = self.race_stats(id);
-        Edit {
-            value,
-            record: self.desc_mut(id),
-            commit: RaceStats::apply,
-        }
+    pub fn race_stats_mut(&mut self, id: ShipId) -> &mut RaceStats {
+        &mut self.desc_mut(id).stats
     }
 }
 
@@ -261,11 +206,11 @@ impl RaceDesc {
         self.raw
     }
     pub fn info(&self) -> &ShipInfoRecord {
-        &self.raw.ship_info
+        &self.raw.stats.ship_info
     }
     #[cfg(any(test, feature = "test-support"))]
     pub fn fixture_info_mut(&mut self) -> &mut ShipInfoRecord {
-        &mut self.raw.ship_info
+        &mut self.raw.stats.ship_info
     }
     pub fn race(&self) -> Option<&'static crate::battle::Race> {
         self.raw.race
@@ -473,47 +418,49 @@ mod projection_tests {
         assert_eq!(cx.ship(ship).species_id, 3);
     }
     #[test]
-    fn descriptor_values_preserve_resources_while_updating_stats() {
-        let mut descriptor = RaceDescriptor::EMPTY;
-        descriptor.ship_data.ship_rsc[0] = Some(c"retained");
-        let mut stats = RaceStats::decode(&descriptor);
+    fn race_stats_edit_the_descriptor_in_place_and_keep_its_resources() {
+        let mut battle = crate::battle::Battle::new();
+        let mut kernel = Kernel::new();
+        kernel.races[0].reset_capacity(1);
+        let ship = {
+            let mut ships = crate::battle::link_queue::LinkQueue::<
+                crate::battle::link_queue::Starship,
+            >::new(&mut kernel.races[0]);
+            let link = ships.alloc().unwrap();
+            let mut descriptor = Box::new(RaceDescriptor::EMPTY);
+            descriptor.resources.ship[0] = Some(c"retained");
+            ships.record_mut(link).descriptor = Some(descriptor);
+            ships.ship_id(link)
+        };
+        let mut world = WorldOwner::new();
+        let mut cx = Cx::new(&mut battle, &mut world, &mut kernel);
+        let stats = cx.race_stats_mut(ship);
         stats.ship_info.energy_level = 10;
         stats.intelligence.weapon_range = 231;
-        RaceStats::apply(&mut descriptor, stats);
-        assert_eq!(descriptor.ship_info.energy_level, 10);
-        assert_eq!(descriptor.cyborg_control.weapon_range, 231);
-        assert_eq!(descriptor.ship_data.ship_rsc[0], Some(c"retained"));
-        let value = RaceDesc::from_storage(Box::new(descriptor));
-        let raw = value.into_legacy();
-        assert_eq!(raw.ship_info.energy_level, 10);
+        assert_eq!(cx.desc(ship).stats.ship_info.energy_level, 10);
+        assert_eq!(cx.race_stats(ship).intelligence.weapon_range, 231);
+        assert_eq!(cx.desc(ship).resources.ship[0], Some(c"retained"));
     }
 }
 
 impl RaceDescriptor {
     pub fn cleanup(&mut self, world: &mut crate::battle::World) {
         if let Some(uninit) = self.race.and_then(|race| race.uninit) {
-            let mut stats = RaceStats::decode(self);
-            uninit(world, &mut stats);
-            RaceStats::apply(self, stats);
+            uninit(world, &mut self.stats);
         }
     }
 }
 
-#[repr(align(16))]
 #[derive(Debug)]
 pub struct RaceDescriptor {
     pub assets: Option<Box<super::ship_assets::ShipAssets>>,
-    pub loaded_victory: Option<crate::sound::resource_types::LoadedMusic>,
-    pub loaded_sounds: Option<crate::sound::owned_bank::LoadedSoundBank>,
     pub resources: super::template::RaceResources,
-    pub ship_info: ShipInfoRecord,
+    /// The ship's info, characteristics, intelligence and race state: what
+    /// races and modes edit through `Cx::race_stats_mut`.
+    pub stats: RaceStats,
     pub fleet: FleetRecord,
-    pub __bindgen_padding_0: [u16; 5usize],
-    pub characteristics: CharacteristicRecord,
     pub ship_data: DataRecord,
-    pub cyborg_control: IntelRecord,
     pub race: Option<&'static crate::battle::race::Race>,
-    pub race_state: crate::battle::race::RaceState,
     pub race_callbacks: crate::battle::race::Callbacks,
 }
 
@@ -576,7 +523,7 @@ mod kernel_tests {
 
 impl RaceDesc {
     pub fn recover_crew(&mut self, crew: u16) -> u16 {
-        let info = &mut self.raw.ship_info;
+        let info = &mut self.raw.stats.ship_info;
         recover_ship_crew(&mut info.crew_level, info.max_crew, crew)
     }
 }

@@ -1,6 +1,5 @@
 //! Main-thread lifecycle callbacks, ported from starcon.c (GPL-2.0-or-later).
 
-use uqm_engine::species::species_id::{SPECIES_ID_ARILOU_ID, SPECIES_ID_LAST_MELEE_ID};
 use uqm_engine::world::activity::activity_flags::{CHECK_ABORT, CHECK_LOAD};
 use uqm_engine::StoryKey;
 
@@ -43,9 +42,10 @@ fn on_battle_frame(cx: &mut uqm_engine::battle::Cx<'_>, _io: &mut uqm_engine::ob
 
 fn background_init_kernel(cx: &mut uqm_engine::battle::Cx<'_>, timeout: u32) {
     let runtime = cx.kernel.input_runtime();
-    for species in SPECIES_ID_ARILOU_ID..=SPECIES_ID_LAST_MELEE_ID {
+    for &species in uqm_engine::species::Species::melee() {
         runtime.yield_task(cx);
-        uqm_content::ships::master_native::engine::load_entry(cx.world, cx.kernel, species);
+        uqm_content::ships::catalog::load_entry(cx.world, cx.kernel, species)
+            .unwrap_or_else(|error| panic!("melee catalog: {error}"));
     }
     runtime.yield_task(cx);
     crate::game_init::kernel_abi::init_game_kernel(cx.kernel, cx.world.activity());

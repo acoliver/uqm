@@ -32,7 +32,7 @@ impl<'a> Services<'a> {
             let mut battle = Battle::new();
             let mut cx = Cx::new(&mut battle, &mut self.game.world, &mut self.game.kernel);
             crate::game_init::cleanup::uninit_game_kernel(&mut cx);
-            uqm_content::ships::master_native::engine::free(cx.world, cx.kernel);
+            uqm_content::ships::catalog::free(cx.world, cx.kernel);
             crate::game_init::cleanup::free_kernel(cx.kernel);
             cx.kernel.retire_run_content();
             #[cfg(test)]

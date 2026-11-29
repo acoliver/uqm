@@ -28,20 +28,20 @@ fn descriptor_and_twin_missile_launch() {
         {
             let mut ship = Ship::new(&_battle, SPECIES_ID_YEHAT_ID, 0);
             assert_eq!(
-                ship.descriptor_mut().ship_info.ship_flags,
+                ship.descriptor_mut().stats.ship_info.ship_flags,
                 (FIRES_FORE | SHIELD_DEFENSE) as u16
             );
             {
                 let descriptor = ship.descriptor_mut();
                 assert_eq!(
                     (
-                        descriptor.ship_info.crew_level,
-                        descriptor.ship_info.energy_level
+                        descriptor.stats.ship_info.crew_level,
+                        descriptor.stats.ship_info.energy_level
                     ),
                     (20, 10)
                 );
             }
-            assert_eq!(ship.descriptor_mut().cyborg_control.weapon_range, 266);
+            assert_eq!(ship.descriptor_mut().stats.intelligence.weapon_range, 266);
             {
                 let descriptor = ship.descriptor_mut();
                 assert_eq!(
@@ -91,18 +91,18 @@ fn shield_uses_equivalent_facing_expires_and_recharges_on_postprocess() {
             assert_eq!(special_hooks::count(&battle_context::events(), "yehat"), 1);
             assert_eq!(battle::get(e).state.life, 11);
             assert_eq!(ship.ship_mut().state.special_counter, 2);
-            assert_eq!(ship.descriptor_mut().ship_info.energy_level, 10);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 10);
             assert_eq!(battle::get(e).state.next.image.frames, ship.frame_set(2));
             assert_eq!((battle::get(e).state.next.image.frame.raw()).index(), 7);
             ship.postprocess();
-            assert_eq!(ship.descriptor_mut().ship_info.energy_level, 7);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 7);
             ship.ship_mut().state.special_counter = 0;
             ship.preprocess();
             assert_eq!(special_hooks::count(&battle_context::events(), "yehat"), 1);
             assert_eq!(battle::get(e).state.life, 11);
             assert_eq!(ship.ship_mut().state.special_counter, 2);
             ship.postprocess();
-            assert_eq!(ship.descriptor_mut().ship_info.energy_level, 4);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 4);
             ship.ship_mut().state.status = 0;
             for _ in 0..10 {
                 ship.preprocess();
@@ -112,7 +112,7 @@ fn shield_uses_equivalent_facing_expires_and_recharges_on_postprocess() {
             assert_eq!((battle::get(e).state.next.image.frame.raw()).index(), 7);
             ship.postprocess();
             assert_eq!(ship.ship_mut().state.special_counter, 0);
-            assert_eq!(ship.descriptor_mut().ship_info.energy_level, 4);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 4);
         }
     })
 }
@@ -122,7 +122,7 @@ fn low_energy_flashes_without_shield_and_appearing_or_nonsolid_skips_callbacks()
         let _battle = Battle::new(16);
         {
             let mut ship = Ship::new(&_battle, SPECIES_ID_YEHAT_ID, 0);
-            ship.descriptor_mut().ship_info.energy_level = 2;
+            ship.descriptor_mut().stats.ship_info.energy_level = 2;
             ship.ship_mut().state.status = SPECIAL as u16;
             battle_context::observe();
             battle_context::events();
@@ -130,7 +130,7 @@ fn low_energy_flashes_without_shield_and_appearing_or_nonsolid_skips_callbacks()
             assert_eq!(battle::get(ship.id).state.life, 1);
             assert_eq!(ship.ship_mut().state.special_counter, 0);
             assert_ne!(ship.ship_mut().state.status & (1 << 5), 0);
-            ship.descriptor_mut().ship_info.energy_level = 10;
+            ship.descriptor_mut().stats.ship_info.energy_level = 10;
             battle::get_mut(ship.id).state.flags |= APPEARING as u16;
             ship.preprocess();
             // Low energy only flashes, and an appearing ship skips the shield.
@@ -140,7 +140,7 @@ fn low_energy_flashes_without_shield_and_appearing_or_nonsolid_skips_callbacks()
             battle::get_mut(ship.id).state.flags |= NONSOLID as u16;
             ship.postprocess();
             assert_eq!(ship.ship_mut().state.special_counter, 2);
-            assert_eq!(ship.descriptor_mut().ship_info.energy_level, 10);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 10);
         }
     })
 }

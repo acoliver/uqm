@@ -232,7 +232,7 @@ mod engine {
         let target = cx.target(e);
         if target.is_none() {
             if let Parent::Ship(ship) = cx.parent(e) {
-                if cx.desc(ship).ship_info.crew_level != 0 {
+                if cx.desc(ship).stats.ship_info.crew_level != 0 {
                     let target = cx.ship_element(ship);
                     cx.set_target(e, Some(target));
                 } else {
@@ -269,7 +269,7 @@ mod engine {
             && cx.element(crew).hit_points() > 0
         {
             let ship = cx.owner(hit);
-            if cx.desc(ship).ship_info.ship_flags & CREW_IMMUNE as u16 == 0 {
+            if cx.desc(ship).stats.ship_info.ship_flags & CREW_IMMUNE as u16 == 0 {
                 cx.game_sound(0, hit);
                 cx.delta_crew(hit, 1);
             }

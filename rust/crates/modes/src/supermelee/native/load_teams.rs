@@ -42,7 +42,7 @@ pub(crate) mod live {
         team::{ship_cost, MeleeTeam as OwnedTeam},
     };
     use std::ffi::CString;
-    use uqm_content::ships::master_native::ShipChoice;
+    use uqm_content::ships::catalog::ShipChoice;
     use uqm_engine::graphics::geometry::{Extent, Point, Rect};
     use uqm_engine::graphics::{context::ContextLease, drawable::ContextFrame, font::FontLease};
     use uqm_engine::input_port::frames::{

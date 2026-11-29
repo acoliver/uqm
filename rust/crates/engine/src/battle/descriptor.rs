@@ -5,67 +5,57 @@ use crate::graphics::geometry::Point;
 impl RaceDescriptor {
     pub const EMPTY: Self = Self {
         assets: None,
-        loaded_victory: None,
-        loaded_sounds: None,
         resources: crate::battle::template::RaceResources::EMPTY,
-        ship_info: ShipInfoRecord {
-            ship_flags: 0,
-            ship_cost: 0,
-            crew_level: 0,
-            max_crew: 0,
-            energy_level: 0,
-            max_energy: 0,
-            race_strings_rsc: None,
-            icons_rsc: None,
-            melee_icon_rsc: None,
-            race_strings: None,
-            icons: crate::graphics::drawable::FrameId::NULL,
-            melee_icon: crate::graphics::drawable::FrameId::NULL,
+        stats: crate::battle::views::RaceStats {
+            ship_info: ShipInfoRecord {
+                ship_flags: 0,
+                ship_cost: 0,
+                crew_level: 0,
+                max_crew: 0,
+                energy_level: 0,
+                max_energy: 0,
+                race_strings: None,
+                icons: crate::graphics::drawable::FrameId::NULL,
+                melee_icon: crate::graphics::drawable::FrameId::NULL,
+            },
+            characteristics: CharacteristicRecord {
+                max_thrust: 0,
+                thrust_increment: 0,
+                energy_regeneration: 0,
+                weapon_energy_cost: 0,
+                special_energy_cost: 0,
+                energy_wait: 0,
+                turn_wait: 0,
+                thrust_wait: 0,
+                weapon_wait: 0,
+                special_wait: 0,
+                ship_mass: 0,
+            },
+            intelligence: crate::battle::views::Intelligence {
+                maneuverability: 0,
+                weapon_range: 0,
+            },
+            state: crate::battle::RaceState::None,
         },
         fleet: FleetRecord {
             strength: 0,
             known_loc: Point { x: 0, y: 0 },
         },
-        __bindgen_padding_0: [0; 5],
-        characteristics: CharacteristicRecord {
-            max_thrust: 0,
-            thrust_increment: 0,
-            energy_regeneration: 0,
-            weapon_energy_cost: 0,
-            special_energy_cost: 0,
-            energy_wait: 0,
-            turn_wait: 0,
-            thrust_wait: 0,
-            weapon_wait: 0,
-            special_wait: 0,
-            ship_mass: 0,
-        },
         ship_data: DataRecord {
-            ship_rsc: [None; 3],
-            weapon_rsc: [None; 3],
-            special_rsc: [None; 3],
             captain_control: CaptainRecord {
-                captain_rsc: None,
                 background: crate::graphics::drawable::FrameId::NULL,
                 turn: crate::graphics::drawable::FrameId::NULL,
                 thrust: crate::graphics::drawable::FrameId::NULL,
                 weapon: crate::graphics::drawable::FrameId::NULL,
                 special: crate::battle::frames::FrameSelection::ABSENT,
             },
-            victory_ditty_rsc: None,
-            ship_sounds_rsc: None,
             ship: crate::battle::frames::FrameArray::EMPTY,
             weapon: crate::battle::frames::FrameArray::EMPTY,
             special: crate::battle::frames::FrameArray::EMPTY,
             victory_ditty: std::ptr::null_mut(),
             ship_sounds: None,
         },
-        cyborg_control: IntelRecord {
-            maneuverability_index: 0,
-            weapon_range: 0,
-        },
         race: None,
-        race_state: crate::battle::RaceState::None,
         race_callbacks: crate::battle::Callbacks {
             pre: crate::battle::Selection::Default,
             post: crate::battle::Selection::Default,
@@ -82,14 +72,14 @@ mod tests {
     fn empty_descriptor_has_no_resources_or_callbacks() {
         let descriptor = RaceDescriptor::EMPTY;
         assert!(descriptor.race.is_none());
-        assert_eq!(descriptor.ship_info.crew_level, 0);
-        assert_eq!(descriptor.characteristics.max_thrust, 0);
+        assert_eq!(descriptor.stats.ship_info.crew_level, 0);
+        assert_eq!(descriptor.stats.characteristics.max_thrust, 0);
         for resource in descriptor
-            .ship_data
-            .ship_rsc
+            .resources
+            .ship
             .into_iter()
-            .chain(descriptor.ship_data.weapon_rsc)
-            .chain(descriptor.ship_data.special_rsc)
+            .chain(descriptor.resources.weapon)
+            .chain(descriptor.resources.special)
         {
             assert!(resource.is_none());
         }

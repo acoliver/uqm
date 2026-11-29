@@ -68,7 +68,7 @@ fn pump(ship: &mut Ship<'_>) -> ElementId {
     e
 }
 fn confusion(ship: &mut Ship<'_>) -> ElementId {
-    ship.descriptor_mut().ship_info.energy_level = 42;
+    ship.descriptor_mut().stats.ship_info.energy_level = 42;
     ship.ship_mut().state.status = SPECIAL as u16;
     ship.ship_mut().state.special_counter = 0;
     let old_tail = battle::tail();
@@ -154,25 +154,28 @@ fn descriptor_matches_all_c_resources_values_and_empty_runtime_fields() {
         let _battle = Battle::new(32);
         {
             let d = battle::descriptor(SPECIES_ID_MELNORME_ID);
-            assert_eq!(d.ship_info.ship_flags, FIRES_FORE as u16);
+            assert_eq!(d.stats.ship_info.ship_flags, FIRES_FORE as u16);
             assert_eq!(
                 (
-                    d.ship_info.ship_cost,
-                    d.ship_info.crew_level,
-                    d.ship_info.max_crew
+                    d.stats.ship_info.ship_cost,
+                    d.stats.ship_info.crew_level,
+                    d.stats.ship_info.max_crew
                 ),
                 (18, 20, 20)
             );
-            assert_eq!((d.ship_info.energy_level, d.ship_info.max_energy), (42, 42));
+            assert_eq!(
+                (d.stats.ship_info.energy_level, d.stats.ship_info.max_energy),
+                (42, 42)
+            );
             let s = |p: Option<&'static CStr>| p.unwrap();
-            assert_eq!(s(d.ship_info.race_strings_rsc), c"ship.melnorme.text");
-            assert_eq!(s(d.ship_info.icons_rsc), c"ship.melnorme.icons");
-            assert_eq!(s(d.ship_info.melee_icon_rsc), c"ship.melnorme.meleeicons");
-            assert!(d.ship_info.race_strings.is_none());
-            assert!(d.ship_info.icons.is_null() && d.ship_info.melee_icon.is_null());
+            assert_eq!(s(d.resources.strings), c"ship.melnorme.text");
+            assert_eq!(s(d.resources.icons), c"ship.melnorme.icons");
+            assert_eq!(s(d.resources.melee_icon), c"ship.melnorme.meleeicons");
+            assert!(d.stats.ship_info.race_strings.is_none());
+            assert!(d.stats.ship_info.icons.is_null() && d.stats.ship_info.melee_icon.is_null());
             assert_eq!(d.fleet.strength, u16::MAX);
             assert_eq!((d.fleet.known_loc.x, d.fleet.known_loc.y), (4999, 4999));
-            let c = d.characteristics;
+            let c = d.stats.characteristics;
             assert_eq!(
                 (c.max_thrust, c.thrust_increment, c.energy_regeneration),
                 (36, 6, 1)
@@ -193,26 +196,26 @@ fn descriptor_matches_all_c_resources_values_and_empty_runtime_fields() {
             );
             for (i, size) in ["large", "medium", "small"].iter().enumerate() {
                 assert_eq!(
-                    s(d.ship_data.ship_rsc[i]).to_str().unwrap(),
+                    s(d.resources.ship[i]).to_str().unwrap(),
                     format!("ship.melnorme.graphics.trader.{size}")
                 );
                 assert_eq!(
-                    s(d.ship_data.weapon_rsc[i]).to_str().unwrap(),
+                    s(d.resources.weapon[i]).to_str().unwrap(),
                     format!("ship.melnorme.graphics.pumpup.{size}")
                 );
                 assert_eq!(
-                    s(d.ship_data.special_rsc[i]).to_str().unwrap(),
+                    s(d.resources.special[i]).to_str().unwrap(),
                     format!("ship.melnorme.graphics.confuse.{size}")
                 );
             }
             let captain = &d.ship_data.captain_control;
-            assert_eq!(s(captain.captain_rsc), c"ship.melnorme.graphics.captain");
+            assert_eq!(s(d.resources.captain), c"ship.melnorme.graphics.captain");
             assert!(
                 captain.background.is_null() && captain.turn.is_null() && captain.thrust.is_null()
             );
             assert!(captain.weapon.is_null() && captain.special.is_absent());
-            assert_eq!(s(d.ship_data.victory_ditty_rsc), c"ship.melnorme.ditty");
-            assert_eq!(s(d.ship_data.ship_sounds_rsc), c"ship.melnorme.sounds");
+            assert_eq!(s(d.resources.victory), c"ship.melnorme.ditty");
+            assert_eq!(s(d.resources.sounds), c"ship.melnorme.sounds");
             assert!(d
                 .ship_data
                 .ship
@@ -224,8 +227,8 @@ fn descriptor_matches_all_c_resources_values_and_empty_runtime_fields() {
             assert!(d.ship_data.victory_ditty.is_null() && d.ship_data.ship_sounds.is_none());
             assert_eq!(
                 (
-                    d.cyborg_control.maneuverability_index,
-                    d.cyborg_control.weapon_range
+                    d.stats.intelligence.maneuverability,
+                    d.stats.intelligence.weapon_range
                 ),
                 (0, 1800)
             );
@@ -235,15 +238,15 @@ fn descriptor_matches_all_c_resources_values_and_empty_runtime_fields() {
             let mut owned = battle::descriptor(SPECIES_ID_MELNORME_ID);
             let loaded = FrameSet::with_bounds(26, [22, 18]);
             let frame = loaded.frame(0);
-            owned.ship_info.energy_level = 37;
+            owned.stats.ship_info.energy_level = 37;
             owned.ship_data.weapon = loaded.array();
             owned.race_callbacks.post = uqm_engine::battle::Selection::Disabled;
             let fresh = battle::descriptor(SPECIES_ID_MELNORME_ID);
             assert_eq!(fresh.callbacks(), d.callbacks());
-            assert_eq!(fresh.ship_info.energy_level, 42);
+            assert_eq!(fresh.stats.ship_info.energy_level, 42);
             assert_eq!(
                 (
-                    owned.ship_info.energy_level,
+                    owned.stats.ship_info.energy_level,
                     owned.ship_data.weapon.view(0).raw()
                 ),
                 (37, frame)
@@ -615,13 +618,13 @@ fn confusion_special_obeys_energy_input_and_cooldown_boundaries() {
                 let mut ship = trader(&_battle, 1);
                 ship.ship_mut().state.status = status as u16;
                 ship.ship_mut().state.special_counter = counter;
-                ship.descriptor_mut().ship_info.energy_level = energy;
-                ship.descriptor_mut().characteristics.special_wait = 29;
+                ship.descriptor_mut().stats.ship_info.energy_level = energy;
+                ship.descriptor_mut().stats.characteristics.special_wait = 29;
                 let before = queue();
                 seed_random(23);
                 ship.postprocess();
                 assert_eq!(
-                    ship.descriptor_mut().ship_info.energy_level,
+                    ship.descriptor_mut().stats.ship_info.energy_level,
                     if fired { energy - 20 } else { energy }
                 );
                 assert_eq!(
@@ -684,10 +687,10 @@ fn failed_initialization_returns_one_null_slot_and_special_still_spends_energy()
             let h = ship.weapon_handles(1)[0];
             assert!(h.is_none());
             let before = queue();
-            ship.descriptor_mut().ship_info.energy_level = 42;
+            ship.descriptor_mut().stats.ship_info.energy_level = 42;
             ship.ship_mut().state.status = SPECIAL as u16;
             ship.postprocess();
-            assert_eq!(ship.descriptor_mut().ship_info.energy_level, 22);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 22);
             assert_eq!(ship.ship_mut().state.special_counter, 0);
             assert_eq!(ship.ship_mut().state.energy_counter, 4);
             assert_eq!(queue(), before);
@@ -1020,7 +1023,7 @@ fn ai_without_targets_preserves_c_toggle_thresholds_counters_and_rng_order() {
                 (42, 1, 2, SPECIAL | LEFT, LEFT),
             ] {
                 let mut ship = trader(&_battle, 0);
-                ship.descriptor_mut().ship_info.energy_level = energy;
+                ship.descriptor_mut().stats.ship_info.energy_level = energy;
                 ship.ship_mut().state.special_counter = special_counter;
                 ship.ship_mut().state.weapon_counter = weapon_counter;
                 ship.ship_mut().state.input = initial as u8;
@@ -1063,9 +1066,9 @@ fn ai_enemy_move_state_matches_energy_held_weapon_and_immediate_weapon_rules() {
                 (25, false, true, MOVEMENT_STATE_AVOID),
                 (24, true, true, MOVEMENT_STATE_AVOID),
             ] {
-                ship.descriptor_mut().ship_info.energy_level = energy;
+                ship.descriptor_mut().stats.ship_info.energy_level = energy;
                 ship.ship_mut().state.old_status = if held { WEAPON as u16 } else { 0 };
-                enemy.descriptor_mut().ship_info.ship_flags = if immediate {
+                enemy.descriptor_mut().stats.ship_info.ship_flags = if immediate {
                     IMMEDIATE_WEAPON as u16
                 } else {
                     0
@@ -1099,7 +1102,7 @@ fn ai_tests_the_confusion_trajectory_and_restores_waits_and_initializer() {
                 (25, 320, WEAPON | SPECIAL),
                 (25, 4000, WEAPON),
             ] {
-                ship.descriptor_mut().ship_info.energy_level = energy;
+                ship.descriptor_mut().stats.ship_info.energy_level = energy;
                 ship.ship_mut().state.input = 0;
                 ship.ship_mut().state.weapon_counter = 0;
                 ship.ship_mut().state.special_counter = 0;
@@ -1186,7 +1189,7 @@ fn ai_first_pass_tests_the_full_speed_pump_and_toggles_an_existing_charge_to_rel
                 (2000, 1, WEAPON | SPECIAL),
                 (2600, 0, WEAPON),
             ] {
-                ship.descriptor_mut().ship_info.energy_level = 42;
+                ship.descriptor_mut().stats.ship_info.energy_level = 42;
                 ship.ship_mut().state.input = 0;
                 ship.ship_mut().state.special_counter = 0;
                 ship.ship_mut().state.weapon_counter = counter;

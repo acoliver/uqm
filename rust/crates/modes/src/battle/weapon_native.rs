@@ -29,8 +29,10 @@ pub(crate) mod engine {
         let ship = cx.owner(e);
         if flags & MODIFY_IMAGE as u8 != 0 {
             let silhouette = cx.absolute_frame(
-                uqm_engine::battle::views::FrameSelection::retain(cx.desc(ship).ship_info.icons)
-                    .view(),
+                uqm_engine::battle::views::FrameSelection::retain(
+                    cx.desc(ship).stats.ship_info.icons,
+                )
+                .view(),
                 1,
             );
             let mut ship_intersect = uqm_engine::graphics::intersection::IntersectControl {

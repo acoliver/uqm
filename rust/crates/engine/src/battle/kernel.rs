@@ -106,7 +106,7 @@ impl StarPlane {
 pub type MasterCatalog = crate::collections::pool::OrderedPool<CatalogEntry, 25>;
 
 pub struct CatalogEntry {
-    pub species: u32,
+    pub species: crate::species::Species,
     pub descriptor: super::RaceDesc,
 }
 

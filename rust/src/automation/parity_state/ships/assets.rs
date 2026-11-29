@@ -5,6 +5,7 @@ use super::super::{
 };
 use crate::automation::parity::Journal;
 use uqm_engine::battle::record::{DataRecord, ShipInfoRecord};
+use uqm_engine::battle::RaceResources;
 use uqm_engine::graphics::drawable::FrameId;
 use uqm_engine::resource::ResourceKey;
 
@@ -18,8 +19,12 @@ pub(super) struct Assets<'a> {
 }
 
 impl<'a> Assets<'a> {
-    pub(super) fn borrow(info: &'a ShipInfoRecord, data: &'a DataRecord) -> Self {
-        let keys = resource_keys(info, data)
+    pub(super) fn borrow(
+        info: &'a ShipInfoRecord,
+        resources: &RaceResources,
+        data: &'a DataRecord,
+    ) -> Self {
+        let keys = resource_keys(resources)
             .into_iter()
             .map(|(name, key)| (name, Resource(key)))
             .collect();
@@ -88,24 +93,23 @@ impl<'a> Assets<'a> {
     }
 }
 
-fn resource_keys(info: &ShipInfoRecord, data: &DataRecord) -> [(&'static str, ResourceKey); 15] {
-    let captain = &data.captain_control;
+fn resource_keys(keys: &RaceResources) -> [(&'static str, ResourceKey); 15] {
     [
-        ("race.strings.resource", info.race_strings_rsc),
-        ("race.icons.resource", info.icons_rsc),
-        ("race.melee_icon.resource", info.melee_icon_rsc),
-        ("data.captain.resource", captain.captain_rsc),
-        ("data.victory.resource", data.victory_ditty_rsc),
-        ("data.sounds.resource", data.ship_sounds_rsc),
-        ("data.ship.0.resource", data.ship_rsc[0]),
-        ("data.ship.1.resource", data.ship_rsc[1]),
-        ("data.ship.2.resource", data.ship_rsc[2]),
-        ("data.weapon.0.resource", data.weapon_rsc[0]),
-        ("data.weapon.1.resource", data.weapon_rsc[1]),
-        ("data.weapon.2.resource", data.weapon_rsc[2]),
-        ("data.special.0.resource", data.special_rsc[0]),
-        ("data.special.1.resource", data.special_rsc[1]),
-        ("data.special.2.resource", data.special_rsc[2]),
+        ("race.strings.resource", keys.strings),
+        ("race.icons.resource", keys.icons),
+        ("race.melee_icon.resource", keys.melee_icon),
+        ("data.captain.resource", keys.captain),
+        ("data.victory.resource", keys.victory),
+        ("data.sounds.resource", keys.sounds),
+        ("data.ship.0.resource", keys.ship[0]),
+        ("data.ship.1.resource", keys.ship[1]),
+        ("data.ship.2.resource", keys.ship[2]),
+        ("data.weapon.0.resource", keys.weapon[0]),
+        ("data.weapon.1.resource", keys.weapon[1]),
+        ("data.weapon.2.resource", keys.weapon[2]),
+        ("data.special.0.resource", keys.special[0]),
+        ("data.special.1.resource", keys.special[1]),
+        ("data.special.2.resource", keys.special[2]),
     ]
 }
 
@@ -144,7 +148,11 @@ mod tests {
         let mut descriptor = RaceDescriptor::EMPTY;
         descriptor.ship_data.ship =
             FrameArray::fixture([uqm_engine::graphics::drawable::FrameId::NULL; 3], ());
-        let assets = Assets::borrow(&descriptor.ship_info, &descriptor.ship_data);
+        let assets = Assets::borrow(
+            &descriptor.stats.ship_info,
+            &descriptor.resources,
+            &descriptor.ship_data,
+        );
         assets.register(&mut journal, "test");
         assert_eq!(journal.frame_set(0), None);
         assert_eq!(

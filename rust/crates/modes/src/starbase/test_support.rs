@@ -136,36 +136,35 @@ pub struct RecordingPlatform {
 
 /// Starting crew from the ported race descriptors.
 fn source_max_crew(ship_dir: &str) -> u16 {
-    use uqm_content::ships::{registry::descriptor_template_for_species, types::SpeciesId};
+    use uqm_engine::species::Species;
     let species = match ship_dir {
-        "human" => SpeciesId::Earthling,
-        "spathi" => SpeciesId::Spathi,
-        "ilwrath" => SpeciesId::Ilwrath,
-        "arilou" => SpeciesId::Arilou,
-        "androsyn" => SpeciesId::Androsynth,
-        "supox" => SpeciesId::Supox,
-        "syreen" => SpeciesId::Syreen,
-        "druuge" => SpeciesId::Druuge,
-        "mycon" => SpeciesId::Mycon,
-        "chmmr" => SpeciesId::Chmmr,
-        "melnorme" => SpeciesId::Melnorme,
-        "blackurq" => SpeciesId::KohrAh,
-        "urquan" => SpeciesId::UrQuan,
-        "utwig" => SpeciesId::Utwig,
-        "thradd" => SpeciesId::Thraddash,
-        "umgah" => SpeciesId::Umgah,
-        "vux" => SpeciesId::Vux,
-        "yehat" => SpeciesId::Yehat,
-        "zoqfot" => SpeciesId::Zoqfotpik,
-        "shofixti" => SpeciesId::Shofixti,
-        "slylandr" => SpeciesId::Slylandro,
-        "orz" => SpeciesId::Orz,
-        "pkunk" => SpeciesId::Pkunk,
+        "human" => Species::Earthling,
+        "spathi" => Species::Spathi,
+        "ilwrath" => Species::Ilwrath,
+        "arilou" => Species::Arilou,
+        "androsyn" => Species::Androsynth,
+        "supox" => Species::Supox,
+        "syreen" => Species::Syreen,
+        "druuge" => Species::Druuge,
+        "mycon" => Species::Mycon,
+        "chmmr" => Species::Chmmr,
+        "melnorme" => Species::Melnorme,
+        "blackurq" => Species::KohrAh,
+        "urquan" => Species::UrQuan,
+        "utwig" => Species::Utwig,
+        "thradd" => Species::Thraddash,
+        "umgah" => Species::Umgah,
+        "vux" => Species::Vux,
+        "yehat" => Species::Yehat,
+        "zoqfot" => Species::ZoqFotPik,
+        "shofixti" => Species::Shofixti,
+        "slylandr" => Species::Slylandro,
+        "orz" => Species::Orz,
+        "pkunk" => Species::Pkunk,
         _ => panic!("unknown ship descriptor {ship_dir}"),
     };
-    descriptor_template_for_species(species)
-        .unwrap()
-        .ship_info
+    uqm_content::ships::races::descriptor(&mut uqm_engine::World::new(), species)
+        .info()
         .crew_level
 }
 

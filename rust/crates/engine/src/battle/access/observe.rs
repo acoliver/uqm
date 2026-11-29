@@ -88,10 +88,11 @@ pub struct ShipResourceObservation<'a> {
 pub struct DescriptorRecordObservation<'a> {
     pub address: usize,
     pub info: &'a ShipInfoRecord,
+    pub resources: &'a crate::battle::template::RaceResources,
     pub data: &'a DataRecord,
     pub fleet: &'a FleetRecord,
     pub characteristics: &'a CharacteristicRecord,
-    pub intel: &'a IntelRecord,
+    pub intel: &'a crate::battle::views::Intelligence,
     pub callbacks: [usize; 5],
     pub code_loaded: bool,
     pub state: &'a super::super::RaceState,
@@ -114,14 +115,15 @@ pub fn ship_resources(
             .as_deref()
             .map(|d| DescriptorRecordObservation {
                 address: d as *const _ as usize,
-                info: &d.ship_info,
+                info: &d.stats.ship_info,
+                resources: &d.resources,
                 data: &d.ship_data,
                 fleet: &d.fleet,
-                characteristics: &d.characteristics,
-                intel: &d.cyborg_control,
+                characteristics: &d.stats.characteristics,
+                intel: &d.stats.intelligence,
                 callbacks: d.callbacks(),
                 code_loaded: d.race.is_some(),
-                state: &d.race_state,
+                state: &d.stats.state,
             }),
         icons,
         strings: s
@@ -146,8 +148,9 @@ mod owner_tests {
         record.state.facing = 9;
         record.state.crew = 42;
         let mut descriptor = crate::battle::record::RaceDescriptor::EMPTY;
-        descriptor.ship_info.icons = crate::graphics::drawable::FrameId::from_bits(0x1234 << 16);
-        descriptor.ship_info.race_strings =
+        descriptor.stats.ship_info.icons =
+            crate::graphics::drawable::FrameId::from_bits(0x1234 << 16);
+        descriptor.stats.ship_info.race_strings =
             Some(crate::strings::owned_table::EntryRef::new(0x5678, 0));
         record.descriptor = Some(Box::new(descriptor));
         ships.put(link);

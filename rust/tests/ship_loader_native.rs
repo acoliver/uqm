@@ -1,10 +1,8 @@
 #![forbid(unsafe_code)]
-use uqm_content::ships::DescriptorLoader;
-use uqm_engine::battle::RaceDesc;
+use uqm_content::ships::load_descriptor;
 use uqm_engine::collections::observation::{Event, Sink};
-use uqm_engine::species::species_id::SPECIES_ID_ARILOU_ID;
 use uqm_engine::species::species_id::SPECIES_ID_NUM_SPECIES_ID;
-use uqm_engine::species::species_id::SPECIES_ID_UR_QUAN_PROBE_ID;
+use uqm_engine::species::Species;
 #[path = "support/battle_context.rs"]
 mod battle_context;
 
@@ -103,9 +101,9 @@ fn code_resources_and_species_loader_preserve_mapping_copy_ownership_and_failure
             ];
             for (i, key) in keys.iter().enumerate() {
                 let key = CString::new(format!("ship.{key}.code")).unwrap();
-                let species = i as u32 + 1;
+                let species = Species::ALL[i];
                 let mut first = crate::battle_context::with(|cx| {
-                    RaceDesc::load(
+                    load_descriptor(
                         &cx.kernel.content(),
                         cx.kernel.trace(),
                         cx.world,
@@ -115,7 +113,7 @@ fn code_resources_and_species_loader_preserve_mapping_copy_ownership_and_failure
                 })
                 .unwrap();
                 let second = crate::battle_context::with(|cx| {
-                    RaceDesc::load(
+                    load_descriptor(
                         &cx.kernel.content(),
                         cx.kernel.trace(),
                         cx.world,
@@ -129,7 +127,7 @@ fn code_resources_and_species_loader_preserve_mapping_copy_ownership_and_failure
                 first.fixture_info_mut().ship_cost = 254;
                 assert_eq!(second.info().ship_cost, original);
                 let loaded = crate::battle_context::with(|cx| {
-                    RaceDesc::load(
+                    load_descriptor(
                         &cx.kernel.content(),
                         cx.kernel.trace(),
                         cx.world,
@@ -145,37 +143,23 @@ fn code_resources_and_species_loader_preserve_mapping_copy_ownership_and_failure
                 crate::battle_context::with(|cx| second.unload(cx.world, cx.kernel.trace(), false));
                 crate::battle_context::with(|cx| loaded.unload(cx.world, cx.kernel.trace(), false));
             }
-            assert!(crate::battle_context::with(|cx| RaceDesc::load(
-                &cx.kernel.content(),
-                cx.kernel.trace(),
-                cx.world,
-                SPECIES_ID_NUM_SPECIES_ID,
-                false
-            ))
-            .is_none());
-            assert!(crate::battle_context::with(|cx| RaceDesc::load(
-                &cx.kernel.content(),
-                cx.kernel.trace(),
-                cx.world,
-                u32::MAX,
-                false
-            ))
-            .is_none());
+            assert!(Species::from_id(SPECIES_ID_NUM_SPECIES_ID).is_none());
+            assert!(Species::from_id(u32::MAX).is_none());
             // No graphics are registered in the fixture, so required battle art fails.
-            assert!(crate::battle_context::with(|cx| RaceDesc::load(
+            assert!(crate::battle_context::with(|cx| load_descriptor(
                 &cx.kernel.content(),
                 cx.kernel.trace(),
                 cx.world,
-                SPECIES_ID_ARILOU_ID,
+                Species::Arilou,
                 true
             ))
             .is_none());
             let mut loaded = crate::battle_context::with(|cx| {
-                RaceDesc::load(
+                load_descriptor(
                     &cx.kernel.content(),
                     cx.kernel.trace(),
                     cx.world,
-                    SPECIES_ID_ARILOU_ID,
+                    Species::Arilou,
                     false,
                 )
             })
@@ -192,11 +176,11 @@ fn code_resources_and_species_loader_preserve_mapping_copy_ownership_and_failure
                 .iter()
                 .any(|event| matches!(event, Event::ResourcesFree { .. })));
             let mut probe = crate::battle_context::with(|cx| {
-                RaceDesc::load(
+                load_descriptor(
                     &cx.kernel.content(),
                     cx.kernel.trace(),
                     cx.world,
-                    SPECIES_ID_UR_QUAN_PROBE_ID,
+                    Species::UrQuanProbe,
                     false,
                 )
             })

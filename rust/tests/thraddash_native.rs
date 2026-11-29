@@ -122,27 +122,30 @@ fn descriptor_matches_all_c_initializer_fields_and_resources() {
         let _battle = Battle::new(8);
         {
             let d = battle::descriptor(SPECIES_ID_THRADDASH_ID);
-            assert_eq!(d.ship_info.ship_flags, FIRES_FORE as u16);
-            assert_eq!(d.ship_info.ship_cost, 10);
-            assert_eq!((d.ship_info.crew_level, d.ship_info.max_crew), (8, 8));
-            assert_eq!((d.ship_info.energy_level, d.ship_info.max_energy), (24, 24));
+            assert_eq!(d.stats.ship_info.ship_flags, FIRES_FORE as u16);
+            assert_eq!(d.stats.ship_info.ship_cost, 10);
             assert_eq!(
-                d.ship_info.race_strings_rsc.unwrap(),
-                c"ship.thraddash.text"
+                (d.stats.ship_info.crew_level, d.stats.ship_info.max_crew),
+                (8, 8)
             );
-            assert_eq!(d.ship_info.icons_rsc.unwrap(), c"ship.thraddash.icons");
             assert_eq!(
-                d.ship_info.melee_icon_rsc.unwrap(),
+                (d.stats.ship_info.energy_level, d.stats.ship_info.max_energy),
+                (24, 24)
+            );
+            assert_eq!(d.resources.strings.unwrap(), c"ship.thraddash.text");
+            assert_eq!(d.resources.icons.unwrap(), c"ship.thraddash.icons");
+            assert_eq!(
+                d.resources.melee_icon.unwrap(),
                 c"ship.thraddash.meleeicons"
             );
             assert!(
-                d.ship_info.race_strings.is_none()
-                    && d.ship_info.icons.is_null()
-                    && d.ship_info.melee_icon.is_null()
+                d.stats.ship_info.race_strings.is_none()
+                    && d.stats.ship_info.icons.is_null()
+                    && d.stats.ship_info.melee_icon.is_null()
             );
             assert_eq!(d.fleet.strength, 150);
             assert_eq!((d.fleet.known_loc.x, d.fleet.known_loc.y), (2535, 8358));
-            let c = d.characteristics;
+            let c = d.stats.characteristics;
             assert_eq!(
                 (c.max_thrust, c.thrust_increment, c.energy_regeneration),
                 (28, 7, 1)
@@ -163,9 +166,9 @@ fn descriptor_matches_all_c_initializer_fields_and_resources() {
             );
             for (i, size) in ["large", "medium", "small"].iter().enumerate() {
                 for (rsc, name) in [
-                    (d.ship_data.ship_rsc[i], "torch"),
-                    (d.ship_data.weapon_rsc[i], "horn"),
-                    (d.ship_data.special_rsc[i], "napalm"),
+                    (d.resources.ship[i], "torch"),
+                    (d.resources.weapon[i], "horn"),
+                    (d.resources.special[i], "napalm"),
                 ] {
                     assert_eq!(
                         rsc.unwrap().to_str().unwrap(),
@@ -180,7 +183,7 @@ fn descriptor_matches_all_c_initializer_fields_and_resources() {
             }
             let captain = &d.ship_data.captain_control;
             assert_eq!(
-                captain.captain_rsc.unwrap(),
+                d.resources.captain.unwrap(),
                 c"ship.thraddash.graphics.captain"
             );
             assert!(
@@ -190,31 +193,25 @@ fn descriptor_matches_all_c_initializer_fields_and_resources() {
                     && captain.weapon.is_null()
                     && captain.special.is_absent()
             );
-            assert_eq!(
-                d.ship_data.victory_ditty_rsc.unwrap(),
-                c"ship.thraddash.ditty"
-            );
-            assert_eq!(
-                d.ship_data.ship_sounds_rsc.unwrap(),
-                c"ship.thraddash.sounds"
-            );
+            assert_eq!(d.resources.victory.unwrap(), c"ship.thraddash.ditty");
+            assert_eq!(d.resources.sounds.unwrap(), c"ship.thraddash.sounds");
             assert!(d.ship_data.victory_ditty.is_null() && d.ship_data.ship_sounds.is_none());
             assert_eq!(
                 (
-                    d.cyborg_control.maneuverability_index,
-                    d.cyborg_control.weapon_range
+                    d.stats.intelligence.maneuverability,
+                    d.stats.intelligence.weapon_range
                 ),
                 (0, 900)
             );
             assert!(d.callbacks()[1] != 0 && d.callbacks()[3] != 0 && d.callbacks()[4] != 0);
             assert!(d.callbacks()[2] == 0 && d.callbacks()[0] == 0);
             let mut owned = battle::descriptor(SPECIES_ID_THRADDASH_ID);
-            owned.ship_info.energy_level = 17;
+            owned.stats.ship_info.energy_level = 17;
             owned.race_callbacks.pre = uqm_engine::battle::Selection::Disabled;
             let fresh = battle::descriptor(SPECIES_ID_THRADDASH_ID);
             assert_eq!(fresh.callbacks(), d.callbacks());
-            assert_eq!(fresh.ship_info.energy_level, 24);
-            assert_eq!(owned.ship_info.energy_level, 17);
+            assert_eq!(fresh.stats.ship_info.energy_level, 24);
+            assert_eq!(owned.stats.ship_info.energy_level, 17);
             assert_eq!(owned.callbacks()[1], 0);
         }
     })
@@ -289,7 +286,7 @@ fn failed_horn_and_napalm_allocation_keep_the_c_return_and_energy_semantics() {
             assert!(with_rng(2, 0, || fire(&mut ship)).is_none());
             ship.ship_mut().state.status = SPECIAL as u16;
             with_rng(2, 0, || ship.preprocess());
-            assert_eq!(ship.descriptor_mut().ship_info.energy_level, 23);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 23);
             assert_eq!(ship.ship_mut().state.energy_counter, 6);
             assert_eq!(velocity(ship.id), (0, -12 * 32));
             assert_eq!(battle::get(ship.id).state.thrust, 1);
@@ -298,8 +295,8 @@ fn failed_horn_and_napalm_allocation_keep_the_c_return_and_energy_semantics() {
                 let descriptor = ship.descriptor_mut();
                 assert_eq!(
                     (
-                        descriptor.characteristics.max_thrust,
-                        descriptor.characteristics.thrust_increment
+                        descriptor.stats.characteristics.max_thrust,
+                        descriptor.stats.characteristics.thrust_increment
                     ),
                     (28, 7)
                 );
@@ -379,7 +376,7 @@ fn afterburner_inserts_owned_invisible_napalm_at_the_head_in_newest_first_order(
                     battle::get(e).state.pre.is_some() && battle::get(e).state.collide.is_some()
                 );
             }
-            assert_eq!(ship.descriptor_mut().ship_info.energy_level, 22);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 22);
         }
     })
 }
@@ -413,10 +410,10 @@ fn boost_uses_temporary_characteristics_and_preserves_the_inertial_thrust_result
                 ship.ship_mut().state.status = (SPECIAL | THRUST | status) as u16;
                 battle::get_mut(ship.id).state.thrust = wait;
                 let mut expected_desc = battle::descriptor(SPECIES_ID_THRADDASH_ID);
-                expected_desc.characteristics = ship.descriptor_mut().characteristics;
-                expected_desc.ship_info = ship.descriptor_mut().ship_info;
-                expected_desc.characteristics.max_thrust = 72;
-                expected_desc.characteristics.thrust_increment = 12;
+                expected_desc.stats.characteristics = ship.descriptor_mut().stats.characteristics;
+                expected_desc.stats.ship_info = ship.descriptor_mut().stats.ship_info;
+                expected_desc.stats.characteristics.max_thrust = 72;
+                expected_desc.stats.characteristics.thrust_increment = 12;
                 let mut expected_ss = PoolShip::new(0);
                 let value = ship.ship_mut().species_id;
                 expected_ss.record().species_id = value;
@@ -454,8 +451,8 @@ fn boost_uses_temporary_characteristics_and_preserves_the_inertial_thrust_result
                     let descriptor = ship.descriptor_mut();
                     assert_eq!(
                         (
-                            descriptor.characteristics.max_thrust,
-                            descriptor.characteristics.thrust_increment
+                            descriptor.stats.characteristics.max_thrust,
+                            descriptor.stats.characteristics.thrust_increment
                         ),
                         (28, 7)
                     );
@@ -492,7 +489,7 @@ fn repeated_boost_reaches_72_and_release_marks_coasting_beyond_normal_speed() {
                 (SHIP_AT_MAX_SPEED | SHIP_BEYOND_MAX_SPEED) as u16
             );
             assert_eq!(queued(), before);
-            assert_eq!(ship.descriptor_mut().ship_info.energy_level, 17);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 17);
             assert_eq!(velocity(ship.id), (0, -72 * 32));
         }
     })
@@ -526,9 +523,9 @@ fn no_key_and_exhausted_energy_leave_velocity_and_queue_alone() {
                     0
                 );
                 assert_eq!(ship.ship_mut().state.status, expected as u16);
-                assert_eq!(ship.descriptor_mut().ship_info.energy_level, 24);
+                assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 24);
             }
-            ship.descriptor_mut().ship_info.energy_level = 0;
+            ship.descriptor_mut().stats.ship_info.energy_level = 0;
             ship.ship_mut().state.energy_counter = 17;
             ship.ship_mut().state.status = (SPECIAL | SHIP_AT_MAX_SPEED) as u16;
             battle_context::events();
@@ -706,7 +703,7 @@ fn pursuit_boost_requires_three_energy_ready_turn_and_no_active_speed_limit() {
                 (3, 0, 0, SPECIAL, true),
                 (3, 0, 0, SHIP_AT_MAX_SPEED, true),
             ] {
-                ship.descriptor_mut().ship_info.energy_level = energy;
+                ship.descriptor_mut().stats.ship_info.energy_level = energy;
                 ship.ship_mut().state.status = current as u16;
                 battle::get_mut(ship.id).state.turn = wait;
                 let mut c = concerns();
@@ -763,7 +760,7 @@ fn enticing_weapon_takes_priority_and_uses_rounded_wrapped_travel_angle() {
                 (1, 0, 0, SPECIAL),
                 (1, 0, LEFT, LEFT),
             ] {
-                ship.descriptor_mut().ship_info.energy_level = energy;
+                ship.descriptor_mut().stats.ship_info.energy_level = energy;
                 battle::get_mut(ship.id).state.turn = wait;
                 let mut c = concerns();
                 c[ENEMY_WEAPON_INDEX as usize].object = Some(weapon.id);
@@ -889,7 +886,7 @@ fn owner_cleanup_during_collision_scan_invalidates_the_active_napalm() {
                 battle::get(trail).state.flags & (NONSOLID | DISAPPEARING) as u16,
                 0
             );
-            assert_eq!(enemy.descriptor_mut().ship_info.crew_level, 8);
+            assert_eq!(enemy.descriptor_mut().stats.ship_info.crew_level, 8);
         }
     })
 }

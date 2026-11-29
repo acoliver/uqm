@@ -97,3 +97,115 @@ pub mod species_id {
     pub const SPECIES_ID_UR_QUAN_PROBE_ID: u32 = 28;
     pub const SPECIES_ID_NUM_SPECIES_ID: u32 = 29;
 }
+
+/// The species of a race descriptor: one of the 28 authored ship definitions.
+///
+/// Campaign fleet slots (`ship`), conversations (`conv`) and melee catalog
+/// positions are separate numberings; only this type names a definition.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[repr(u32)]
+pub enum Species {
+    Arilou = 1,
+    Chmmr,
+    Earthling,
+    Orz,
+    Pkunk,
+    Shofixti,
+    Spathi,
+    Supox,
+    Thraddash,
+    Utwig,
+    Vux,
+    Yehat,
+    Melnorme,
+    Druuge,
+    Ilwrath,
+    Mycon,
+    Slylandro,
+    Umgah,
+    UrQuan,
+    ZoqFotPik,
+    Syreen,
+    KohrAh,
+    Androsynth,
+    Chenjesu,
+    Mmrnmhrm,
+    SisShip,
+    SaMatra,
+    UrQuanProbe,
+}
+
+impl Species {
+    /// Every definition in species-ID order.
+    pub const ALL: [Self; 28] = [
+        Self::Arilou,
+        Self::Chmmr,
+        Self::Earthling,
+        Self::Orz,
+        Self::Pkunk,
+        Self::Shofixti,
+        Self::Spathi,
+        Self::Supox,
+        Self::Thraddash,
+        Self::Utwig,
+        Self::Vux,
+        Self::Yehat,
+        Self::Melnorme,
+        Self::Druuge,
+        Self::Ilwrath,
+        Self::Mycon,
+        Self::Slylandro,
+        Self::Umgah,
+        Self::UrQuan,
+        Self::ZoqFotPik,
+        Self::Syreen,
+        Self::KohrAh,
+        Self::Androsynth,
+        Self::Chenjesu,
+        Self::Mmrnmhrm,
+        Self::SisShip,
+        Self::SaMatra,
+        Self::UrQuanProbe,
+    ];
+
+    /// The definitions a melee team can field, in species-ID order.
+    pub fn melee() -> &'static [Self] {
+        &Self::ALL[..species_id::SPECIES_ID_LAST_MELEE_ID as usize]
+    }
+
+    /// The definition stored under a record's species ID, if it names one.
+    pub fn from_id(id: u32) -> Option<Self> {
+        let index = usize::try_from(id.checked_sub(1)?).ok()?;
+        Self::ALL.get(index).copied()
+    }
+
+    pub const fn id(self) -> u32 {
+        self as u32
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn species_ids_round_trip_and_reject_values_outside_the_definitions() {
+        for (index, species) in Species::ALL.into_iter().enumerate() {
+            assert_eq!(species.id(), index as u32 + 1);
+            assert_eq!(Species::from_id(species.id()), Some(species));
+        }
+        assert_eq!(Species::from_id(species_id::SPECIES_ID_NO_ID), None);
+        assert_eq!(
+            Species::from_id(species_id::SPECIES_ID_NUM_SPECIES_ID),
+            None
+        );
+        assert_eq!(Species::from_id(u32::MAX), None);
+        assert_eq!(Species::melee().len(), 25);
+        assert_eq!(Species::melee().last(), Some(&Species::Mmrnmhrm));
+        assert_eq!(Species::KohrAh.id(), species_id::SPECIES_ID_KOHR_AH_ID);
+        assert_eq!(
+            Species::UrQuanProbe.id(),
+            species_id::SPECIES_ID_UR_QUAN_PROBE_ID
+        );
+    }
+}

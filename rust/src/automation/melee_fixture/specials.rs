@@ -6,7 +6,7 @@
 use super::*;
 use uqm_engine::battle::ai_constants::MAX_SHIP_MASS;
 use uqm_engine::battle::flags::NEUTRAL_PLAYER_NUM;
-use uqm_engine::battle::{record::CharacteristicRecord, views::Info};
+use uqm_engine::battle::record::{CharacteristicRecord, ShipInfoRecord};
 use uqm_modes::battle::ai::HUMAN_CONTROL;
 
 /// Frames a held SPECIAL may take to activate before the fixture fails.
@@ -104,7 +104,7 @@ pub(super) fn harvest(run: &mut Battle, world: &mut World) -> Result<Option<Vec<
     }
 }
 
-fn info(world: &World, ship: ElementId) -> Result<&Info, String> {
+fn info(world: &World, ship: ElementId) -> Result<&ShipInfoRecord, String> {
     world
         .ship(ship)
         .info
@@ -112,7 +112,7 @@ fn info(world: &World, ship: ElementId) -> Result<&Info, String> {
         .ok_or_else(|| DESCRIPTOR.into())
 }
 
-fn info_mut(world: &mut World, ship: ElementId) -> Result<&mut Info, String> {
+fn info_mut(world: &mut World, ship: ElementId) -> Result<&mut ShipInfoRecord, String> {
     world
         .ship_mut(ship)
         .info

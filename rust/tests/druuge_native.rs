@@ -23,25 +23,25 @@ fn descriptor_matches_druuge_c_data() {
         let _battle = Battlefield::new(8);
         {
             let d = descriptor(SPECIES_ID_DRUUGE_ID);
-            assert_eq!(d.ship_info.ship_flags, FIRES_FORE as u16);
+            assert_eq!(d.stats.ship_info.ship_flags, FIRES_FORE as u16);
             assert_eq!(
                 (
-                    d.ship_info.ship_cost,
-                    d.ship_info.crew_level,
-                    d.ship_info.max_crew
+                    d.stats.ship_info.ship_cost,
+                    d.stats.ship_info.crew_level,
+                    d.stats.ship_info.max_crew
                 ),
                 (17, 14, 14)
             );
-            assert_eq!((d.ship_info.energy_level, d.ship_info.max_energy), (32, 32));
-            assert_eq!(d.ship_info.race_strings_rsc.unwrap(), c"ship.druuge.text");
-            assert_eq!(d.ship_info.icons_rsc.unwrap(), c"ship.druuge.icons");
             assert_eq!(
-                d.ship_info.melee_icon_rsc.unwrap(),
-                c"ship.druuge.meleeicons"
+                (d.stats.ship_info.energy_level, d.stats.ship_info.max_energy),
+                (32, 32)
             );
+            assert_eq!(d.resources.strings.unwrap(), c"ship.druuge.text");
+            assert_eq!(d.resources.icons.unwrap(), c"ship.druuge.icons");
+            assert_eq!(d.resources.melee_icon.unwrap(), c"ship.druuge.meleeicons");
             assert_eq!(d.fleet.strength, 254);
             assert_eq!((d.fleet.known_loc.x, d.fleet.known_loc.y), (9500, 2792));
-            let c = d.characteristics;
+            let c = d.stats.characteristics;
             assert_eq!(
                 (c.max_thrust, c.thrust_increment, c.energy_regeneration),
                 (20, 2, 1)
@@ -60,19 +60,19 @@ fn descriptor_matches_druuge_c_data() {
                 ),
                 (4, 1, 10, 30, 5)
             );
-            assert_eq!(d.cyborg_control.weapon_range, 2400);
+            assert_eq!(d.stats.intelligence.weapon_range, 2400);
             assert!(d.callbacks()[1] != 0 && d.callbacks()[2] != 0);
             assert!(d.callbacks()[3] != 0 && d.callbacks()[4] != 0);
             for (i, size) in ["large", "medium", "small"].iter().enumerate() {
                 assert_eq!(
-                    d.ship_data.ship_rsc[i].unwrap().to_str().unwrap(),
+                    d.resources.ship[i].unwrap().to_str().unwrap(),
                     format!("ship.druuge.graphics.mauler.{size}")
                 );
                 assert_eq!(
-                    d.ship_data.weapon_rsc[i].unwrap().to_str().unwrap(),
+                    d.resources.weapon[i].unwrap().to_str().unwrap(),
                     format!("ship.druuge.graphics.cannon.{size}")
                 );
-                assert!(d.ship_data.special_rsc[i].is_none());
+                assert!(d.resources.special[i].is_none());
             }
         }
     })
@@ -106,17 +106,17 @@ fn furnace_burns_one_crew_and_adds_sixteen_energy_at_boundaries() {
         {
             let mut ship = Ship::bare(&_battle, SPECIES_ID_DRUUGE_ID, 0);
             battle::get_mut(ship.id).state.hits = 2;
-            ship.descriptor_mut().ship_info.energy_level = 15;
+            ship.descriptor_mut().stats.ship_info.energy_level = 15;
             ship.ship_mut().state.status = SPECIAL as u16;
             battle_context::observe();
             battle_context::events();
             ship.preprocess();
             assert_eq!(special_hooks::count(&battle_context::events(), "druuge"), 1);
             assert_eq!(battle::get(ship.id).state.hits, 1);
-            assert_eq!(ship.descriptor_mut().ship_info.energy_level, 31);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 31);
             assert_eq!(ship.ship_mut().state.special_counter, 30);
 
-            ship.descriptor_mut().ship_info.energy_level = 32;
+            ship.descriptor_mut().stats.ship_info.energy_level = 32;
             ship.ship_mut().state.status = SPECIAL as u16;
             ship.ship_mut().state.special_counter = 0;
             ship.preprocess();
@@ -135,7 +135,7 @@ fn intelligence_selects_pursuit_and_furnace_for_weapon_energy_shortfall() {
         {
             let mut ship = Ship::bare(&_battle, SPECIES_ID_DRUUGE_ID, 0);
             let enemy = Ship::bare(&_battle, SPECIES_ID_DRUUGE_ID, 1);
-            ship.descriptor_mut().ship_info.energy_level = 3;
+            ship.descriptor_mut().stats.ship_info.energy_level = 3;
             ship.element_mut().state.hits = 14;
             battle::get_mut(ship.id).state.thrust = 0;
             let mut concerns: [Concern; 4] = [Concern::default(); 4];

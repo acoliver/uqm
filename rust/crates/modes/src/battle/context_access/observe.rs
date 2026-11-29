@@ -34,10 +34,11 @@ pub struct ShipObservation<'a> {
 pub struct DescriptorObservation<'a> {
     pub address: usize,
     pub info: &'a ShipInfoRecord,
+    pub resources: &'a uqm_engine::battle::RaceResources,
     pub data: &'a DataRecord,
     pub fleet: &'a FleetRecord,
     pub characteristics: &'a CharacteristicRecord,
-    pub intel: &'a IntelRecord,
+    pub intel: &'a Intelligence,
     pub callbacks: [usize; 5],
     pub code_loaded: bool,
     pub custom: CustomData<'a>,
@@ -91,6 +92,7 @@ pub fn ships(queue: &uqm_engine::battle::link_queue::RacePool) -> Vec<ShipObserv
             let race = resources.descriptor.map(|d| DescriptorObservation {
                 address: d.address,
                 info: d.info,
+                resources: d.resources,
                 data: d.data,
                 fleet: d.fleet,
                 characteristics: d.characteristics,

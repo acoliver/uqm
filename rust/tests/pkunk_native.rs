@@ -140,7 +140,7 @@ impl<'a> Ship<'a> {
             saved_pre,
             saved_post,
             saved_death,
-        } = self.inner.descriptor_mut().race_state
+        } = self.inner.descriptor_mut().stats.state
         else {
             panic!("Pkunk state");
         };
@@ -192,7 +192,7 @@ impl<'a> Ship<'a> {
             .data()
             .phoenix
             .unwrap_or_else(|| panic!("allocated phoenix"));
-        self.inner.descriptor_mut().ship_info.crew_level = 0;
+        self.inner.descriptor_mut().stats.ship_info.crew_level = 0;
         hooks::invoke_element(
             battle::get(phoenix)
                 .state
@@ -392,25 +392,28 @@ fn descriptor_matches_every_c_initializer_field() {
         {
             let d = battle::descriptor(SPECIES_ID_PKUNK_ID);
             assert_eq!(
-                d.ship_info.ship_flags,
+                d.stats.ship_info.ship_flags,
                 (FIRES_FORE | FIRES_LEFT | FIRES_RIGHT) as u16
             );
-            assert_eq!(d.ship_info.ship_cost, 20);
-            assert_eq!((d.ship_info.crew_level, d.ship_info.max_crew), (8, 8));
-            assert_eq!((d.ship_info.energy_level, d.ship_info.max_energy), (12, 12));
-            assert_eq!(d.ship_info.race_strings_rsc.unwrap(), c"ship.pkunk.text");
-            assert_eq!(d.ship_info.icons_rsc.unwrap(), c"ship.pkunk.icons");
+            assert_eq!(d.stats.ship_info.ship_cost, 20);
             assert_eq!(
-                d.ship_info.melee_icon_rsc.unwrap(),
-                c"ship.pkunk.meleeicons"
+                (d.stats.ship_info.crew_level, d.stats.ship_info.max_crew),
+                (8, 8)
             );
-            assert!(d.ship_info.race_strings.is_none());
-            assert!(d.ship_info.icons.is_null());
-            assert!(d.ship_info.melee_icon.is_null());
+            assert_eq!(
+                (d.stats.ship_info.energy_level, d.stats.ship_info.max_energy),
+                (12, 12)
+            );
+            assert_eq!(d.resources.strings.unwrap(), c"ship.pkunk.text");
+            assert_eq!(d.resources.icons.unwrap(), c"ship.pkunk.icons");
+            assert_eq!(d.resources.melee_icon.unwrap(), c"ship.pkunk.meleeicons");
+            assert!(d.stats.ship_info.race_strings.is_none());
+            assert!(d.stats.ship_info.icons.is_null());
+            assert!(d.stats.ship_info.melee_icon.is_null());
             // 666 / SPHERE_RADIUS_INCREMENT * 2
             assert_eq!(d.fleet.strength, 120);
             assert_eq!((d.fleet.known_loc.x, d.fleet.known_loc.y), (502, 401));
-            let c = d.characteristics;
+            let c = d.stats.characteristics;
             assert_eq!(
                 (c.max_thrust, c.thrust_increment, c.energy_regeneration),
                 (64, 16, 0)
@@ -432,39 +435,39 @@ fn descriptor_matches_every_c_initializer_field() {
             for (i, size) in ["large", "medium", "small"].iter().enumerate() {
                 // PKUNK_*_MASK_PMAP_ANIM are the fury graphics.
                 assert_eq!(
-                    d.ship_data.ship_rsc[i].unwrap().to_str().unwrap(),
+                    d.resources.ship[i].unwrap().to_str().unwrap(),
                     format!("ship.pkunk.graphics.fury.{size}")
                 );
                 assert_eq!(
-                    d.ship_data.weapon_rsc[i].unwrap().to_str().unwrap(),
+                    d.resources.weapon[i].unwrap().to_str().unwrap(),
                     format!("ship.pkunk.graphics.bug.{size}")
                 );
-                assert!(d.ship_data.special_rsc[i].is_none());
+                assert!(d.resources.special[i].is_none());
                 assert!(d.ship_data.ship.view(i).is_absent());
                 assert!(d.ship_data.weapon.view(i).is_absent());
                 assert!(d.ship_data.special.view(i).is_absent());
             }
             let captain = &d.ship_data.captain_control;
-            assert_eq!(captain.captain_rsc.unwrap(), c"ship.pkunk.graphics.captain");
+            assert_eq!(d.resources.captain.unwrap(), c"ship.pkunk.graphics.captain");
             assert!(captain.background.is_null());
             assert!(captain.turn.is_null());
             assert!(captain.thrust.is_null());
             assert!(captain.weapon.is_null());
             assert!(captain.special.is_absent());
-            assert_eq!(d.ship_data.victory_ditty_rsc.unwrap(), c"ship.pkunk.ditty");
-            assert_eq!(d.ship_data.ship_sounds_rsc.unwrap(), c"ship.pkunk.sounds");
+            assert_eq!(d.resources.victory.unwrap(), c"ship.pkunk.ditty");
+            assert_eq!(d.resources.sounds.unwrap(), c"ship.pkunk.sounds");
             assert!(d.ship_data.victory_ditty.is_null());
             assert!(d.ship_data.ship_sounds.is_none());
-            assert_eq!(d.cyborg_control.maneuverability_index, 0);
+            assert_eq!(d.stats.intelligence.maneuverability, 0);
             // CLOSE_RANGE_WEAPON + 1
-            assert_eq!(d.cyborg_control.weapon_range, 201);
+            assert_eq!(d.stats.intelligence.weapon_range, 201);
             assert!(d.callbacks()[4] != 0);
             assert!(d.callbacks()[1] != 0);
             assert!(d.callbacks()[2] != 0);
             assert!(d.callbacks()[3] != 0);
             assert!(d.callbacks()[0] != 0);
 
-            assert!(block_is_zero(d.race_state));
+            assert!(block_is_zero(d.stats.state));
         }
     })
 }
@@ -475,16 +478,16 @@ fn every_init_copies_the_template_and_gives_the_copy_its_own_zeroed_state() {
         let _battle = Battle::new();
         let mut first = Ship::new(&_battle, 0);
         let mut second = Ship::new(&_battle, 1);
-        assert!(block_is_zero(first.inner.descriptor_mut().race_state));
-        assert!(block_is_zero(second.inner.descriptor_mut().race_state));
+        assert!(block_is_zero(first.inner.descriptor_mut().stats.state));
+        assert!(block_is_zero(second.inner.descriptor_mut().stats.state));
         let phoenix = first.inner.id;
-        first.inner.descriptor_mut().race_state = uqm_engine::battle::RaceState::Pkunk {
+        first.inner.descriptor_mut().stats.state = uqm_engine::battle::RaceState::Pkunk {
             phoenix: Some(phoenix),
             saved_pre: None,
             saved_post: None,
             saved_death: None,
         };
-        second.inner.descriptor_mut().race_state = uqm_engine::battle::RaceState::Pkunk {
+        second.inner.descriptor_mut().stats.state = uqm_engine::battle::RaceState::Pkunk {
             phoenix: None,
             saved_pre: None,
             saved_post: None,
@@ -494,12 +497,12 @@ fn every_init_copies_the_template_and_gives_the_copy_its_own_zeroed_state() {
         assert!(first.data().saved_death.is_none());
         first.inner.uninit();
         assert!(matches!(
-            first.inner.descriptor_mut().race_state,
+            first.inner.descriptor_mut().stats.state,
             uqm_engine::battle::RaceState::None
         ));
         first.inner.uninit();
         assert!(matches!(
-            first.inner.descriptor_mut().race_state,
+            first.inner.descriptor_mut().stats.state,
             uqm_engine::battle::RaceState::None
         ));
         assert_eq!(
@@ -508,11 +511,11 @@ fn every_init_copies_the_template_and_gives_the_copy_its_own_zeroed_state() {
         );
         second.inner.uninit();
         assert!(matches!(
-            second.inner.descriptor_mut().race_state,
+            second.inner.descriptor_mut().stats.state,
             uqm_engine::battle::RaceState::None
         ));
         let mut third = Ship::new(&_battle, 0);
-        assert!(block_is_zero(third.inner.descriptor_mut().race_state));
+        assert!(block_is_zero(third.inner.descriptor_mut().stats.state));
         third.inner.uninit();
     })
 }
@@ -762,7 +765,7 @@ fn phoenix_allocation_failure_still_consumes_the_draw_and_records_no_phoenix() {
             ship.appearing();
             let id = ship.inner.id;
             if let uqm_engine::battle::RaceState::Pkunk { phoenix, .. } =
-                &mut ship.inner.descriptor_mut().race_state
+                &mut ship.inner.descriptor_mut().stats.state
             {
                 *phoenix = Some(id);
             } else {
@@ -1054,7 +1057,7 @@ fn phoenix_death_hook_keeps_a_living_ship_and_arms_reincarnation_for_a_dead_one(
             assert!(nothing_saved(&mut ship));
 
             // MAX_SHIP_MASS * 10 is the warp-out marker: mass 100 is 101 here.
-            ship.inner.descriptor_mut().ship_info.crew_level = 0;
+            ship.inner.descriptor_mut().stats.ship_info.crew_level = 0;
             for warping in [100u8, 101, 255] {
                 battle::get_mut(el).state.mass = warping;
                 hooks::invoke_element(hook, phoenix);
@@ -1074,7 +1077,7 @@ fn phoenix_death_hook_keeps_a_living_ship_and_arms_reincarnation_for_a_dead_one(
                 battle::get_mut(el).state.death =
                     Some(uqm_engine::battle::ElementHook::Native(engine_death));
                 if let uqm_engine::battle::RaceState::Pkunk { saved_death, .. } =
-                    &mut ship.inner.descriptor_mut().race_state
+                    &mut ship.inner.descriptor_mut().stats.state
                 {
                     *saved_death = None;
                 } else {
@@ -1135,7 +1138,7 @@ fn reincarnation_death_explodes_then_new_pkunk_restores_a_fresh_ship() {
             ship.appearing();
             with_rng(odd_seed(), 1, || ship.preprocess());
             let phoenix = ship.data().phoenix.unwrap();
-            ship.inner.descriptor_mut().ship_info.crew_level = 0;
+            ship.inner.descriptor_mut().stats.ship_info.crew_level = 0;
             hooks::invoke_element(battle::get(phoenix).state.death.unwrap(), phoenix);
             assert_eq!(battle::get(el).state.mass, 11);
             let reincarnation = battle::get(el).state.death.unwrap();
@@ -1148,7 +1151,7 @@ fn reincarnation_death_explodes_then_new_pkunk_restores_a_fresh_ship() {
                 20,
                 3,
             );
-            ship.inner.descriptor_mut().ship_info.energy_level = 9;
+            ship.inner.descriptor_mut().stats.ship_info.energy_level = 9;
             hooks::invoke_element(reincarnation, el);
             assert_eq!(battle::get(el).state.life, 36);
             assert_eq!(battle::get(el).state.flags & DISAPPEARING as u16, 0);
@@ -1158,7 +1161,7 @@ fn reincarnation_death_explodes_then_new_pkunk_restores_a_fresh_ship() {
             );
             assert!(battle::get(el).target.is_none());
             assert_eq!(velocity_fields(&battle::get(el).state.velocity), [0; 9]);
-            assert_eq!(ship.inner.descriptor_mut().ship_info.energy_level, 0);
+            assert_eq!(ship.inner.descriptor_mut().stats.ship_info.energy_level, 0);
             assert_ne!(
                 addr(battle::get(el).state.pre),
                 addr(Some(uqm_engine::battle::ElementHook::Native(
@@ -1181,10 +1184,10 @@ fn reincarnation_death_explodes_then_new_pkunk_restores_a_fresh_ship() {
             // Leave the ship in a state a Vux-slowed, long-dead Pkunk would have.
             ship.inner.descriptor_mut().race_callbacks.pre =
                 uqm_engine::battle::Selection::Disabled;
-            ship.inner.descriptor_mut().ship_info.crew_level = 0;
-            ship.inner.descriptor_mut().ship_info.energy_level = 0;
+            ship.inner.descriptor_mut().stats.ship_info.crew_level = 0;
+            ship.inner.descriptor_mut().stats.ship_info.energy_level = 0;
             {
-                let c = &mut ship.inner.descriptor_mut().characteristics;
+                let c = &mut ship.inner.descriptor_mut().stats.characteristics;
                 (
                     c.max_thrust,
                     c.thrust_increment,
@@ -1248,13 +1251,13 @@ fn reincarnation_death_explodes_then_new_pkunk_restores_a_fresh_ship() {
                 let descriptor = ship.inner.descriptor_mut();
                 assert_eq!(
                     (
-                        descriptor.ship_info.crew_level,
-                        descriptor.ship_info.energy_level
+                        descriptor.stats.ship_info.crew_level,
+                        descriptor.stats.ship_info.energy_level
                     ),
                     (8, 12)
                 );
             }
-            let c = ship.inner.descriptor_mut().characteristics;
+            let c = ship.inner.descriptor_mut().stats.characteristics;
             assert_eq!(
                 (
                     c.max_thrust,
@@ -1383,40 +1386,76 @@ fn taunt_waits_out_its_cooldown_and_needs_the_key_and_missing_energy() {
             ship.inner.descriptor_mut().install_sound_fixture(4);
 
             ship.inner.ship_mut().state.status = SPECIAL as u16;
-            ship.inner.descriptor_mut().ship_info.energy_level = 5;
+            ship.inner.descriptor_mut().stats.ship_info.energy_level = 5;
 
             battle_context::observe();
             // The cooldown only counts down; no energy, no draw.
-            ship.inner.descriptor_mut().characteristics.special_wait = 3;
+            ship.inner
+                .descriptor_mut()
+                .stats
+                .characteristics
+                .special_wait = 3;
             with_rng(1, 0, || ship.inner.postprocess());
-            assert_eq!(ship.inner.descriptor_mut().characteristics.special_wait, 2);
-            assert_eq!(ship.inner.descriptor_mut().ship_info.energy_level, 5);
+            assert_eq!(
+                ship.inner
+                    .descriptor_mut()
+                    .stats
+                    .characteristics
+                    .special_wait,
+                2
+            );
+            assert_eq!(ship.inner.descriptor_mut().stats.ship_info.energy_level, 5);
             assert_eq!(special_hooks::count(&battle_context::events(), "pkunk"), 0);
 
             // No key, or already full: nothing happens, and no draw is spent.
-            ship.inner.descriptor_mut().characteristics.special_wait = 0;
+            ship.inner
+                .descriptor_mut()
+                .stats
+                .characteristics
+                .special_wait = 0;
             ship.inner.ship_mut().state.status = (LEFT | WEAPON) as u16;
             with_rng(1, 0, || ship.inner.postprocess());
             ship.inner.ship_mut().state.status = SPECIAL as u16;
-            ship.inner.descriptor_mut().ship_info.energy_level = 12;
+            ship.inner.descriptor_mut().stats.ship_info.energy_level = 12;
             with_rng(1, 0, || ship.inner.postprocess());
-            assert_eq!(ship.inner.descriptor_mut().characteristics.special_wait, 0);
-            assert_eq!(ship.inner.descriptor_mut().ship_info.energy_level, 12);
+            assert_eq!(
+                ship.inner
+                    .descriptor_mut()
+                    .stats
+                    .characteristics
+                    .special_wait,
+                0
+            );
+            assert_eq!(ship.inner.descriptor_mut().stats.ship_info.energy_level, 12);
             assert_eq!(special_hooks::count(&battle_context::events(), "pkunk"), 0);
 
             // Taunting buys two energy (capped), arms the 16-frame cooldown and
             // goes through DeltaEnergy's bookkeeping.
             seed_random(31);
             for (before, after) in [(5u8, 7u8), (11, 12), (0, 2)] {
-                ship.inner.descriptor_mut().characteristics.special_wait = 0;
-                ship.inner.descriptor_mut().ship_info.energy_level = before;
+                ship.inner
+                    .descriptor_mut()
+                    .stats
+                    .characteristics
+                    .special_wait = 0;
+                ship.inner.descriptor_mut().stats.ship_info.energy_level = before;
                 ship.inner.ship_mut().state.energy_counter = 9;
                 ship.inner.ship_mut().state.status = SPECIAL as u16 | LOW_ON_ENERGY;
                 ship.inner.ship_mut().state.special_counter = 77;
                 ship.inner.postprocess();
                 assert_eq!(special_hooks::count(&battle_context::events(), "pkunk"), 1);
-                assert_eq!(ship.inner.descriptor_mut().ship_info.energy_level, after);
-                assert_eq!(ship.inner.descriptor_mut().characteristics.special_wait, 16);
+                assert_eq!(
+                    ship.inner.descriptor_mut().stats.ship_info.energy_level,
+                    after
+                );
+                assert_eq!(
+                    ship.inner
+                        .descriptor_mut()
+                        .stats
+                        .characteristics
+                        .special_wait,
+                    16
+                );
                 // DeltaEnergy installs the ship's energy_wait (zero for Pkunk).
                 assert_eq!(ship.inner.ship_mut().state.energy_counter, 0);
                 assert_eq!(ship.inner.ship_mut().state.status & LOW_ON_ENERGY, 0);
@@ -1435,8 +1474,12 @@ fn taunt_sound_draws_avoid_the_previous_sound_and_init_forgets_it() {
             ship.inner.descriptor_mut().install_sound_fixture(4);
 
             let taunt = |ship: &mut Ship| {
-                ship.inner.descriptor_mut().characteristics.special_wait = 0;
-                ship.inner.descriptor_mut().ship_info.energy_level = 0;
+                ship.inner
+                    .descriptor_mut()
+                    .stats
+                    .characteristics
+                    .special_wait = 0;
+                ship.inner.descriptor_mut().stats.ship_info.energy_level = 0;
                 ship.inner.ship_mut().state.status = SPECIAL as u16;
                 ship.inner.postprocess();
             };
@@ -1498,7 +1541,7 @@ fn ai_drops_the_phoenix_only_for_standard_rated_pilots() {
             let phoenix = ship.data().phoenix;
 
             let mut concerns: [Concern; 4] = [Concern::default(); 4];
-            ship.inner.descriptor_mut().ship_info.energy_level = 12;
+            ship.inner.descriptor_mut().stats.ship_info.energy_level = 12;
 
             for control in [0u8, 1 << 1, GOOD_RATING, 1 << 6] {
                 ship.inner.ship_mut().state.control = control;
@@ -1549,7 +1592,7 @@ fn ai_taunts_when_short_of_energy_and_throttles_on_the_low_byte_of_one_draw() {
             ];
             for (energy, counter, seed, draws, taunts) in cases {
                 for start in [0u8, SPECIAL as u8] {
-                    ship.inner.descriptor_mut().ship_info.energy_level = energy;
+                    ship.inner.descriptor_mut().stats.ship_info.energy_level = energy;
                     ship.inner.ship_mut().state.special_counter = counter;
                     ship.inner.ship_mut().state.input = start | (LEFT | THRUST) as u8;
                     with_rng(seed, draws, || {
@@ -1574,7 +1617,7 @@ fn ai_finishes_with_the_shared_pass_after_deciding_on_the_taunt() {
             let mut ship = Ship::new(&_battle, 0);
 
             let mut concerns: [Concern; 4] = [Concern::default(); 4];
-            ship.inner.descriptor_mut().ship_info.energy_level = 4;
+            ship.inner.descriptor_mut().stats.ship_info.energy_level = 4;
             ship.inner.ship_mut().state.special_counter = 0;
             // ship_intelligence clears WEAPON while the weapon counter is idle.
             for (counter, weapon_kept) in [(0u8, false), (1, true)] {

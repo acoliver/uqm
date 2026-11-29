@@ -33,7 +33,7 @@ pub(crate) mod live {
 
     use crate::supermelee::native::menu::live::drawing::{draw_ship_strings, flash_selection};
     use crate::supermelee::session::MeleeSession;
-    use uqm_content::ships::master_native::ShipChoice;
+    use uqm_content::ships::catalog::ShipChoice;
     use uqm_engine::graphics::geometry::Extent;
     use uqm_engine::graphics::geometry::Point;
     use uqm_engine::graphics::geometry::Rect;

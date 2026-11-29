@@ -300,31 +300,31 @@ mod tests {
     #[test]
     fn battle_survivor_retains_native_descriptor_crew_and_recovers_pods() {
         let mut descriptor = RaceDescriptor::EMPTY;
-        descriptor.ship_info.crew_level = 7;
-        descriptor.ship_info.max_crew = 18;
+        descriptor.stats.ship_info.crew_level = 7;
+        descriptor.stats.ship_info.max_crew = 18;
         assert_eq!(
             recover_ship_crew(
-                &mut descriptor.ship_info.crew_level,
-                descriptor.ship_info.max_crew,
+                &mut descriptor.stats.ship_info.crew_level,
+                descriptor.stats.ship_info.max_crew,
                 3
             ),
             10
         );
-        assert_eq!(descriptor.ship_info.crew_level, 10);
-        assert_eq!(descriptor.ship_info.max_crew, 18);
+        assert_eq!(descriptor.stats.ship_info.crew_level, 10);
+        assert_eq!(descriptor.stats.ship_info.max_crew, 18);
         assert_eq!(
             recover_ship_crew(
-                &mut descriptor.ship_info.crew_level,
-                descriptor.ship_info.max_crew,
+                &mut descriptor.stats.ship_info.crew_level,
+                descriptor.stats.ship_info.max_crew,
                 20
             ),
             18
         );
-        descriptor.ship_info.crew_level = 0;
+        descriptor.stats.ship_info.crew_level = 0;
         assert_eq!(
             recover_ship_crew(
-                &mut descriptor.ship_info.crew_level,
-                descriptor.ship_info.max_crew,
+                &mut descriptor.stats.ship_info.crew_level,
+                descriptor.stats.ship_info.max_crew,
                 20
             ),
             0

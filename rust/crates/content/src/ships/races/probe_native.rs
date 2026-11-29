@@ -4,7 +4,7 @@ pub(crate) mod engine {
 
     fn descriptor(_world: &mut uqm_engine::battle::World) -> uqm_engine::battle::RaceDesc {
         let d = uqm_engine::battle::template::RaceTemplate {
-            info: uqm_engine::battle::views::Info {
+            info: uqm_engine::battle::record::ShipInfoRecord {
                 crew_level: 1,
                 max_crew: 1,
                 energy_level: 1,

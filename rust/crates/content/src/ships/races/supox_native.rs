@@ -85,7 +85,7 @@ pub mod engine {
             Some(c"ship.supox.graphics.glob.medium"),
             Some(c"ship.supox.graphics.glob.small"),
         ];
-        // special_rsc stays NULL_RESOURCE for all three views.
+        // resources.special stays empty for all three views.
         desc.resources.captain = Some(c"ship.supox.graphics.captain");
         desc.resources.victory = Some(c"ship.supox.ditty");
         desc.resources.sounds = Some(c"ship.supox.sounds");
