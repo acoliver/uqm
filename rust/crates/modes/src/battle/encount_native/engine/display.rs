@@ -11,8 +11,8 @@ pub(super) fn draw_title(cx: &mut uqm_engine::battle::Cx<'_>) {
             .unwrap_or_else(|| panic!("encounter title requires a selected star"));
         crate::ui::sis::draw_hyper_coords(cx.kernel, width, star.star_pt);
     } else {
-        let name = std::ffi::CStr::from_bytes_until_nul(&cx.world.data.flagship.planet_name)
-            .unwrap_or_else(|error| panic!("planet name is not terminated: {error}"));
+        let name =
+            uqm_engine::strings::unicode::terminated_text(&cx.world.data.flagship.planet_name);
         crate::ui::sis::draw_title(cx.kernel, width, name);
     }
 }
@@ -95,7 +95,7 @@ mod tests {
         game.world.current_star = None;
         super::draw_title(&mut Cx::new(&mut battle, &mut game.world, &mut game.kernel));
         let planet_pixels = title_pixels(&game);
-        ui::sis::draw_title(&game.kernel, 320, c"A");
+        ui::sis::draw_title(&game.kernel, 320, b"A");
         assert_eq!(title_pixels(&game), planet_pixels);
         assert_ne!(planet_pixels, star_pixels);
         display.finish(game);

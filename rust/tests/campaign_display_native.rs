@@ -1,6 +1,5 @@
 //! Campaign labels borrow unpublished owners and retain their display resources.
 #![forbid(unsafe_code)]
-use std::ffi::CString;
 use uqm_engine::graphics::context::{ContextLease, LoadedContext};
 use uqm_engine::graphics::{
     drawable::LoadedDrawable, geometry::Color, geometry::Extent, geometry::Point, geometry::Rect,
@@ -69,7 +68,7 @@ fn retained_campaign_panels_clear_only_their_boxes_and_keep_the_clip() {
         game.kernel.off_screen_context = context;
         game.kernel.screen = screen;
         game.kernel.install_tiny_font(font);
-        uqm_modes::ui::sis::draw_title(&game.kernel, 320, c"A");
+        uqm_modes::ui::sis::draw_title(&game.kernel, 320, b"A");
         game.kernel.renderer.flush();
         for (point, expected) in [
             (Point { x: 193, y: 2 }, (0, 0, 165)),
@@ -102,7 +101,7 @@ fn retained_campaign_panels_clear_only_their_boxes_and_keep_the_clip() {
             },
         });
         game.kernel.status_context = previous;
-        uqm_modes::ui::sis::draw_status_message(&game.kernel, &game.world, Some(c"A"));
+        uqm_modes::ui::sis::draw_status_message(&game.kernel, &game.world, Some(b"A"));
         game.kernel.renderer.flush();
         for (point, expected) in [
             (Point { x: 12, y: 150 }, (0, 66, 0)),
@@ -126,7 +125,7 @@ fn retained_campaign_panels_clear_only_their_boxes_and_keep_the_clip() {
         assert!(uqm_modes::ui::sis::draw_message(
             &game.kernel,
             320,
-            c"A",
+            b"A",
             -1,
             -1,
             0
@@ -134,8 +133,7 @@ fn retained_campaign_panels_clear_only_their_boxes_and_keep_the_clip() {
         game.kernel.renderer.flush();
         let pixel = GetFramePixel(&renderer, screen, Point { x: 8, y: 3 });
         assert_eq!((pixel.r, pixel.g, pixel.b), (0, 0, 165));
-        let long_label = CString::new("A".repeat(100))
-            .unwrap_or_else(|error| panic!("invalid fixture label: {error}"));
+        let long_label = b"A".repeat(100);
         assert!(!uqm_modes::ui::sis::draw_message(
             &game.kernel,
             320,
@@ -237,7 +235,7 @@ fn status_labels_read_the_supplied_story_preferences_date_and_resource_units() {
     game.world.data.flagship.res_units = 42;
     assert_eq!(
         status_message_text(&game.kernel, &game.world),
-        c"42 RU".to_owned()
+        b"42 RU".to_vec()
     );
     game.world.set_story_state(StoryKey::CHMMR_BOMB_STATE, 2);
     game.kernel
@@ -245,21 +243,21 @@ fn status_labels_read_the_supplied_story_preferences_date_and_resource_units() {
         .update_preferences(|preferences| preferences.menu = 2);
     assert_eq!(
         status_message_text(&game.kernel, &game.world),
-        c"Unlimited RU".to_owned()
+        b"Unlimited RU".to_vec()
     );
     game.kernel
         .configuration
         .update_preferences(|preferences| preferences.menu = 0);
     assert_eq!(
         status_message_text(&game.kernel, &game.world),
-        c"∞ RU".to_owned()
+        "∞ RU".as_bytes().to_vec()
     );
     game.kernel.set_status_message_mode(3);
     game.world.set_story_state(StoryKey::MELNORME_CREDIT0, 255);
     game.world.set_story_state(StoryKey::MELNORME_CREDIT1, 171);
     assert_eq!(
         status_message_text(&game.kernel, &game.world),
-        c"44031 Cr".to_owned()
+        b"44031 Cr".to_vec()
     );
     game.kernel.set_status_message_mode(1);
     game.world.clock.phase.month_index = 1;
@@ -267,20 +265,20 @@ fn status_labels_read_the_supplied_story_preferences_date_and_resource_units() {
     game.world.clock.phase.year_index = 2155;
     assert_eq!(
         status_message_text(&game.kernel, &game.world),
-        c"Jan 02·2155".to_owned()
+        "Jan 02·2155".as_bytes().to_vec()
     );
     assert_eq!(
-        format_date(c"Jul", 31, u16::MAX),
-        c"Jul 31·65535".to_owned()
+        format_date(b"Jul", 31, u16::MAX),
+        "Jul 31·65535".as_bytes().to_vec()
     );
     strings[STATUS_STRING_BASE as usize] = [vec![b'x'; 140], vec![0]].concat();
     game.kernel
         .install_game_text(LoadedTextTable::fixture(strings));
     game.kernel.set_status_message_mode(3);
     let bounded = status_message_text(&game.kernel, &game.world);
-    assert_eq!(bounded.as_bytes().len(), 127);
-    assert!(bounded.as_bytes().starts_with(b"44031 "));
-    assert!(bounded.as_bytes()[6..].iter().all(|&byte| byte == b'x'));
+    assert_eq!(bounded.len(), 127);
+    assert!(bounded.starts_with(b"44031 "));
+    assert!(bounded[6..].iter().all(|&byte| byte == b'x'));
 }
 
 #[test]
@@ -319,22 +317,22 @@ fn message_labels_use_the_borrowed_catalog_and_hyperspace_story() {
         game.world.set_activity(activity);
         assert_eq!(
             default_message_text(&game.kernel, &game.world),
-            c"Alpha Centauri".to_owned()
+            b"Alpha Centauri".to_vec()
         );
     }
     game.world.set_activity(IN_HYPERSPACE as u16);
     assert_eq!(
         default_message_text(&game.kernel, &game.world),
-        c"Hyperspace".to_owned()
+        b"Hyperspace".to_vec()
     );
     game.world.set_story_state(StoryKey::ARILOU_SPACE_SIDE, 2);
     assert_eq!(
         default_message_text(&game.kernel, &game.world),
-        c"Quasispace".to_owned()
+        b"Quasispace".to_vec()
     );
     game.world.set_activity(IN_ENCOUNTER);
     assert_eq!(
         default_message_text(&game.kernel, &game.world),
-        c"".to_owned()
+        b"".to_vec()
     );
 }

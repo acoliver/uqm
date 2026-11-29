@@ -230,10 +230,10 @@ impl Kernel {
             .unwrap_or_else(|| panic!("game text not loaded"))
     }
 
-    pub fn game_text(&self, index: usize) -> &std::ffi::CStr {
-        self.game_text_entry(index).unwrap_or(c"")
+    pub fn game_text(&self, index: usize) -> &[u8] {
+        self.game_text_entry(index).unwrap_or_default()
     }
-    pub fn game_text_entry(&self, index: usize) -> Option<&std::ffi::CStr> {
+    pub fn game_text_entry(&self, index: usize) -> Option<&[u8]> {
         self.assets
             .game_text
             .as_ref()

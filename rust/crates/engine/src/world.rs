@@ -271,9 +271,8 @@ impl World {
         self.data.flagship.crew_enlisted = crew;
     }
 
-    pub fn set_planet_name(&mut self, text: &std::ffi::CStr) {
+    pub fn set_planet_name(&mut self, text: &[u8]) {
         let name = &mut self.data.flagship.planet_name;
-        let text = text.to_bytes();
         let length = text.len().min(name.len() - 1);
         name.fill(0);
         name[..length].copy_from_slice(&text[..length]);
@@ -467,17 +466,14 @@ mod tests {
     #[test]
     fn planet_names_keep_byte_truncation_termination_and_zero_padding() {
         let mut world = World::new();
-        let text = std::ffi::CString::new([0xc3, 0xa1].repeat(9)).unwrap();
+        let text = [0xc3, 0xa1].repeat(9);
         world.set_planet_name(&text);
-        assert_eq!(
-            &world.data.flagship.planet_name[..15],
-            &text.as_bytes()[..15]
-        );
+        assert_eq!(&world.data.flagship.planet_name[..15], &text[..15]);
         assert_eq!(world.data.flagship.planet_name[15], 0);
-        world.set_planet_name(c"Sol");
+        world.set_planet_name(b"Sol");
         assert_eq!(&world.data.flagship.planet_name[..4], b"Sol\0");
         assert_eq!(&world.data.flagship.planet_name[4..], &[0; 12]);
-        world.set_planet_name(c"");
+        world.set_planet_name(b"");
         assert_eq!(world.data.flagship.planet_name, [0; 16]);
     }
 

@@ -118,17 +118,17 @@ fn focus_wraps_in_widget_order_and_cancel_does_not_apply_edits() {
 fn text_bounds_keep_complete_utf8_and_edit_cancel_restores_the_value() {
     for text in ["a".repeat(100), "é".repeat(40), "abc🦀".repeat(20)] {
         let mut value = TextValue::new(&text);
-        assert!(value.text().to_bytes().len() <= 49);
-        assert!(text.starts_with(value.text().to_str().unwrap()));
+        assert!(value.text().len() <= 49);
+        assert!(text.as_bytes().starts_with(value.text()));
         assert!(value.bytes.contains(&0));
         let saved = value.clone();
-        value.finish_edit(c"changed", false);
+        value.finish_edit(b"changed", false);
         assert_eq!(value.text(), saved.text());
-        value.finish_edit(c"hôte", true);
-        assert_eq!(value.text(), c"hôte");
+        value.finish_edit("hôte".as_bytes(), true);
+        assert_eq!(value.text(), "hôte".as_bytes());
     }
-    assert_eq!(TextValue::new(&"a".repeat(49)).text().to_bytes().len(), 49);
-    assert_eq!(TextValue::new("a\0ignored").text(), c"a");
+    assert_eq!(TextValue::new(&"a".repeat(49)).text().len(), 49);
+    assert_eq!(TextValue::new("a\0ignored").text(), b"a");
 }
 
 #[test]
@@ -161,11 +161,11 @@ fn sequential_dialogs_start_with_their_own_values_and_focus() {
     let second_values = DialogValues::new(&second, 1);
     assert_eq!(second_values.focus, 0);
     assert_eq!(second_values.delay, 2);
-    assert_eq!(second_values.text[0].text(), c"localhost");
+    assert_eq!(second_values.text[0].text(), b"localhost");
     let again = DialogValues::new(&first, 0);
     assert_eq!(again.focus, 0);
     assert_eq!(again.delay, 1);
-    assert_eq!(again.text[0].text(), c"first");
+    assert_eq!(again.text[0].text(), b"first");
 }
 
 #[test]
@@ -235,7 +235,7 @@ impl Display {
                 .as_ref()
                 .unwrap_or_else(|| panic!("fixture button font absent"))
                 .lease(),
-            labels: std::array::from_fn(|_| c"A".to_owned()),
+            labels: std::array::from_fn(|_| b"A".to_vec()),
             width: 320,
             height: 240,
         }
@@ -441,7 +441,7 @@ fn safe_editor_applies_utf8_deletions_and_rolls_back_cancelled_edits() {
         });
         assert!(state.confirmed);
         assert!(!state.values.text[0].editing);
-        assert_eq!(state.values.text[0].text().to_str().unwrap(), expected);
+        assert_eq!(state.values.text[0].text(), expected.as_bytes());
         drop(state);
         assert_eq!(session.options.peer[1].host, expected);
         assert!(!session.options.peer[1].server);

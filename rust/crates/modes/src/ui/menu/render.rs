@@ -69,7 +69,6 @@ fn draw_pc_menu(
         for item in begin..=end {
             let mut label = kernel
                 .game_text((ids::MAINMENU_STRING_BASE + i32::from(item)) as usize)
-                .to_bytes()
                 .to_vec();
             let limit = if item == PM_FUEL || item == PM_CREW {
                 let cost = if item == PM_FUEL {

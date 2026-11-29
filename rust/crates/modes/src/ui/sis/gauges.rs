@@ -5,11 +5,11 @@ use crate::starbase::module_guard;
 use crate::starbase::platform::StatusMessageMode;
 use crate::starbase::sis_modules as equipment;
 use crate::starbase::sis_modules::ModuleType;
-use std::ffi::{CStr, CString};
 use uqm_engine::graphics::{
     drawable::ContextFrame, drawable::FrameId, font::FontLease, geometry::Extent, geometry::Point,
     geometry::Rect, geometry::TextAlign,
 };
+use uqm_engine::strings::unicode::terminated_text;
 use uqm_engine::World;
 
 pub const UNDEFINED_DELTA: i16 = 0x7fff;
@@ -21,13 +21,6 @@ fn font(kernel: &Kernel) -> FontLease {
     kernel
         .tiny_font_lease()
         .unwrap_or_else(|| panic!("SIS gauges require the tiny font"))
-}
-fn name(bytes: &[u8]) -> &CStr {
-    CStr::from_bytes_until_nul(bytes)
-        .unwrap_or_else(|error| panic!("unterminated flagship name: {error}"))
-}
-fn number(value: impl ToString) -> CString {
-    CString::new(value.to_string()).unwrap_or_else(|error| panic!("invalid gauge label: {error}"))
 }
 pub fn gauge_rect(crew: bool) -> Rect {
     Rect {
@@ -68,7 +61,7 @@ fn draw_number(context: &ContextLease, font: &FontLease, crew: bool, value: u16)
     context.fill_rectangle(rgb15(0, 0, 0), rect);
     context.draw_text(
         font,
-        number(value).to_bytes(),
+        value.to_string().as_bytes(),
         Point {
             x: 32,
             y: rect.corner.y + rect.extent.height,
@@ -96,7 +89,7 @@ pub fn draw_captains_name(kernel: &Kernel, world: &World) {
         );
         context.draw_text(
             &font(kernel),
-            name(&world.data.flagship.commander_name).to_bytes(),
+            terminated_text(&world.data.flagship.commander_name),
             Point { x: 31, y: 16 },
             TextAlign::Center,
             rgb15(22, 11, 31),
@@ -131,17 +124,16 @@ pub fn draw_flagship_name(kernel: &Kernel, world: &World, width: i32, status: bo
         },
     };
     let text = if status {
-        name(&world.data.flagship.ship_name).to_owned()
+        terminated_text(&world.data.flagship.ship_name).to_vec()
     } else {
         let mut bytes = kernel
             .game_text((ids::NAMING_STRING_BASE + 1) as usize)
-            .to_bytes()
             .to_vec();
         bytes.push(b' ');
-        bytes.extend_from_slice(name(&world.data.flagship.ship_name).to_bytes());
+        bytes.extend_from_slice(terminated_text(&world.data.flagship.ship_name));
         bytes.truncate(249);
         bytes.make_ascii_uppercase();
-        CString::new(bytes).unwrap_or_else(|error| panic!("invalid flagship title: {error}"))
+        bytes
     };
     let gradient = (kernel.configuration.preferences().fonts == OPT_PC).then(|| {
         frame(&kernel.renderer, kernel.font_grad_frame).indexed_frame(if status { 0 } else { 3 })
@@ -152,7 +144,7 @@ pub fn draw_flagship_name(kernel: &Kernel, world: &World, width: i32, status: bo
             context.with_font_effect(gradient.as_ref(), || {
                 context.draw_text(
                     &font,
-                    text.to_bytes(),
+                    &text,
                     Point {
                         x: rect.corner.x + (rect.extent.width >> 1),
                         y: rect.corner.y + 7 - i16::from(status),
@@ -281,9 +273,7 @@ fn draw_pc_sis(kernel: &Kernel, context: &ContextLease) {
         context.with_font_effect(Some(&gradients.indexed_frame(effect)), || {
             context.draw_text(
                 &font,
-                kernel
-                    .game_text((ids::STATUS_STRING_BASE + index) as usize)
-                    .to_bytes(),
+                kernel.game_text((ids::STATUS_STRING_BASE + index) as usize),
                 baseline,
                 TextAlign::Center,
                 rgb15(0, 0, 0),
@@ -303,9 +293,7 @@ fn draw_pc_sis(kernel: &Kernel, context: &ContextLease) {
     context.with_font_effect(None, || {
         context.draw_text(
             &font,
-            kernel
-                .game_text((ids::STATUS_STRING_BASE + 5) as usize)
-                .to_bytes(),
+            kernel.game_text((ids::STATUS_STRING_BASE + 5) as usize),
             Point { x: 32, y: 9 },
             TextAlign::Center,
             rgb15(2, 4, 30),

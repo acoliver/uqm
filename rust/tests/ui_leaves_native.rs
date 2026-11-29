@@ -146,7 +146,7 @@ fn cancellation_restores_confirmation_popup_pixels_and_input_policy() {
         }
         runtime.input.set_menu_sounds(7, 11);
         runtime.keys.borrow_mut().push_back(KEY_MENU_CANCEL);
-        uqm_modes::ui::confirm::do_popup_window(&mut cx, &mut io, c"A\nA");
+        uqm_modes::ui::confirm::do_popup_window(&mut cx, &mut io, b"A\nA");
         assert_eq!(runtime.input.menu_sounds(), (7, 11));
         assert!(runtime.input.callback().is_none());
         context.flush();

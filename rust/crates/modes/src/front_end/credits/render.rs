@@ -259,7 +259,7 @@ impl Session {
                 break;
             }
         }
-        let record = record(line?.to_bytes())?;
+        let record = record(line?)?;
         let font_index = [13, 17, 45].iter().position(|&size| record.size <= size)?;
         let font = self.resources.fonts[font_index].as_ref()?.lease();
         let context = self.local.lease();

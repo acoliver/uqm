@@ -251,8 +251,7 @@ pub(crate) fn draw_conversation_frame(
         draw_title(kernel, dimensions.0, kernel.game_text(title));
     } else {
         draw_campaign_message(kernel, world, dimensions.0, None);
-        let name = std::ffi::CStr::from_bytes_until_nul(&world.data.flagship.planet_name)
-            .unwrap_or_else(|error| panic!("invalid planet name: {error}"));
+        let name = uqm_engine::strings::unicode::terminated_text(&world.data.flagship.planet_name);
         draw_title(kernel, dimensions.0, name);
     }
 }

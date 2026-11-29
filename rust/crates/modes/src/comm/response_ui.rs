@@ -113,12 +113,7 @@ impl ResponseUI {
     /// window. In test mode, no-op.
     pub fn draw_feedback(_comm: &mut Comm, activity: u16, text: &str) {
         #[cfg(not(test))]
-        {
-            use std::ffi::CString;
-            if let Ok(cs) = CString::new(text) {
-                super::sis_graphics::feedback_player_phrase(_comm, activity, Some(&cs));
-            }
-        }
+        super::sis_graphics::feedback_player_phrase(_comm, activity, Some(text.as_bytes()));
         #[cfg(test)]
         {
             let _ = (activity, text);

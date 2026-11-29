@@ -19,7 +19,6 @@ impl GameStrings for LiveGameStrings<'_> {
         table
             .text(usize::from(index) % table.len())
             .unwrap_or_else(|| panic!("GAME_STRING ({index}) has no text"))
-            .to_bytes()
             .to_vec()
     }
 }

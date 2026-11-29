@@ -271,7 +271,8 @@ impl TextEntryCallbacks for SetupEditor<'_, '_> {
         _cx: &mut Cx<'_>,
         _input: &InputSession,
     ) -> bool {
-        self.session.entry.text = entry.text.to_owned();
+        self.session.entry.text = CString::new(entry.text)
+            .unwrap_or_else(|error| panic!("edited template name: {error}"));
         self.session.entry.cursor = entry.cursor;
         self.session.entry.block = entry.joystick;
         true

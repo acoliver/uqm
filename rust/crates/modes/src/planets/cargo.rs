@@ -23,21 +23,18 @@ fn next_element(current: u8, back: bool, forward: bool) -> u8 {
 
 pub(crate) mod live {
     use super::next_element;
-    use std::ffi::CString;
     use uqm_engine::input_port::frames::*;
     use uqm_engine::{battle::Cx, observe::Io};
 
     const CARGO_STRINGS: i32 = 162;
 
     fn description(cx: &mut Cx<'_>, element: u8) {
-        let message = CString::new(
+        let message = String::from_utf8_lossy(
             cx.kernel
-                .game_text((CARGO_STRINGS + 2 + i32::from(element)) as usize)
-                .to_string_lossy()
-                .as_ref(),
+                .game_text((CARGO_STRINGS + 2 + i32::from(element)) as usize),
         )
-        .unwrap_or_else(|error| panic!("invalid cargo description: {error}"));
-        crate::ui::sis::draw_status_message(cx.kernel, cx.world, Some(&message));
+        .into_owned();
+        crate::ui::sis::draw_status_message(cx.kernel, cx.world, Some(message.as_bytes()));
     }
 
     struct Menu {

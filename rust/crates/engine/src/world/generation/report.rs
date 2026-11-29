@@ -69,10 +69,10 @@ mod tests {
         let mut second = report(0);
         let mut observed = Vec::new();
         assert!(first.present(ReportDisposition::Once, |text| {
-            observed.push(text.label(1).0.to_owned());
+            observed.push(text.label(1).0.to_vec());
             assert_eq!(text.index(), 1);
         }));
-        assert_eq!(observed, [c"second"]);
+        assert_eq!(observed, [b"second"]);
         assert!(first.current().is_none());
         assert_eq!(second.current().unwrap().index(), 0);
         assert!(second.present(ReportDisposition::Once, |_| {}));
@@ -93,7 +93,7 @@ mod tests {
         let retained = slot.current().unwrap().clone();
         slot.clear();
         assert!(slot.current().is_none());
-        assert_eq!(retained.label(2).0, c"third");
+        assert_eq!(retained.label(2).0, b"third");
     }
 
     #[test]

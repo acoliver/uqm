@@ -7,7 +7,7 @@ mod state;
 
 use screen::{enlarge, repair_rectangle, Display};
 use state::MapState;
-use std::ffi::{c_long, CStr, CString};
+use std::ffi::c_long;
 use uqm_engine::graphics::{
     context::ContextLease, drawable::ContextFrame, font::FontLease, geometry::Color,
     geometry::Extent, geometry::Point, geometry::Rect,
@@ -56,7 +56,7 @@ struct StarMap {
     display: Display,
     universe: Point,
     initialized: bool,
-    last_label: CString,
+    last_label: Vec<u8>,
     transition: bool,
 }
 impl StarMap {
@@ -76,7 +76,7 @@ impl StarMap {
             display: Display::new(cx.kernel, dimensions),
             universe,
             initialized: false,
-            last_label: c"".into(),
+            last_label: Vec::new(),
             transition: true,
         }
     }
@@ -147,16 +147,13 @@ impl StarMap {
     fn update_cursor_info(&mut self, kernel: &Kernel, world: &World) {
         let screen = self.state.screen_cursor();
         let selected = self.state.snap_cursor(world);
-        let mut text = selected.map_or_else(
-            || c"".into(),
-            |id| {
-                super::starmap::naming::cluster_name(
-                    kernel,
-                    &world.catalog()[id.0],
-                    crate::starbase::ids::STAR_NUMBER_BASE as usize,
-                )
-            },
-        );
+        let mut text = selected.map_or_else(Vec::new, |id| {
+            super::starmap::naming::cluster_name(
+                kernel,
+                &world.catalog()[id.0],
+                crate::starbase::ids::STAR_NUMBER_BASE as usize,
+            )
+        });
         if portal_open(world) {
             let portal = if which_space(world) <= 1 {
                 ARILOU_SPACE
@@ -165,7 +162,7 @@ impl StarMap {
             };
             if self.state.screen(portal) == screen {
                 self.state.cursor = portal;
-                text = kernel.game_text(132).into();
+                text = kernel.game_text(132).to_vec();
             }
         }
         crate::ui::sis::draw_hyper_coords(kernel, self.dimensions().0, self.state.cursor);
@@ -181,9 +178,8 @@ impl StarMap {
             which_space(world),
             uqm_engine::math::square_root,
         );
-        let mut text = kernel.game_text(439).to_bytes().to_vec();
+        let mut text = kernel.game_text(439).to_vec();
         text.extend_from_slice(format!(" {}.{}", fuel / 100, (fuel % 100) / 10).as_bytes());
-        let text = CString::new(text).unwrap_or_else(|error| panic!("invalid fuel label: {error}"));
         crate::ui::sis::draw_status_message(kernel, world, Some(&text));
     }
     fn zoom(&mut self, cx: &mut Cx<'_>, direction: i16) {

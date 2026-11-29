@@ -2,7 +2,7 @@
 //! by their owners and the entry views they hand out.
 
 use std::{
-    ffi::{CStr, CString},
+    ffi::CStr,
     rc::Rc,
     sync::atomic::{AtomicUsize, Ordering},
 };
@@ -47,7 +47,8 @@ impl EntryRef {
 
 struct TextData {
     identity: usize,
-    strings: Vec<Option<CString>>,
+    /// Each entry's bytes before its first NUL.
+    strings: Vec<Option<Box<[u8]>>>,
     counts: Vec<u16>,
 }
 
@@ -113,21 +114,27 @@ impl TextEntry {
         self.table.entry_ref(self.index as u16)
     }
 
-    pub fn label(&self, index: u16) -> (&CStr, u16) {
+    pub fn label(&self, index: u16) -> (&[u8], u16) {
         self.table.label(index)
     }
 
-    pub fn current_label(&self) -> (&CStr, u16) {
+    pub fn current_label(&self) -> (&[u8], u16) {
         (
-            self.table.text(self.index).unwrap_or(c""),
+            self.table.text(self.index).unwrap_or_default(),
             self.table.0.counts[self.index],
         )
     }
 }
 
 impl LoadedTextTable {
-    pub fn new(strings: Vec<CString>) -> Self {
-        Self::from_entries(strings.into_iter().map(Some).collect())
+    /// A table of the given entries, each without its terminator.
+    pub fn new(strings: Vec<Vec<u8>>) -> Self {
+        Self::from_entries(
+            strings
+                .into_iter()
+                .map(|text| Some(text.into_boxed_slice()))
+                .collect(),
+        )
     }
 
     pub fn entry(&self, index: u16) -> Option<TextEntry> {
@@ -159,26 +166,22 @@ impl LoadedTextTable {
         Self::from_entries(
             strings
                 .into_iter()
-                .map(|text| {
+                .map(|mut text| {
                     (!text.is_empty()).then(|| {
-                        CStr::from_bytes_until_nul(&text)
-                            .unwrap_or_else(|error| {
-                                panic!("loaded text is not terminated: {error}")
-                            })
-                            .to_owned()
+                        text.truncate(super::unicode::terminated_text(&text).len());
+                        text.into_boxed_slice()
                     })
                 })
                 .collect(),
         )
     }
 
-    fn from_entries(strings: Vec<Option<CString>>) -> Self {
+    fn from_entries(strings: Vec<Option<Box<[u8]>>>) -> Self {
         let counts = strings
             .iter()
             .map(|text| {
-                text.as_ref().map_or(0, |text| {
-                    super::unicode::count_utf8_bytes(text.to_bytes()) as u16
-                })
+                text.as_ref()
+                    .map_or(0, |text| super::unicode::count_utf8_bytes(text) as u16)
             })
             .collect();
         Self(Rc::new(TextData {
@@ -201,16 +204,17 @@ impl LoadedTextTable {
         self.0.strings.is_empty()
     }
 
-    pub fn text(&self, index: usize) -> Option<&CStr> {
+    /// Entry `index`'s bytes before its first NUL.
+    pub fn text(&self, index: usize) -> Option<&[u8]> {
         self.0.strings[index].as_deref()
     }
 
-    pub fn label(&self, index: u16) -> (&CStr, u16) {
+    pub fn label(&self, index: u16) -> (&[u8], u16) {
         if self.is_empty() {
-            return (c"", 0);
+            return (b"", 0);
         }
         let index = usize::from(index) % self.len();
-        (self.text(index).unwrap_or(c""), self.0.counts[index])
+        (self.text(index).unwrap_or_default(), self.0.counts[index])
     }
 
     #[cfg(any(test, feature = "test-support"))]
@@ -232,15 +236,15 @@ mod tests {
         ]);
         assert_eq!(table.label(0).1, 1);
         assert_eq!(table.label(1).1, 1);
-        assert_eq!(table.label(2), (c"a", 1));
-        assert_eq!(table.text(0).unwrap().to_bytes(), [0xed, 0xa0, 0x80]);
-        assert_eq!(table.text(1).unwrap().to_bytes(), [0xf7, 0xbf, 0xbf, 0xbf]);
+        assert_eq!(table.label(2), (b"a".as_slice(), 1));
+        assert_eq!(table.text(0).unwrap(), [0xed, 0xa0, 0x80]);
+        assert_eq!(table.text(1).unwrap(), [0xf7, 0xbf, 0xbf, 0xbf]);
     }
 
     #[test]
     fn text_views_use_entry_bounds_and_preserve_embedded_terminators() {
         let owner = LoadedTextTable::from_strings(vec![b"ab\0cd\0".to_vec(), Vec::new()]);
-        assert_eq!(owner.text(0), Some(c"ab"));
+        assert_eq!(owner.text(0), Some(b"ab".as_slice()));
         assert_eq!(owner.text(1), None);
         assert!(std::panic::catch_unwind(|| owner.text(2)).is_err());
     }
@@ -264,13 +268,13 @@ mod tests {
             Vec::new(),
             "éclair\0".as_bytes().to_vec(),
         ]);
-        assert_eq!(owner.label(3), (c"ab", 2));
-        assert_eq!(owner.label(1), (c"", 0));
-        assert_eq!(owner.label(2), (c"éclair", 6));
+        assert_eq!(owner.label(3), (b"ab".as_slice(), 2));
+        assert_eq!(owner.label(1), (b"".as_slice(), 0));
+        assert_eq!(owner.label(2), ("éclair".as_bytes(), 6));
         let selected = owner.entry(2).unwrap();
         drop(owner);
-        assert_eq!(selected.current_label(), (c"éclair", 6));
-        assert_eq!(selected.next_entry().current_label(), (c"ab", 2));
+        assert_eq!(selected.current_label(), ("éclair".as_bytes(), 6));
+        assert_eq!(selected.next_entry().current_label(), (b"ab".as_slice(), 2));
     }
 
     /// #952: a string table loaded from the index belongs to its loader;
@@ -285,7 +289,7 @@ mod tests {
         for _ in 0..2 {
             let table = LoadedTextTable::load(&content, c"test.strings")
                 .unwrap_or_else(|error| panic!("indexed string table: {error}"));
-            assert_eq!(table.text(1), Some(c"world"));
+            assert_eq!(table.text(1), Some(b"world".as_slice()));
             let storage = Rc::downgrade(&table.0);
             drop(table);
             assert!(storage.upgrade().is_none(), "dropping frees the table");
@@ -296,8 +300,8 @@ mod tests {
 
     #[test]
     fn entry_refs_name_one_table_and_the_current_entry() {
-        let owner = LoadedTextTable::new(vec![c"a".to_owned(), c"b".to_owned()]);
-        let other = LoadedTextTable::new(vec![c"a".to_owned()]);
+        let owner = LoadedTextTable::new(vec![b"a".to_vec(), b"b".to_vec()]);
+        let other = LoadedTextTable::new(vec![b"a".to_vec()]);
         let first = owner.entry_ref(0);
         assert_eq!(owner.entry(1).unwrap().entry_ref(), first.with_index(1));
         assert_eq!(first.index(), 0);
@@ -310,8 +314,8 @@ mod tests {
     /// wherever the allocator places it.
     #[test]
     fn released_table_identities_are_not_reused() {
-        let first = LoadedTextTable::new(vec![c"a".to_owned()]).entry_ref(0);
-        let second = LoadedTextTable::new(vec![c"a".to_owned()]).entry_ref(0);
+        let first = LoadedTextTable::new(vec![b"a".to_vec()]).entry_ref(0);
+        let second = LoadedTextTable::new(vec![b"a".to_vec()]).entry_ref(0);
         assert_ne!(first.table(), second.table());
     }
 }

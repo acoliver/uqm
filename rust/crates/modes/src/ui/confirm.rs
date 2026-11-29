@@ -1,6 +1,5 @@
 //! Confirmation and popup windows using retained graphics and the supplied input owner.
 use super::{palette::*, util::SavedContext};
-use std::ffi::{CStr, CString};
 use uqm_engine::graphics::{
     context::ContextLease, font::FontLease, geometry::Extent, geometry::Point, geometry::Rect,
     geometry::TextAlign,
@@ -40,7 +39,7 @@ fn draw_confirmation(context: &ContextLease, font: &FontLease, kernel: &Kernel, 
                 );
                 context.draw_text(
                     font,
-                    kernel.game_text(QUITMENU_STRING_BASE).to_bytes(),
+                    kernel.game_text(QUITMENU_STRING_BASE),
                     Point {
                         x: rect.corner.x + (rect.extent.width >> 1),
                         y: rect.corner.y + 8,
@@ -58,7 +57,7 @@ fn draw_confirmation(context: &ContextLease, font: &FontLease, kernel: &Kernel, 
                 ] {
                     context.draw_text(
                         font,
-                        kernel.game_text(QUITMENU_STRING_BASE + index).to_bytes(),
+                        kernel.game_text(QUITMENU_STRING_BASE + index),
                         Point {
                             x,
                             y: rect.corner.y + 18,
@@ -167,11 +166,11 @@ pub fn do_confirm_exit(cx: &mut Cx<'_>, input: &InputSession) -> u32 {
     result
 }
 
-fn draw_popup(context: &ContextLease, font: &FontLease, lines: &[CString]) -> Rect {
+fn draw_popup(context: &ContextLease, font: &FontLease, lines: &[&[u8]]) -> Rect {
     let (width, height) = context.screen_dimensions();
     let window_width = lines
         .iter()
-        .map(|line| uqm_engine::strings::unicode::count_utf8_bytes(line.to_bytes()))
+        .map(|line| uqm_engine::strings::unicode::count_utf8_bytes(line))
         .max()
         .unwrap_or(0) as i32
         * 6
@@ -199,7 +198,7 @@ fn draw_popup(context: &ContextLease, font: &FontLease, lines: &[CString]) -> Re
                 for (i, line) in lines.iter().enumerate() {
                     context.draw_text(
                         font,
-                        line.to_bytes(),
+                        line,
                         Point {
                             x: rect.corner.x + (rect.extent.width >> 1),
                             y: rect.corner.y + 16 + i as i16 * 8,
@@ -218,7 +217,7 @@ fn draw_popup(context: &ContextLease, font: &FontLease, lines: &[CString]) -> Re
     rect
 }
 
-pub fn do_popup_window(cx: &mut Cx<'_>, io: &mut Io<'_>, message: &CStr) {
+pub fn do_popup_window(cx: &mut Cx<'_>, io: &mut Io<'_>, message: &[u8]) {
     let highlight = cx.kernel.sis_highlight.clone();
     let runtime = cx.kernel.input_runtime();
     let input = runtime.input();
@@ -229,11 +228,7 @@ pub fn do_popup_window(cx: &mut Cx<'_>, io: &mut Io<'_>, message: &CStr) {
             .star_con_font
             .unwrap_or_else(|| panic!("popup font")),
     );
-    let lines: Vec<_> = message
-        .to_bytes()
-        .splitn(30, |byte| *byte == b'\n')
-        .map(|line| CString::new(line).unwrap_or_else(|error| panic!("popup line: {error}")))
-        .collect();
+    let lines: Vec<_> = message.splitn(30, |byte| *byte == b'\n').collect();
     highlight.pause_flash();
     context.with_unclipped(|| {
         let saved = SavedContext::capture(&context, None);

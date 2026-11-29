@@ -42,7 +42,7 @@ impl MyconOps for Harness {
         self.state.sys.report =
             uqm_engine::world::generation::ReportSlot::new(case.strings.then(|| {
                 uqm_engine::strings::owned_table::LoadedTextTable::new(vec![
-                    c"egg case report".to_owned()
+                    b"egg case report".to_vec()
                 ])
                 .entry(0)
                 .unwrap_or_else(|| panic!("Mycon report fixture has no first entry"))

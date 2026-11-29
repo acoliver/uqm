@@ -114,7 +114,6 @@ fn update_crew(
 pub(crate) mod live {
     use super::{navigate, update_crew, SHIP_POS};
     use crate::ui::sis::capacity::crew_capacity;
-    use std::ffi::CString;
     use uqm_engine::input_port::frames::*;
     use uqm_engine::{battle::Cx, observe::Io};
 
@@ -159,10 +158,8 @@ pub(crate) mod live {
         if delta == 0 {
             menu.frame = frame;
         }
-        let message =
-            CString::new(value).unwrap_or_else(|_| panic!("a crew count has no NUL byte"));
         cx.kernel.sis_highlight.pre_update_flash_rect();
-        crate::ui::sis::draw_status_message(cx.kernel, cx.world, Some(&message));
+        crate::ui::sis::draw_status_message(cx.kernel, cx.world, Some(value.as_bytes()));
         cx.kernel.sis_highlight.post_update_flash_rect();
         crate::ui::sis::delta_sis_gauges(cx.kernel, cx.world, -delta, 0, 0);
         if delta != 0 {

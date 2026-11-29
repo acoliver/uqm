@@ -1,5 +1,4 @@
 //! Byte-bounded labels used by the save-name editor.
-use std::ffi::{CStr, CString};
 
 #[cfg(test)]
 #[test]
@@ -32,18 +31,18 @@ pub(super) fn save_name_buffer(source: &[u8]) -> [u8; 256] {
 }
 
 pub(super) struct SaveLabel {
-    pub text: CString,
+    pub text: Vec<u8>,
     pub cursor_prefix: usize,
 }
 
-pub(super) fn save_label(date: &CStr, name: &CStr) -> SaveLabel {
-    let mut bytes = date.to_bytes().iter().take(79).copied().collect::<Vec<_>>();
+pub(super) fn save_label(date: &[u8], name: &[u8]) -> SaveLabel {
+    let mut bytes = date.iter().take(79).copied().collect::<Vec<_>>();
     bytes.extend(b": ".iter().take(79 - bytes.len()));
     let cursor_prefix = bytes.len() - 1;
-    bytes.extend(name.to_bytes());
+    bytes.extend(name);
     bytes.truncate(255);
     SaveLabel {
-        text: CString::new(bytes).unwrap_or_else(|error| panic!("invalid save label: {error}")),
+        text: bytes,
         cursor_prefix,
     }
 }
@@ -64,7 +63,7 @@ pub(super) fn draw_name_string(
     kernel: &Kernel,
     world: &World,
     captain: bool,
-    text: &std::ffi::CStr,
+    text: &[u8],
     cursor: usize,
     state: u16,
 ) -> bool {
@@ -95,7 +94,7 @@ pub(super) fn draw_name_string(
         x: rect.corner.x + (rect.extent.width >> 1) - i16::from(captain),
         y: rect.corner.y + rect.extent.height - 1,
     };
-    let measured = font.measure(text.to_bytes(), baseline, TextAlign::Center, u16::MAX);
+    let measured = font.measure(text, baseline, TextAlign::Center, u16::MAX);
     if i32::from(measured.rect.extent.width) + 2 >= i32::from(rect.extent.width) {
         return false;
     }
@@ -121,20 +120,14 @@ pub(super) fn draw_name_string(
     caret.corner.y = rect.corner.y;
     caret.extent.height = rect.extent.height;
     context.fill_rectangle(BLACK_COLOR, caret);
-    context.draw_text(
-        &font,
-        text.to_bytes(),
-        baseline,
-        TextAlign::Center,
-        foreground,
-    );
+    context.draw_text(&font, text, baseline, TextAlign::Center, foreground);
     kernel.sis_highlight.post_update_flash_rect();
     true
 }
 pub(super) fn draw_save_name_string(
     kernel: &Kernel,
     world: &World,
-    text: &std::ffi::CStr,
+    text: &[u8],
     cursor: usize,
     state: u16,
     game_index: u16,
@@ -174,15 +167,14 @@ pub(super) fn draw_save_name_string(
         context.fill_rectangle(BLACK_COLOR, rect);
         context.draw_text(
             &font,
-            label.text.to_bytes(),
+            &label.text,
             baseline,
             TextAlign::Left,
             CAPTAIN_NAME_TEXT_COLOR,
         );
         return true;
     }
-    let measured =
-        font.measure_bounded::<256>(label.text.to_bytes(), baseline, TextAlign::Left, u16::MAX);
+    let measured = font.measure_bounded::<256>(&label.text, baseline, TextAlign::Left, u16::MAX);
     if i32::from(measured.rect.extent.width) + 2 >= i32::from(rect.extent.width) {
         return false;
     }
@@ -207,7 +199,7 @@ pub(super) fn draw_save_name_string(
     context.fill_rectangle(BLACK_COLOR, caret);
     context.draw_text(
         &font,
-        label.text.to_bytes(),
+        &label.text,
         baseline,
         TextAlign::Left,
         rgb15(0, 0, 20),
@@ -244,16 +236,17 @@ mod tests {
             &game.kernel.renderer,
             game.kernel.screen,
         ));
+        let cases: [(&[u8], usize); 4] = [(b"", 0), (b"AA", 0), (b"AA", 1), (b"AA", 2)];
         for captain in [true, false] {
             assert!(draw_name_string(
                 &game.kernel,
                 &game.world,
                 captain,
-                c"A",
+                b"A",
                 0,
                 0
             ));
-            for (text, cursor) in [(c"", 0), (c"AA", 0), (c"AA", 1), (c"AA", 2)] {
+            for (text, cursor) in cases {
                 for state in [DDSHS_EDIT, DDSHS_EDIT | DDSHS_BLOCKCUR] {
                     assert!(draw_name_string(
                         &game.kernel,
@@ -266,7 +259,7 @@ mod tests {
                 }
             }
         }
-        let wide = CString::new("A".repeat(400)).unwrap_or_else(|error| panic!("{error}"));
+        let wide = "A".repeat(400).into_bytes();
         assert!(!draw_name_string(
             &game.kernel,
             &game.world,
@@ -275,7 +268,7 @@ mod tests {
             0,
             DDSHS_EDIT
         ));
-        for (text, cursor) in [(c"", 0), (c"AA", 0), (c"AA", 1), (c"AA", 2)] {
+        for (text, cursor) in cases {
             for state in [0, DDSHS_EDIT, DDSHS_EDIT | DDSHS_BLOCKCUR] {
                 assert!(draw_save_name_string(
                     &game.kernel,
@@ -295,7 +288,7 @@ mod tests {
             DDSHS_EDIT,
             7
         ));
-        draw_name_string(&game.kernel, &game.world, true, c"A", 0, DDSHS_EDIT);
+        draw_name_string(&game.kernel, &game.world, true, b"A", 0, DDSHS_EDIT);
         context.flush();
         let pixel = uqm_engine::test_support::native_probe::frame_pixel(
             &game.kernel.renderer,
@@ -309,18 +302,17 @@ mod tests {
 
     #[test]
     fn save_labels_preserve_the_date_prefix_and_byte_buffer_boundaries() {
-        let label = save_label(c"November 07·2155", c"Earth");
-        assert_eq!(label.text.to_bytes(), "November 07·2155: Earth".as_bytes());
+        let label = save_label("November 07·2155".as_bytes(), b"Earth");
+        assert_eq!(&label.text, "November 07·2155: Earth".as_bytes());
         assert_eq!(label.cursor_prefix, "November 07·2155: ".len() - 1);
-        let date = CString::new(format!("{} 07·2155", "é".repeat(40)))
-            .unwrap_or_else(|error| panic!("{error}"));
-        let bounded = save_label(&date, c"B");
+        let date = format!("{} 07·2155", "é".repeat(40)).into_bytes();
+        let bounded = save_label(&date, b"B");
         assert_eq!(bounded.cursor_prefix, 78);
-        assert_eq!(bounded.text.to_bytes().len(), 80);
-        assert_eq!(&bounded.text.to_bytes()[78..], &[0xc3, b'B']);
-        let name = CString::new("A".repeat(300)).unwrap_or_else(|error| panic!("{error}"));
+        assert_eq!(bounded.text.len(), 80);
+        assert_eq!(&bounded.text[78..], &[0xc3, b'B']);
+        let name = "A".repeat(300).into_bytes();
         assert_eq!(
-            save_label(c"November 07·2155", &name).text.to_bytes().len(),
+            save_label("November 07·2155".as_bytes(), &name).text.len(),
             255
         );
     }

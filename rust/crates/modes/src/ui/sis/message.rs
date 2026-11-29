@@ -1,11 +1,10 @@
 //! Campaign message labels borrowed from their world, catalog and text owners.
 use crate::planets::starmap::naming::cluster_name;
 use crate::starbase::ids;
-use std::ffi::CString;
 use uqm_engine::world::activity::ActivityKind;
 use uqm_engine::{Kernel, World};
 
-pub fn default_message_text(kernel: &Kernel, world: &World) -> CString {
+pub fn default_message_text(kernel: &Kernel, world: &World) -> Vec<u8> {
     match ActivityKind::from_raw(world.activity() as u8) {
         ActivityKind::InLastBattle | ActivityKind::InInterplanetary => {
             let star = world
@@ -15,7 +14,7 @@ pub fn default_message_text(kernel: &Kernel, world: &World) -> CString {
         }
         ActivityKind::InHyperspace => kernel
             .game_text(ids::NAVIGATION_STRING_BASE as usize + usize::from(!world.in_hyper_space()))
-            .to_owned(),
-        _ => c"".to_owned(),
+            .to_vec(),
+        _ => Vec::new(),
     }
 }

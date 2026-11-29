@@ -97,11 +97,11 @@ fn renderer_draws_pixels_and_releases_hook_state_on_unwind() {
     });
     let resources = Rc::new(Resources {
         table: LoadedTextTable::new(vec![
-            c"".to_owned(),
-            c"13 L/10 A".to_owned(),
-            c"17 C A".to_owned(),
-            c"45 R A".to_owned(),
-            c"46 L A".to_owned(),
+            b"".to_vec(),
+            b"13 L/10 A".to_vec(),
+            b"17 C A".to_vec(),
+            b"45 R A".to_vec(),
+            b"46 L A".to_vec(),
         ]),
         background: Some(background),
         fonts: loaded.fonts,

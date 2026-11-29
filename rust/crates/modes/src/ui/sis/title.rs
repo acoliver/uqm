@@ -1,13 +1,12 @@
 //! Campaign title drawing over retained display resources.
 use super::{rgb15, SIS_ORG_X, SIS_ORG_Y, SIS_TITLE_BOX_WIDTH, SIS_TITLE_HEIGHT, SIS_TITLE_WIDTH};
-use std::ffi::{CStr, CString};
 use uqm_engine::graphics::{
     context::ContextLease, drawable::ContextFrame, geometry::Extent, geometry::Point,
     geometry::Rect, geometry::TextAlign,
 };
 use uqm_engine::Kernel;
 
-pub fn draw_title(kernel: &Kernel, screen_width: i32, text: &CStr) {
+pub fn draw_title(kernel: &Kernel, screen_width: i32, text: &[u8]) {
     let context = ContextLease::require(&kernel.renderer, kernel.off_screen_context);
     let screen = ContextFrame::retain(&kernel.renderer, kernel.screen);
     let font = kernel
@@ -33,7 +32,7 @@ pub fn draw_title(kernel: &Kernel, screen_width: i32, text: &CStr) {
             context.clear();
             context.draw_text(
                 &font,
-                text.to_bytes(),
+                text,
                 Point {
                     x: SIS_TITLE_WIDTH >> 1,
                     y: SIS_TITLE_HEIGHT - 2,
@@ -50,13 +49,13 @@ pub fn draw_hyper_coords(kernel: &Kernel, screen_width: i32, point: Point) {
     draw_title(kernel, screen_width, &hyper_coord_text(point));
 }
 
-pub(super) fn hyper_coord_text(point: Point) -> CString {
-    CString::new(format!(
+pub(super) fn hyper_coord_text(point: Point) -> Vec<u8> {
+    format!(
         "{:03}.{} : {:03}.{}",
         (i32::from(point.x) / 10) as u32,
         (i32::from(point.x) % 10) as u32,
         (i32::from(point.y) / 10) as u32,
         (i32::from(point.y) % 10) as u32,
-    ))
-    .unwrap_or_else(|error| panic!("coordinate label contains a NUL: {error}"))
+    )
+    .into_bytes()
 }

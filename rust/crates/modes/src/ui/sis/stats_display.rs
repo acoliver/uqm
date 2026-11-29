@@ -3,14 +3,13 @@ use super::*;
 use crate::starbase::ids;
 use crate::starbase::sis_modules as equipment;
 use crate::starbase::sis_modules::ModuleType;
-use std::ffi::CString;
 use uqm_engine::graphics::{
     drawable::ContextFrame, font::FontLease, geometry::Extent, geometry::Point, geometry::Rect,
     geometry::TextAlign,
 };
 use uqm_engine::time::counter_abi::ONE_SECOND;
 
-fn weapon_name(kernel: &Kernel, module: u8) -> CString {
+fn weapon_name(kernel: &Kernel, module: u8) -> Vec<u8> {
     let offset = match ModuleType::from_u8(module) {
         Some(ModuleType::GunWeapon) => 8,
         Some(ModuleType::BlasterWeapon) => 9,
@@ -27,14 +26,13 @@ fn weapon_name(kernel: &Kernel, module: u8) -> CString {
     };
     let mut bytes = kernel
         .game_text((ids::FLAGSHIP_STRING_BASE + offset) as usize)
-        .to_bytes()
         .to_vec();
     bytes.truncate(7);
     bytes.resize(7, b' ');
-    CString::new(bytes).unwrap_or_else(|error| panic!("invalid equipment label: {error}"))
+    bytes
 }
 
-fn numbers(stats: &crate::ui::flagship_stats::Stats) -> [CString; 4] {
+fn numbers(stats: &crate::ui::flagship_stats::Stats) -> [Vec<u8>; 4] {
     let energy = ((100 * ONE_SECOND * u32::from(stats.energy_regen)
         / ((1 + u32::from(stats.energy_wait)) * (ONE_SECOND / 24)))
         + 5)
@@ -45,9 +43,7 @@ fn numbers(stats: &crate::ui::flagship_stats::Stats) -> [CString; 4] {
         format!("{:>2}.{}", energy / 10, energy % 10),
         format!("{:>4}", stats.fuel / equipment::FUEL_TANK_SCALE),
     ]
-    .map(|value| {
-        CString::new(value).unwrap_or_else(|error| panic!("invalid equipment statistic: {error}"))
-    })
+    .map(String::into_bytes)
 }
 
 fn column(
@@ -55,13 +51,13 @@ fn column(
     font: &FontLease,
     position: (i16, i16, i16),
     align: TextAlign,
-    labels: [&CStr; 4],
+    labels: [&[u8]; 4],
 ) {
     let (x, top, leading) = position;
     for (row, text) in labels.into_iter().enumerate() {
         context.draw_text(
             font,
-            text.to_bytes(),
+            text,
             Point {
                 x,
                 y: top + leading * row as i16,
@@ -115,7 +111,7 @@ pub fn draw_flagship_stats(kernel: &Kernel, world: &World, dimensions: (i32, i32
                     &font,
                     (label_x + 5, top, leading),
                     TextAlign::Left,
-                    weapons.each_ref().map(|text| text.as_c_str()),
+                    weapons.each_ref().map(Vec::as_slice),
                 );
             });
             context.with_font_effect(Some(&gradient.indexed_frame(5)), || {
@@ -133,7 +129,7 @@ pub fn draw_flagship_stats(kernel: &Kernel, world: &World, dimensions: (i32, i32
                     &font,
                     (rect.extent.width - 2, top, leading),
                     TextAlign::Right,
-                    values.each_ref().map(|text| text.as_c_str()),
+                    values.each_ref().map(Vec::as_slice),
                 );
             });
         });
@@ -149,7 +145,7 @@ mod tests {
         let state = uqm_engine::Game::new().world.data.flagship;
         let stats = crate::ui::flagship_stats::calculate(&state);
         assert_eq!(
-            numbers(&stats).map(|text| text.to_bytes().to_vec()),
+            numbers(&stats),
             [
                 b"  40".to_vec(),
                 b"   1".to_vec(),
@@ -172,14 +168,14 @@ mod tests {
             strings,
         ));
         for (module, label) in [
-            (ModuleType::GunWeapon as u32, c"GUN    "),
-            (ModuleType::BlasterWeapon as u32, c"BLASTER"),
-            (ModuleType::CannonWeapon as u32, c"CANNON "),
-            (ModuleType::BombModule0 as u32, c"BOMB   "),
-            (ModuleType::BombModule5 as u32, c"BOMB   "),
-            (0, c"       "),
+            (ModuleType::GunWeapon as u32, b"GUN    "),
+            (ModuleType::BlasterWeapon as u32, b"BLASTER"),
+            (ModuleType::CannonWeapon as u32, b"CANNON "),
+            (ModuleType::BombModule0 as u32, b"BOMB   "),
+            (ModuleType::BombModule5 as u32, b"BOMB   "),
+            (0, b"       "),
         ] {
-            assert_eq!(weapon_name(&kernel, module as u8), label.to_owned());
+            assert_eq!(weapon_name(&kernel, module as u8), label);
         }
     }
 }

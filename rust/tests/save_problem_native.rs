@@ -327,7 +327,7 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                     uqm_modes::ui::shipstat::draw_ship_name_text(
                         &context_lease,
                         &font_lease,
-                        c"AA",
+                        b"AA",
                         count,
                         offset,
                     );
@@ -726,9 +726,9 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                         0,
                         clip,
                         Some(uqm_modes::ui::shipstat::StatusTitle {
-                            name: c"A",
+                            name: b"A",
                             name_count: 1,
-                            caption: Some((c"A", 1)),
+                            caption: Some((b"A", 1)),
                         }),
                     );
                     assert!(native_probe::context_font(&renderer, context_id).is_none());
@@ -844,7 +844,7 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                 let saved = uqm_modes::ui::save_problem::render_save_confirmation(
                     &context_lease,
                     &font_lease,
-                    c"A",
+                    b"A",
                     saving,
                 );
                 assert_eq!(saved.is_some(), saving);
@@ -912,7 +912,7 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                     );
                 }
             }
-            for text in [c"A", c""] {
+            for text in [b"A".as_slice(), b""] {
                 game.with_context(|cx| {
                     let mut observer = cx.kernel_mut().input_runtime().observer();
                     let mut io = Io {

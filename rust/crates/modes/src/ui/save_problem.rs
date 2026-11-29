@@ -21,7 +21,7 @@ pub fn save_problem(cx: &mut Cx<'_>, io: &mut Io<'_>) {
         .kernel
         .battle_font()
         .unwrap_or_else(|| panic!("save error font not admitted"));
-    let text = cx.kernel.game_text(454 + 2).to_owned();
+    let text = cx.kernel.game_text(454 + 2).to_vec();
     render_save_problem(cx, io, &context, &font, &text);
 }
 
@@ -30,7 +30,7 @@ pub fn render_save_problem(
     io: &mut Io<'_>,
     context: &ContextLease,
     font: &FontLease,
-    text: &std::ffi::CStr,
+    text: &[u8],
 ) {
     {
         context.set_font(font);
@@ -43,13 +43,8 @@ pub fn render_save_problem(
                 },
             }
         } else {
-            font.measure(
-                text.to_bytes(),
-                Point { x: 0, y: 0 },
-                TextAlign::Center,
-                u16::MAX,
-            )
-            .rect
+            font.measure(text, Point { x: 0, y: 0 }, TextAlign::Center, u16::MAX)
+                .rect
         };
         let size = context.target().rect().extent;
         let x =
@@ -73,13 +68,7 @@ pub fn render_save_problem(
             );
             context.set_foreground(color(20));
             if !text.is_empty() {
-                context.draw_text(
-                    font,
-                    text.to_bytes(),
-                    Point { x, y },
-                    TextAlign::Center,
-                    color(20),
-                );
+                context.draw_text(font, text, Point { x, y }, TextAlign::Center, color(20));
             }
         });
         context.flush();
@@ -125,7 +114,7 @@ pub fn save_confirmation(
 pub fn render_save_confirmation(
     context: &ContextLease,
     font: &FontLease,
-    text: &std::ffi::CStr,
+    text: &[u8],
     saving: bool,
 ) -> Option<SaveBackground> {
     {
@@ -136,7 +125,7 @@ pub fn render_save_confirmation(
             y: (clip.extent.height >> 1) + 3,
         };
         let mut rect = font
-            .measure(text.to_bytes(), baseline, TextAlign::Center, u16::MAX)
+            .measure(text, baseline, TextAlign::Center, u16::MAX)
             .rect;
         rect.corner.x -= 4;
         rect.corner.y -= 4;
@@ -157,13 +146,7 @@ pub fn render_save_confirmation(
             |color, rect| context.fill_rectangle(color, rect),
         );
         context.set_foreground(color(20));
-        context.draw_text(
-            font,
-            text.to_bytes(),
-            baseline,
-            TextAlign::Center,
-            color(20),
-        );
+        context.draw_text(font, text, baseline, TextAlign::Center, color(20));
         saved
     }
 }

@@ -233,7 +233,7 @@ pub fn set_music_stream_fade(how_long: i32, end_volume: c_int) -> bool {
 pub fn splice_track(
     files: Option<&crate::io::Dir>,
     track_name: Option<&CStr>,
-    track_text: Option<&CStr>,
+    track_text: Option<&[u8]>,
     timestamp: Option<&CStr>,
     callback: Option<std::sync::Arc<dyn Fn(i32) + Send + Sync>>,
 ) {
@@ -242,7 +242,7 @@ pub fn splice_track(
         .map(CStr::to_string_lossy);
     let text = track_text
         .filter(|s| !s.is_empty())
-        .map(CStr::to_string_lossy);
+        .map(String::from_utf8_lossy);
     let timestamp = timestamp
         .filter(|s| !s.is_empty())
         .map(CStr::to_string_lossy);
@@ -275,11 +275,11 @@ pub fn splice_track(
 pub fn splice_multi_track(
     files: Option<&crate::io::Dir>,
     track_names: &[&CStr],
-    track_text: Option<&CStr>,
+    track_text: Option<&[u8]>,
 ) {
     let Some(text) = track_text
         .filter(|s| !s.is_empty())
-        .map(CStr::to_string_lossy)
+        .map(String::from_utf8_lossy)
     else {
         return;
     };

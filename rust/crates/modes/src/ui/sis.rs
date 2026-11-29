@@ -1,7 +1,6 @@
 use crate::starbase::ids;
 use crate::ui::palette::pilot_color;
 use crate::ui::rgb15;
-use std::ffi::{CStr, CString};
 use uqm_engine::graphics::{
     context::ContextLease, geometry::Extent, geometry::Point, geometry::Rect,
 };
@@ -110,7 +109,7 @@ pub fn set_flash_rect(
     };
 }
 
-pub fn draw_campaign_message(kernel: &Kernel, world: &World, width: i32, text: Option<&CStr>) {
+pub fn draw_campaign_message(kernel: &Kernel, world: &World, width: i32, text: Option<&[u8]>) {
     let text = text.map_or_else(
         || std::borrow::Cow::Owned(default_message_text(kernel, world)),
         std::borrow::Cow::Borrowed,
@@ -118,7 +117,7 @@ pub fn draw_campaign_message(kernel: &Kernel, world: &World, width: i32, text: O
     draw_message(kernel, width, &text, -1, -1, 0);
 }
 
-pub fn campaign_date(kernel: &Kernel, month: u8, day: u8, year: u16) -> CString {
+pub fn campaign_date(kernel: &Kernel, month: u8, day: u8, year: u16) -> Vec<u8> {
     format_date(
         kernel.game_text(ids::MONTHS_STRING_BASE as usize + usize::from(month) - 1),
         day,

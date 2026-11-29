@@ -6,7 +6,6 @@ use crate::planets::orbit::OrbitServices;
 use crate::planets::solar_system::SolarSystem;
 use crate::starbase::gfx::{Gfx, Rgba};
 use crate::starbase::graphics::Graphics;
-use std::ffi::CString;
 use uqm_engine::battle::views::FrameSelection;
 use uqm_engine::graphics::{context::ContextLease, drawable::ContextFrame};
 use uqm_engine::input_port::frames::{
@@ -431,14 +430,9 @@ fn prepare_pick_side(
     draw_scanned(cx, scan, solar, false);
     let message = {
         drop(batch);
-        CString::new(format!(
-            "{}{:.1}",
-            g.game_string(435 + 5),
-            f32::from(fuel) / 100.0
-        ))
-        .unwrap_or_else(|_| panic!("a fuel message has no NUL byte"))
+        format!("{}{:.1}", g.game_string(435 + 5), f32::from(fuel) / 100.0)
     };
-    crate::ui::sis::draw_status_message(cx.kernel, cx.world, Some(&message));
+    crate::ui::sis::draw_status_message(cx.kernel, cx.world, Some(message.as_bytes()));
     {
         let location = scan.cursor.borrow().location;
         scan.cursor.borrow_mut().move_to(location);

@@ -31,12 +31,11 @@ fn pc_value(g: &Graphics, planet: &ContextLease, x: i16, y: i16, label: i32, val
     let title = g.game_string(486 + label);
     g.set_fg_color(Rgba::rgb15(0, 0, 21));
     text(g, x, y, Align::Left, title.clone());
-    let string = CString::new(title).unwrap_or_else(|_| panic!("a game string has no NUL byte"));
     let measured = planet
         .font_lease()
         .unwrap_or_else(|| panic!("scan label font is not selected"))
         .measure(
-            string.to_bytes(),
+            title.as_bytes(),
             uqm_engine::graphics::geometry::Point { x, y },
             uqm_engine::graphics::geometry::TextAlign::Left,
             u16::MAX,

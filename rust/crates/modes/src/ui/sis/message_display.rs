@@ -1,6 +1,5 @@
 //! Message editing uses bounded font measurements and retained drawing targets.
 use super::*;
-use std::ffi::CStr;
 use uqm_engine::graphics::{drawable::ContextFrame, geometry::TextAlign};
 
 fn draw_cursor(
@@ -34,7 +33,7 @@ fn draw_cursor(
 fn draw_edit(
     context: &ContextLease,
     font: &uqm_engine::graphics::font::FontLease,
-    text: &CStr,
+    text: &[u8],
     clip: Rect,
     edit: (i16, i16, u16),
 ) -> bool {
@@ -44,7 +43,7 @@ fn draw_edit(
         x: 3,
         y: SIS_MESSAGE_HEIGHT - 2,
     };
-    let measurement = font.measure(text.to_bytes(), baseline, TextAlign::Left, u16::MAX);
+    let measurement = font.measure(text, baseline, TextAlign::Left, u16::MAX);
     if i32::from(measurement.rect.extent.width) + i32::from(baseline.x) + 2 >= i32::from(width) {
         return false;
     }
@@ -54,7 +53,7 @@ fn draw_edit(
     if extra >= 0 && (extra as usize) < count {
         context.draw_text_bounded(
             font,
-            text.to_bytes(),
+            text,
             baseline,
             TextAlign::Left,
             rgb15(27, 0, 27),
@@ -63,17 +62,10 @@ fn draw_edit(
         baseline.x = measurement.deltas[..extra as usize]
             .iter()
             .fold(baseline.x, |x, &delta| x.wrapping_add(i16::from(delta)));
-        let (_, suffix) =
-            uqm_engine::strings::unicode::split_utf8_prefix(text.to_bytes(), extra as usize);
+        let (_, suffix) = uqm_engine::strings::unicode::split_utf8_prefix(text, extra as usize);
         context.draw_text(font, suffix, baseline, TextAlign::Left, rgb15(18, 0, 18));
     } else {
-        context.draw_text(
-            font,
-            text.to_bytes(),
-            baseline,
-            TextAlign::Left,
-            rgb15(27, 0, 27),
-        );
+        context.draw_text(font, text, baseline, TextAlign::Left, rgb15(27, 0, 27));
     }
     true
 }
@@ -81,7 +73,7 @@ fn draw_edit(
 pub fn draw_message(
     kernel: &Kernel,
     screen_width: i32,
-    text: &CStr,
+    text: &[u8],
     cursor: i16,
     extra: i16,
     flags: u16,
@@ -125,7 +117,7 @@ pub fn draw_message(
             };
             if cursor < 0 && extra < 0 {
                 context.clear();
-                context.draw_text(&font, text.to_bytes(), baseline, TextAlign::Center, color);
+                context.draw_text(&font, text, baseline, TextAlign::Center, color);
             } else {
                 if !draw_edit(&context, &font, text, clip, (cursor, extra, flags)) {
                     return false;
@@ -201,7 +193,7 @@ mod tests {
         }
         let absent = Game::new();
         let Err(error) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            ui::sis::draw_message(&absent.kernel, 320, c"A", -1, -1, 0)
+            ui::sis::draw_message(&absent.kernel, 320, b"A", -1, -1, 0)
         })) else {
             panic!("missing message context was accepted")
         };
@@ -238,7 +230,7 @@ mod tests {
             assert!(ui::sis::draw_message(
                 &game.kernel,
                 320,
-                c"AA",
+                b"AA",
                 cursor,
                 extra,
                 flags
@@ -298,7 +290,7 @@ mod tests {
         assert!(ui::sis::draw_message(
             &game.kernel,
             320,
-            c"AA",
+            b"AA",
             -1,
             -1,
             DSME_SETFR
@@ -307,7 +299,7 @@ mod tests {
         assert!(ui::sis::draw_message(
             &game.kernel,
             320,
-            c"AA",
+            b"AA",
             -1,
             -1,
             DSME_CLEARFR
@@ -322,7 +314,7 @@ mod tests {
         assert!(ui::sis::draw_message(
             &game.kernel,
             320,
-            c"AA",
+            b"AA",
             -1,
             -1,
             DSME_MYCOLOR
@@ -342,8 +334,7 @@ mod tests {
         assert!(game.kernel.sis_highlight.context.borrow().is_some());
         game.kernel.sis_highlight.context.borrow_mut().take();
         uqm_engine::host::dispatch().clear();
-        let long_label = std::ffi::CString::new("A".repeat(100))
-            .unwrap_or_else(|error| panic!("fixture label: {error}"));
+        let long_label = "A".repeat(100).into_bytes();
         assert!(!ui::sis::draw_message(
             &game.kernel,
             320,
@@ -355,13 +346,13 @@ mod tests {
         assert_eq!(context.clip_rect().extent.width, 320);
         let screen = game.kernel.screen;
         game.kernel.screen = uqm_engine::graphics::drawable::FrameId::NULL;
-        assert!(ui::sis::draw_message(&game.kernel, 320, c"A", -1, -1, 0));
+        assert!(ui::sis::draw_message(&game.kernel, 320, b"A", -1, -1, 0));
         game.kernel.screen = screen;
         context.set_frame(ContextFrame::retain(&game.kernel.renderer, screen));
         drop(font);
         game.kernel.release_tiny_font();
         let Err(error) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            ui::sis::draw_message(&game.kernel, 320, c"A", -1, -1, 0)
+            ui::sis::draw_message(&game.kernel, 320, b"A", -1, -1, 0)
         })) else {
             panic!("missing message font was accepted")
         };

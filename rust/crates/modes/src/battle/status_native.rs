@@ -45,11 +45,6 @@ fn crew_text(value: u16) -> [u8; 40] {
     buffer
 }
 
-fn captain_name(name: &[u8]) -> &std::ffi::CStr {
-    std::ffi::CStr::from_bytes_until_nul(name)
-        .unwrap_or_else(|_| panic!("captain name is not terminated within its owned buffer"))
-}
-
 // BUILD_COLOR ignores the palette index; every MAKE_RGB15 color is opaque.
 fn rgb15(r: u8, g: u8, b: u8) -> Color {
     Color {
@@ -249,17 +244,10 @@ pub(crate) fn draw_battle_crew_amount(
     pc_menu: bool,
 ) {
     let buffer = crew_text(crew);
-    let string = std::ffi::CStr::from_bytes_until_nul(&buffer)
-        .unwrap_or_else(|_| unreachable!("crew text is NUL-terminated"));
+    let string = uqm_engine::strings::unicode::terminated_text(&buffer);
     let (baseline, background) = crew_counter_layout(y_offs, pc_menu);
     context.fill_rectangle(rgb15(0x0a, 0x0a, 0x0a), background);
-    context.draw_text(
-        font,
-        string.to_bytes(),
-        baseline,
-        TextAlign::Left,
-        rgb15(0, 0, 0),
-    );
+    context.draw_text(font, string, baseline, TextAlign::Left, rgb15(0, 0, 0));
 }
 
 pub mod engine {
@@ -354,7 +342,9 @@ pub mod engine {
                 });
                 context.draw_text(
                     &font,
-                    captain_name(&cx.world.data.flagship.commander_name).to_bytes(),
+                    uqm_engine::strings::unicode::terminated_text(
+                        &cx.world.data.flagship.commander_name,
+                    ),
                     Point {
                         x: 32,
                         y: cy.wrapping_add(6),
@@ -436,14 +426,6 @@ pub use engine::{draw_captains_window, post_process_status, preprocess_status};
 mod tests {
     use super::*;
     use uqm_engine::battle::flags::CREW_IMMUNE;
-
-    #[test]
-    fn captain_name_borrows_only_the_bounded_name_before_its_terminator() {
-        let name = [b'Z', 0xc3, 0xb6, b'q', 0, b'X'];
-        assert_eq!(captain_name(&name).to_bytes(), "Zöq".as_bytes());
-        assert_eq!(captain_name(&[0, b'X']).to_bytes(), b"");
-        assert!(std::panic::catch_unwind(|| captain_name(b"unterminated")).is_err());
-    }
 
     #[test]
     fn crew_counter_is_needed_only_for_large_crews_or_player_captains() {

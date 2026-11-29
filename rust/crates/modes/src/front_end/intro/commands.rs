@@ -11,8 +11,7 @@ pub(super) fn advance(cx: &mut Cx<'_>, io: &mut Io<'_>, state: &mut Presentation
         let table = state.table.clone();
         let source = table
             .text(usize::from(state.oper_index))
-            .unwrap_or(c"")
-            .to_bytes();
+            .unwrap_or_default();
         state.oper_index = state.oper_index.wrapping_add(1);
         let mut args = Arguments::new(source);
         let Some(opcode) = args.word(15) else {

@@ -59,7 +59,7 @@ fn icon_frame(owner: &Option<LoadedDrawable>) -> FrameId {
 }
 
 impl RaceDesc {
-    pub fn label(&self, index: u16) -> (&std::ffi::CStr, u16) {
+    pub fn label(&self, index: u16) -> (&[u8], u16) {
         self.raw.label(index)
     }
 
@@ -84,14 +84,14 @@ impl RaceDesc {
 }
 
 impl RaceDescriptor {
-    pub fn label(&self, index: u16) -> (&std::ffi::CStr, u16) {
+    pub fn label(&self, index: u16) -> (&[u8], u16) {
         self.assets
             .as_ref()
             .unwrap_or_else(|| panic!("ship labels require loaded assets"))
             .catalog
             .strings
             .as_ref()
-            .map_or((c"", 0), |table| table.label(index))
+            .map_or((b"".as_slice(), 0), |table| table.label(index))
     }
     /// Give a fixture descriptor `count` silent sounds, the first current.
     #[cfg(any(test, feature = "test-support"))]
@@ -316,7 +316,6 @@ impl RaceDesc {
             .strings
             .as_ref()
             .and_then(|table| table.text(2))
-            .map(std::ffi::CStr::to_bytes)
     }
 }
 
@@ -407,10 +406,10 @@ mod tests {
             })
             .collect();
         assert_eq!(released, allocated);
-        assert_eq!(retained_text.current_label(), (c"probe", 5));
+        assert_eq!(retained_text.current_label(), (b"probe".as_slice(), 5));
         assert_eq!(
             picker.strings.as_ref().unwrap().current_label(),
-            (c"probe", 5)
+            (b"probe".as_slice(), 5)
         );
         assert!(melee.frame(0).is_some());
         assert!(icon_frames.frame(1).is_some());
@@ -432,11 +431,11 @@ mod tests {
             combat: CombatAssets::default(),
         }));
         let (text, count) = descriptor.raw.label(0);
-        assert_eq!(text.to_bytes(), "Zöq".as_bytes());
+        assert_eq!(text, "Zöq".as_bytes());
         assert_eq!(count, 3);
         assert_eq!(text.as_ptr(), pointer);
         assert_eq!(descriptor.raw.label(2), (text, count));
-        assert_eq!(descriptor.raw.label(1), (c"", 0));
+        assert_eq!(descriptor.raw.label(1), (b"".as_slice(), 0));
     }
 
     #[test]

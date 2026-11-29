@@ -434,10 +434,10 @@ impl ShipPickerResources {
     ) -> Self {
         Self { strings, icon }
     }
-    pub fn label(&self, index: u16) -> (&std::ffi::CStr, u16) {
+    pub fn label(&self, index: u16) -> (&[u8], u16) {
         self.strings
             .as_ref()
-            .map_or((c"", 0), |table| table.label(index))
+            .map_or((b"".as_slice(), 0), |table| table.label(index))
     }
     pub fn icon(&self) -> crate::battle::views::FrameRef<'_> {
         self.icon.view()
@@ -455,7 +455,7 @@ impl PickerResources<'_> {
             .as_ref()
             .map(crate::strings::owned_table::TextEntry::entry_ref)
     }
-    pub fn label(&self, index: u16) -> (&std::ffi::CStr, u16) {
+    pub fn label(&self, index: u16) -> (&[u8], u16) {
         self.owner.label(index)
     }
     pub fn icon(&self) -> crate::battle::views::FrameRef<'_> {
@@ -510,8 +510,8 @@ mod picker_owner_tests {
         ships.set_picker_resources(id, world.fleet_resources(1));
         world.clear_fleet_resources();
         drop(drawable);
-        assert_eq!(ships.resources(id).label(2), (c"captain", 7));
-        assert_eq!(ships.resources(id).label(1), (c"", 0));
+        assert_eq!(ships.resources(id).label(2), (b"captain".as_slice(), 7));
+        assert_eq!(ships.resources(id).label(1), (b"".as_slice(), 0));
         assert_eq!(ships.resources(id).icon().raw(), icon);
         let frame = ContextFrame::retain(&renderer, icon);
         assert_eq!(frame.rect().extent.width, 2);

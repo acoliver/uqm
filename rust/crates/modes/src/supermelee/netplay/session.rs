@@ -155,7 +155,7 @@ mod tests {
         let first = menu.netplay.battle_net();
         let identity = std::rc::Rc::as_ptr(&first);
         drop(first);
-        menu.melee_setup.teams[0].rename(c"owned fleet");
+        menu.melee_setup.teams[0].rename(b"owned fleet");
         let second = menu.netplay.battle_net();
         assert!(std::ptr::addr_eq(identity, std::rc::Rc::as_ptr(&second)));
         assert_eq!(menu.melee_setup.teams[0].c_name(), c"owned fleet");

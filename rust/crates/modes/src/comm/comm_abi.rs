@@ -64,10 +64,8 @@ fn layout_subtitle(comm: &Comm, cache: &ContextLease, font: &FontLease, text: &m
         );
         remaining = remaining.wrapping_sub(text.char_count).saturating_sub(1);
         input = suffix(input, fitted.next);
-        let (line, _) = uqm_engine::strings::unicode::split_utf8_prefix(
-            text.text.to_bytes(),
-            text.char_count as usize,
-        );
+        let (line, _) =
+            uqm_engine::strings::unicode::split_utf8_prefix(text.text, text.char_count as usize);
         cache.draw_traced_text(
             font,
             line,
@@ -96,7 +94,7 @@ fn draw_subtitle(comm: &mut Comm, snapshot: &SubtitleSnapshot) -> i16 {
                 return comm.display.last_baseline;
             }
             let mut text = Text::new(
-                &snapshot.text,
+                snapshot.text.as_bytes(),
                 comm.display.subtitle.baseline,
                 comm.display.subtitle.align,
                 u16::MAX,

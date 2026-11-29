@@ -166,7 +166,7 @@ fn change_selection(cx: &mut Cx<'_>, state: &mut PickerState, io: &mut Io<'_>) {
                 let (text, count) = resources.label(u16::from(ship.captain));
                 context.draw_text_bounded(
                     &state.font,
-                    text.to_bytes(),
+                    text,
                     baseline,
                     uqm_engine::graphics::geometry::TextAlign::Center,
                     color(Rgba::rgb15(20, 10, 0)),
@@ -183,11 +183,9 @@ fn change_selection(cx: &mut Cx<'_>, state: &mut PickerState, io: &mut Io<'_>) {
     let crew_area = crew_strip(name);
     context.fill_rectangle(color(Rgba::BLACK), rectangle(crew_area));
     if let Some(label) = crew_label(crew, max_crew) {
-        let text = std::ffi::CString::new(label)
-            .unwrap_or_else(|_| panic!("a crew count has no NUL byte"));
         context.draw_text(
             &state.font,
-            text.to_bytes(),
+            label.as_bytes(),
             uqm_engine::graphics::geometry::Point {
                 x: crew_area.x + (crew_area.width >> 1),
                 y: name.y + name.height - 1,
@@ -393,7 +391,6 @@ pub(crate) fn draw_armada_pick_ship_in(
     draw_salvage_frame: c_int,
     pick_rect: &mut CRect,
 ) {
-    use std::ffi::CStr;
     use uqm_engine::graphics::{context::ContextLease, drawable::LoadedDrawable, font::FontLease};
     let (context, font, status_frame) = {
         (
@@ -445,11 +442,10 @@ pub(crate) fn draw_armada_pick_ship_in(
         };
         context.draw_stamp(&frame, pick.corner);
         let ship_name = world.data.flagship.ship_name;
-        let ship_name = CStr::from_bytes_until_nul(&ship_name)
-            .unwrap_or_else(|error| panic!("unterminated flagship name: {error}"));
+        let ship_name = uqm_engine::strings::unicode::terminated_text(&ship_name);
         context.draw_text(
             &font,
-            ship_name.to_bytes(),
+            ship_name,
             Point {
                 x: pick.corner.x + (pick.extent.width >> 1),
                 y: pick.corner.y + pick.extent.height - 5,

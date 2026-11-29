@@ -64,7 +64,7 @@ fn native_config_restores_the_live_session_and_sanitizes_network_control() {
 fn native_config_rejects_the_wrong_size_before_reading_or_mutating() {
     for length in [None, Some(0), Some(139), Some(141)] {
         let mut session = session();
-        session.melee_setup.teams[0].rename(c"keep");
+        session.melee_setup.teams[0].rename(b"keep");
         let mut controls = [17, 38];
         let mut input = Cursor::new(config());
         assert!(!session.read_config(&mut input, length, &mut controls));
@@ -77,7 +77,7 @@ fn native_config_rejects_the_wrong_size_before_reading_or_mutating() {
 #[test]
 fn short_native_config_keeps_the_original_partial_update_order() {
     let mut session = session();
-    session.melee_setup.teams[1].rename(c"not read");
+    session.melee_setup.teams[1].rename(b"not read");
     let mut controls = [0; 2];
     let data = config();
     let mut input = Cursor::new(&data[..71]);

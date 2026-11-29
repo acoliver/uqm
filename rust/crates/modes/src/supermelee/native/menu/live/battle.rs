@@ -40,7 +40,7 @@ fn prepare_confirmation(
     if key(input, KEY_MENU_LEFT) || key(input, KEY_MENU_UP) || key(input, KEY_MENU_DOWN) {
         state.phase = crate::supermelee::session::MenuPhase::Menu;
         state.netplay.cancel_confirmations();
-        status(cx, state, c"");
+        status(cx, state, b"");
         return Some(do_melee(state, cx, io, input));
     }
     session.close_disconnected_connections(&mut |event| {

@@ -245,7 +245,7 @@ mod tests {
             "comm::hail::tests::conversation_text_admission_retains_the_supplied_game_labels",
             |comm, _, _content| {
                 super::load_conversation_text(_content, comm);
-                assert_eq!(comm.conversation_display().game_strings.label(256).0, c"A");
+                assert_eq!(comm.conversation_display().game_strings.label(256).0, b"A");
                 assert!(comm.display.phrases.is_none());
             },
         );

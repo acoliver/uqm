@@ -119,7 +119,7 @@ fn admitted_display_renders_without_recovering_raw_resources() {
             comm.add_response(1, "A A", None);
             super::sis_graphics::refresh_responses(comm, 0, 0, 1, 0);
             assert!(has_text(context));
-            super::sis_graphics::feedback_player_phrase(comm, 0, Some(c"A"));
+            super::sis_graphics::feedback_player_phrase(comm, 0, Some(b"A"));
             assert!(has_text(context));
         },
     );
@@ -129,7 +129,7 @@ fn admitted_display_renders_without_recovering_raw_resources() {
 #[serial_test::serial]
 fn player_phrase_feedback_keeps_the_font_alive_until_queued_draws_are_consumed() {
     with_display("comm::sis_graphics_font_tests::player_phrase_feedback_keeps_the_font_alive_until_queued_draws_are_consumed", |comm, context, _content| {
-        super::sis_graphics::feedback_player_phrase(comm, 0, Some(c"A"));
+        super::sis_graphics::feedback_player_phrase(comm, 0, Some(b"A"));
         assert!(has_text(context));
         super::sis_graphics::feedback_player_phrase(comm, 0, None);
         assert!(!has_text(context));
@@ -147,7 +147,7 @@ fn rendering_restores_the_context_font_it_found() {
                 uqm_engine::test_support::native_probe::context_font(renderer, context.context());
             comm.add_response(1, "A", None);
             super::sis_graphics::refresh_responses(comm, 0, 0, 1, 0);
-            super::sis_graphics::feedback_player_phrase(comm, 0, Some(c"A"));
+            super::sis_graphics::feedback_player_phrase(comm, 0, Some(b"A"));
             assert_eq!(
                 uqm_engine::test_support::native_probe::context_font(renderer, context.context()),
                 original
@@ -164,7 +164,7 @@ fn a_conversation_draws_with_one_font_and_frees_it_only_at_teardown() {
         comm.add_response(1, "A", None);
         comm.add_response(2, "A A", None);
         super::sis_graphics::refresh_responses(comm, 0, 0, 2, 0);
-        super::sis_graphics::feedback_player_phrase(comm, 0, Some(c"A A"));
+        super::sis_graphics::feedback_player_phrase(comm, 0, Some(b"A A"));
         super::sis_graphics::refresh_responses(comm, 0, 0, 2, 1);
         assert!(comm.conversation_display().player_font.same_font(&original));
         assert!(has_text(context));

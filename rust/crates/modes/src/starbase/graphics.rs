@@ -326,12 +326,8 @@ impl Gfx for Graphics {
         self.highlight.post_update_flash_rect();
     }
     fn game_string(&self, index: i32) -> String {
-        self.text
-            .text(
-                usize::try_from(index).unwrap_or_else(|e| panic!("invalid menu string index: {e}")),
-            )
-            .unwrap_or(c"")
-            .to_string_lossy()
-            .into_owned()
+        let index =
+            usize::try_from(index).unwrap_or_else(|e| panic!("invalid menu string index: {e}"));
+        String::from_utf8_lossy(self.text.text(index).unwrap_or_default()).into_owned()
     }
 }

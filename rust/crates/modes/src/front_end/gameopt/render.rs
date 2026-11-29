@@ -8,11 +8,11 @@ use crate::ui::{
     rgb15,
     sis::{clear_sis_rect, draw_status_message},
 };
-use std::ffi::{CStr, CString};
 use uqm_engine::graphics::{
     context::ContextLease, drawable::ContextFrame, font::FontLease, geometry::Color,
     geometry::Extent, geometry::Point, geometry::Rect, geometry::TextAlign,
 };
+use uqm_engine::strings::unicode::terminated_text;
 use uqm_engine::{save::slots::SlotPreview, Kernel, World};
 use uqm_save::Summary;
 
@@ -118,7 +118,7 @@ impl PickerDisplay {
                 origin.y += 12;
                 self.context.draw_text(
                     &self.star,
-                    text(sis.element_amounts[i].to_string(), 39).to_bytes(),
+                    &text(sis.element_amounts[i].to_string(), 39),
                     baseline,
                     TextAlign::Right,
                     color,
@@ -133,7 +133,7 @@ impl PickerDisplay {
                 .draw_stamp(&self.misc.wrapped_frame(68), origin);
             self.context.draw_text(
                 &self.star,
-                text(sis.total_bio_mass.to_string(), 39).to_bytes(),
+                &text(sis.total_bio_mass.to_string(), 39),
                 Point {
                     x: 50 + SUMMARY_X_OFFS,
                     y: 71,
@@ -230,7 +230,7 @@ impl PickerDisplay {
             };
             self.context.draw_text(
                 &self.star,
-                text(summary.sis.res_units.to_string(), 255).to_bytes(),
+                &text(summary.sis.res_units.to_string(), 255),
                 Point { x, y: 102 },
                 TextAlign::Center,
                 rgb15(16, 0, 16),
@@ -238,11 +238,10 @@ impl PickerDisplay {
         }
         self.context.draw_text(
             &self.star,
-            text(
+            &text(
                 (u32::from(summary.mcredit_lo) | u32::from(summary.mcredit_hi) << 8).to_string(),
                 255,
-            )
-            .to_bytes(),
+            ),
             Point { x, y: 126 },
             TextAlign::Center,
             rgb15(16, 0, 16),
@@ -251,14 +250,14 @@ impl PickerDisplay {
         self.context.set_font(&self.tiny);
         self.context.draw_text(
             &self.tiny,
-            location.to_bytes(),
+            &location,
             Point { x: 6, y: 145 },
             TextAlign::Left,
             rgb15(27, 0, 27),
         );
         self.context.draw_text(
             &self.tiny,
-            title.to_bytes(),
+            &title,
             Point {
                 x: (sis_width(dimensions) - 57 - 4 + (55 >> 1)) as i16,
                 y: 145,
@@ -323,7 +322,7 @@ impl PickerDisplay {
                 self.context.draw_rectangle(color, rect);
                 self.context.draw_text(
                     &self.tiny,
-                    text(format!("{current:02}"), 255).to_bytes(),
+                    &text(format!("{current:02}"), 255),
                     Point {
                         x: rect.corner.x + 3,
                         y: rect.corner.y + 8,
@@ -345,7 +344,7 @@ impl PickerDisplay {
                 let label = selection_label(kernel, preview);
                 self.context.draw_text(
                     &self.tiny,
-                    label.to_bytes(),
+                    &label,
                     Point {
                         x: rect.corner.x + 3,
                         y: rect.corner.y + 8,
@@ -367,7 +366,7 @@ fn location_labels(
     world: &World,
     dimensions: (i32, i32),
     summary: &Summary,
-) -> (CString, CString) {
+) -> (Vec<u8>, Vec<u8>) {
     let x_factor = (((dimensions.0 - STATUS_WIDTH - i32::from(SAFE_X) * 2) << 5) >> 4) * 195;
     let y_factor = (((dimensions.1 - i32::from(SAFE_Y) * 2) << 5) >> 4) * 25;
     let mut point = Point {
@@ -390,35 +389,19 @@ fn location_labels(
             match crate::planets::starmap::naming::name_near(kernel, world.catalog(), point) {
                 Some((name, star)) => {
                     point = star;
-                    text(name.to_bytes(), 255)
+                    text(name, 255)
                 }
-                None => c"".to_owned(),
+                None => Vec::new(),
             }
         }
-        3 => text(
-            kernel.game_text(NAVIGATION_STRING_BASE as usize).to_bytes(),
-            255,
-        ),
-        6 => text(
-            kernel
-                .game_text((NAVIGATION_STRING_BASE + 1) as usize)
-                .to_bytes(),
-            255,
-        ),
-        _ => c"".to_owned(),
+        3 => text(kernel.game_text(NAVIGATION_STRING_BASE as usize), 255),
+        6 => text(kernel.game_text((NAVIGATION_STRING_BASE + 1) as usize), 255),
+        _ => Vec::new(),
     };
     let title = match summary.activity {
-        8 => text(
-            kernel.game_text(STARBASE_STRING_BASE as usize).to_bytes(),
-            255,
-        ),
-        1 => text(
-            kernel
-                .game_text((PLANET_NUMBER_BASE + 32) as usize)
-                .to_bytes(),
-            255,
-        ),
-        7 => text(terminated(&summary.sis.planet_name).to_bytes(), 255),
+        8 => text(kernel.game_text(STARBASE_STRING_BASE as usize), 255),
+        1 => text(kernel.game_text((PLANET_NUMBER_BASE + 32) as usize), 255),
+        7 => text(terminated_text(&summary.sis.planet_name), 255),
         _ => text(
             format!(
                 "{:03}.{:01} : {:03}.{:01}",
@@ -433,48 +416,35 @@ fn location_labels(
     (location, title)
 }
 
-fn selection_label(kernel: &Kernel, preview: &SlotPreview) -> CString {
+fn selection_label(kernel: &Kernel, preview: &SlotPreview) -> Vec<u8> {
     let Some(summary) = preview.summary() else {
-        return text(
-            kernel
-                .game_text((SAVEGAME_STRING_BASE + 3) as usize)
-                .to_bytes(),
-            255,
-        );
+        return text(kernel.game_text((SAVEGAME_STRING_BASE + 3) as usize), 255);
     };
     let date = summary_date(kernel, summary, 79);
     let name = if summary.save_name.as_bytes().is_empty() {
-        kernel
-            .game_text((SAVEGAME_STRING_BASE + 4) as usize)
-            .to_bytes()
+        kernel.game_text((SAVEGAME_STRING_BASE + 4) as usize)
     } else {
         summary.save_name.as_bytes()
     };
-    let mut bytes = date.into_bytes();
+    let mut bytes = date;
     bytes.extend_from_slice(b": ");
     bytes.extend_from_slice(name);
     text(bytes, 255)
 }
 
-pub(super) fn summary_date(kernel: &Kernel, summary: &Summary, max_bytes: usize) -> CString {
+pub(super) fn summary_date(kernel: &Kernel, summary: &Summary, max_bytes: usize) -> Vec<u8> {
     text(
         crate::ui::sis::campaign_date(
             kernel,
             summary.month_index,
             summary.day_index,
             summary.year_index,
-        )
-        .into_bytes(),
+        ),
         max_bytes,
     )
 }
 
-fn terminated(bytes: &[u8]) -> &CStr {
-    CStr::from_bytes_until_nul(bytes)
-        .unwrap_or_else(|error| panic!("unterminated save label: {error}"))
-}
-
-fn text(bytes: impl AsRef<[u8]>, limit: usize) -> CString {
-    CString::new(&bytes.as_ref()[..bytes.as_ref().len().min(limit)])
-        .unwrap_or_else(|error| panic!("invalid picker text: {error}"))
+fn text(bytes: impl AsRef<[u8]>, limit: usize) -> Vec<u8> {
+    let bytes = bytes.as_ref();
+    bytes[..bytes.len().min(limit)].to_vec()
 }

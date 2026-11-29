@@ -446,7 +446,7 @@ impl RestartMenuOps for Operations<'_, '_, '_> {
     }
     fn do_popup_window_msg(&mut self, string_id: u16) {
         let index = (crate::starbase::ids::MAINMENU_STRING_BASE as u16).wrapping_add(string_id);
-        let text = self.cx.kernel.game_text(usize::from(index)).to_owned();
+        let text = self.cx.kernel.game_text(usize::from(index)).to_vec();
         crate::ui::confirm::do_popup_window(self.cx, self.io, &text);
     }
     fn set_player_control(&mut self, player: u8, control: u16) {

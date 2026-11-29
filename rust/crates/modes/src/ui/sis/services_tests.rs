@@ -133,7 +133,7 @@ fn real_sis_and_menu_services_draw_with_retained_resources() {
     check_equipment(&game, &context, &screen);
     assert_eq!(
         campaign_date(&game.kernel, 1, 9, 2155),
-        c"A 09\xc2\xb72155".to_owned()
+        b"A 09\xc2\xb72155".to_vec()
     );
     let rect = Rect {
         corner: Point { x: 10, y: 10 },

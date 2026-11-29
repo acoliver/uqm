@@ -348,10 +348,7 @@ pub(crate) mod engine {
 
     pub(crate) use crate::battle::context_access::reader_legacy::update_ship_frag_crew;
 
-    fn draw_encounter_location(
-        cx: &mut uqm_engine::battle::Cx<'_>,
-        cluster: Option<&std::ffi::CStr>,
-    ) {
+    fn draw_encounter_location(cx: &mut uqm_engine::battle::Cx<'_>, cluster: Option<&[u8]>) {
         let context = uqm_engine::graphics::context::ContextLease::retain(
             &cx.kernel.renderer,
             cx.kernel
@@ -366,23 +363,16 @@ pub(crate) mod engine {
             x: (((cx.screen_dimensions().0 - 78) >> 1) + 1) as i16,
             y: 10,
         };
-        let mut line = |text: &std::ffi::CStr| {
-            context.draw_text(
-                &font,
-                text.to_bytes(),
-                baseline,
-                TextAlign::Center,
-                rgb15(0, 0, 20),
-            );
+        let mut line = |text: &[u8]| {
+            context.draw_text(&font, text, baseline, TextAlign::Center, rgb15(0, 0, 20));
             baseline.y += 12;
         };
         if let Some(cluster) = cluster {
             line(cx.kernel.game_text((ENCOUNTER_STRING_BASE + 2) as usize));
             line(cluster);
-            line(
-                std::ffi::CStr::from_bytes_until_nul(&cx.world.data.flagship.planet_name)
-                    .unwrap_or_else(|error| panic!("planet name is not terminated: {error}")),
-            );
+            line(uqm_engine::strings::unicode::terminated_text(
+                &cx.world.data.flagship.planet_name,
+            ));
         } else {
             line(cx.kernel.game_text(ENCOUNTER_STRING_BASE as usize));
             line(cx.kernel.game_text((ENCOUNTER_STRING_BASE + 1) as usize));

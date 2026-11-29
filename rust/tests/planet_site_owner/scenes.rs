@@ -97,9 +97,7 @@ fn check_scene(
                 .unwrap_or_else(|| panic!("missing report {report}"));
             assert_eq!(text.index(), usize::from(first));
             assert_eq!(
-                text.current_label()
-                    .0
-                    .to_str()
+                std::str::from_utf8(text.current_label().0)
                     .unwrap_or_else(|error| panic!("report fixture is not UTF-8: {error}"))
                     .trim_end_matches('\n'),
                 format!("{report}-{first}")

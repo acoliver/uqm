@@ -142,7 +142,7 @@ fn real_report_presents_before_nested_input_and_restores_retained_background() {
             pixels: RefCell::default(),
         });
         game.kernel.install_input_runtime(driver.clone());
-        let table = LoadedTextTable::new(vec![c"A A".to_owned()]);
+        let table = LoadedTextTable::new(vec![b"A A".to_vec()]);
         let mut slot = ReportSlot::new(table.entry(0));
         drop(table);
         let mut recording = Recording::default();

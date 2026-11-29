@@ -354,8 +354,7 @@ pub fn init_communication_with_options(
             crate::ui::sis::draw_title(
                 cx.kernel,
                 dimensions.0,
-                std::ffi::CStr::from_bytes_until_nul(&name)
-                    .unwrap_or_else(|error| panic!("unterminated planet name: {error}")),
+                uqm_engine::strings::unicode::terminated_text(&name),
             );
         }
     }

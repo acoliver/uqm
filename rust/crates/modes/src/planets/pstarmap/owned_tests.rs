@@ -191,7 +191,7 @@ fn portal_overrides_a_snapped_star_and_quasispace_rejects_search() {
         map.state.cursor = ARILOU_SPACE;
         map.update_cursor_info(cx.kernel, cx.world);
         assert_eq!(map.state.cursor, ARILOU_SPACE);
-        assert_eq!(map.last_label.as_c_str(), cx.kernel.game_text(132));
+        assert_eq!(map.last_label, cx.kernel.game_text(132));
         cx.world.set_story_state(StoryKey::ARILOU_SPACE_SIDE, 2);
         map.state.cursor = QUASI_SPACE;
         map.update_cursor_info(cx.kernel, cx.world);

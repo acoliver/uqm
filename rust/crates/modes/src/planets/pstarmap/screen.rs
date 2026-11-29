@@ -73,7 +73,7 @@ impl Display {
         let mut repair = self
             .font
             .measure(
-                text.to_bytes(),
+                text,
                 self.sphere_text(rect),
                 uqm_engine::graphics::geometry::TextAlign::Center,
                 length,
@@ -101,7 +101,7 @@ impl Display {
         let (text, length) = resources.label(1);
         let mut baseline = self.sphere_text(rect);
         let measurement = self.font.measure(
-            text.to_bytes(),
+            text,
             baseline,
             uqm_engine::graphics::geometry::TextAlign::Center,
             length,
@@ -125,7 +125,7 @@ impl Display {
         }
         self.context.draw_text_bounded(
             &self.font,
-            text.to_bytes(),
+            text,
             baseline,
             uqm_engine::graphics::geometry::TextAlign::Center,
             color,

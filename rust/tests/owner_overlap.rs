@@ -344,7 +344,7 @@ fn encounter_construction_keeps_fragment_order_infinite_crew_and_flagship_last()
     assert_eq!((ships.get(second).index, ships.get(second).crew), (11, 19));
     for id in [first, second] {
         assert!(ships.resources(id).icon().is_absent());
-        assert_eq!(ships.resources(id).label(0), (c"", 0));
+        assert_eq!(ships.resources(id).label(0), (b"".as_slice(), 0));
         let ship = ships.get(id);
         assert_eq!(ship.species, SPECIES_ID_SA_MATRA_ID);
         assert_eq!(

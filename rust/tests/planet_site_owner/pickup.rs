@@ -189,7 +189,7 @@ fn production_site_keeps_its_report_when_typography_is_missing() {
     let mut game = campaign();
     let display = campaign_display::CampaignDisplay::install(&mut game).unwrap();
     with_site(&mut game, SOL_DEFINED, |host, system| {
-        let table = LoadedTextTable::new(vec![c"Unconsumed report".to_owned()]);
+        let table = LoadedTextTable::new(vec![b"Unconsumed report".to_vec()]);
         system.report = ReportSlot::new(table.entry(0));
         drop(table);
         let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -202,7 +202,7 @@ fn production_site_keeps_its_report_when_typography_is_missing() {
         );
         assert_eq!(
             system.report.current().unwrap().current_label().0,
-            c"Unconsumed report"
+            b"Unconsumed report"
         );
     });
     display.finish(game);
@@ -270,7 +270,7 @@ fn production_site_presents_and_consumes_an_empty_report_with_supplied_owners() 
             SOL_DEFINED,
             uqm_engine::math::RandomContext::with_seed(123),
         );
-        let table = LoadedTextTable::new(vec![c"".to_owned()]);
+        let table = LoadedTextTable::new(vec![b"".to_vec()]);
         system.report = ReportSlot::new(table.entry(0));
         drop(table);
         assert!(ReportSite::report(

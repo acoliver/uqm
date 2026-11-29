@@ -96,9 +96,7 @@ fn initialize_races(cx: &mut uqm_engine::battle::Cx<'_>) {
 fn campaign_names(kernel: &uqm_engine::Kernel) -> ([u8; 16], [u8; 16]) {
     let copy = |offset| {
         uqm_engine::save::summary::utf8_string_copy(
-            kernel
-                .game_text(NAMING_STRING_BASE as usize + offset)
-                .to_bytes(),
+            kernel.game_text(NAMING_STRING_BASE as usize + offset),
         )
     };
     (copy(2), copy(3))
@@ -163,12 +161,11 @@ mod tests {
 
     #[test]
     fn campaign_names_read_retained_text_and_keep_byte_truncation_and_padding() {
-        use std::ffi::CString;
         use uqm_engine::strings::owned_table::LoadedTextTable;
         let mut kernel = uqm_engine::Kernel::new();
-        let mut strings = vec![CString::default(); NAMING_STRING_BASE as usize + 4];
-        strings[NAMING_STRING_BASE as usize + 2] = CString::new("12345678901234é").unwrap();
-        strings[NAMING_STRING_BASE as usize + 3] = CString::new("Zelnick").unwrap();
+        let mut strings = vec![Vec::new(); NAMING_STRING_BASE as usize + 4];
+        strings[NAMING_STRING_BASE as usize + 2] = "12345678901234é".as_bytes().to_vec();
+        strings[NAMING_STRING_BASE as usize + 3] = b"Zelnick".to_vec();
         kernel.install_game_text(LoadedTextTable::new(strings));
         let (ship, commander) = super::campaign_names(&kernel);
         assert_eq!(&ship[..14], b"12345678901234");

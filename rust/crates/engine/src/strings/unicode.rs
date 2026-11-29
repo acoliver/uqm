@@ -55,6 +55,16 @@ pub fn next_char(cursor: &mut &[u8]) -> UniChar {
     result
 }
 
+/// The text of a NUL-terminated buffer, without its terminator. Panics
+/// when the buffer has no terminator.
+pub fn terminated_text(bytes: &[u8]) -> &[u8] {
+    let end = bytes
+        .iter()
+        .position(|&byte| byte == 0)
+        .unwrap_or_else(|| panic!("text buffer has no terminator"));
+    &bytes[..end]
+}
+
 /// Counts the valid prefix using the engine decoder's accepted code points.
 pub fn count_utf8_bytes(bytes: &[u8]) -> usize {
     utf8_prefix(bytes, usize::MAX).0
@@ -148,6 +158,13 @@ mod tests {
             out.push(next_char(&mut bytes));
         }
         out
+    }
+
+    #[test]
+    fn terminated_text_stops_at_the_first_terminator_and_requires_one() {
+        assert_eq!(terminated_text(b"ab\0cd\0"), b"ab");
+        assert_eq!(terminated_text(b"\0"), b"");
+        assert!(std::panic::catch_unwind(|| terminated_text(b"ab")).is_err());
     }
 
     #[test]

@@ -48,7 +48,7 @@ fn load(game: &mut Game, species: u32, battle: bool) -> Option<RaceDesc> {
 }
 
 fn name(descriptor: &RaceDesc) -> String {
-    String::from_utf8_lossy(descriptor.label(2).0.to_bytes()).into_owned()
+    String::from_utf8_lossy(descriptor.label(2).0).into_owned()
 }
 
 /// Drawable allocations and releases `trace` recorded since its last drain.

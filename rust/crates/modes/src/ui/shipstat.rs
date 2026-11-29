@@ -63,7 +63,7 @@ pub fn draw_crew_energy_labels(
 pub fn draw_ship_name_text(
     context: &uqm_engine::graphics::context::ContextLease,
     font: &uqm_engine::graphics::font::FontLease,
-    text: &std::ffi::CStr,
+    text: &[u8],
     char_count: u16,
     y: i16,
 ) {
@@ -74,7 +74,7 @@ pub fn draw_ship_name_text(
         ] {
             context.draw_text_bounded(
                 font,
-                text.to_bytes(),
+                text,
                 Point {
                     x: STATUS_WIDTH >> 1,
                     y: baseline_y,
@@ -134,9 +134,9 @@ pub fn outline_ship_status(context: &uqm_engine::graphics::context::ContextLease
 }
 
 pub struct StatusTitle<'a> {
-    pub name: &'a std::ffi::CStr,
+    pub name: &'a [u8],
     pub name_count: u16,
-    pub caption: Option<(&'a std::ffi::CStr, u16)>,
+    pub caption: Option<(&'a [u8], u16)>,
 }
 
 pub struct StatusGraphics {
@@ -209,7 +209,7 @@ impl StatusGraphics {
                         context.with_text_state(|| {
                             context.draw_text_bounded(
                                 &self.tiny_font,
-                                caption.to_bytes(),
+                                caption,
                                 Point {
                                     x: STATUS_WIDTH >> 1,
                                     y: y + GAUGE_YOFFS + 3,
@@ -294,8 +294,7 @@ fn battle_title<'a>(
         })
     } else if ship.player == RPG_PLAYER_NUM {
         Some(StatusTitle {
-            name: std::ffi::CStr::from_bytes_until_nul(flagship)
-                .unwrap_or_else(|error| panic!("flagship name: {error}")),
+            name: uqm_engine::strings::unicode::terminated_text(flagship),
             name_count: u16::MAX,
             caption: None,
         })

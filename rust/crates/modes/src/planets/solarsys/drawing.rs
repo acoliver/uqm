@@ -190,8 +190,7 @@ pub(super) fn draw_inner_system(cx: &mut Cx<'_>, solar: &mut SolarSystem) {
         solar,
         solar.sys.planets[usize::from(index)].radius,
     );
-    let name = std::ffi::CStr::from_bytes_until_nul(&cx.world.data.flagship.planet_name)
-        .unwrap_or_else(|error| panic!("invalid inner-system name: {error}"));
+    let name = uqm_engine::strings::unicode::terminated_text(&cx.world.data.flagship.planet_name);
     crate::ui::sis::draw_title(cx.kernel, cx.screen_dimensions().0, name);
 }
 

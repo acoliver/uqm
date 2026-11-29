@@ -12,7 +12,7 @@ use uqm_engine::{battle::Cx, observe::Io};
 
 fn draw_salvage_line(
     kernel: &uqm_engine::Kernel,
-    string: &std::ffi::CStr,
+    string: &[u8],
     baseline: Point,
     style: SalvageText,
 ) {
@@ -32,7 +32,7 @@ fn draw_salvage_line(
         ),
     };
     let font = font.unwrap_or_else(|| panic!("salvage requires its retained text font"));
-    context.draw_text(&font, string.to_bytes(), baseline, align, color);
+    context.draw_text(&font, string, baseline, align, color);
 }
 
 fn draw_salvage_captions(kernel: &uqm_engine::Kernel, name: &[std::ffi::c_char; 80], rect: &Rect) {
@@ -41,8 +41,7 @@ fn draw_salvage_captions(kernel: &uqm_engine::Kernel, name: &[std::ffi::c_char; 
         y: rect.corner.y.wrapping_add(68),
     };
     let bytes = name.map(|byte| byte as u8);
-    let name = std::ffi::CStr::from_bytes_until_nul(&bytes)
-        .unwrap_or_else(|error| panic!("unterminated salvage name: {error}"));
+    let name = uqm_engine::strings::unicode::terminated_text(&bytes);
     draw_salvage_line(kernel, name, baseline, SalvageText::Caption);
     draw_salvage_line(
         kernel,
@@ -58,8 +57,8 @@ fn draw_salvage_captions(kernel: &uqm_engine::Kernel, name: &[std::ffi::c_char; 
 fn draw_fade_text(
     cx: &mut uqm_engine::battle::Cx<'_>,
     input: &uqm_engine::input::InputSession,
-    str1: &std::ffi::CStr,
-    str2: &std::ffi::CStr,
+    str1: &[u8],
+    str2: &[u8],
     fade_in: u32,
     rect: &Rect,
 ) {
@@ -78,10 +77,10 @@ fn draw_fade_text(
         y: rect.corner.y.wrapping_add(45),
     };
     let render = |color| {
-        context.draw_text(&font, str1.to_bytes(), baseline, TextAlign::Center, color);
+        context.draw_text(&font, str1, baseline, TextAlign::Center, color);
         context.draw_text(
             &font,
-            str2.to_bytes(),
+            str2,
             Point {
                 y: baseline.y.wrapping_add(11),
                 ..baseline
@@ -129,8 +128,8 @@ pub(super) struct Salvage {
     salvage_rect: Rect,
     stamp_origin: Point,
     stamp_frame: ContextFrame,
-    str1: std::ffi::CString,
-    str2: std::ffi::CString,
+    str1: Vec<u8>,
+    str2: Vec<u8>,
     buf: [std::ffi::c_char; 80],
     recycle: u16,
     pub(super) victory: i16,
@@ -151,8 +150,8 @@ impl Salvage {
             salvage_rect: rect,
             stamp_origin: Point { x: 0, y: 0 },
             stamp_frame: ContextFrame::default(),
-            str1: std::ffi::CString::default(),
-            str2: std::ffi::CString::default(),
+            str1: Vec::new(),
+            str2: Vec::new(),
             buf: [0; 80],
             recycle: 0,
             victory,
@@ -218,7 +217,7 @@ impl Salvage {
         self.context
             .draw_stamp(&self.stamp_frame.next_frame(), self.stamp_origin);
         let (name, _) = resources.label(0);
-        uqm_content::ships::native::copy_display_name(&mut self.buf, name.to_bytes());
+        uqm_content::ships::native::copy_display_name(&mut self.buf, name);
         for byte in &mut self.buf {
             *byte = (*byte as u8).to_ascii_uppercase() as std::ffi::c_char;
         }
@@ -226,10 +225,10 @@ impl Salvage {
 
         self.str1 = kernel
             .game_text((ENCOUNTER_STRING_BASE + 4) as usize)
-            .to_owned();
+            .to_vec();
         self.str2 = kernel
             .game_text((ENCOUNTER_STRING_BASE + 5) as usize)
-            .to_owned();
+            .to_vec();
         draw_fade_text(cx, input, &self.str1, &self.str2, 1, &self.salvage_rect);
     }
     pub(super) fn reward(&mut self, cx: &mut Cx<'_>, input: &uqm_engine::input::InputSession) {
@@ -242,11 +241,10 @@ impl Salvage {
         self.context.fill_rectangle(rgb15(0, 0, 0), self.rect);
         let bounty = RACE_BOUNTY[cx.world.encounter_race as usize] >> 3;
         self.recycle = self.recycle.wrapping_add(bounty);
-        let amount = std::ffi::CString::new(self.recycle.to_string())
-            .unwrap_or_else(|error| panic!("invalid salvage amount: {error}"));
+        let amount = self.recycle.to_string();
         draw_salvage_line(
             cx.kernel,
-            &amount,
+            amount.as_bytes(),
             Point {
                 x: (self.rect.corner.x as i32 + self.rect.extent.width as i32 - 1) as i16,
                 y: self.rect.corner.y.wrapping_add(14),
@@ -306,13 +304,7 @@ impl Salvage {
                     self.rect.extent.width = 132;
                     self.context.fill_rectangle(rgb15(0, 0, 0), self.rect);
                     let mut total = format!("{} ", self.recycle).into_bytes();
-                    total.extend_from_slice(
-                        cx.kernel
-                            .game_text((STATUS_STRING_BASE + 1) as usize)
-                            .to_bytes(),
-                    );
-                    let total = std::ffi::CString::new(total)
-                        .unwrap_or_else(|error| panic!("invalid salvage total: {error}"));
+                    total.extend_from_slice(cx.kernel.game_text((STATUS_STRING_BASE + 1) as usize));
                     draw_salvage_line(
                         cx.kernel,
                         &total,
@@ -326,11 +318,11 @@ impl Salvage {
                     self.str1 = cx
                         .kernel
                         .game_text((ENCOUNTER_STRING_BASE + 6) as usize)
-                        .to_owned();
+                        .to_vec();
                     self.str2 = cx
                         .kernel
                         .game_text((ENCOUNTER_STRING_BASE + 7) as usize)
-                        .to_owned();
+                        .to_vec();
                     draw_fade_text(cx, input, &self.str1, &self.str2, 1, &self.salvage_rect);
                     wait(cx, io, ONE_SECOND * 2);
                     if !escape_pressed(input) {

@@ -2,7 +2,6 @@
 
 use crate::supermelee::netplay::NetplaySession;
 use crate::ui::getchar::{edit_text, TextEntryCallbacks, TextEntryView};
-use std::ffi::{CStr, CString};
 use uqm_engine::graphics::{
     context::ContextLease, font::FontLease, font::LoadedFont, geometry::Color, geometry::Extent,
     geometry::Point, geometry::Rect, geometry::TextAlign,
@@ -43,15 +42,13 @@ impl TextValue {
         }
     }
 
-    fn text(&self) -> &CStr {
-        CStr::from_bytes_until_nul(&self.bytes)
-            .unwrap_or_else(|error| panic!("connection text lost its terminator: {error}"))
+    fn text(&self) -> &[u8] {
+        uqm_engine::strings::unicode::terminated_text(&self.bytes)
     }
 
-    fn finish_edit(&mut self, text: &CStr, accepted: bool) {
+    fn finish_edit(&mut self, text: &[u8], accepted: bool) {
         if accepted {
-            let text = text
-                .to_str()
+            let text = std::str::from_utf8(text)
                 .unwrap_or_else(|error| panic!("invalid edited UTF-8: {error}"));
             let replacement = Self::new(text);
             self.bytes = replacement.bytes;
@@ -142,9 +139,9 @@ fn apply_connection_options(
     let options = session.options_mut();
     let peer = &mut options.peer[side];
     if !server {
-        peer.host = values.text[0].text().to_string_lossy().into_owned();
+        peer.host = String::from_utf8_lossy(values.text[0].text()).into_owned();
     }
-    peer.port = values.text[1].text().to_string_lossy().into_owned();
+    peer.port = String::from_utf8_lossy(values.text[1].text()).into_owned();
     peer.server = server;
     options.input_delay = values.delay as usize;
 }
@@ -165,7 +162,7 @@ struct DialogResources {
     context: ContextLease,
     player_font: FontLease,
     button_font: FontLease,
-    labels: [CString; 6],
+    labels: [Vec<u8>; 6],
     width: i16,
     height: i16,
 }
@@ -178,9 +175,7 @@ impl DialogResources {
                 .battle_font()
                 .unwrap_or_else(|| panic!("connection button font not loaded")),
             labels: std::array::from_fn(|index| {
-                kernel
-                    .game_text(NETMELEE_STRING_BASE + 19 + index)
-                    .to_owned()
+                kernel.game_text(NETMELEE_STRING_BASE + 19 + index).to_vec()
             }),
             width: kernel.screen_width,
             height: kernel.screen_height,
@@ -228,7 +223,7 @@ impl DialogResources {
             self.context.with_font_effect(None, || {
                 self.context.draw_text(
                     &self.button_font,
-                    self.labels[label].to_bytes(),
+                    &self.labels[label],
                     Point { x: 160, y },
                     TextAlign::Center,
                     Self::color(focused),
@@ -252,7 +247,7 @@ impl DialogResources {
             self.context.with_font_effect(None, || {
                 self.context.draw_text(
                     &self.player_font,
-                    self.labels[5].to_bytes(),
+                    &self.labels[5],
                     Point { x, y },
                     TextAlign::Left,
                     color,
@@ -296,14 +291,14 @@ impl DialogResources {
         });
     }
 
-    fn draw_text_entry(&self, value: &TextValue, label: &CStr, x: i16, y: i16, focused: bool) {
+    fn draw_text_entry(&self, value: &TextValue, label: &[u8], x: i16, y: i16, focused: bool) {
         let color = Self::color(focused);
         self.context.with_text_state(|| {
             self.context.with_font_effect(None, || {
                 self.context.with_batch(|| {
                     self.context.draw_text(
                         &self.player_font,
-                        label.to_bytes(),
+                        label,
                         Point { x, y },
                         TextAlign::Left,
                         color,
@@ -313,7 +308,7 @@ impl DialogResources {
                     } else {
                         self.context.draw_text(
                             &self.player_font,
-                            value.text().to_bytes(),
+                            value.text(),
                             Point { x: 160, y },
                             TextAlign::Center,
                             color,
@@ -326,14 +321,12 @@ impl DialogResources {
 
     fn draw_edit(&self, value: &TextValue, x: i16, y: i16) {
         let baseline = Point { x: x + 90, y };
-        let count = value
-            .text()
-            .to_str()
+        let count = std::str::from_utf8(value.text())
             .unwrap_or_else(|error| panic!("connection UTF-8: {error}"))
             .chars()
             .count();
         let measured = self.player_font.measure_bounded::<TEXT_WIDTH>(
-            value.text().to_bytes(),
+            value.text(),
             baseline,
             TextAlign::Left,
             count as u16,
@@ -367,7 +360,7 @@ impl DialogResources {
         self.context.fill_rectangle(MENU_CURSOR_COLOR, rect);
         self.context.draw_text_bounded(
             &self.player_font,
-            value.text().to_bytes(),
+            value.text(),
             baseline,
             TextAlign::Left,
             MENU_TEXT_COLOR,
@@ -404,9 +397,7 @@ impl<'a> ConnectDialogState<'a> {
     fn edit(&mut self, index: usize, cx: &mut Cx<'_>, io: &mut Io<'_>, input: &InputSession) {
         let saved = self.values.text[index].clone();
         let mut buffer = saved.bytes;
-        self.values.text[index].cursor = saved
-            .text()
-            .to_str()
+        self.values.text[index].cursor = std::str::from_utf8(saved.text())
             .unwrap_or_else(|error| panic!("connection UTF-8: {error}"))
             .chars()
             .count();
@@ -430,8 +421,7 @@ impl<'a> ConnectDialogState<'a> {
             &mut callbacks,
         );
         self.values.text[index] = saved;
-        let text = CStr::from_bytes_until_nul(&buffer)
-            .unwrap_or_else(|error| panic!("edited connection terminator: {error}"));
+        let text = uqm_engine::strings::unicode::terminated_text(&buffer);
         self.values.text[index].finish_edit(text, accepted);
         self.graphics.draw(&self.values);
     }

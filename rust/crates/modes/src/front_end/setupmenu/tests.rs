@@ -58,11 +58,11 @@ fn independent_sessions_reset_focus_and_distinguish_highlight_from_selection() {
 #[test]
 fn setup_string_splitting_preserves_empty_last_line_and_final_unsplit_remainder() {
     assert_eq!(
-        split_lines(c"a\nb\n", 100),
+        split_lines(b"a\nb\n", 100),
         [c"a".to_owned(), c"b".to_owned(), c"".to_owned()]
     );
     assert_eq!(
-        split_lines(c"a\nb\nc", 2),
+        split_lines(b"a\nb\nc", 2),
         [c"a".to_owned(), c"b\nc".to_owned()]
     );
 }

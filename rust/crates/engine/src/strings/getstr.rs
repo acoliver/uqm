@@ -509,8 +509,8 @@ mod tests {
     fn plain_table_joins_lines_and_trims_trailing_newlines() {
         let table = plain(b"junk\n#(A)\nhello\nworld\n\n\n#(B)\nsecond\n#(C)\n").unwrap();
         assert_eq!(table.len(), 3);
-        assert_eq!(table.text(0), Some(c"hello\nworld"));
-        assert_eq!(table.text(1), Some(c"second"));
+        assert_eq!(table.text(0), Some(b"hello\nworld".as_slice()));
+        assert_eq!(table.text(1), Some(b"second".as_slice()));
         assert_eq!(table.text(2), None);
     }
 
@@ -560,9 +560,9 @@ mod tests {
         bytes.extend_from_slice(&[0, 0xff, b'\n']);
         mount.write("unicode.txt", &bytes);
         let table = load_text_table(&mount.dir(), c"unicode.txt").unwrap();
-        assert_eq!(table.text(0).unwrap().to_bytes(), text.as_bytes());
+        assert_eq!(table.text(0), Some(text.as_bytes()));
         assert_eq!(table.label(0).1, (LINE_SIZE - 1) as u16);
-        assert_eq!(table.text(1), Some(c"visible"));
+        assert_eq!(table.text(1), Some(b"visible".as_slice()));
     }
 
     #[test]
@@ -609,7 +609,7 @@ mod tests {
         .unwrap()
         .unwrap();
         let first = table.phrase(0).unwrap();
-        assert_eq!(first.text, Some(c"Hi there"));
+        assert_eq!(first.text, Some(b"Hi there".as_slice()));
         assert_eq!(first.name, Some(c"HELLO"));
         assert_eq!(first.clip, Some(c"voice/h.ogg"));
         assert_eq!(first.timestamp, Some(c"10,20\n"));
@@ -671,7 +671,7 @@ mod tests {
         mount.write("packed.bin", &[0, 0, 0, 1, 0, 0, 0, 0]);
         mount.write("talk.txt", b"#(GREET) hi.ogg\nHello\n");
         let text = load_text_table(&mount.dir(), c"text.txt").unwrap();
-        assert_eq!(text.text(0), Some(c"alpha"));
+        assert_eq!(text.text(0), Some(b"alpha".as_slice()));
         assert!(load_text_table(&mount.dir(), c"empty.txt").is_err());
         assert!(load_text_table(&mount.dir(), c"missing.txt").is_err());
         assert_eq!(
@@ -685,7 +685,7 @@ mod tests {
         let phrase = talk.phrase(0).unwrap();
         assert_eq!(
             (phrase.text, phrase.clip),
-            (Some(c"Hello"), Some(c"voice/hi.ogg"))
+            (Some(b"Hello".as_slice()), Some(c"voice/hi.ogg"))
         );
         assert!(load_conversation(&mount.dir(), c"missing.txt").is_err());
         assert!(load_conversation(&mount.dir(), c"empty.txt").is_err());

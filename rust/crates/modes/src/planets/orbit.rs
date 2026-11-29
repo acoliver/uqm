@@ -167,8 +167,8 @@ pub(crate) mod live {
             let dimensions = cx.screen_dimensions();
             crate::ui::border::draw_sis_frame(cx.kernel, cx.world, dimensions);
             crate::ui::sis::draw_campaign_message(cx.kernel, cx.world, dimensions.0, None);
-            let name = std::ffi::CStr::from_bytes_until_nul(&cx.world.data.flagship.planet_name)
-                .unwrap_or_else(|error| panic!("invalid orbital planet name: {error}"));
+            let name =
+                uqm_engine::strings::unicode::terminated_text(&cx.world.data.flagship.planet_name);
             crate::ui::sis::draw_title(cx.kernel, dimensions.0, name);
             let screen_width = cx.screen_dimensions().0 as i16;
             {

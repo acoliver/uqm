@@ -210,9 +210,8 @@ fn name_save_game(
     game_index: u16,
     buffer: &mut [u8; 256],
 ) -> bool {
-    let text = std::ffi::CStr::from_bytes_until_nul(buffer)
-        .unwrap_or_else(|error| panic!("invalid save name: {error}"));
-    let cursor = text.to_bytes().len();
+    let text = uqm_engine::strings::unicode::terminated_text(buffer);
+    let cursor = text.len();
     draw_save_name_string(cx.kernel, cx.world, text, cursor, DDSHS_EDIT, game_index);
     let context = ContextLease::require(&cx.kernel.renderer, cx.kernel.space_context);
     let screen = ContextLease::require(&cx.kernel.renderer, cx.kernel.screen_context);
@@ -245,8 +244,7 @@ fn name_save_game(
         buffer[0] = 0;
     }
     cx.kernel.sis_highlight.context.borrow_mut().take();
-    let text = std::ffi::CStr::from_bytes_until_nul(buffer)
-        .unwrap_or_else(|error| panic!("invalid edited save name: {error}"));
+    let text = uqm_engine::strings::unicode::terminated_text(buffer);
     draw_save_name_string(cx.kernel, cx.world, text, cursor, DDSHS_NORMAL, game_index);
     if let Some(callback) = cx.kernel.naming_callback {
         callback(cx.kernel, cx.world, cx.screen_dimensions().0);

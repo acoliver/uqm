@@ -98,12 +98,12 @@ fn speech_admission_requires_borrowed_strings_and_bounded_clip_slices() {
     type SpeechAdmission = fn(
         Option<&crate::io::Dir>,
         Option<&CStr>,
-        Option<&CStr>,
+        Option<&[u8]>,
         Option<&CStr>,
         Option<std::sync::Arc<dyn Fn(i32) + Send + Sync>>,
     );
     let _: SpeechAdmission = crate::sound::heart_ffi::splice_track;
-    let _: fn(Option<&crate::io::Dir>, &[&CStr], Option<&CStr>) =
+    let _: fn(Option<&crate::io::Dir>, &[&CStr], Option<&[u8]>) =
         crate::sound::heart_ffi::splice_multi_track;
 }
 
@@ -433,15 +433,19 @@ fn numbered_sale_speech_has_decoders_for_the_number_and_continuation() {
     crate::sound::heart_ffi::splice_track(
         None,
         Some(c"comm/melnorme/prefix.ogg"),
-        Some(c"You have "),
+        Some(b"You have ".as_slice()),
         None,
         None,
     );
-    crate::sound::heart_ffi::splice_multi_track(None, &[c"comm/melnorme/seven.ogg"], Some(c"7"));
+    crate::sound::heart_ffi::splice_multi_track(
+        None,
+        &[c"comm/melnorme/seven.ogg"],
+        Some(b"7".as_slice()),
+    );
     crate::sound::heart_ffi::splice_track(
         None,
         Some(c"comm/melnorme/suffix.ogg"),
-        Some(c" credits"),
+        Some(b" credits".as_slice()),
         None,
         None,
     );

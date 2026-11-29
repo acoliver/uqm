@@ -435,9 +435,9 @@ pub fn npc_phrase(
     if index == GLOBAL_PLAYER_NAME || index == GLOBAL_SHIP_NAME {
         let resources = comm.conversation_resources();
         let name = if index == GLOBAL_PLAYER_NAME {
-            resources.commander_name.as_c_str()
+            resources.commander_name.as_bytes()
         } else {
-            resources.ship_name.as_c_str()
+            resources.ship_name.as_bytes()
         };
         uqm_engine::sound::heart_ffi::splice_track(
             comm.phrase_files.as_ref(),
@@ -461,19 +461,18 @@ pub fn npc_phrase(
         let mut buffer = [0; ALLIANCE_NAME_BUF_SIZE];
         format_alliance_name(
             &mut buffer,
-            phrase.to_bytes(),
+            phrase,
             (variant == 3).then_some(world.data.flagship.commander_name.as_slice()),
         );
-        let text = std::ffi::CString::from(
-            buffer
-                .into_iter()
-                .map_while(std::num::NonZeroU8::new)
-                .collect::<Vec<_>>(),
-        );
+        let end = buffer
+            .iter()
+            .position(|&byte| byte == 0)
+            .unwrap_or(buffer.len());
+        let text = &buffer[..end];
         uqm_engine::sound::heart_ffi::splice_track(
             comm.phrase_files.as_ref(),
             None,
-            Some(&text),
+            Some(text),
             None,
             callback,
         );

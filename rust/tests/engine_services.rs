@@ -50,7 +50,7 @@ fn retained_string_table_loads_owned_text(files: &uqm_engine::io::Dir) {
         table
             .text(0)
             .unwrap_or_else(|| panic!("owned strings fixture has no first entry")),
-        c"Hello, captain."
+        b"Hello, captain."
     );
 }
 

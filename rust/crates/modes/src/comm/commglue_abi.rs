@@ -89,21 +89,19 @@ pub fn get_segue(cx: &uqm_engine::battle::Cx<'_>) -> u32 {
 
 pub(crate) mod runtime {
     use super::*;
-    use std::ffi::CString;
 
-    pub(super) fn number_text(number: i32, padded: bool) -> Result<CString, std::ffi::NulError> {
-        let text = if padded {
+    pub(super) fn number_text(number: i32, padded: bool) -> String {
+        if padded {
             format!("{number:03}")
         } else {
             number.to_string()
-        };
-        CString::new(text)
+        }
     }
 
     pub fn npc_number(comm: &mut Comm, number: i32, padded: bool) {
         let speech = comm.data.definition.alien_number_speech;
         let (text, indices) = (|| {
-            let text = number_text(number, padded).map_err(|_| "decimal integer contains NUL")?;
+            let text = number_text(number, padded);
             let mut indices = Vec::new();
             if let Some(speech) = speech {
                 number_phrases(speech, number, true, &mut indices)?;
@@ -126,13 +124,13 @@ pub(crate) mod runtime {
             uqm_engine::sound::heart_ffi::splice_multi_track(
                 comm.phrase_files.as_ref(),
                 &tracks,
-                Some(&text),
+                Some(text.as_bytes()),
             );
         } else {
             uqm_engine::sound::heart_ffi::splice_track(
                 comm.phrase_files.as_ref(),
                 None,
-                Some(&text),
+                Some(text.as_bytes()),
                 None,
                 None,
             );
@@ -148,21 +146,15 @@ mod tests {
     #[test]
     fn number_text_preserves_decimal_and_three_column_printf_bytes() {
         for (number, plain, padded) in [
-            (0, c"0", c"000"),
-            (7, c"7", c"007"),
-            (-7, c"-7", c"-07"),
-            (1234, c"1234", c"1234"),
-            (i32::MIN, c"-2147483648", c"-2147483648"),
-            (i32::MAX, c"2147483647", c"2147483647"),
+            (0, "0", "000"),
+            (7, "7", "007"),
+            (-7, "-7", "-07"),
+            (1234, "1234", "1234"),
+            (i32::MIN, "-2147483648", "-2147483648"),
+            (i32::MAX, "2147483647", "2147483647"),
         ] {
-            assert_eq!(
-                runtime::number_text(number, false).unwrap().as_c_str(),
-                plain
-            );
-            assert_eq!(
-                runtime::number_text(number, true).unwrap().as_c_str(),
-                padded
-            );
+            assert_eq!(runtime::number_text(number, false), plain);
+            assert_eq!(runtime::number_text(number, true), padded);
         }
         let _: fn(&mut Comm, i32, bool) = runtime::npc_number;
     }

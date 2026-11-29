@@ -1,6 +1,5 @@
 //! Mineral display resources retained independently of the input callback owner.
 
-use std::ffi::CString;
 use uqm_engine::graphics::{
     context::ContextLease, drawable::ContextFrame, font::FontLease, geometry::Color,
     geometry::Extent, geometry::Point, geometry::Rect, geometry::TextAlign,
@@ -33,8 +32,8 @@ pub struct CargoDisplay {
     tiny: FontLease,
     heading: FontLease,
     icons: ContextFrame,
-    title: CString,
-    capacity_label: CString,
+    title: Vec<u8>,
+    capacity_label: Vec<u8>,
 }
 
 impl CargoDisplay {
@@ -51,8 +50,8 @@ impl CargoDisplay {
                     .unwrap_or_else(|| panic!("cargo heading font is not loaded")),
             ),
             icons: ContextFrame::retain(&kernel.renderer, kernel.misc_data_frame),
-            title: kernel.game_text(CARGO_STRINGS).to_owned(),
-            capacity_label: kernel.game_text(CARGO_STRINGS + 1).to_owned(),
+            title: kernel.game_text(CARGO_STRINGS).to_vec(),
+            capacity_label: kernel.game_text(CARGO_STRINGS + 1).to_vec(),
         }
     }
 
@@ -128,7 +127,7 @@ impl CargoDisplay {
         );
         self.context.draw_text(
             &self.heading,
-            self.title.to_bytes(),
+            &self.title,
             Point { x: 31, y: 27 },
             TextAlign::Center,
             SELECTED,
@@ -175,7 +174,7 @@ impl CargoDisplay {
         self.fill(4, 117, 56, 1, WORTH);
         self.context.draw_text(
             &self.tiny,
-            self.capacity_label.to_bytes(),
+            &self.capacity_label,
             Point { x: 5, y: 113 },
             uqm_engine::graphics::geometry::TextAlign::Left,
             WORTH,

@@ -77,7 +77,7 @@ impl uqm_modes::ui::getchar::TextEntryCallbacks for BorrowedCallbacks {
     ) -> bool {
         self.0.changed += 1;
         assert_eq!(entry.cursor, 1);
-        assert_eq!(entry.text, c"ab");
+        assert_eq!(entry.text, "ab".as_bytes());
         cx.world.data.game.glob_flags = 16;
         false
     }
@@ -92,7 +92,7 @@ impl uqm_modes::ui::getchar::TextEntryCallbacks for BorrowedCallbacks {
         self.0.frames += 1;
         assert_eq!(cx.world.data.game.glob_flags, 16);
         assert_eq!(entry.cursor, 0);
-        assert_eq!(entry.text, c"ab");
+        assert_eq!(entry.text, "ab".as_bytes());
         false
     }
 }
