@@ -220,6 +220,18 @@ mod tests {
     }
 
     #[test]
+    fn catalog_errors_name_the_species_and_the_cause() {
+        assert_eq!(
+            CatalogError::Unavailable(Species::Orz).to_string(),
+            "species Orz did not load"
+        );
+        assert_eq!(
+            CatalogError::Unnamed(Species::SisShip).to_string(),
+            "species SisShip has no loaded ship name"
+        );
+    }
+
+    #[test]
     fn lookup_uses_queue_order_and_reports_absent_species() {
         let mut kernel = Kernel::new();
         assert_eq!(find(&kernel.master_queue, Species::Arilou), None);
