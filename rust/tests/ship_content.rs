@@ -9,7 +9,7 @@ use std::path::Path;
 use uqm_content::ships::catalog::{self, CatalogIndex};
 use uqm_engine::battle::record::RaceDescriptor;
 use uqm_engine::battle::{Battle, Cx, RaceDesc};
-use uqm_engine::collections::observation::{self, Event};
+use uqm_engine::collections::observation::{Event, Sink};
 use uqm_engine::graphics::{context::LoadedContext, drawable::LoadedDrawable};
 use uqm_engine::species::species_id::{
     SPECIES_ID_ARILOU_ID, SPECIES_ID_CHMMR_ID, SPECIES_ID_EARTHLING_ID, SPECIES_ID_NO_ID,
@@ -38,18 +38,24 @@ fn game(mount: &ContentMount) -> Game {
 fn load(game: &mut Game, species: u32, battle: bool) -> Option<RaceDesc> {
     let species = Species::from_id(species)?;
     let content = game.kernel.content();
-    uqm_content::ships::load_descriptor(&content, &mut game.world, species, battle)
+    uqm_content::ships::load_descriptor(
+        &content,
+        game.kernel.trace(),
+        &mut game.world,
+        species,
+        battle,
+    )
 }
 
 fn name(descriptor: &RaceDesc) -> String {
     String::from_utf8_lossy(descriptor.label(2).0.to_bytes()).into_owned()
 }
 
-/// Drawable allocations and releases recorded since the last drain.
-fn drawables() -> (Vec<usize>, Vec<usize>) {
+/// Drawable allocations and releases `trace` recorded since its last drain.
+fn drawables(trace: &Sink) -> (Vec<usize>, Vec<usize>) {
     let mut loaded = Vec::new();
     let mut freed = Vec::new();
-    for event in observation::drain() {
+    for event in trace.drain() {
         match event {
             Event::Drawable(address) => loaded.push(address),
             Event::DrawableFree(address) => freed.push(address),
@@ -122,7 +128,7 @@ fn loaded_variant(game: &mut Game, species: u32) -> String {
         .unwrap_or_else(|| panic!("species {species} has no metadata descriptor"));
     let raw = descriptor.into_legacy();
     let observed = variant(&raw);
-    RaceDesc::fixture(Box::new(raw)).unload(&mut game.world, false);
+    RaceDesc::fixture(Box::new(raw)).unload(&mut game.world, game.kernel.trace(), false);
     observed
 }
 
@@ -136,7 +142,7 @@ fn every_species_definition_loads_navigation_metadata_and_no_other_id_is_a_speci
         match load(&mut game, species, false) {
             Some(descriptor) => {
                 observed.push(definition(species, &descriptor));
-                descriptor.unload(&mut game.world, false);
+                descriptor.unload(&mut game.world, game.kernel.trace(), false);
             }
             None => observed.push(format!("{species} absent")),
         }
@@ -357,13 +363,13 @@ fn flagship_and_scout_descriptors_are_mutated_by_campaign_state() {
 fn battle_descriptor_releases_every_loaded_drawable_in_a_fixed_order() {
     let mount = shipped();
     let mut game = game(&mount);
-    observation::enable();
-    observation::drain();
+    let trace = game.kernel.ensure_trace().clone();
+    trace.drain();
     let descriptor = load(&mut game, SPECIES_ID_ORZ_ID, true).unwrap();
-    let (loaded, freed) = drawables();
+    let (loaded, freed) = drawables(&trace);
     assert!(freed.is_empty(), "loading released {freed:?}");
-    descriptor.unload(&mut game.world, true);
-    let (reloaded, freed) = drawables();
+    descriptor.unload(&mut game.world, &trace, true);
+    let (reloaded, freed) = drawables(&trace);
     assert!(reloaded.is_empty());
     // Icons, melee icon, ship, weapon and special views, then the captain.
     assert_eq!(loaded.len(), 12, "battle drawables");
@@ -380,7 +386,7 @@ fn battle_descriptor_releases_every_loaded_drawable_in_a_fixed_order() {
 fn missing_assets_separate_optional_navigation_art_from_required_battle_art() {
     let mount = shipped();
     let mut game = game(&mount);
-    observation::enable();
+    let trace = game.kernel.ensure_trace().clone();
     let mut observed = Vec::new();
     for key in [
         "ship.orz.icons",
@@ -397,16 +403,16 @@ fn missing_assets_separate_optional_navigation_art_from_required_battle_art() {
         remove_resource(&mut game.kernel, key);
         let metadata = load(&mut game, SPECIES_ID_ORZ_ID, false).map(|descriptor| {
             let line = definition(SPECIES_ID_ORZ_ID, &descriptor);
-            descriptor.unload(&mut game.world, false);
+            descriptor.unload(&mut game.world, &trace, false);
             line
         });
-        observation::drain();
+        trace.drain();
         let battle = load(&mut game, SPECIES_ID_ORZ_ID, true);
         let admitted = battle.is_some();
         if let Some(descriptor) = battle {
-            descriptor.unload(&mut game.world, true);
+            descriptor.unload(&mut game.world, &trace, true);
         }
-        let (loaded, freed) = drawables();
+        let (loaded, freed) = drawables(&trace);
         let mut leaked = loaded.clone();
         leaked.retain(|address| !freed.contains(address));
         observed.push(format!(
@@ -430,12 +436,12 @@ fn spawn_without_an_element_slot_leaves_the_battle_descriptor_on_its_ship() {
         let link = ships.build(SPECIES_ID_ORZ_ID).unwrap();
         ships.ship_id(link)
     };
+    let trace = game.kernel.ensure_trace().clone();
     let mut battle = Battle::new();
     let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
-    observation::enable();
-    observation::drain();
+    trace.drain();
     assert_eq!(uqm_modes::battle::ship_native::spawn_ship(&mut cx, ship), 0);
-    let (loaded, freed) = drawables();
+    let (loaded, freed) = drawables(&trace);
     assert!(freed.is_empty(), "failed spawn released {freed:?}");
     assert!(cx.optional_ship_element(ship).is_none());
     assert!(
@@ -444,8 +450,8 @@ fn spawn_without_an_element_slot_leaves_the_battle_descriptor_on_its_ship() {
     );
     assert_eq!(cx.race_stats(ship).ship_info.crew_level, 16);
     let descriptor = cx.take_descriptor(ship).unwrap();
-    descriptor.unload(cx.world, true);
-    let (_, freed) = drawables();
+    descriptor.unload(cx.world, &trace, true);
+    let (_, freed) = drawables(&trace);
     let mut released = freed.clone();
     released.sort_unstable();
     let mut acquired = loaded.clone();
