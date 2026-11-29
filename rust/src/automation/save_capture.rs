@@ -103,7 +103,8 @@ impl Request {
         let tick = uqm_engine::host::now_ms();
         // The main loop has resolved CHECK_LOAD to NextActivity and initialized
         // the mode; its first admitted input has not been consumed.
-        let save = crate::savegame::live::save::capture(cx, cx.solar_frame, b"runtime-capture")?;
+        let save =
+            crate::savegame::live::save::capture(cx, cx.solar_frame, b"runtime-capture")?.accept();
         anyhow::ensure!(
             tick == uqm_engine::host::now_ms(),
             "capture advanced replay clock"

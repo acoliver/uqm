@@ -126,6 +126,39 @@ pub fn restore_runtime(
     })
 }
 
+/// The campaign owners that preparing a save normalizes in place: location
+/// fields, story flags, scan masks and group state files, and departed
+/// interplanetary groups. A failed save puts them back.
+pub struct Preparation {
+    game: CGameState,
+    story: Option<StoryState>,
+    files: super::world::state_file::StateFileManager,
+    ip_groups: crate::collections::pool::OrderedPool<super::world::queues::IpGroup, 32>,
+    last_encounter_group: u8,
+}
+
+impl Preparation {
+    /// Record the owners before a save prepares them.
+    pub fn take(world: &super::World) -> Self {
+        Self {
+            game: world.data.game,
+            story: world.story.clone(),
+            files: world.files.clone(),
+            ip_groups: world.queues.ip_groups.clone(),
+            last_encounter_group: world.last_encounter_group,
+        }
+    }
+
+    /// Undo a save's preparation after its capture or its write failed.
+    pub fn reinstate(self, world: &mut super::World) {
+        world.data.game = self.game;
+        world.story = self.story;
+        world.files = self.files;
+        world.queues.ip_groups = self.ip_groups;
+        world.last_encounter_group = self.last_encounter_group;
+    }
+}
+
 /// Session-derived save fields prepared by the active mode.
 pub struct SessionView {
     pub solar: summary::SessionSummary,

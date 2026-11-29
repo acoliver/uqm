@@ -5,12 +5,47 @@ use uqm_engine::battle::Cx;
 use super::super::runtime::{self, groups, live};
 use super::super::{SaveFile, SaveSlots};
 use uqm_engine::save::summary_record::SummaryDesc;
+use uqm_engine::save::Preparation;
 use uqm_engine::world::generation::SolarSnapshot;
+use uqm_engine::World;
 use uqm_modes::navigation::groups::put_group_info;
 
+/// A save captured from the running game. Its preparation of the campaign
+/// stays applied unless the save is rejected.
+pub(crate) struct Captured {
+    pub(crate) save: SaveFile,
+    before: Preparation,
+}
+
+impl Captured {
+    pub(crate) fn accept(self) -> SaveFile {
+        self.save
+    }
+
+    pub(crate) fn reject(self, world: &mut World) {
+        self.before.reinstate(world);
+    }
+}
+
 /// Capture the running game for a save; the game thread retains the active
-/// solar session and initialized star catalog.
+/// solar session and initialized star catalog. A failed capture leaves the
+/// campaign as it was.
 pub(crate) fn capture(
+    cx: &mut Cx<'_>,
+    solar: Option<SolarSnapshot>,
+    name: &[u8],
+) -> anyhow::Result<Captured> {
+    let before = Preparation::take(cx.world);
+    match prepare_and_snapshot(cx, solar, name) {
+        Ok(save) => Ok(Captured { save, before }),
+        Err(error) => {
+            before.reinstate(cx.world);
+            Err(error)
+        }
+    }
+}
+
+fn prepare_and_snapshot(
     cx: &mut Cx<'_>,
     solar: Option<SolarSnapshot>,
     name: &[u8],
@@ -37,11 +72,13 @@ pub fn save_game(
     name: &CStr,
 ) -> u32 {
     let result = (|| -> anyhow::Result<()> {
-        let slots = SaveSlots::new(files);
-        let mut save = capture(cx, solar, name.to_bytes())?;
-        let preview = SummaryDesc::from(&save.summary);
-        runtime::prepare_summary_for_write(&mut save.summary);
-        slots.write(usize::from(slot), &save)?;
+        let mut captured = capture(cx, solar, name.to_bytes())?;
+        let preview = SummaryDesc::from(&captured.save.summary);
+        runtime::prepare_summary_for_write(&mut captured.save.summary);
+        if let Err(error) = SaveSlots::new(files).write(usize::from(slot), &captured.save) {
+            captured.reject(cx.world);
+            return Err(error.into());
+        }
         *summary = preview;
         Ok(())
     })();

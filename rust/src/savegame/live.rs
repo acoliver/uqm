@@ -171,4 +171,73 @@ mod profile_tests {
             assert_eq!(std::fs::read(profile.host("uqmsave.00")).unwrap(), original);
         }
     }
+
+    fn campaign_state(game: &Game) -> impl PartialEq + std::fmt::Debug {
+        let world = &game.world;
+        (
+            (
+                world.data.game.in_orbit,
+                world.data.game.ship_facing,
+                world.data.game.ip_planet,
+                world.data.game.ip_location.x,
+                world.data.game.ip_location.y,
+            ),
+            world.story.as_ref().map(|story| story.packed().to_vec()),
+            [0, 1, 2].map(|file| world.files.contents(file).to_vec()),
+            world.clock.phase,
+            world.queues.ip_groups.count(),
+            world.last_encounter_group,
+        )
+    }
+
+    fn save(game: &mut Game, battle: &mut Battle, slot: u16, preview: &mut SummaryDesc) -> bool {
+        let service = game.kernel.save_slots();
+        let mut cx = Cx::new(battle, &mut game.world, &mut game.kernel, || 7);
+        service.save(&mut cx, None, slot, preview, c"transaction")
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn failed_capture_or_slot_write_leaves_the_campaign_preview_and_slot_unchanged() {
+        let profile = SaveDirFixture::new();
+        let mut seed = crate::savegame::decode_save(include_bytes!(
+            "../../tests/fixtures/savegame/legacy-save.00"
+        ))
+        .unwrap();
+        seed.summary.year_index = 2156;
+        seed.global.clock.year_index = 2156;
+        seed.global.current_activity = 3;
+        seed.summary.sis.crew_enlisted = 17;
+        for slot in [0, 1, 2] {
+            profile.slots().write(slot, &seed).unwrap();
+        }
+        let occupied = std::fs::read(profile.host("uqmsave.01")).unwrap();
+        let mut game = game(&profile);
+        let mut battle = Battle::new();
+        restore(&mut game, &mut battle, 0, 2156, 17);
+        // Saving normalizes the live orbit marker; a failed save must not.
+        game.world.data.game.in_orbit = 2;
+        let before = campaign_state(&game);
+
+        let ship = game.world.built_ships_ref().head().unwrap();
+        let max_crew = game.world.built_ships_ref().get(ship).max_crew;
+        game.world.built_ships().get_mut(ship).crew_level = max_crew + 1;
+        let mut preview = SummaryDesc::default();
+        assert!(!save(&mut game, &mut battle, 1, &mut preview));
+        assert_eq!(preview.year_index, 0);
+        assert_eq!(campaign_state(&game), before);
+        assert_eq!(std::fs::read(profile.host("uqmsave.01")).unwrap(), occupied);
+
+        game.world.built_ships().get_mut(ship).crew_level = max_crew;
+        std::fs::create_dir(profile.host("uqmsave.02.tmp")).unwrap();
+        assert!(!save(&mut game, &mut battle, 2, &mut preview));
+        assert_eq!(preview.year_index, 0);
+        assert_eq!(campaign_state(&game), before);
+        assert_eq!(std::fs::read(profile.host("uqmsave.02")).unwrap(), occupied);
+
+        assert!(save(&mut game, &mut battle, 1, &mut preview));
+        assert_eq!(preview.year_index, 2156);
+        assert_eq!(game.world.data.game.in_orbit, 0);
+        assert_eq!(profile.slots().read(1).unwrap().global.in_orbit, 2);
+    }
 }
