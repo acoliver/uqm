@@ -25,3 +25,6 @@ jobs:
       - name: Tick characterization
         if: always()
         run: cargo test --locked -p uqm-modes --no-default-features --features audio_heart,debug-process --lib process_native::engine::tick_tests -- --test-threads=1 --nocapture
+      - name: Release hook fold groups
+        if: always()
+        run: cargo test --release --locked --no-default-features --features audio_heart,debug-process --lib u12_hook_fold_groups -- --nocapture

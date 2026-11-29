@@ -132,3 +132,34 @@ fn status() -> Vec<(usize, &'static str)> {
         ),
     ]
 }
+
+// Temporary U12 discovery: never ships, removed before the PR is ready.
+#[cfg(test)]
+mod u12_fold_discovery {
+    #[test]
+    fn u12_hook_fold_groups() {
+        let mut all = uqm_modes::battle::hook_registry::hooks();
+        all.extend(super::hooks());
+        let mut by_address = std::collections::BTreeMap::<usize, Vec<&str>>::new();
+        for (address, name) in &all {
+            by_address.entry(*address).or_default().push(name);
+        }
+        let mut by_name = std::collections::BTreeMap::<&str, usize>::new();
+        for (_, name) in &all {
+            *by_name.entry(name).or_default() += 1;
+        }
+        let mut groups = 0;
+        for names in by_address.values().filter(|names| names.len() > 1) {
+            groups += 1;
+            println!("U12 FOLD {names:?}");
+        }
+        for (name, count) in by_name.iter().filter(|(_, count)| **count > 1) {
+            println!("U12 DUPLICATE NAME {name} x{count}");
+        }
+        println!(
+            "U12 FOLD entries={} addresses={} groups={groups}",
+            all.len(),
+            by_address.len()
+        );
+    }
+}
