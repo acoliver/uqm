@@ -121,7 +121,8 @@ pub(super) fn start(
     crate::ui::settings::stop_loaded_music(state.h_music.as_ref());
     FadeMusic(&cx.kernel.renderer, NORMAL_VOLUME as u8, 0);
     drop(state.h_music.take());
-    cx.kernel.install_player_inputs();
+    let net = state.netplay.battle_net();
+    cx.kernel.install_player_inputs(Some(&net));
     {
         assert!(
             cx.b.selection_frames.is_none(),
@@ -142,7 +143,7 @@ pub(super) fn start(
         let selector = (cx.random() as u16 % NUMBER_OF_PLANET_TYPES as u16) as u8;
         cx.kernel.load_gravity_well(selector);
         assert!(cx.b.net.is_none(), "melee battle already owns a session");
-        cx.b.net = Some(state.netplay.battle_net());
+        cx.b.net = Some(net);
         crate::battle::battle_native::battle(cx, io, None);
         cx.b.net = None;
         cx.b.selection_frames = None;

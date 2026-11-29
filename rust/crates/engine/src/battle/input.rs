@@ -7,19 +7,30 @@ pub const NUM_PLAYERS: usize = 2;
 const NETWORK_CONTROL: u8 = 8;
 
 impl super::super::Kernel {
+    /// Install a local input for `player`'s control method.
     pub fn install_player_input(&mut self, player: u16) {
-        let slot = &mut self.player_input[usize::from(player)];
-        assert!(slot.is_none(), "player input already installed");
-        *slot = Some(InputContext::new(
-            player,
-            self.player_control[usize::from(player)],
-        ));
+        let input = InputContext::new(player, self.player_control[usize::from(player)]);
+        self.install(input);
     }
 
-    pub fn install_player_inputs(&mut self) {
+    /// Install every player's input; a network-controlled player reads `network`.
+    pub fn install_player_inputs(&mut self, network: Option<&Rc<dyn BattleNet>>) {
         for player in 0..NUM_PLAYERS as u16 {
-            self.install_player_input(player);
+            let control = self.player_control[usize::from(player)];
+            let input = if control & 15 == NETWORK_CONTROL {
+                let net = network.unwrap_or_else(|| panic!("network input requires its session"));
+                InputContext::remote(player, net.clone())
+            } else {
+                InputContext::new(player, control)
+            };
+            self.install(input);
         }
+    }
+
+    fn install(&mut self, input: InputContext) {
+        let slot = &mut self.player_input[usize::from(input.player)];
+        assert!(slot.is_none(), "player input already installed");
+        *slot = Some(input);
     }
 
     pub fn clear_player_input(&mut self, player: u16) {
@@ -65,7 +76,7 @@ impl super::super::Kernel {
 pub enum InputSource {
     Human,
     Computer,
-    Network(Option<Rc<dyn BattleNet>>),
+    Network(Rc<dyn BattleNet>),
 }
 
 #[derive(Clone)]
@@ -75,14 +86,24 @@ pub struct InputContext {
 }
 
 impl InputContext {
+    /// A human or computer input.
     pub fn new(player: u16, control: u8) -> Self {
-        assert!(usize::from(player) < NUM_PLAYERS, "invalid battle player");
         let source = match control & 15 {
             1 => InputSource::Human,
             2 | 6 => InputSource::Computer,
-            NETWORK_CONTROL => InputSource::Network(None),
+            NETWORK_CONTROL => panic!("network input requires its session"),
             _ => panic!("invalid battle control method {control}"),
         };
+        Self::with_source(player, source)
+    }
+
+    /// An input read from a connected peer.
+    pub fn remote(player: u16, net: Rc<dyn BattleNet>) -> Self {
+        Self::with_source(player, InputSource::Network(net))
+    }
+
+    fn with_source(player: u16, source: InputSource) -> Self {
+        assert!(usize::from(player) < NUM_PLAYERS, "invalid battle player");
         Self { player, source }
     }
 
@@ -94,24 +115,17 @@ impl InputContext {
         &self.source
     }
 
-    pub fn connect(&mut self, net: Rc<dyn BattleNet>) {
-        match &mut self.source {
-            InputSource::Network(session) => *session = Some(net),
-            _ => panic!("network session assigned to local input"),
-        }
-    }
-
     pub fn network(&self) -> &dyn BattleNet {
         match &self.source {
-            InputSource::Network(Some(net)) => &**net,
-            _ => panic!("network input has no session"),
+            InputSource::Network(net) => &**net,
+            _ => panic!("local input has no network session"),
         }
     }
 
     pub fn battle_end_ready(&self, driver: &mut dyn ProtocolDriver) -> bool {
-        match self.source {
+        match &self.source {
             InputSource::Human | InputSource::Computer => true,
-            InputSource::Network(_) => self.network().end_ready(usize::from(self.player), driver),
+            InputSource::Network(net) => net.end_ready(usize::from(self.player), driver),
         }
     }
 }
@@ -125,7 +139,7 @@ mod tests {
     fn installed_inputs_use_each_players_control_and_clear_independently() {
         let mut game = crate::Game::new();
         game.kernel.player_control = [1 | 16, 2 | 64];
-        game.kernel.install_player_inputs();
+        game.kernel.install_player_inputs(None);
         assert!(matches!(
             game.kernel.player_input[0].as_ref().unwrap().source(),
             InputSource::Human
@@ -137,14 +151,27 @@ mod tests {
         game.kernel.clear_player_input(0);
         assert!(game.kernel.player_input[0].is_none());
         assert_eq!(game.kernel.player_input[1].as_ref().unwrap().player(), 1);
-        game.kernel.player_control[0] = NETWORK_CONTROL;
-        game.kernel.install_player_input(0);
-        assert!(matches!(
-            game.kernel.player_input[0].as_ref().unwrap().source(),
-            InputSource::Network(None)
-        ));
         game.kernel.clear_player_inputs();
         assert!(game.kernel.player_input.iter().all(Option::is_none));
+        game.kernel.player_control[0] = NETWORK_CONTROL;
+        let net: Rc<dyn BattleNet> = test_net();
+        game.kernel.install_player_inputs(Some(&net));
+        assert!(matches!(
+            game.kernel.player_input[0].as_ref().unwrap().source(),
+            InputSource::Network(installed) if Rc::ptr_eq(installed, &net)
+        ));
+        assert!(matches!(
+            game.kernel.player_input[1].as_ref().unwrap().source(),
+            InputSource::Computer
+        ));
+    }
+
+    #[test]
+    #[should_panic(expected = "network input requires its session")]
+    fn a_network_player_cannot_be_installed_without_its_session() {
+        let mut kernel = crate::Kernel::new();
+        kernel.player_control = [1, NETWORK_CONTROL];
+        kernel.install_player_inputs(None);
     }
 
     #[test]
@@ -175,6 +202,13 @@ mod tests {
     struct TestNet {
         ready: std::cell::Cell<bool>,
         player: std::cell::Cell<Option<usize>>,
+    }
+
+    fn test_net() -> Rc<TestNet> {
+        Rc::new(TestNet {
+            ready: std::cell::Cell::new(false),
+            player: std::cell::Cell::new(None),
+        })
     }
     impl BattleNet for TestNet {
         fn end_ready(&self, side: usize, _: &mut dyn ProtocolDriver) -> bool {
@@ -298,15 +332,9 @@ mod tests {
 
     #[test]
     fn network_readiness_follows_the_connected_session_and_its_player() {
-        let net = Rc::new(TestNet {
-            ready: std::cell::Cell::new(false),
-            player: std::cell::Cell::new(None),
-        });
-        let mut context = InputContext::new(1, 8);
-        context.connect(net.clone());
-        assert!(
-            !context.battle_end_ready(&mut NoProtocol(crate::graphics::renderer::Renderer::new()))
-        );
+        let net = test_net();
+        let context = InputContext::remote(1, net.clone());
+        assert!(!context.battle_end_ready(&mut NoProtocol(crate::graphics::renderer::Renderer::new())));
         assert_eq!(net.player.get(), Some(1));
         net.ready.set(true);
         assert!(
@@ -325,11 +353,7 @@ mod tests {
         for side in 0..2 {
             kernel.player_control = [1, 6];
             kernel.player_control[side] = 8;
-            let mut context = InputContext::new(side as u16, 8);
-            context.connect(Rc::new(TestNet {
-                ready: std::cell::Cell::new(false),
-                player: std::cell::Cell::new(None),
-            }));
+            let context = InputContext::remote(side as u16, test_net());
             kernel.player_input = [None, None];
             kernel.player_input[side] = Some(context);
             assert_eq!([kernel.player_order(0), kernel.player_order(1)], [0, 1]);
@@ -365,20 +389,15 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "network input has no session")]
-    fn network_dispatch_requires_its_session() {
-        InputContext::new(1, 8)
-            .battle_end_ready(&mut NoProtocol(crate::graphics::renderer::Renderer::new()));
+    #[should_panic(expected = "network input requires its session")]
+    fn network_control_cannot_build_a_local_input() {
+        InputContext::new(1, 8);
     }
 
     #[test]
-    #[should_panic(expected = "network session assigned to local input")]
-    fn local_input_rejects_a_network_session() {
-        let net = Rc::new(TestNet {
-            ready: std::cell::Cell::new(false),
-            player: std::cell::Cell::new(None),
-        });
-        InputContext::new(0, 1).connect(net);
+    #[should_panic(expected = "local input has no network session")]
+    fn local_input_has_no_network_session() {
+        InputContext::new(0, 1).network();
     }
 
     #[test]

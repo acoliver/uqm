@@ -181,7 +181,7 @@ impl crate::mainloop::restart_menu::restart_ops::RestartHost for RestartServices
 }
 
 fn initialize_campaign(cx: &mut Cx<'_>) -> Result<(), MainLoopError> {
-    cx.kernel.install_player_inputs();
+    cx.kernel.install_player_inputs(None);
     if let Err(error) = uqm_modes::navigation::globals::init_game_structures(cx) {
         cx.kernel.clear_player_inputs();
         return Err(error.into());

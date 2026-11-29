@@ -111,16 +111,7 @@ fn initialize_battle(
     let had_net = cx.b.net.is_some();
     cx.b.net
         .get_or_insert_with(|| crate::supermelee::netplay::NetplaySession::default().battle_net());
-    let net = cx.b.network();
-    for side in 0..2 {
-        if cx.kernel.player_control[side] & NETWORK_CONTROL != 0 {
-            cx.kernel.player_input[side]
-                .as_mut()
-                .unwrap_or_else(|| panic!("missing player input"))
-                .connect(net.clone());
-        }
-    }
-    (net, had_net)
+    (cx.b.network(), had_net)
 }
 
 pub(crate) mod engine {
