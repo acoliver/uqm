@@ -215,7 +215,27 @@ struct Globals {
     game_state: [u8; GAME_STATE_BYTES],
 }
 
-fn globals<R: Read>(r: &mut Payload<R>) -> io::Result<Globals> {
+fn clock<R: Read>(r: &mut Payload<R>) -> io::Result<ClockState> {
+    Ok(ClockState {
+        day_index: r.u8()?,
+        month_index: r.u8()?,
+        year_index: r.u16()?,
+        tick_count: r.i16()?,
+        day_in_ticks: r.i16()?,
+    })
+}
+
+fn velocity<R: Read>(r: &mut Payload<R>) -> io::Result<Velocity> {
+    Ok(Velocity {
+        travel_angle: r.u16()?,
+        vector: r.extent()?,
+        fract: r.extent()?,
+        error: r.extent()?,
+        incr: r.extent()?,
+    })
+}
+
+fn global_state<R: Read>(r: &mut Payload<R>) -> io::Result<GlobalState> {
     r.skip(1)?;
     let glob_flags = r.u8()?;
     let crew_cost = r.u8()?;
@@ -225,15 +245,9 @@ fn globals<R: Read>(r: &mut Payload<R>) -> io::Result<Globals> {
     r.skip(4)?;
     let current_activity = r.u16()?;
     r.skip(2)?;
-    let clock = ClockState {
-        day_index: r.u8()?,
-        month_index: r.u8()?,
-        year_index: r.u16()?,
-        tick_count: r.i16()?,
-        day_in_ticks: r.i16()?,
-    };
+    let clock = clock(r)?;
     r.skip(12 + 24)?;
-    let global = GlobalState {
+    Ok(GlobalState {
         glob_flags,
         crew_cost,
         fuel_cost,
@@ -247,14 +261,12 @@ fn globals<R: Read>(r: &mut Payload<R>) -> io::Result<Globals> {
         ship_facing: r.u16()?,
         ip_planet: r.u8()?,
         in_orbit: r.u8()?,
-        velocity: Velocity {
-            travel_angle: r.u16()?,
-            vector: r.extent()?,
-            fract: r.extent()?,
-            error: r.extent()?,
-            incr: r.extent()?,
-        },
-    };
+        velocity: velocity(r)?,
+    })
+}
+
+fn globals<R: Read>(r: &mut Payload<R>) -> io::Result<Globals> {
+    let global = global_state(r)?;
     r.skip(2)?;
     let battle_group_ref = r.u32()?;
     r.skip(4 * 24)?;
@@ -264,6 +276,16 @@ fn globals<R: Read>(r: &mut Payload<R>) -> io::Result<Globals> {
         global,
         battle_group_ref,
         game_state,
+    })
+}
+
+fn star<R: Read>(r: &mut Payload<R>) -> io::Result<StarDesc> {
+    Ok(StarDesc {
+        star_pt: r.point()?,
+        star_type: r.u8()?,
+        index: r.u8()?,
+        prefix: r.u8()?,
+        postfix: r.u8()?,
     })
 }
 
@@ -416,13 +438,7 @@ pub fn decode_legacy_payload<R: Read>(
     let events = r.entries(event)?;
     let encounters = r.entries(encounter)?;
     let state_files = [r.image()?, r.image()?, r.image()?];
-    let star = StarDesc {
-        star_pt: r.point()?,
-        star_type: r.u8()?,
-        index: r.u8()?,
-        prefix: r.u8()?,
-        postfix: r.u8()?,
-    };
+    let star = star(&mut r)?;
     Ok(LegacySave {
         save: SaveFile {
             summary: summary.clone(),

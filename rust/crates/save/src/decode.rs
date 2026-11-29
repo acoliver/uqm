@@ -234,7 +234,27 @@ fn read_summary<R: Read>(src: &mut Source<R>) -> Result<Summary> {
 /// save name already cut to fit.
 pub(crate) fn summary_from_fixed(size: u32, fixed: &[u8], name: &[u8]) -> Result<Summary> {
     let mut body = Body::new(SUMMARY_TAG, size, fixed);
-    let sis = SisState {
+    let summary = Summary {
+        sis: sis_state(&mut body)?,
+        activity: body.u8()?,
+        flags: body.u8()?,
+        day_index: body.u8()?,
+        month_index: body.u8()?,
+        year_index: body.u16()?,
+        mcredit_lo: body.u8()?,
+        mcredit_hi: body.u8()?,
+        num_ships: body.u8()?,
+        num_devices: body.u8()?,
+        ship_list: body.array()?,
+        device_list: body.array()?,
+        save_name: SaveName::from_c_bytes(name),
+    };
+    body.finish()?;
+    Ok(summary)
+}
+
+fn sis_state(body: &mut Body<'_>) -> Result<SisState> {
+    Ok(SisState {
         log_x: body.i32()?,
         log_y: body.i32()?,
         res_units: body.u32()?,
@@ -256,24 +276,7 @@ pub(crate) fn summary_from_fixed(size: u32, fixed: &[u8], name: &[u8]) -> Result
         ship_name: body.array()?,
         commander_name: body.array()?,
         planet_name: body.array()?,
-    };
-    let summary = Summary {
-        sis,
-        activity: body.u8()?,
-        flags: body.u8()?,
-        day_index: body.u8()?,
-        month_index: body.u8()?,
-        year_index: body.u16()?,
-        mcredit_lo: body.u8()?,
-        mcredit_hi: body.u8()?,
-        num_ships: body.u8()?,
-        num_devices: body.u8()?,
-        ship_list: body.array()?,
-        device_list: body.array()?,
-        save_name: SaveName::from_c_bytes(name),
-    };
-    body.finish()?;
-    Ok(summary)
+    })
 }
 
 fn read_global_state<R: Read>(src: &mut Source<R>) -> Result<GlobalState> {
