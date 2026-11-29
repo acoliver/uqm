@@ -596,29 +596,29 @@ fn descriptor_assets(observer: &AutomationObserver, directory: &Path) {
     let strings = Some(uqm_engine::strings::owned_table::EntryRef::new(0x5000, 3));
     let mut music = ptr::null_mut();
     let frame_pointer = native.frame(9);
-    descriptor.ship_info.race_strings_rsc = Some(c"test.strings");
-    descriptor.ship_info.icons_rsc = Some(c"test.icons");
-    descriptor.ship_info.melee_icon_rsc = Some(c"test.melee");
+    descriptor.resources.strings = Some(c"test.strings");
+    descriptor.resources.icons = Some(c"test.icons");
+    descriptor.resources.melee_icon = Some(c"test.melee");
     descriptor.ship_info.race_strings = strings;
     descriptor.ship_info.icons = frame_pointer;
     descriptor.ship_info.melee_icon = frame_pointer;
-    descriptor.ship_data.ship_rsc = [Some(c"test.ship"); 3];
-    descriptor.ship_data.weapon_rsc = [Some(c"test.weapon"); 3];
-    descriptor.ship_data.special_rsc = [Some(c"test.special"); 3];
+    descriptor.resources.ship = [Some(c"test.ship"); 3];
+    descriptor.resources.weapon = [Some(c"test.weapon"); 3];
+    descriptor.resources.special = [Some(c"test.special"); 3];
     let view = FrameSelection::retain(frame_pointer);
     descriptor.ship_data.ship = FrameArray::retain([view.view(); 3]);
     descriptor.ship_data.weapon = FrameArray::retain([view.view(); 3]);
     descriptor.ship_data.special = FrameArray::retain([view.view(); 3]);
+    descriptor.resources.captain = Some(c"test.captain");
     descriptor.ship_data.captain_control = CaptainRecord {
-        captain_rsc: Some(c"test.captain"),
         background: frame_pointer,
         turn: frame_pointer,
         thrust: frame_pointer,
         weapon: frame_pointer,
         special: view.clone(),
     };
-    descriptor.ship_data.victory_ditty_rsc = Some(c"test.victory");
-    descriptor.ship_data.ship_sounds_rsc = Some(c"test.sounds");
+    descriptor.resources.victory = Some(c"test.victory");
+    descriptor.resources.sounds = Some(c"test.sounds");
     descriptor.ship_data.ship_sounds = strings;
     descriptor.ship_data.victory_ditty = &mut music;
     descriptor.race = Some(uqm_content::ships::races::race(

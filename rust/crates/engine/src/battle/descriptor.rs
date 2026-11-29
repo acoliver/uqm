@@ -15,9 +15,6 @@ impl RaceDescriptor {
             max_crew: 0,
             energy_level: 0,
             max_energy: 0,
-            race_strings_rsc: None,
-            icons_rsc: None,
-            melee_icon_rsc: None,
             race_strings: None,
             icons: crate::graphics::drawable::FrameId::NULL,
             melee_icon: crate::graphics::drawable::FrameId::NULL,
@@ -26,7 +23,6 @@ impl RaceDescriptor {
             strength: 0,
             known_loc: Point { x: 0, y: 0 },
         },
-        __bindgen_padding_0: [0; 5],
         characteristics: CharacteristicRecord {
             max_thrust: 0,
             thrust_increment: 0,
@@ -41,19 +37,13 @@ impl RaceDescriptor {
             ship_mass: 0,
         },
         ship_data: DataRecord {
-            ship_rsc: [None; 3],
-            weapon_rsc: [None; 3],
-            special_rsc: [None; 3],
             captain_control: CaptainRecord {
-                captain_rsc: None,
                 background: crate::graphics::drawable::FrameId::NULL,
                 turn: crate::graphics::drawable::FrameId::NULL,
                 thrust: crate::graphics::drawable::FrameId::NULL,
                 weapon: crate::graphics::drawable::FrameId::NULL,
                 special: crate::battle::frames::FrameSelection::ABSENT,
             },
-            victory_ditty_rsc: None,
-            ship_sounds_rsc: None,
             ship: crate::battle::frames::FrameArray::EMPTY,
             weapon: crate::battle::frames::FrameArray::EMPTY,
             special: crate::battle::frames::FrameArray::EMPTY,
@@ -85,11 +75,11 @@ mod tests {
         assert_eq!(descriptor.ship_info.crew_level, 0);
         assert_eq!(descriptor.characteristics.max_thrust, 0);
         for resource in descriptor
-            .ship_data
-            .ship_rsc
+            .resources
+            .ship
             .into_iter()
-            .chain(descriptor.ship_data.weapon_rsc)
-            .chain(descriptor.ship_data.special_rsc)
+            .chain(descriptor.resources.weapon)
+            .chain(descriptor.resources.special)
         {
             assert!(resource.is_none());
         }

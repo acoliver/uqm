@@ -83,7 +83,7 @@ pub mod engine {
             Some(c"ship.syreen.graphics.dagger.medium"),
             Some(c"ship.syreen.graphics.dagger.small"),
         ];
-        // special_rsc stays NULL_RESOURCE for all three views.
+        // resources.special stays empty for all three views.
         desc.resources.captain = Some(c"ship.syreen.graphics.captain");
         desc.resources.victory = Some(c"ship.syreen.ditty");
         desc.resources.sounds = Some(c"ship.syreen.sounds");

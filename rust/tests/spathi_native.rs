@@ -45,13 +45,10 @@ fn eluder_descriptor_matches_the_c_template() {
                 (desc.ship_info.energy_level, desc.ship_info.max_energy),
                 (10, 10)
             );
+            assert_eq!(desc.resources.strings.unwrap(), c"ship.spathi.text");
+            assert_eq!(desc.resources.icons.unwrap(), c"ship.spathi.icons");
             assert_eq!(
-                desc.ship_info.race_strings_rsc.unwrap(),
-                c"ship.spathi.text"
-            );
-            assert_eq!(desc.ship_info.icons_rsc.unwrap(), c"ship.spathi.icons");
-            assert_eq!(
-                desc.ship_info.melee_icon_rsc.unwrap(),
+                desc.resources.melee_icon.unwrap(),
                 c"ship.spathi.meleeicons"
             );
             // 1000 / SPHERE_RADIUS_INCREMENT * 2
@@ -89,19 +86,19 @@ fn eluder_descriptor_matches_the_c_template() {
                 c"ship.spathi.graphics.butt.small",
             ];
             for i in 0..3 {
-                assert_eq!(data.ship_rsc[i].unwrap(), expected_ship[i]);
-                assert_eq!(data.weapon_rsc[i].unwrap(), expected_weapon[i]);
-                assert_eq!(data.special_rsc[i].unwrap(), expected_special[i]);
+                assert_eq!(desc.resources.ship[i].unwrap(), expected_ship[i]);
+                assert_eq!(desc.resources.weapon[i].unwrap(), expected_weapon[i]);
+                assert_eq!(desc.resources.special[i].unwrap(), expected_special[i]);
                 assert!(data.ship.view(i).is_absent());
                 assert!(data.weapon.view(i).is_absent());
                 assert!(data.special.view(i).is_absent());
             }
             assert_eq!(
-                data.captain_control.captain_rsc.unwrap(),
+                desc.resources.captain.unwrap(),
                 c"ship.spathi.graphics.captain"
             );
-            assert_eq!(data.victory_ditty_rsc.unwrap(), c"ship.spathi.ditty");
-            assert_eq!(data.ship_sounds_rsc.unwrap(), c"ship.spathi.sounds");
+            assert_eq!(desc.resources.victory.unwrap(), c"ship.spathi.ditty");
+            assert_eq!(desc.resources.sounds.unwrap(), c"ship.spathi.sounds");
 
             // MISSILE_SPEED * MISSILE_LIFE: the cyborg's weapon range.
             assert_eq!(desc.cyborg_control.maneuverability_index, 0);

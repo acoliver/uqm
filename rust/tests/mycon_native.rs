@@ -20,12 +20,9 @@ fn descriptor_and_plasmoid_callbacks_match_mycon_c_data() {
         assert_eq!(d.ship_info.ship_cost, 21);
         assert_eq!((d.ship_info.crew_level, d.ship_info.max_crew), (20, 20));
         assert_eq!((d.ship_info.energy_level, d.ship_info.max_energy), (40, 40));
-        assert_eq!(d.ship_info.race_strings_rsc.unwrap(), c"ship.mycon.text");
-        assert_eq!(d.ship_info.icons_rsc.unwrap(), c"ship.mycon.icons");
-        assert_eq!(
-            d.ship_info.melee_icon_rsc.unwrap(),
-            c"ship.mycon.meleeicons"
-        );
+        assert_eq!(d.resources.strings.unwrap(), c"ship.mycon.text");
+        assert_eq!(d.resources.icons.unwrap(), c"ship.mycon.icons");
+        assert_eq!(d.resources.melee_icon.unwrap(), c"ship.mycon.meleeicons");
         assert_eq!(d.fleet.strength, 194);
         assert_eq!((d.fleet.known_loc.x, d.fleet.known_loc.y), (6392, 2200));
         assert_eq!(
@@ -54,14 +51,14 @@ fn descriptor_and_plasmoid_callbacks_match_mycon_c_data() {
             (4, 6, 6, 5, 0, 7)
         );
         assert_eq!(
-            d.ship_data.ship_rsc[0].unwrap(),
+            d.resources.ship[0].unwrap(),
             c"ship.mycon.graphics.podship.large"
         );
         assert_eq!(
-            d.ship_data.weapon_rsc[2].unwrap(),
+            d.resources.weapon[2].unwrap(),
             c"ship.mycon.graphics.plasma.small"
         );
-        assert!(d.ship_data.special_rsc.iter().all(|r| r.is_none()));
+        assert!(d.resources.special.iter().all(|r| r.is_none()));
         assert_eq!(d.cyborg_control.weapon_range, 3200);
         assert!(d.callbacks()[4] != 0);
         assert!(d.callbacks()[2] != 0);

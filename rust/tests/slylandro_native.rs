@@ -204,13 +204,10 @@ fn descriptor_matches_all_c_stats_resources_and_callbacks() {
             ),
             (12, 12, 20, 20)
         );
+        assert_eq!(d.resources.strings.unwrap(), c"ship.slylandro.text");
+        assert_eq!(d.resources.icons.unwrap(), c"ship.slylandro.icons");
         assert_eq!(
-            d.ship_info.race_strings_rsc.unwrap(),
-            c"ship.slylandro.text"
-        );
-        assert_eq!(d.ship_info.icons_rsc.unwrap(), c"ship.slylandro.icons");
-        assert_eq!(
-            d.ship_info.melee_icon_rsc.unwrap(),
+            d.resources.melee_icon.unwrap(),
             c"ship.slylandro.meleeicons"
         );
         assert!(
@@ -246,10 +243,10 @@ fn descriptor_matches_all_c_stats_resources_and_callbacks() {
         );
         for (i, size) in ["large", "medium", "small"].iter().enumerate() {
             assert_eq!(
-                d.ship_data.ship_rsc[i].unwrap().to_str().unwrap(),
+                d.resources.ship[i].unwrap().to_str().unwrap(),
                 format!("ship.slylandro.graphics.probe.{size}")
             );
-            assert!(d.ship_data.weapon_rsc[i].is_none() && d.ship_data.special_rsc[i].is_none());
+            assert!(d.resources.weapon[i].is_none() && d.resources.special[i].is_none());
             assert!(
                 d.ship_data.ship.view(i).is_absent()
                     && d.ship_data.weapon.view(i).is_absent()
@@ -257,7 +254,10 @@ fn descriptor_matches_all_c_stats_resources_and_callbacks() {
             );
         }
         let cap = &d.ship_data.captain_control;
-        assert_eq!(cap.captain_rsc.unwrap(), c"ship.slylandro.graphics.captain");
+        assert_eq!(
+            d.resources.captain.unwrap(),
+            c"ship.slylandro.graphics.captain"
+        );
         assert!(
             cap.background.is_null()
                 && cap.turn.is_null()
@@ -265,14 +265,8 @@ fn descriptor_matches_all_c_stats_resources_and_callbacks() {
                 && cap.weapon.is_null()
                 && cap.special.is_absent()
         );
-        assert_eq!(
-            d.ship_data.victory_ditty_rsc.unwrap(),
-            c"ship.slylandro.ditty"
-        );
-        assert_eq!(
-            d.ship_data.ship_sounds_rsc.unwrap(),
-            c"ship.slylandro.sounds"
-        );
+        assert_eq!(d.resources.victory.unwrap(), c"ship.slylandro.ditty");
+        assert_eq!(d.resources.sounds.unwrap(), c"ship.slylandro.sounds");
         assert!(d.ship_data.victory_ditty.is_null() && d.ship_data.ship_sounds.is_none());
         assert_eq!(
             (

@@ -60,12 +60,9 @@ fn descriptor_matches_the_c_race_data() {
             assert_eq!(desc.ship_info.energy_level, 16);
             assert_eq!(desc.ship_info.max_energy, 16);
             let text = |p: Option<&'static CStr>| p.unwrap();
-            assert_eq!(text(desc.ship_info.race_strings_rsc), c"ship.syreen.text");
-            assert_eq!(text(desc.ship_info.icons_rsc), c"ship.syreen.icons");
-            assert_eq!(
-                text(desc.ship_info.melee_icon_rsc),
-                c"ship.syreen.meleeicons"
-            );
+            assert_eq!(text(desc.resources.strings), c"ship.syreen.text");
+            assert_eq!(text(desc.resources.icons), c"ship.syreen.icons");
+            assert_eq!(text(desc.resources.melee_icon), c"ship.syreen.meleeicons");
             assert_eq!(desc.fleet.strength, 0);
             assert_eq!((desc.fleet.known_loc.x, desc.fleet.known_loc.y), (0, 0));
 
@@ -83,21 +80,21 @@ fn descriptor_matches_the_c_race_data() {
 
             for (i, size) in ["large", "medium", "small"].iter().enumerate() {
                 assert_eq!(
-                    text(desc.ship_data.ship_rsc[i]).to_str().unwrap(),
+                    text(desc.resources.ship[i]).to_str().unwrap(),
                     format!("ship.syreen.graphics.penetrator.{size}")
                 );
                 assert_eq!(
-                    text(desc.ship_data.weapon_rsc[i]).to_str().unwrap(),
+                    text(desc.resources.weapon[i]).to_str().unwrap(),
                     format!("ship.syreen.graphics.dagger.{size}")
                 );
-                assert!(desc.ship_data.special_rsc[i].is_none());
+                assert!(desc.resources.special[i].is_none());
             }
             assert_eq!(
-                text(desc.ship_data.captain_control.captain_rsc),
+                text(desc.resources.captain),
                 c"ship.syreen.graphics.captain"
             );
-            assert_eq!(text(desc.ship_data.victory_ditty_rsc), c"ship.syreen.ditty");
-            assert_eq!(text(desc.ship_data.ship_sounds_rsc), c"ship.syreen.sounds");
+            assert_eq!(text(desc.resources.victory), c"ship.syreen.ditty");
+            assert_eq!(text(desc.resources.sounds), c"ship.syreen.sounds");
 
             // MISSILE_SPEED * MISSILE_LIFE * 2 / 3 with MISSILE_SPEED = 120
             assert_eq!(desc.cyborg_control.weapon_range, 800);

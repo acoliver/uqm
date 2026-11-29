@@ -105,13 +105,10 @@ fn skiff_descriptor_matches_the_c_template() {
                 (desc.ship_info.energy_level, desc.ship_info.max_energy),
                 (20, 20)
             );
+            assert_eq!(desc.resources.strings.unwrap(), c"ship.arilou.text");
+            assert_eq!(desc.resources.icons.unwrap(), c"ship.arilou.icons");
             assert_eq!(
-                desc.ship_info.race_strings_rsc.unwrap(),
-                c"ship.arilou.text"
-            );
-            assert_eq!(desc.ship_info.icons_rsc.unwrap(), c"ship.arilou.icons");
-            assert_eq!(
-                desc.ship_info.melee_icon_rsc.unwrap(),
+                desc.resources.melee_icon.unwrap(),
                 c"ship.arilou.meleeicons"
             );
             // 250 / SPHERE_RADIUS_INCREMENT * 2
@@ -144,19 +141,19 @@ fn skiff_descriptor_matches_the_c_template() {
                 c"ship.arilou.graphics.warp.small",
             ];
             for i in 0..3 {
-                assert_eq!(data.ship_rsc[i].unwrap(), expected_ship[i]);
-                assert_eq!(data.special_rsc[i].unwrap(), expected_special[i]);
-                assert!(data.weapon_rsc[i].is_none());
+                assert_eq!(desc.resources.ship[i].unwrap(), expected_ship[i]);
+                assert_eq!(desc.resources.special[i].unwrap(), expected_special[i]);
+                assert!(desc.resources.weapon[i].is_none());
                 assert!(data.ship.view(i).is_absent());
                 assert!(data.weapon.view(i).is_absent());
                 assert!(data.special.view(i).is_absent());
             }
             assert_eq!(
-                data.captain_control.captain_rsc.unwrap(),
+                desc.resources.captain.unwrap(),
                 c"ship.arilou.graphics.captain"
             );
-            assert_eq!(data.victory_ditty_rsc.unwrap(), c"ship.arilou.ditty");
-            assert_eq!(data.ship_sounds_rsc.unwrap(), c"ship.arilou.sounds");
+            assert_eq!(desc.resources.victory.unwrap(), c"ship.arilou.ditty");
+            assert_eq!(desc.resources.sounds.unwrap(), c"ship.arilou.sounds");
 
             // LASER_RANGE >> 1, with LASER_RANGE = DISPLAY_TO_WORLD (109).
             assert_eq!(desc.cyborg_control.maneuverability_index, 0);

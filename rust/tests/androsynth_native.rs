@@ -78,13 +78,10 @@ fn descriptor_matches_the_c_race_data() {
             assert_eq!(desc.ship_info.energy_level, 24);
             assert_eq!(desc.ship_info.max_energy, 24);
             let text = |p: Option<&'static CStr>| p.unwrap();
+            assert_eq!(text(desc.resources.strings), c"ship.androsynth.text");
+            assert_eq!(text(desc.resources.icons), c"ship.androsynth.icons");
             assert_eq!(
-                text(desc.ship_info.race_strings_rsc),
-                c"ship.androsynth.text"
-            );
-            assert_eq!(text(desc.ship_info.icons_rsc), c"ship.androsynth.icons");
-            assert_eq!(
-                text(desc.ship_info.melee_icon_rsc),
+                text(desc.resources.melee_icon),
                 c"ship.androsynth.meleeicons"
             );
             assert_eq!(desc.fleet.strength, u16::MAX);
@@ -108,30 +105,24 @@ fn descriptor_matches_the_c_race_data() {
             let sizes = ["large", "medium", "small"];
             for (i, size) in sizes.iter().enumerate() {
                 assert_eq!(
-                    text(desc.ship_data.ship_rsc[i]).to_str().unwrap(),
+                    text(desc.resources.ship[i]).to_str().unwrap(),
                     format!("ship.androsynth.graphics.guardian.{size}")
                 );
                 assert_eq!(
-                    text(desc.ship_data.weapon_rsc[i]).to_str().unwrap(),
+                    text(desc.resources.weapon[i]).to_str().unwrap(),
                     format!("ship.androsynth.graphics.bubble.{size}")
                 );
                 assert_eq!(
-                    text(desc.ship_data.special_rsc[i]).to_str().unwrap(),
+                    text(desc.resources.special[i]).to_str().unwrap(),
                     format!("ship.androsynth.graphics.blazer.{size}")
                 );
             }
             assert_eq!(
-                text(desc.ship_data.captain_control.captain_rsc),
+                text(desc.resources.captain),
                 c"ship.androsynth.graphics.captain"
             );
-            assert_eq!(
-                text(desc.ship_data.victory_ditty_rsc),
-                c"ship.androsynth.ditty"
-            );
-            assert_eq!(
-                text(desc.ship_data.ship_sounds_rsc),
-                c"ship.androsynth.sounds"
-            );
+            assert_eq!(text(desc.resources.victory), c"ship.androsynth.ditty");
+            assert_eq!(text(desc.resources.sounds), c"ship.androsynth.sounds");
 
             // LONG_RANGE_WEAPON >> 2
             assert_eq!(desc.cyborg_control.weapon_range, 1000);

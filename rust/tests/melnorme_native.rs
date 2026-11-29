@@ -165,9 +165,9 @@ fn descriptor_matches_all_c_resources_values_and_empty_runtime_fields() {
             );
             assert_eq!((d.ship_info.energy_level, d.ship_info.max_energy), (42, 42));
             let s = |p: Option<&'static CStr>| p.unwrap();
-            assert_eq!(s(d.ship_info.race_strings_rsc), c"ship.melnorme.text");
-            assert_eq!(s(d.ship_info.icons_rsc), c"ship.melnorme.icons");
-            assert_eq!(s(d.ship_info.melee_icon_rsc), c"ship.melnorme.meleeicons");
+            assert_eq!(s(d.resources.strings), c"ship.melnorme.text");
+            assert_eq!(s(d.resources.icons), c"ship.melnorme.icons");
+            assert_eq!(s(d.resources.melee_icon), c"ship.melnorme.meleeicons");
             assert!(d.ship_info.race_strings.is_none());
             assert!(d.ship_info.icons.is_null() && d.ship_info.melee_icon.is_null());
             assert_eq!(d.fleet.strength, u16::MAX);
@@ -193,26 +193,26 @@ fn descriptor_matches_all_c_resources_values_and_empty_runtime_fields() {
             );
             for (i, size) in ["large", "medium", "small"].iter().enumerate() {
                 assert_eq!(
-                    s(d.ship_data.ship_rsc[i]).to_str().unwrap(),
+                    s(d.resources.ship[i]).to_str().unwrap(),
                     format!("ship.melnorme.graphics.trader.{size}")
                 );
                 assert_eq!(
-                    s(d.ship_data.weapon_rsc[i]).to_str().unwrap(),
+                    s(d.resources.weapon[i]).to_str().unwrap(),
                     format!("ship.melnorme.graphics.pumpup.{size}")
                 );
                 assert_eq!(
-                    s(d.ship_data.special_rsc[i]).to_str().unwrap(),
+                    s(d.resources.special[i]).to_str().unwrap(),
                     format!("ship.melnorme.graphics.confuse.{size}")
                 );
             }
             let captain = &d.ship_data.captain_control;
-            assert_eq!(s(captain.captain_rsc), c"ship.melnorme.graphics.captain");
+            assert_eq!(s(d.resources.captain), c"ship.melnorme.graphics.captain");
             assert!(
                 captain.background.is_null() && captain.turn.is_null() && captain.thrust.is_null()
             );
             assert!(captain.weapon.is_null() && captain.special.is_absent());
-            assert_eq!(s(d.ship_data.victory_ditty_rsc), c"ship.melnorme.ditty");
-            assert_eq!(s(d.ship_data.ship_sounds_rsc), c"ship.melnorme.sounds");
+            assert_eq!(s(d.resources.victory), c"ship.melnorme.ditty");
+            assert_eq!(s(d.resources.sounds), c"ship.melnorme.sounds");
             assert!(d
                 .ship_data
                 .ship

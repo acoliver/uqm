@@ -103,12 +103,9 @@ fn descriptor_matches_the_entire_c_template_and_init_reinstalls_callbacks() {
             assert_eq!(d.ship_info.ship_cost, 30);
             assert_eq!((d.ship_info.crew_level, d.ship_info.max_crew), (42, 42));
             assert_eq!((d.ship_info.energy_level, d.ship_info.max_energy), (42, 42));
-            assert_eq!(d.ship_info.race_strings_rsc.unwrap(), c"ship.chmmr.text");
-            assert_eq!(d.ship_info.icons_rsc.unwrap(), c"ship.chmmr.icons");
-            assert_eq!(
-                d.ship_info.melee_icon_rsc.unwrap(),
-                c"ship.chmmr.meleeicons"
-            );
+            assert_eq!(d.resources.strings.unwrap(), c"ship.chmmr.text");
+            assert_eq!(d.resources.icons.unwrap(), c"ship.chmmr.icons");
+            assert_eq!(d.resources.melee_icon.unwrap(), c"ship.chmmr.meleeicons");
             assert!(d.ship_info.race_strings.is_none());
             assert!(d.ship_info.icons.is_null());
             assert!(d.ship_info.melee_icon.is_null());
@@ -134,15 +131,15 @@ fn descriptor_matches_the_entire_c_template_and_init_reinstalls_callbacks() {
             );
             for (i, size) in ["large", "medium", "small"].iter().enumerate() {
                 assert_eq!(
-                    d.ship_data.ship_rsc[i].unwrap().to_str().unwrap(),
+                    d.resources.ship[i].unwrap().to_str().unwrap(),
                     format!("ship.chmmr.graphics.avatar.{size}")
                 );
                 assert_eq!(
-                    d.ship_data.weapon_rsc[i].unwrap().to_str().unwrap(),
+                    d.resources.weapon[i].unwrap().to_str().unwrap(),
                     format!("ship.chmmr.graphics.muzzle.{size}")
                 );
                 assert_eq!(
-                    d.ship_data.special_rsc[i].unwrap().to_str().unwrap(),
+                    d.resources.special[i].unwrap().to_str().unwrap(),
                     format!("ship.chmmr.graphics.satellite.{size}")
                 );
                 assert!(d.ship_data.ship.view(i).is_absent());
@@ -150,7 +147,7 @@ fn descriptor_matches_the_entire_c_template_and_init_reinstalls_callbacks() {
                 assert!(d.ship_data.special.view(i).is_absent());
             }
             let captain = &d.ship_data.captain_control;
-            assert_eq!(captain.captain_rsc.unwrap(), c"ship.chmmr.graphics.captain");
+            assert_eq!(d.resources.captain.unwrap(), c"ship.chmmr.graphics.captain");
             assert!([
                 captain.background,
                 captain.turn,
@@ -160,8 +157,8 @@ fn descriptor_matches_the_entire_c_template_and_init_reinstalls_callbacks() {
             ]
             .iter()
             .all(|p| p.is_null()));
-            assert_eq!(d.ship_data.victory_ditty_rsc.unwrap(), c"ship.chmmr.ditty");
-            assert_eq!(d.ship_data.ship_sounds_rsc.unwrap(), c"ship.chmmr.sounds");
+            assert_eq!(d.resources.victory.unwrap(), c"ship.chmmr.ditty");
+            assert_eq!(d.resources.sounds.unwrap(), c"ship.chmmr.sounds");
             assert!(d.ship_data.victory_ditty.is_null());
             assert!(d.ship_data.ship_sounds.is_none());
             assert_eq!(

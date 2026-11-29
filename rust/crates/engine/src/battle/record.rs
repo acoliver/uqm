@@ -1,7 +1,6 @@
 //! Shared battle record layouts during the storage transition.
 use crate::graphics::{drawable::FrameId, geometry::Point, intersection::IntersectControl};
 pub use crate::math::velocity::VelocityDesc;
-use crate::resource::ResourceKey;
 use crate::strings::owned_table::EntryRef;
 #[cfg(test)]
 use crate::World as WorldOwner;
@@ -42,7 +41,6 @@ pub type MusicSampleRef = *mut *mut SoundSampleRecord;
 
 #[derive(Debug, Clone)]
 pub struct CaptainRecord {
-    pub captain_rsc: ResourceKey,
     pub background: FrameId,
     pub turn: FrameId,
     pub thrust: FrameId,
@@ -79,9 +77,6 @@ pub struct ShipInfoRecord {
     pub max_crew: u16,
     pub energy_level: u8,
     pub max_energy: u8,
-    pub race_strings_rsc: ResourceKey,
-    pub icons_rsc: ResourceKey,
-    pub melee_icon_rsc: ResourceKey,
     pub race_strings: Option<EntryRef>,
     pub icons: FrameId,
     pub melee_icon: FrameId,
@@ -95,12 +90,7 @@ pub struct FleetRecord {
 
 #[derive(Debug)]
 pub struct DataRecord {
-    pub ship_rsc: [ResourceKey; 3usize],
-    pub weapon_rsc: [ResourceKey; 3usize],
-    pub special_rsc: [ResourceKey; 3usize],
     pub captain_control: CaptainRecord,
-    pub victory_ditty_rsc: ResourceKey,
-    pub ship_sounds_rsc: ResourceKey,
     pub ship: crate::battle::frames::FrameArray,
     pub weapon: crate::battle::frames::FrameArray,
     pub special: crate::battle::frames::FrameArray,
@@ -475,14 +465,14 @@ mod projection_tests {
     #[test]
     fn descriptor_values_preserve_resources_while_updating_stats() {
         let mut descriptor = RaceDescriptor::EMPTY;
-        descriptor.ship_data.ship_rsc[0] = Some(c"retained");
+        descriptor.resources.ship[0] = Some(c"retained");
         let mut stats = RaceStats::decode(&descriptor);
         stats.ship_info.energy_level = 10;
         stats.intelligence.weapon_range = 231;
         RaceStats::apply(&mut descriptor, stats);
         assert_eq!(descriptor.ship_info.energy_level, 10);
         assert_eq!(descriptor.cyborg_control.weapon_range, 231);
-        assert_eq!(descriptor.ship_data.ship_rsc[0], Some(c"retained"));
+        assert_eq!(descriptor.resources.ship[0], Some(c"retained"));
         let value = RaceDesc::from_storage(Box::new(descriptor));
         let raw = value.into_legacy();
         assert_eq!(raw.ship_info.energy_level, 10);
@@ -499,7 +489,6 @@ impl RaceDescriptor {
     }
 }
 
-#[repr(align(16))]
 #[derive(Debug)]
 pub struct RaceDescriptor {
     pub assets: Option<Box<super::ship_assets::ShipAssets>>,
@@ -508,7 +497,6 @@ pub struct RaceDescriptor {
     pub resources: super::template::RaceResources,
     pub ship_info: ShipInfoRecord,
     pub fleet: FleetRecord,
-    pub __bindgen_padding_0: [u16; 5usize],
     pub characteristics: CharacteristicRecord,
     pub ship_data: DataRecord,
     pub cyborg_control: IntelRecord,

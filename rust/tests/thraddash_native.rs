@@ -126,13 +126,10 @@ fn descriptor_matches_all_c_initializer_fields_and_resources() {
             assert_eq!(d.ship_info.ship_cost, 10);
             assert_eq!((d.ship_info.crew_level, d.ship_info.max_crew), (8, 8));
             assert_eq!((d.ship_info.energy_level, d.ship_info.max_energy), (24, 24));
+            assert_eq!(d.resources.strings.unwrap(), c"ship.thraddash.text");
+            assert_eq!(d.resources.icons.unwrap(), c"ship.thraddash.icons");
             assert_eq!(
-                d.ship_info.race_strings_rsc.unwrap(),
-                c"ship.thraddash.text"
-            );
-            assert_eq!(d.ship_info.icons_rsc.unwrap(), c"ship.thraddash.icons");
-            assert_eq!(
-                d.ship_info.melee_icon_rsc.unwrap(),
+                d.resources.melee_icon.unwrap(),
                 c"ship.thraddash.meleeicons"
             );
             assert!(
@@ -163,9 +160,9 @@ fn descriptor_matches_all_c_initializer_fields_and_resources() {
             );
             for (i, size) in ["large", "medium", "small"].iter().enumerate() {
                 for (rsc, name) in [
-                    (d.ship_data.ship_rsc[i], "torch"),
-                    (d.ship_data.weapon_rsc[i], "horn"),
-                    (d.ship_data.special_rsc[i], "napalm"),
+                    (d.resources.ship[i], "torch"),
+                    (d.resources.weapon[i], "horn"),
+                    (d.resources.special[i], "napalm"),
                 ] {
                     assert_eq!(
                         rsc.unwrap().to_str().unwrap(),
@@ -180,7 +177,7 @@ fn descriptor_matches_all_c_initializer_fields_and_resources() {
             }
             let captain = &d.ship_data.captain_control;
             assert_eq!(
-                captain.captain_rsc.unwrap(),
+                d.resources.captain.unwrap(),
                 c"ship.thraddash.graphics.captain"
             );
             assert!(
@@ -190,14 +187,8 @@ fn descriptor_matches_all_c_initializer_fields_and_resources() {
                     && captain.weapon.is_null()
                     && captain.special.is_absent()
             );
-            assert_eq!(
-                d.ship_data.victory_ditty_rsc.unwrap(),
-                c"ship.thraddash.ditty"
-            );
-            assert_eq!(
-                d.ship_data.ship_sounds_rsc.unwrap(),
-                c"ship.thraddash.sounds"
-            );
+            assert_eq!(d.resources.victory.unwrap(), c"ship.thraddash.ditty");
+            assert_eq!(d.resources.sounds.unwrap(), c"ship.thraddash.sounds");
             assert!(d.ship_data.victory_ditty.is_null() && d.ship_data.ship_sounds.is_none());
             assert_eq!(
                 (

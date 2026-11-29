@@ -61,7 +61,7 @@ impl<'a> Ship<'a> {
     pub(super) fn resources(&self) -> ShipResources<'_> {
         let state = &self.observation;
         let race = state.race.as_ref().map(|race| {
-            let assets = assets::Assets::borrow(race.info, race.data);
+            let assets = assets::Assets::borrow(race.info, race.resources, race.data);
             Race {
                 species: state.pick.species,
                 address: race.address,
@@ -247,10 +247,14 @@ mod tests {
     fn borrowed_descriptor_resources_register_and_serialize() {
         let mut descriptor = RaceDescriptor::EMPTY;
         descriptor.ship_info.max_energy = 23;
-        descriptor.ship_info.icons_rsc = Some(c"test.icons");
+        descriptor.resources.icons = Some(c"test.icons");
         descriptor.characteristics.max_thrust = 513;
         descriptor.characteristics.thrust_increment = 257;
-        let assets = assets::Assets::borrow(&descriptor.ship_info, &descriptor.ship_data);
+        let assets = assets::Assets::borrow(
+            &descriptor.ship_info,
+            &descriptor.resources,
+            &descriptor.ship_data,
+        );
         let resources = ShipResources {
             icons: Frame(uqm_engine::graphics::drawable::FrameId::NULL),
             strings: StringEntry(None),

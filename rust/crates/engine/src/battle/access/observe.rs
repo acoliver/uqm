@@ -88,6 +88,7 @@ pub struct ShipResourceObservation<'a> {
 pub struct DescriptorRecordObservation<'a> {
     pub address: usize,
     pub info: &'a ShipInfoRecord,
+    pub resources: &'a crate::battle::template::RaceResources,
     pub data: &'a DataRecord,
     pub fleet: &'a FleetRecord,
     pub characteristics: &'a CharacteristicRecord,
@@ -115,6 +116,7 @@ pub fn ship_resources(
             .map(|d| DescriptorRecordObservation {
                 address: d as *const _ as usize,
                 info: &d.ship_info,
+                resources: &d.resources,
                 data: &d.ship_data,
                 fleet: &d.fleet,
                 characteristics: &d.characteristics,

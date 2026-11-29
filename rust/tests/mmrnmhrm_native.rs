@@ -42,10 +42,7 @@ fn descriptor_exposes_xwing_defaults_and_both_form_resources() {
                 (desc.ship_info.energy_level, desc.ship_info.max_energy),
                 (10, 10)
             );
-            assert_eq!(
-                desc.ship_info.race_strings_rsc.unwrap(),
-                c"ship.mmrnmhrm.text"
-            );
+            assert_eq!(desc.resources.strings.unwrap(), c"ship.mmrnmhrm.text");
             assert_eq!(desc.characteristics.max_thrust, 20);
             assert_eq!(desc.characteristics.thrust_increment, 5);
             assert_eq!(desc.characteristics.energy_regeneration, 2);
@@ -55,15 +52,15 @@ fn descriptor_exposes_xwing_defaults_and_both_form_resources() {
             assert_eq!(desc.characteristics.weapon_wait, 0);
             assert_eq!(desc.characteristics.ship_mass, 3);
             assert_eq!(
-                desc.ship_data.ship_rsc[0].unwrap(),
+                desc.resources.ship[0].unwrap(),
                 c"ship.mmrnmhrm.graphics.xform.large"
             );
             assert_eq!(
-                desc.ship_data.weapon_rsc[0].unwrap(),
+                desc.resources.weapon[0].unwrap(),
                 c"ship.mmrnmhrm.graphics.torpedo.large"
             );
             assert_eq!(
-                desc.ship_data.special_rsc[0].unwrap(),
+                desc.resources.special[0].unwrap(),
                 c"ship.mmrnmhrm.graphics.ywing.large"
             );
             assert_eq!(desc.cyborg_control.weapon_range, 200);

@@ -223,12 +223,9 @@ fn complete_descriptor_and_damaged_tanaka_katana_variant_are_fresh_each_call() {
                 ),
                 (6, 6, 4, 4)
             );
-            assert_eq!(d.ship_info.race_strings_rsc.unwrap(), c"ship.shofixti.text");
-            assert_eq!(d.ship_info.icons_rsc.unwrap(), c"ship.shofixti.icons");
-            assert_eq!(
-                d.ship_info.melee_icon_rsc.unwrap(),
-                c"ship.shofixti.meleeicons"
-            );
+            assert_eq!(d.resources.strings.unwrap(), c"ship.shofixti.text");
+            assert_eq!(d.resources.icons.unwrap(), c"ship.shofixti.icons");
+            assert_eq!(d.resources.melee_icon.unwrap(), c"ship.shofixti.meleeicons");
             assert!(
                 d.ship_info.race_strings.is_none()
                     && d.ship_info.icons.is_null()
@@ -267,18 +264,18 @@ fn complete_descriptor_and_damaged_tanaka_katana_variant_are_fresh_each_call() {
             for (i, size) in ["large", "medium", "small"].iter().enumerate() {
                 let scout = if damaged { "oldscout" } else { "scout" };
                 assert_eq!(
-                    d.ship_data.ship_rsc[i].unwrap().to_str().unwrap(),
+                    d.resources.ship[i].unwrap().to_str().unwrap(),
                     format!("ship.shofixti.graphics.{scout}.{size}")
                 );
                 assert_eq!(
-                    d.ship_data.weapon_rsc[i].unwrap().to_str().unwrap(),
+                    d.resources.weapon[i].unwrap().to_str().unwrap(),
                     format!("ship.shofixti.graphics.missile.{size}")
                 );
                 if damaged {
-                    assert!(d.ship_data.special_rsc[i].is_none());
+                    assert!(d.resources.special[i].is_none());
                 } else {
                     assert_eq!(
-                        d.ship_data.special_rsc[i].unwrap().to_str().unwrap(),
+                        d.resources.special[i].unwrap().to_str().unwrap(),
                         format!("ship.shofixti.graphics.destruct.{size}")
                     );
                 }
@@ -289,7 +286,7 @@ fn complete_descriptor_and_damaged_tanaka_katana_variant_are_fresh_each_call() {
                 );
             }
             assert_eq!(
-                d.ship_data.captain_control.captain_rsc.unwrap(),
+                d.resources.captain.unwrap(),
                 if damaged {
                     c"ship.shofixti.graphics.oldcaptain"
                 } else {
@@ -304,14 +301,8 @@ fn complete_descriptor_and_damaged_tanaka_katana_variant_are_fresh_each_call() {
                     && cap.weapon.is_null()
                     && cap.special.is_absent()
             );
-            assert_eq!(
-                d.ship_data.victory_ditty_rsc.unwrap(),
-                c"ship.shofixti.ditty"
-            );
-            assert_eq!(
-                d.ship_data.ship_sounds_rsc.unwrap(),
-                c"ship.shofixti.sounds"
-            );
+            assert_eq!(d.resources.victory.unwrap(), c"ship.shofixti.ditty");
+            assert_eq!(d.resources.sounds.unwrap(), c"ship.shofixti.sounds");
             assert!(d.ship_data.victory_ditty.is_null() && d.ship_data.ship_sounds.is_none());
             assert_eq!(
                 (
