@@ -28,7 +28,7 @@ fn snapshot_derives_summary_from_owned_story_clock_and_escort_order() {
         save::SessionView {
             solar: save::summary::SessionSummary::None,
             star: saved.star,
-            ip_location: uqm_engine::graphics::geometry::Point { x: 0, y: 0 },
+            position: save::location::SavedPosition::default(),
         },
         &[b'x'; 80],
     )
@@ -123,13 +123,16 @@ fn snapshot_preserves_saved_location_and_normalizes_only_live_location() {
     let mut world = World::new();
     world.story = Some(uqm_engine::world::story::StoryState::new());
     world.data.flagship = (&summary.sis).into();
-    world.data.game.ip_location.x = 21;
-    world.data.game.ip_location.y = 31;
+    world.data.game.ip_location.x = 91;
+    world.data.game.ip_location.y = 92;
     world.data.game.in_orbit = 2;
     let view = save::SessionView {
         solar: save::summary::SessionSummary::None,
         star: saved.star,
-        ip_location: uqm_engine::graphics::geometry::Point { x: 91, y: 92 },
+        position: save::location::SavedPosition {
+            in_orbit: None,
+            ip_location: Some(uqm_engine::graphics::geometry::Point { x: 21, y: 31 }),
+        },
     };
     let captured = save::snapshot(&mut world, view, summary.save_name.as_bytes()).unwrap();
     assert_eq!(
@@ -160,7 +163,7 @@ fn solar_scan_save_uses_unpublished_story_and_files_and_clears_the_flag_after_wr
     world.files.replace_contents(0, &[0; 4]).unwrap();
     let mut moon_counts = [0; 16];
     moon_counts[..3].copy_from_slice(&[1, 2, 0]);
-    apply_solar_location(
+    let position = apply_solar_location(
         &mut world,
         SolarLocation::Orbit(OrbitLocation {
             in_orbit: 3,
@@ -173,7 +176,9 @@ fn solar_scan_save_uses_unpublished_story_and_files_and_clears_the_flag_after_wr
         }),
     )
     .unwrap();
-    assert_eq!(world.data.game.in_orbit, 3);
+    assert_eq!(position.in_orbit, Some(3));
+    assert_eq!(position.ip_location, None);
+    assert_eq!(world.data.game.in_orbit, 0);
     assert_eq!(world.data.game.ship_facing, 9);
     assert_eq!(world.story_state(StoryKey::PLANETARY_CHANGE), 0);
     let image = world.files.get_file(0).unwrap().contents();

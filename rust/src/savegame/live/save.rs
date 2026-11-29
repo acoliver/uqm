@@ -4,6 +4,7 @@ use uqm_engine::battle::Cx;
 
 use super::super::runtime::{self, groups, live};
 use super::super::{SaveFile, SaveSlots, Summary};
+use uqm_engine::save::location::SavedPosition;
 use uqm_engine::save::Preparation;
 use uqm_engine::world::generation::SolarSnapshot;
 use uqm_engine::World;
@@ -50,16 +51,16 @@ fn prepare_and_snapshot(
     name: &[u8],
 ) -> anyhow::Result<SaveFile> {
     let star = live::capture_live_star(cx.world)?;
-    let point = cx.world.data.game.ip_location;
+    let mut position = SavedPosition::default();
     if cx.world.in_hqspace() {
         uqm_engine::save::hyper_save::prepare_hyper_state(cx.world, cx.kernel)?;
     } else if let Some(solar) = solar {
-        live::prepare_live_solar_location(cx.world, &solar)?;
+        position = live::prepare_live_solar_location(cx.world, &solar)?;
     }
     if groups::saves_ip_group_queue(cx.world.activity()) {
         put_group_info(cx.world, 0, u8::MAX);
     }
-    live::capture_prepared(cx.world, cx.kernel, star, point, name, solar)
+    live::capture_prepared(cx.world, cx.kernel, star, position, name, solar)
 }
 
 /// Save the running game into `slot` and return the picker's preview of it.

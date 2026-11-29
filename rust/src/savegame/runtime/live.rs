@@ -5,6 +5,7 @@ use super::solar::{GameStrings, SolarSummary, SolarSystemOwner};
 use super::star::{self, StarError};
 use crate::savegame::types::{SaveFile, StarDesc};
 use std::fmt;
+use uqm_engine::save::location::SavedPosition;
 use uqm_engine::save::{snapshot, SessionView};
 use uqm_engine::world::generation::SolarSnapshot;
 use uqm_engine::{Kernel, World};
@@ -30,7 +31,7 @@ pub fn capture_prepared(
     world: &mut World,
     kernel: &Kernel,
     star: StarDesc,
-    ip_location: uqm_engine::graphics::geometry::Point,
+    position: SavedPosition,
     name: &[u8],
     state: Option<SolarSnapshot>,
 ) -> anyhow::Result<SaveFile> {
@@ -53,7 +54,7 @@ pub fn capture_prepared(
         SessionView {
             solar,
             star,
-            ip_location,
+            position,
         },
         name,
     )
@@ -86,7 +87,7 @@ impl std::error::Error for LiveLocationError {}
 pub fn prepare_live_solar_location(
     world: &mut World,
     solar: &SolarSnapshot,
-) -> Result<(), LiveLocationError> {
+) -> Result<SavedPosition, LiveLocationError> {
     let location = location::prepare_solar_location(&world.data.game, solar)
         .map_err(LiveLocationError::Location)?;
     uqm_engine::save::location::apply_solar_location(world, location)

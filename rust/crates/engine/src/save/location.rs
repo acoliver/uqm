@@ -44,6 +44,26 @@ pub struct OrbitLocation {
     pub moon_counts: [u8; 16],
 }
 
+/// Where a save records the flagship when that differs from the live record.
+/// The live record keeps its own position; only the captured copy changes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SavedPosition {
+    pub in_orbit: Option<u8>,
+    pub ip_location: Option<Point>,
+}
+
+impl SavedPosition {
+    /// Apply the saved position to a copy of the live record for capture.
+    pub fn overlay(self, game: &mut crate::battle::schema::GameRecord) {
+        if let Some(in_orbit) = self.in_orbit {
+            game.in_orbit = in_orbit;
+        }
+        if let Some(location) = self.ip_location {
+            game.ip_location = location;
+        }
+    }
+}
+
 pub enum SolarLocation {
     NonOrbital {
         ship_facing: u16,
@@ -52,22 +72,22 @@ pub enum SolarLocation {
     Orbit(OrbitLocation),
 }
 
+/// Record the solar location in the campaign: facing, planet, and the scan
+/// masks of the orbited body. The returned position is what the save records
+/// for the orbit marker and interplanetary location.
 pub fn apply_solar_location(
     world: &mut World,
     location: SolarLocation,
-) -> Result<(), LocationError> {
+) -> Result<SavedPosition, LocationError> {
     match location {
         SolarLocation::NonOrbital { ship_facing, inner } => {
             let game = &mut world.data.game;
             game.ship_facing = ship_facing;
-            game.in_orbit = 0;
-            match inner {
-                None => game.ip_planet = 0,
-                Some((ip_planet, location)) => {
-                    game.ip_planet = ip_planet;
-                    game.ip_location = location;
-                }
-            }
+            game.ip_planet = inner.map_or(0, |(ip_planet, _)| ip_planet);
+            Ok(SavedPosition {
+                in_orbit: Some(0),
+                ip_location: inner.map(|(_, location)| location),
+            })
         }
         SolarLocation::Orbit(orbit) => {
             if world.data.game.ip_planet == 0 {
@@ -96,8 +116,10 @@ pub fn apply_solar_location(
                     .map_err(LocationError::PlanetInfo)?;
                 bits.set(key, 0);
             }
-            world.data.game.in_orbit = orbit.in_orbit;
+            Ok(SavedPosition {
+                in_orbit: Some(orbit.in_orbit),
+                ip_location: None,
+            })
         }
     }
-    Ok(())
 }

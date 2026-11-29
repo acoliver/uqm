@@ -162,10 +162,11 @@ impl Preparation {
 pub struct SessionView {
     pub solar: summary::SessionSummary,
     pub star: uqm_save::StarDesc,
-    pub ip_location: crate::graphics::geometry::Point,
+    pub position: location::SavedPosition,
 }
 
-/// Capture prepared state before restoring the live IP position and orbit marker.
+/// Capture the campaign with the session's saved position, then clear the live
+/// orbit marker as a completed save does.
 pub fn snapshot(
     world: &mut super::World,
     view: SessionView,
@@ -180,13 +181,9 @@ pub fn snapshot(
         view.solar,
         name,
     )?;
-    let runtime = capture_runtime(
-        &world.data.game,
-        world.activity(),
-        &world.story,
-        &world.clock,
-    )?;
-    world.data.game.ip_location = view.ip_location;
+    let mut saved = world.data.game;
+    view.position.overlay(&mut saved);
+    let runtime = capture_runtime(&saved, world.activity(), &world.story, &world.clock)?;
     world.data.game.in_orbit = 0;
     let queues = queues::capture_queues_for_activity(world)?;
     let groups = groups::capture_groups(world)?;
