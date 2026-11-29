@@ -98,7 +98,7 @@ pub mod engine {
         rgb15(0x0B, 0x00, 0x00),
     ];
 
-    fn descriptor(_world: &mut uqm_engine::battle::World) -> uqm_engine::battle::RaceDesc {
+    fn descriptor(world: &mut uqm_engine::battle::World) -> uqm_engine::battle::RaceDesc {
         let d = uqm_engine::battle::template::RaceTemplate {
             info: uqm_engine::battle::views::Info {
                 ship_flags: (FIRES_FORE | FIRES_LEFT | FIRES_RIGHT) as u16,
@@ -153,7 +153,7 @@ pub mod engine {
                 saved_death: None,
             },
         };
-        uqm_engine::battle::kernel::LAST_PKUNK_SOUND.store(0, std::sync::atomic::Ordering::Relaxed);
+        world.last_pkunk_sound = 0;
         d.descriptor(&PKUNK)
     }
 

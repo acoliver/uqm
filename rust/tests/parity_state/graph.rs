@@ -63,9 +63,9 @@ pub(super) fn elements_and_fighters(observer: &AutomationObserver, directory: &P
             uqm_engine::observe::CampaignView::from_world(world)
         })
     };
-    uqm_engine::math::seed_random(654321);
+    crate::battle_context::seed_random(654321);
     let fighters = crate::battle_context::with(|cx| BattleSnapshot::live(cx, &campaign));
-    assert_eq!(uqm_engine::math::seed_random(654321), 654321);
+    assert_eq!(crate::battle_context::seed_random(654321), 654321);
     let player = fighters
         .player
         .unwrap_or_else(|| panic!("missing live player ship"));
@@ -242,7 +242,7 @@ pub(super) fn fighters_without_journal(directory: &Path) {
         attach_elements(std::slice::from_mut(&mut element));
         campaign
     };
-    uqm_engine::math::seed_random(56789);
+    crate::battle_context::seed_random(56789);
     let snapshot = crate::battle_context::with(|cx| {
         uqm_rust::automation::battle_fight::BattleSnapshot::live(cx, &campaign)
     });
@@ -253,7 +253,7 @@ pub(super) fn fighters_without_journal(directory: &Path) {
     assert_eq!(player.crew, 19);
     assert_eq!(player.x, -9);
     assert!(snapshot.enemy.is_none());
-    assert_eq!(uqm_engine::math::seed_random(56789), 56789);
+    assert_eq!(crate::battle_context::seed_random(56789), 56789);
     assert!(!directory.join("parity.fields").exists());
     let element = &mut element;
     for side in [-1, 2, i16::MAX] {

@@ -35,18 +35,8 @@ fn battle_ship_lifecycle_uses_the_unpublished_owner_even_when_resources_fail() {
     second.world.set_activity(SUPER_MELEE | IN_BATTLE);
     second.kernel.ships_initialized = true;
     {
-        let mut first = Cx::new(
-            &mut first_battle,
-            &mut first.world,
-            &mut first.kernel,
-            uqm_engine::math::random,
-        );
-        let second = Cx::new(
-            &mut second_battle,
-            &mut second.world,
-            &mut second.kernel,
-            uqm_engine::math::random,
-        );
+        let mut first = Cx::new(&mut first_battle, &mut first.world, &mut first.kernel);
+        let second = Cx::new(&mut second_battle, &mut second.world, &mut second.kernel);
         let element = first.alloc_element().unwrap();
         first.put(element);
 

@@ -253,12 +253,7 @@ fn missing_brainbox_dispatch() -> (SisState, SisState, SisState, PlanetSideSnaps
     game.world.set_activity(4);
     game.world.last_activity = uqm_engine::world::activity::activity_flags::CHECK_LOAD;
     let mut battle = uqm_engine::battle::Battle::new();
-    let mut cx = Cx::new(
-        &mut battle,
-        &mut game.world,
-        &mut game.kernel,
-        uqm_engine::math::random,
-    );
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     let parent_calls = std::rc::Rc::new(std::cell::Cell::new(0));
     let calls = parent_calls.clone();
     runtime

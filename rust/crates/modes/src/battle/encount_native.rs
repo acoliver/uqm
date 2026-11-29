@@ -139,7 +139,6 @@ pub(crate) mod engine {
     use uqm_engine::battle::link_queue;
     use uqm_engine::graphics::geometry::Point;
     use uqm_engine::input_port::frames::{KEY_ESCAPE, KEY_MENU_SELECT};
-    use uqm_engine::math::random;
     use uqm_engine::sound::heart_ffi::wait_for_sound_end;
     use uqm_engine::species::ship::SAMATRA_SHIP;
     use uqm_engine::species::species_id::{SPECIES_ID_SA_MATRA_ID, SPECIES_ID_SIS_SHIP_ID};
@@ -278,7 +277,9 @@ pub(crate) mod engine {
         if player != RPG_PLAYER_NUM as u16 {
             let selector = match world.activity() as u8 as u32 {
                 IN_LAST_BATTLE => NUMBER_OF_PLANET_TYPES as u8,
-                IN_HYPERSPACE => ((random() as u16) % NUMBER_OF_PLANET_TYPES as u16) as u8,
+                IN_HYPERSPACE => {
+                    ((world.random.next_random() as u16) % NUMBER_OF_PLANET_TYPES as u16) as u8
+                }
                 _ => {
                     world.set_story_state(StoryKey::ESCAPE_COUNTER, 110);
                     world.story_state(StoryKey::BATTLE_PLANET) as u8

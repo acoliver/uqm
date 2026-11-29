@@ -78,7 +78,7 @@ mod api {
             ) != 0
         }
         fn random_bit(&mut self) -> u8 {
-            (uqm_engine::math::random() & 1) as u8
+            (self.cx.borrow_mut().random() & 1) as u8
         }
         fn schedule_rebel_event(&mut self) {
             crate::navigation::events::add_event(&mut self.cx.borrow_mut(), 1, 0, 0, 0, 15);

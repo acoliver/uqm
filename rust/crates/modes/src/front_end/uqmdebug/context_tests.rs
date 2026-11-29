@@ -131,12 +131,7 @@ fn contexts_draw_actual_pixels_and_restore_display_selection_and_owned_resources
     let mut io = Io {
         observer: &mut observer,
     };
-    let mut cx = Cx::new(
-        &mut battle,
-        &mut game.world,
-        &mut game.kernel,
-        uqm_engine::math::random,
-    );
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     let mut output = Vec::new();
     debug_contexts(&mut cx, &mut io, &mut output).unwrap();
     assert_eq!(driver.calls.get(), 1);

@@ -170,7 +170,7 @@ fn scoped_flight_effects_apply_on_both_sides_of_the_input_callback() {
         turn_wait: 3,
     }));
     let mut battle = uqm_engine::battle::Battle::new();
-    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || 0);
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     cx.solar_flight = Some(&effects);
     let mut observer = uqm_engine::observe::Unobserved;
     let mut io = Io {
@@ -243,7 +243,7 @@ fn frame_admission_publishes_before_input_and_nested_input_uses_the_copy() {
     solar.enter_inner(2);
     solar.enter_orbit(Body::Planet(2));
     let mut battle = uqm_engine::battle::Battle::new();
-    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || 0);
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     let mut observer = Recording {
         solar: None,
         admissions: Vec::new(),

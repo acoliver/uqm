@@ -6,17 +6,7 @@
 //! the legacy palette index, and `MAKE_RGB15` always yields alpha 255.
 
 use uqm_engine::graphics::geometry::Color;
-use uqm_engine::math::battle_types::{CIRCLE_SHIFT, FACING_SHIFT};
-
-/// `ANGLE_TO_FACING`: rounds an angle to the nearest of sixteen facings.
-const fn angle_to_facing(angle: i32) -> i32 {
-    (angle + (1 << (CIRCLE_SHIFT - FACING_SHIFT - 1))) >> (CIRCLE_SHIFT - FACING_SHIFT)
-}
-
-/// `NORMALIZE_FACING`: the macro masks an `int` and casts the result to COUNT.
-const fn normalize_facing(facing: i32) -> u16 {
-    (facing & ((1 << FACING_SHIFT) - 1)) as u16
-}
+use uqm_engine::math::{angle_to_facing, normalize_facing};
 
 /// `CC5TO8` form 1: `(c << 3) | (c >> 2)`.
 const fn cc5_to_8(c: u8) -> u8 {

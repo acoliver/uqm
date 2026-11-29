@@ -256,12 +256,7 @@ mod retrieval_tests {
         drop(drawable);
         let mut game = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let cx = Cx::new(
-            &mut battle,
-            &mut game.world,
-            &mut game.kernel,
-            uqm_engine::math::random,
-        );
+        let cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         let wrapped = cx.absolute_frame(source.view(), 5);
         drop(source);
         assert_eq!(wrapped.raw(), expected);
@@ -287,12 +282,7 @@ mod retrieval_tests {
         drop(scene_owner);
         let mut game = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let mut cx = Cx::new(
-            &mut battle,
-            &mut game.world,
-            &mut game.kernel,
-            uqm_engine::math::random,
-        );
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         let cases = [
             (
                 ScanType::Mineral,

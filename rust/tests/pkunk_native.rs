@@ -8,6 +8,8 @@ mod battle_context;
 #[path = "support/special_hooks.rs"]
 mod special_hooks;
 
+use crate::battle_context::random;
+use crate::battle_context::seed_random;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use uqm_content::ships::native::{
     angle_to_facing, cosine, facing_to_angle, normalize_facing, sine,
@@ -31,8 +33,6 @@ use uqm_engine::battle::{EMPTY_PRIMITIVE, STAMP_PRIMITIVE};
 use uqm_engine::collections::observation;
 use uqm_engine::graphics::geometry::Color;
 use uqm_engine::graphics::geometry::Point;
-use uqm_engine::math::random;
-use uqm_engine::math::seed_random;
 use uqm_engine::math::velocity::{VelocityDesc, VELOCITY_SHIFT};
 use uqm_engine::species::species_id::SPECIES_ID_PKUNK_ID;
 

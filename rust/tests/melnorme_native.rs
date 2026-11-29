@@ -5,6 +5,8 @@
 mod battle;
 #[path = "support/battle_context.rs"]
 mod battle_context;
+use crate::battle_context::random;
+use crate::battle_context::seed_random;
 use battle::{Battle, FrameSet, PoolElement, Ship};
 use std::ffi::CStr;
 use uqm_content::ships::native::{cosine, facing_to_angle, sine};
@@ -35,8 +37,6 @@ use uqm_engine::graphics::geometry::Point;
 use uqm_engine::math::arctan;
 use uqm_engine::math::battle_types::HALF_CIRCLE;
 use uqm_engine::math::battle_types::ONE_SHIFT;
-use uqm_engine::math::random;
-use uqm_engine::math::seed_random;
 use uqm_engine::math::velocity::VelocityDesc;
 use uqm_engine::math::velocity::VELOCITY_SHIFT;
 use uqm_engine::species::species_id::SPECIES_ID_MELNORME_ID;

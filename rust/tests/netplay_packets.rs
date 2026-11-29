@@ -34,6 +34,9 @@ impl ProtocolDriver for Driver {
         self.admissions += 1;
         assert!(!poll(self));
     }
+    fn reseed(&mut self, seed: u32) {
+        panic!("unexpected peer seed {seed}");
+    }
 }
 
 fn prepared(state: NetState) -> NetplaySession {

@@ -141,7 +141,7 @@ mod api {
                 self.cx.borrow().kernel.using_speech != 0
             }
             fn random(&mut self) -> u32 {
-                uqm_engine::math::random()
+                self.cx.borrow_mut().random()
             }
             fn talking_animation(&mut self, enabled: bool) {
                 self.comm.borrow_mut().set_talking_animation(enabled);

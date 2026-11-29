@@ -94,7 +94,6 @@ impl World {
     pub fn new_game<E>(
         &mut self,
         prepare: impl FnOnce(&mut Self) -> Result<NewGameInputs, E>,
-        pick_name: impl FnMut() -> u8,
     ) -> Result<(), E> {
         self.reset_game_data();
         let inputs = prepare(self)?;
@@ -116,8 +115,7 @@ impl World {
             .unwrap_or_else(|| panic!("human fleet"));
         self.avail_races().get_mut(human).allied_state = 1;
         let template = *self.avail_races_ref().get(human);
-        self.built_ships()
-            .clone_fragment(&template, inputs.human_fleet as u8, 0, pick_name);
+        self.clone_escort(&template, inputs.human_fleet as u8, 0);
         self.data.flagship.log_x = inputs.log_position.0;
         self.data.flagship.log_y = inputs.log_position.1;
         self.current_star = None;

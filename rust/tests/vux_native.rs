@@ -4,6 +4,8 @@ mod battle_context;
 
 #[path = "support/battle.rs"]
 mod battle;
+use crate::battle_context::random;
+use crate::battle_context::seed_random;
 use battle::*;
 use uqm_content::ships::native::{angle_to_facing, normalize_facing};
 use uqm_engine::battle::ai_constants::ENEMY_SHIP_INDEX;
@@ -26,8 +28,6 @@ use uqm_engine::battle::LINE_PRIMITIVE;
 use uqm_engine::graphics::geometry::Point;
 use uqm_engine::math::arctan;
 use uqm_engine::math::battle_types::ONE_SHIFT;
-use uqm_engine::math::random;
-use uqm_engine::math::seed_random;
 use uqm_engine::math::velocity::VELOCITY_SHIFT;
 use uqm_engine::species::species_id::SPECIES_ID_VUX_ID;
 use uqm_engine::world::activity::activity_kinds::IN_ENCOUNTER;

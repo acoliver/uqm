@@ -42,9 +42,8 @@ fn full_diagnostics_use_the_live_site_and_restore_the_unpublished_campaign() {
     game.world.set_activity(0x1234);
     game.world.data.game.element_worth = [1, 2, 4, 8, 16, 32, 64, 128];
     let mut battle = Battle::new();
-    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || {
-        panic!("diagnostics must not consume the campaign RNG")
-    });
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+    let rng_before = cx.world.random.seed();
     let mut observer = Unobserved;
     let mut io = Io {
         observer: &mut observer,
@@ -93,6 +92,11 @@ fn full_diagnostics_use_the_live_site_and_restore_the_unpublished_campaign() {
     ] {
         assert_eq!(failed.unwrap_err().kind(), io::ErrorKind::BrokenPipe);
     }
+    assert_eq!(
+        cx.world.random.seed(),
+        rng_before,
+        "diagnostics must not consume the campaign RNG"
+    );
     assert_eq!(cx.world.current_star, Some(StarId(7)));
     assert_eq!(cx.world.activity(), 0x1234);
     assert!(cx.kernel.diagnostics.interactive());

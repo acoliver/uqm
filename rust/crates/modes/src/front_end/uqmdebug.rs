@@ -4,7 +4,6 @@
 use crate::battle::element::PLAYER_SHIP;
 use crate::comm::dispatch::RPG_PLAYER_NUM;
 use crate::planets::solar_system::SolarSystem;
-use uqm_engine::battle::link_queue::{NAME_OFFSET, NUM_CAPTAINS_NAMES};
 use uqm_engine::graphics::{context::ContextLease, geometry::Point};
 use uqm_engine::species::ship::{
     ARILOU_SHIP, BLACK_URQUAN_SHIP, DRUUGE_SHIP, ILWRATH_SHIP, MELNORME_SHIP, MYCON_SHIP,
@@ -62,11 +61,7 @@ pub fn debug_key_pressed_synchronous(
         URQUAN_SHIP,
         BLACK_URQUAN_SHIP,
     ] {
-        let random = cx.rng;
-        let added =
-            uqm_engine::world::fleet::add_escort_ships(cx.world, u16::from(race), 1, || {
-                ((random() as u16 & (NUM_CAPTAINS_NAMES - 1) as u16) + NAME_OFFSET as u16) as u8
-            });
+        let added = uqm_engine::world::fleet::add_escort_ships(cx.world, u16::from(race), 1);
         if added.is_some() {
             crate::ui::sis::delta_sis_gauges(cx.kernel, cx.world, 32767, 32767, 32767);
         }

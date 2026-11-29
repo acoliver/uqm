@@ -39,13 +39,9 @@ const MAX_FLEET_STRENGTH: i16 = 2794;
 /// `YEARS_TO_KOHRAH_VICTORY` (gameev.c).
 const YEARS_TO_KOHRAH_VICTORY: u16 = 4;
 
-pub(crate) fn dispatcher(
-    dimensions: (i32, i32),
-    random: &mut dyn FnMut() -> u32,
-) -> impl FnMut(&mut World, u8) + '_ {
+pub(crate) fn dispatcher(dimensions: (i32, i32)) -> impl FnMut(&mut World, u8) {
     let mut services = EventServices {
         geometry: crate::navigation::hyper_units::Geometry::new(dimensions),
-        random,
     };
     move |world, selector| dispatch_event(world, &mut services, selector)
 }
@@ -59,8 +55,7 @@ pub fn add_event(
     year: u16,
     selector: u8,
 ) -> uqm_engine::time::clock_abi::ScheduleOutcome {
-    let mut random = cx.rng;
-    let mut dispatch = dispatcher(cx.screen_dimensions(), &mut random);
+    let mut dispatch = dispatcher(cx.screen_dimensions());
     uqm_engine::time::clock_abi::schedule_event(
         cx.world,
         &mut dispatch,
@@ -80,8 +75,7 @@ fn finish_clock_day(cx: &mut uqm_engine::battle::Cx<'_>) {
         u16::from(clock.month_index),
         u16::from(clock.day_index),
     );
-    let mut random = cx.rng;
-    let dispatch = dispatcher(cx.screen_dimensions(), &mut random);
+    let dispatch = dispatcher(cx.screen_dimensions());
     uqm_engine::time::clock_abi::dispatch_day_events(cx.world, today, dispatch);
 }
 
@@ -195,9 +189,8 @@ fn advance_fleets(world: &mut World, mut on_arrival: impl FnMut(&mut World, u8))
     }
 }
 
-pub struct EventServices<'a> {
+pub struct EventServices {
     pub geometry: crate::navigation::hyper_units::Geometry,
-    pub random: &'a mut dyn FnMut() -> u32,
 }
 
 use crate::navigation::{get, set};
@@ -213,7 +206,7 @@ fn fleet(
 }
 fn relative(
     world: &mut World,
-    services: &mut EventServices<'_>,
+    services: &mut EventServices,
     month: u16,
     day: u16,
     year: u16,
@@ -236,7 +229,7 @@ fn at_star(world: &World, index: u8) -> bool {
             .is_some_and(|star| u32::from(star.index) == u32::from(index))
 }
 
-pub fn schedule_initial_events(world: &mut World, services: &mut EventServices<'_>) {
+pub fn schedule_initial_events(world: &mut World, services: &mut EventServices) {
     relative(world, services, 0, 1, 0, HYPERSPACE_ENCOUNTER_EVENT);
     uqm_engine::time::clock_abi::schedule_event(
         world,
@@ -258,7 +251,7 @@ pub fn schedule_initial_events(world: &mut World, services: &mut EventServices<'
     relative(world, services, 0, 0, 0, SLYLANDRO_RAMP_UP);
 }
 
-pub fn dispatch_event(world: &mut World, services: &mut EventServices<'_>, selector: u8) {
+pub fn dispatch_event(world: &mut World, services: &mut EventServices, selector: u8) {
     if let Some(event) = apply_story_event(world, selector) {
         uqm_engine::time::clock_abi::schedule_event(
             world,
@@ -277,7 +270,7 @@ pub fn dispatch_event(world: &mut World, services: &mut EventServices<'_>, selec
                 dispatch_event(world, services, callback)
             });
             if world.in_hyper_space() {
-                check_hyperspace_encounter(world, services.geometry, &mut services.random);
+                check_hyperspace_encounter(world, services.geometry);
             }
             relative(world, services, 0, 1, 0, HYPERSPACE_ENCOUNTER_EVENT);
         }
@@ -436,7 +429,7 @@ fn genocide(world: &mut World) {
     }
 }
 
-fn pkunk(world: &mut World, services: &mut EventServices<'_>) {
+fn pkunk(world: &mut World, services: &mut EventServices) {
     let race = fleet(world, PKUNK_SHIP);
     if world.avail_races_ref().get(race).actual_strength == 0 {
         return;
@@ -482,7 +475,7 @@ fn pkunk(world: &mut World, services: &mut EventServices<'_>) {
     set(world, StoryKey::PKUNK_MISSION, mission.wrapping_add(1));
 }
 
-fn thradd(world: &mut World, services: &mut EventServices<'_>) {
+fn thradd(world: &mut World, services: &mut EventServices) {
     let race = fleet(world, THRADDASH_SHIP);
     let mut mission = get(world, StoryKey::THRADD_MISSION);
     if world.avail_races_ref().get(race).actual_strength != 0 && mission < 3 {
@@ -590,7 +583,7 @@ fn ilwrath(world: &mut World) {
     }
 }
 
-fn utwig_supox(world: &mut World, services: &mut EventServices<'_>) {
+fn utwig_supox(world: &mut World, services: &mut EventServices) {
     let utwig = fleet(world, UTWIG_SHIP);
     let supox = fleet(world, SUPOX_SHIP);
     let mut mission = get(world, StoryKey::UTWIG_SUPOX_MISSION);
@@ -650,7 +643,7 @@ fn utwig_supox(world: &mut World, services: &mut EventServices<'_>) {
     );
 }
 
-fn mycon(world: &mut World, services: &mut EventServices<'_>) {
+fn mycon(world: &mut World, services: &mut EventServices) {
     let race = fleet(world, MYCON_SHIP);
     if world.avail_races_ref().get(race).actual_strength == 0 {
         return;

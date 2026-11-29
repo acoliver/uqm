@@ -249,7 +249,7 @@ mod tests {
         game.world.story = Some(uqm_engine::world::story::StoryState::new());
         game.kernel.reset_element_capacity(1);
         let mut battle = Battle::new();
-        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || 0);
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         let element = cx.alloc_element().unwrap();
         for side in 0..4 {
             cx.world.set_story_state(StoryKey::ARILOU_SPACE_SIDE, side);
@@ -272,7 +272,7 @@ mod tests {
         let mut game = Game::new();
         game.kernel.reset_element_capacity(2);
         let mut battle = Battle::new();
-        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || 0);
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         let first = cx.alloc_element().unwrap();
         let second = cx.alloc_element().unwrap();
         cx.set_target(second, Some(first));

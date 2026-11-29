@@ -78,12 +78,17 @@ fn lend() -> RefMut<'static, (Game, Battle)> {
 pub fn with<R>(operation: impl FnOnce(&mut Cx<'_>) -> R) -> R {
     let mut fixture = lend();
     let (game, battle) = &mut *fixture;
-    operation(&mut Cx::new(
-        battle,
-        &mut game.world,
-        &mut game.kernel,
-        uqm_engine::math::random,
-    ))
+    operation(&mut Cx::new(battle, &mut game.world, &mut game.kernel))
+}
+
+/// Reseed the fixture game's stream, returning its previous position.
+pub fn seed_random(seed: u32) -> u32 {
+    with(|cx| cx.world.random.reseed(seed))
+}
+
+/// Draw the next value of the fixture game's stream.
+pub fn random() -> u32 {
+    with(|cx| cx.random())
 }
 
 /// Lend the fixture kernel until the returned borrow drops.

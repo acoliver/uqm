@@ -58,12 +58,7 @@ fn notices_and_wait_polls_borrow_the_same_live_world_synchronously() {
         resets: resets.clone(),
     }));
     let mut battle = Battle::new();
-    let mut cx = Cx::new(
-        &mut battle,
-        &mut game.world,
-        &mut game.kernel,
-        uqm_engine::math::random,
-    );
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     let mut observer = Unobserved;
     let mut io = Io {
         observer: &mut observer,

@@ -17,10 +17,9 @@ fn world() -> World {
     world
 }
 
-fn services(random: &mut dyn FnMut() -> u32) -> EventServices<'_> {
+fn services() -> EventServices {
     EventServices {
         geometry: Geometry::new((320, 240)),
-        random,
     }
 }
 
@@ -52,9 +51,11 @@ fn populate_fleets(world: &mut World) {
 #[test]
 fn initial_events_use_the_supplied_clock_without_sampling_rng() {
     let mut world = world();
-    schedule_initial_events(
-        &mut world,
-        &mut services(&mut || panic!("initial event RNG")),
+    schedule_initial_events(&mut world, &mut services());
+    assert_eq!(
+        world.random.seed(),
+        uqm_engine::math::INITIAL_SEED,
+        "initial event RNG"
     );
     assert_eq!(world.story_state(StoryKey::SLYLANDRO_MULTIPLIER), 1);
     assert_eq!(
@@ -77,8 +78,7 @@ fn initial_events_use_the_supplied_clock_without_sampling_rng() {
 fn real_dispatch_updates_only_the_supplied_owner_and_schedules_portal_transitions() {
     let mut first = world();
     let second = world();
-    let mut random = || panic!("portal event RNG");
-    let mut services = services(&mut random);
+    let mut services = services();
     dispatch_event(&mut first, &mut services, ARILOU_ENTRANCE_EVENT as u8);
     assert_eq!(first.story_state(StoryKey::ARILOU_SPACE), 1);
     assert_eq!(second.story_state(StoryKey::ARILOU_SPACE), 0);
@@ -92,6 +92,11 @@ fn real_dispatch_updates_only_the_supplied_owner_and_schedules_portal_transition
     dispatch_event(&mut first, &mut services, ARILOU_UMGAH_CHECK as u8);
     assert_eq!(first.story_state(StoryKey::ARILOU_CHECKED_UMGAH), 2);
     assert_eq!(second.story_state(StoryKey::ARILOU_CHECKED_UMGAH), 0);
+    assert_eq!(
+        first.random.seed(),
+        uqm_engine::math::INITIAL_SEED,
+        "portal event RNG"
+    );
 }
 
 #[test]
@@ -99,8 +104,7 @@ fn same_date_portal_events_drain_in_scheduling_order() {
     use uqm_engine::time::clock_abi::{dispatch_day_events, schedule_event};
 
     let mut world = world();
-    let mut random = || panic!("portal event RNG");
-    let mut dispatch = dispatcher((320, 240), &mut random);
+    let mut dispatch = dispatcher((320, 240));
     for selector in [ARILOU_EXIT_EVENT, ARILOU_ENTRANCE_EVENT] {
         schedule_event(
             &mut world,
@@ -123,6 +127,11 @@ fn same_date_portal_events_drain_in_scheduling_order() {
             (2155, 3, 17, ARILOU_ENTRANCE_EVENT as u8),
         ]
     );
+    assert_eq!(
+        world.random.seed(),
+        uqm_engine::math::INITIAL_SEED,
+        "portal event RNG"
+    );
 }
 
 #[test]
@@ -135,8 +144,7 @@ fn fleet_arrival_dispatches_recursively_before_daily_encounter_work() {
     world.avail_races().get_mut(utwig).growth_err_term = 127;
     world.avail_races().get_mut(supox).actual_strength = 200;
     world.avail_races().get_mut(supox).growth_err_term = 127;
-    let mut random = || panic!("interplanetary event RNG");
-    let mut services = services(&mut random);
+    let mut services = services();
     dispatch_event(&mut world, &mut services, ADVANCE_UTWIG_SUPOX_MISSION as u8);
     assert_eq!(world.story_state(StoryKey::UTWIG_SUPOX_MISSION), 1);
     world.avail_races().get_mut(supox).days_left = 1;
@@ -151,6 +159,11 @@ fn fleet_arrival_dispatches_recursively_before_daily_encounter_work() {
     assert_eq!(scheduled(&world).len(), 2);
     assert_eq!(scheduled(&world)[0].3, HYPERSPACE_ENCOUNTER_EVENT as u8);
     assert_eq!(scheduled(&world)[1].3, ADVANCE_UTWIG_SUPOX_MISSION as u8);
+    assert_eq!(
+        world.random.seed(),
+        uqm_engine::math::INITIAL_SEED,
+        "interplanetary event RNG"
+    );
 }
 
 #[test]
@@ -170,21 +183,27 @@ fn hyperspace_daily_event_uses_the_supplied_geometry_and_rng_stream() {
         fleet.growth_err_term = 127;
         fleet.loc = Point { x: 1000, y: 2000 };
     }
-    let mut samples = Vec::new();
-    let mut random = || {
-        let value = if samples.is_empty() { 19 } else { 20 };
-        samples.push(value);
-        value
-    };
+    // The first sphere rolls 19 (inside 20%), the Orz sphere rolls 20.
+    let seed = (1..u32::MAX)
+        .find(|&seed| {
+            let mut stream = uqm_engine::math::RandomContext::with_seed(seed);
+            stream.next_random() as u16 % 100 == 19 && stream.next_random() as u16 % 100 == 20
+        })
+        .unwrap();
+    world.random.reseed(seed);
     dispatch_event(
         &mut world,
-        &mut EventServices {
-            geometry,
-            random: &mut random,
-        },
+        &mut EventServices { geometry },
         HYPERSPACE_ENCOUNTER_EVENT as u8,
     );
-    assert_eq!(samples, [19, 20]);
+    let mut expected = uqm_engine::math::RandomContext::with_seed(seed);
+    expected.next_random();
+    expected.next_random();
+    assert_eq!(
+        world.random.seed(),
+        expected.seed(),
+        "exactly the two sphere draws"
+    );
     let encounters = world.encounters_ref();
     assert_eq!(encounters.count(), 1);
     assert_eq!(encounters.get(encounters.head().unwrap()).race_id, 0);
@@ -197,8 +216,7 @@ fn hyperspace_daily_event_uses_the_supplied_geometry_and_rng_stream() {
 #[test]
 fn probe_ramp_down_and_unknown_events_preserve_scheduling_and_wrapping() {
     let mut world = world();
-    let mut random = || panic!("probe event RNG");
-    let mut services = services(&mut random);
+    let mut services = services();
     world.set_story_state(StoryKey::SLYLANDRO_MULTIPLIER, 2);
     dispatch_event(&mut world, &mut services, SLYLANDRO_RAMP_DOWN as u8);
     assert_eq!(world.story_state(StoryKey::SLYLANDRO_MULTIPLIER), 1);
@@ -211,6 +229,11 @@ fn probe_ramp_down_and_unknown_events_preserve_scheduling_and_wrapping() {
     assert_eq!(scheduled(&world).len(), 1);
     dispatch_event(&mut world, &mut services, u8::MAX);
     assert_eq!(scheduled(&world).len(), 1);
+    assert_eq!(
+        world.random.seed(),
+        uqm_engine::math::INITIAL_SEED,
+        "probe event RNG"
+    );
 }
 
 #[test]
@@ -226,8 +249,7 @@ fn victorious_event_postpones_at_samatra_and_after_the_joint_mission() {
         .unwrap();
     world.current_star = Some(uqm_engine::world::StarId(samatra));
     world.set_activity(IN_INTERPLANETARY);
-    let mut random = || panic!("victory event RNG");
-    let mut services = services(&mut random);
+    let mut services = services();
     dispatch_event(&mut world, &mut services, KOHR_AH_VICTORIOUS_EVENT as u8);
     assert_eq!(
         scheduled(&world),
@@ -239,6 +261,11 @@ fn victorious_event_postpones_at_samatra_and_after_the_joint_mission() {
     assert_eq!(
         scheduled(&world)[1],
         (2156, 2, 17, KOHR_AH_GENOCIDE_EVENT as u8)
+    );
+    assert_eq!(
+        world.random.seed(),
+        uqm_engine::math::INITIAL_SEED,
+        "victory event RNG"
     );
 }
 
@@ -257,8 +284,7 @@ fn genocide_prioritizes_druuge_and_ends_the_campaign_after_reaching_sol() {
         fleet.actual_strength = strength;
         fleet.loc = Point { x, y };
     }
-    let mut random = || panic!("genocide event RNG");
-    let mut services = services(&mut random);
+    let mut services = services();
     dispatch_event(&mut world, &mut services, KOHR_AH_GENOCIDE_EVENT as u8);
     let black = world
         .avail_races_ref()
@@ -283,6 +309,11 @@ fn genocide_prioritizes_druuge_and_ends_the_campaign_after_reaching_sol() {
     assert_eq!(world.activity() & IN_BATTLE, 0);
     assert_eq!(world.data.flagship.crew_enlisted, u16::MAX);
     assert_eq!(world.story_state(StoryKey::KOHR_AH_KILLED_ALL), 1);
+    assert_eq!(
+        world.random.seed(),
+        uqm_engine::math::INITIAL_SEED,
+        "genocide event RNG"
+    );
 }
 
 #[test]
@@ -304,10 +335,11 @@ fn thraddash_arrival_runs_the_immediate_ilwrath_callback_before_returning() {
     };
     world.set_story_state(StoryKey::THRADD_MISSION, 3);
     world.set_story_state(StoryKey::ILWRATH_FIGHT_THRADDASH, 1);
-    dispatch_event(
-        &mut world,
-        &mut services(&mut || panic!("recursive event RNG")),
-        ADVANCE_THRADD_MISSION as u8,
+    dispatch_event(&mut world, &mut services(), ADVANCE_THRADD_MISSION as u8);
+    assert_eq!(
+        world.random.seed(),
+        uqm_engine::math::INITIAL_SEED,
+        "recursive event RNG"
     );
     assert_eq!(world.story_state(StoryKey::THRADD_MISSION), 4);
     for id in [ilwrath, thraddash] {
@@ -326,8 +358,7 @@ fn pkunk_departure_pause_and_absorption_keep_their_event_order() {
     let pkunk = world.avail_races_ref().at(usize::from(PKUNK_SHIP)).unwrap();
     world.avail_races().get_mut(pkunk).actual_strength = 100;
     world.avail_races().get_mut(pkunk).days_left = 10;
-    let mut random = || panic!("Pkunk event RNG");
-    let mut services = services(&mut random);
+    let mut services = services();
     dispatch_event(&mut world, &mut services, ADVANCE_PKUNK_MISSION as u8);
     let fleets = world.avail_races_ref();
     let fleet = fleets.get(pkunk);
@@ -359,6 +390,11 @@ fn pkunk_departure_pause_and_absorption_keep_their_event_order() {
     assert_eq!(world.avail_races_ref().get(pkunk).actual_strength, 0);
     assert_eq!(world.avail_races_ref().get(pkunk).allied_state, DEAD_GUY);
     assert_eq!(scheduled(&world).len(), 1);
+    assert_eq!(
+        world.random.seed(),
+        uqm_engine::math::INITIAL_SEED,
+        "Pkunk event RNG"
+    );
 }
 
 #[test]
@@ -367,8 +403,7 @@ fn mycon_arrival_schedules_losses_before_the_return_destination() {
     populate_fleets(&mut world);
     let mycon = world.avail_races_ref().at(usize::from(MYCON_SHIP)).unwrap();
     world.avail_races().get_mut(mycon).actual_strength = 100;
-    let mut random = || panic!("Mycon event RNG");
-    let mut services = services(&mut random);
+    let mut services = services();
     dispatch_event(&mut world, &mut services, ADVANCE_MYCON_MISSION as u8);
     let fleets = world.avail_races_ref();
     let fleet = fleets.get(mycon);
@@ -412,17 +447,17 @@ fn mycon_arrival_schedules_losses_before_the_return_destination() {
     assert_eq!((fleet.growth, fleet.growth_fract), (0, 0));
     assert_eq!(world.story_state(StoryKey::MYCON_KNOW_AMBUSH), 1);
     assert_eq!(scheduled(&world).len(), 1);
+    assert_eq!(
+        world.random.seed(),
+        uqm_engine::math::INITIAL_SEED,
+        "Mycon event RNG"
+    );
 }
 
 #[test]
 fn arilou_open_and_close_keep_their_dates_and_story_through_save_restore() {
     let mut original = world();
-    let mut random = || panic!("portal persistence must not draw RNG");
-    dispatch_event(
-        &mut original,
-        &mut services(&mut random),
-        ARILOU_ENTRANCE_EVENT as u8,
-    );
+    dispatch_event(&mut original, &mut services(), ARILOU_ENTRANCE_EVENT as u8);
     let captured = uqm_engine::save::capture_runtime(
         &original.data.game,
         original.activity(),
@@ -450,7 +485,7 @@ fn arilou_open_and_close_keep_their_dates_and_story_through_save_restore() {
     uqm_engine::time::clock_abi::dispatch_day_events(
         &mut restored,
         (2155, 2, 20),
-        dispatcher((320, 240), &mut random),
+        dispatcher((320, 240)),
     );
     assert_eq!(restored.story_state(StoryKey::ARILOU_SPACE), 0);
     assert_eq!(
@@ -461,5 +496,15 @@ fn arilou_open_and_close_keep_their_dates_and_story_through_save_restore() {
     assert_eq!(
         scheduled(&original),
         [(2155, 2, 20, ARILOU_EXIT_EVENT as u8)]
+    );
+    assert_eq!(
+        original.random.seed(),
+        uqm_engine::math::INITIAL_SEED,
+        "portal persistence must not draw RNG"
+    );
+    assert_eq!(
+        restored.random.seed(),
+        uqm_engine::math::INITIAL_SEED,
+        "portal persistence must not draw RNG"
     );
 }

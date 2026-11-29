@@ -38,6 +38,10 @@ impl ProtocolDriver for Driver<'_, '_, '_> {
             poll(&mut Driver::new(cx, io, notices))
         });
     }
+
+    fn reseed(&mut self, seed: u32) {
+        self.cx.world.random.reseed(seed);
+    }
 }
 
 pub(crate) fn with_battle_driver<R>(

@@ -1,6 +1,5 @@
 //! Owned sound queues and parallax planes for the game-thread lifecycle.
 
-pub static LAST_PKUNK_SOUND: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
 use super::ElementId;
 use crate::graphics::geometry::Point;
 

@@ -229,7 +229,7 @@ pub(crate) fn apply_protocol_event(
             remote_name(cx, state, event.player, side, name);
         }
         Effect::Seed(seed) => {
-            uqm_engine::math::seed_random(seed);
+            cx.world.random.reseed(seed);
         }
         _ => {
             let session = state.netplay.clone();

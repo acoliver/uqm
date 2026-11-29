@@ -38,7 +38,7 @@ fn with_campaign(test: impl FnOnce(&mut Cx<'_>, &ContentMount)) {
         for species in SpeciesId::Arilou as u32..=SpeciesId::KohrAh as u32 {
             engine::load_entry(&mut game.world, &mut game.kernel, species);
         }
-        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || 7);
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         test(&mut cx, content);
         uninit_game_structures(&mut cx);
         cx.kernel.release_navigation_graphics();

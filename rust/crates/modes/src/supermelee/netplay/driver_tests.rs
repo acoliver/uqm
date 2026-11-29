@@ -20,6 +20,9 @@ impl ProtocolDriver for Driver<'_> {
         (self.before_wait)();
         assert!(!poll(self));
     }
+    fn reseed(&mut self, seed: u32) {
+        panic!("unexpected peer seed {seed}");
+    }
 }
 
 fn connected() -> (NetplaySession, LoopbackNet, Connection) {

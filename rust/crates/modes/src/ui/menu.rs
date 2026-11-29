@@ -60,9 +60,8 @@ mod tests {
         let mut world = uqm_engine::World::new();
         let mut kernel = Kernel::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let mut cx = uqm_engine::battle::Cx::new(&mut battle, &mut world, &mut kernel, || {
-            panic!("menu sampled random stream")
-        });
+        let mut cx = uqm_engine::battle::Cx::new(&mut battle, &mut world, &mut kernel);
+        let rng_before = cx.world.random.seed();
         let input = uqm_engine::input::InputSession::default();
         let mut selection = 1;
         assert_eq!(
@@ -71,5 +70,10 @@ mod tests {
         );
         assert_eq!(selection, 1);
         assert!(cx.kernel.sis_highlight.context.borrow().is_none());
+        assert_eq!(
+            cx.world.random.seed(),
+            rng_before,
+            "menu sampled random stream"
+        );
     }
 }

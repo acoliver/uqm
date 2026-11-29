@@ -36,12 +36,9 @@ fn encounter_generation_keeps_forced_melnorme_draws_and_one_shot_suppression() {
         fleets.put(id);
     }
     game.world.set_story_state(StoryKey::USED_BROADCASTER, 1);
-    let mut draws = 0;
-    let mut random = || {
-        draws += 1;
-        99
-    };
-    check_hyperspace_encounter(&mut game.world, geometry, &mut random);
+    // Forced 100% spheres accept any draw, so only the draw count matters.
+    let mut stream = game.world.random.clone();
+    check_hyperspace_encounter(&mut game.world, geometry);
     assert_eq!(game.world.story_state(StoryKey::USED_BROADCASTER), 0);
     assert_eq!(game.world.story_state(StoryKey::BROADCASTER_RESPONSE), 1);
     let queue = game.world.encounters_ref();
@@ -51,10 +48,13 @@ fn encounter_generation_keeps_forced_melnorme_draws_and_one_shot_suppression() {
     assert_eq!(encounter.flags, ONE_SHOT_ENCOUNTER);
     assert_eq!(encounter.radius, 20000);
     game.world.set_story_state(StoryKey::USED_BROADCASTER, 1);
-    check_hyperspace_encounter(&mut game.world, geometry, &mut random);
+    check_hyperspace_encounter(&mut game.world, geometry);
     assert_eq!(game.world.encounters_ref().count(), 1);
+    stream.next_random();
+    stream.next_random();
     assert_eq!(
-        draws, 2,
+        game.world.random.seed(),
+        stream.seed(),
         "duplicate suppression does not skip the original random draw"
     );
     {
@@ -69,12 +69,13 @@ fn encounter_generation_keeps_forced_melnorme_draws_and_one_shot_suppression() {
     game.world.set_story_state(StoryKey::USED_BROADCASTER, 1);
     game.world
         .set_story_state(StoryKey::BROADCASTER_RESPONSE, 0);
-    let mut full_pool_draws = 0;
-    check_hyperspace_encounter(&mut game.world, geometry, &mut || {
-        full_pool_draws += 1;
-        99
-    });
-    assert_eq!(full_pool_draws, 1, "pool exhaustion follows the RNG draw");
+    check_hyperspace_encounter(&mut game.world, geometry);
+    stream.next_random();
+    assert_eq!(
+        game.world.random.seed(),
+        stream.seed(),
+        "pool exhaustion follows the RNG draw"
+    );
     assert_eq!(game.world.encounters_ref().count(), 16);
     assert!(game
         .world
@@ -120,9 +121,8 @@ fn owned_entry_keeps_display_order_resource_swap_and_quasispace_state() {
             let ambient = game.kernel.hyperstars[0];
             let stars = game.kernel.stars_in_space;
             let mut battle = Battle::new();
-            let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || {
-                panic!("entry RNG")
-            });
+            let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+            let rng_before = cx.world.random.seed();
             let mut display = Vec::new();
             load_hyperspace(&mut cx, |cx, operation| {
                 assert_eq!(cx.kernel.stars_in_space, ambient);
@@ -142,6 +142,7 @@ fn owned_entry_keeps_display_order_resource_swap_and_quasispace_state() {
                 EntryDisplay::ClearRadar,
             ]);
             assert_eq!(display, expected);
+            assert_eq!(cx.world.random.seed(), rng_before, "entry RNG");
             assert_eq!(cx.world.data.game.ship_stamp.origin.x, -9999);
             assert_eq!(cx.world.data.game.ship_stamp.origin.y, -9999);
             assert_eq!(
@@ -210,9 +211,8 @@ fn flagship_entry(loading: bool) {
     let drawable = LoadedDrawable::create(0, 1, 1, 32).unwrap_or_else(|| panic!("frames fixture"));
     let base = drawable.first_frame();
     let mut battle = Battle::new();
-    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || {
-        panic!("transition RNG")
-    });
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+    let rng_before = cx.world.random.seed();
     let element = cx
         .alloc_element()
         .unwrap_or_else(|| panic!("flagship fixture element capacity exhausted"));
@@ -258,6 +258,7 @@ fn flagship_entry(loading: bool) {
     assert_eq!(cx.element(element).flags & NONSOLID, 0);
     save_sis_hyper_state(&mut cx);
     assert_eq!(cx.world.data.game.ship_facing, 1);
+    assert_eq!(cx.world.random.seed(), rng_before, "transition RNG");
     cx.set_ship_element(ship, None);
     cx.dispose(element);
     drop(drawable);

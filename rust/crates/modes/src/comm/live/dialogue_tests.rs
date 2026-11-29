@@ -262,7 +262,7 @@ fn run_all(story: &[(StoryKey, u32)]) {
             for policy in POLICIES {
                 campaign(&mut game.world, art, story);
                 let mut battle = Battle::new();
-                let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || 7);
+                let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
                 walk(&mut cx, kind, policy);
                 cx.world.clock.uninit();
             }
@@ -700,7 +700,7 @@ fn every_response_handler_runs_from_its_callback_table() {
                     for reference in [0, 1, 2, 3] {
                         campaign(&mut game.world, art, story);
                         let mut battle = Battle::new();
-                        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || 7);
+                        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
                         converse(&mut cx, kind, |comm, cx| handler(comm, cx, reference));
                         cx.world.clock.uninit();
                     }
@@ -745,7 +745,7 @@ fn host_queries_and_effects_read_and_change_the_supplied_campaign() {
         game.world.clock.phase.month_index = 4;
         game.world.clock.phase.day_index = 9;
         let mut battle = Battle::new();
-        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || 7);
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
 
         let gifted = host(&mut cx, DialogueKind::Pkunk, |h: &mut Host<'_, '_, _>| {
             assert_eq!(PkunkApi::date(h), (2157, 4, 9));
@@ -760,12 +760,7 @@ fn host_queries_and_effects_read_and_change_the_supplied_campaign() {
         };
         assert!(pkunk(&cx));
 
-        uqm_engine::world::fleet::add_escort_ships(
-            cx.world,
-            ORZ_SHIP as u16,
-            2,
-            uqm_engine::world::fleet::captain_name,
-        );
+        uqm_engine::world::fleet::add_escort_ships(cx.world, ORZ_SHIP as u16, 2);
         host(&mut cx, DialogueKind::Orz, |h: &mut Host<'_, '_, _>| {
             h.remove_escorts(ORZ_SHIP as u16)
         });
@@ -780,12 +775,7 @@ fn host_queries_and_effects_read_and_change_the_supplied_campaign() {
             DialogueKind::Spahome,
             |h: &mut Host<'_, '_, _>| h.have_spathi_escort()
         ));
-        uqm_engine::world::fleet::add_escort_ships(
-            cx.world,
-            SPATHI_SHIP as u16,
-            1,
-            uqm_engine::world::fleet::captain_name,
-        );
+        uqm_engine::world::fleet::add_escort_ships(cx.world, SPATHI_SHIP as u16, 1);
         assert!(host(
             &mut cx,
             DialogueKind::Spahome,
@@ -823,12 +813,7 @@ fn host_queries_and_effects_read_and_change_the_supplied_campaign() {
         });
         assert_eq!(group, (77, 77));
 
-        uqm_engine::world::fleet::add_escort_ships(
-            cx.world,
-            ORZ_SHIP as u16,
-            12,
-            uqm_engine::world::fleet::captain_name,
-        );
+        uqm_engine::world::fleet::add_escort_ships(cx.world, ORZ_SHIP as u16, 12);
         assert_eq!(
             host(&mut cx, DialogueKind::Pkunk, |h: &mut Host<'_, '_, _>| h
                 .gift_ships()),
@@ -952,7 +937,7 @@ fn first_talk_segue_presents_once_and_consumes_only_the_load_flag() {
     with_fixture(|game, art| {
         campaign(&mut game.world, art, &[]);
         let mut battle = Battle::new();
-        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || 7);
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         converse(&mut cx, DialogueKind::Arilou, |comm, cx| {
             let input = InputSession::default();
             cx.world.last_activity = 0x5003;

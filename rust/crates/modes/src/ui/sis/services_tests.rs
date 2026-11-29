@@ -97,11 +97,10 @@ fn real_sis_and_menu_services_draw_with_retained_resources() {
     }
     let mut battle = uqm_engine::battle::Battle::new();
     {
-        let cx =
-            uqm_engine::battle::Cx::new(&mut battle, &mut game.world, &mut game.kernel, || {
-                panic!("menu draw sampled RNG")
-            });
+        let cx = uqm_engine::battle::Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+        let rng_before = cx.world.random.seed();
         crate::ui::menu::draw_campaign_menu(&cx, crate::ui::menu_state::PM_CREW, 0);
+        assert_eq!(cx.world.random.seed(), rng_before, "menu draw sampled RNG");
     };
     context.flush();
     assert_eq!(
@@ -136,10 +135,8 @@ fn real_sis_and_menu_services_draw_with_retained_resources() {
     {
         use crate::ui::shipyard_selection::{dms_set_mode, ModifyMode};
         let input = uqm_engine::input::InputSession::default();
-        let mut cx =
-            uqm_engine::battle::Cx::new(&mut battle, &mut game.world, &mut game.kernel, || {
-                panic!("shipyard selection sampled RNG")
-            });
+        let mut cx = uqm_engine::battle::Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+        let rng_before = cx.world.random.seed();
         for (mode, state, sounds, highlighted) in [
             (ModifyMode::Navigate, 0xf0, (15, 16), true),
             (ModifyMode::Navigate, 11, (15, 16), true),
@@ -155,6 +152,11 @@ fn real_sis_and_menu_services_draw_with_retained_resources() {
                 highlighted
             );
         }
+        assert_eq!(
+            cx.world.random.seed(),
+            rng_before,
+            "shipyard selection sampled RNG"
+        );
     }
     highlight_rect(&game.kernel, rect);
     assert!(game.kernel.sis_highlight.context.borrow().is_some());

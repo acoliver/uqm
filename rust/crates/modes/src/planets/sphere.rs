@@ -316,13 +316,14 @@ pub(crate) mod live {
         }
     }
 
-    pub fn zoom_in_planet_sphere(planet: &ContextLease, state: &RefCell<SphereState>) {
+    /// `corner` is the game draw that picks the zoom's starting corner.
+    pub fn zoom_in_planet_sphere(planet: &ContextLease, state: &RefCell<SphereState>, corner: u32) {
         let (screen_width, screen_height) = planet.screen_dimensions();
         let width = screen_width - 78;
         let scan_height = screen_height - 13 - 75 - 5;
         let frame_count = (840 * 6 / 5) / (840 / 24);
         let mut pacer = uqm_engine::threading::pacing::GameThreadPacer::new(planet.clone());
-        let corner = uqm_engine::math::random() as i32;
+        let corner = corner as i32;
         let dx = 1 - (corner & 1) * 2;
         let dy = 1 - (corner & 2);
         let frame_rect = {

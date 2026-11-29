@@ -3,9 +3,9 @@
 use crate::navigation::get;
 use crate::planets::generate::identities::*;
 use uqm_engine::graphics::geometry::Point;
-use uqm_engine::math::battle_types::CIRCLE_SHIFT;
 use uqm_engine::math::battle_types::FACING_SHIFT;
-use uqm_engine::math::{random as TFB_Random, square_root};
+use uqm_engine::math::battle_types::{cosine, sine, CIRCLE_SHIFT};
+use uqm_engine::math::{square_root, RandomContext};
 use uqm_engine::save::groups::MAX_BATTLE_GROUPS;
 use uqm_engine::species::ship::{SLYLANDRO_SHIP, SUPOX_SHIP, UTWIG_SHIP};
 use uqm_engine::world::fleet::SPHERE_RADIUS_INCREMENT;
@@ -158,13 +158,6 @@ fn encode_group(group: &IP_GROUP) -> [u8; 16] {
     bytes
 }
 
-fn sine(angle: u32, magnitude: i32) -> i32 {
-    (uqm_engine::math::SINE_TABLE[(angle & 63) as usize] as i32 * magnitude) >> 14
-}
-fn cosine(angle: u32, magnitude: i32) -> i32 {
-    sine(angle + 16, magnitude)
-}
-
 const ENCOUNTER_PERCENT: [u8; 24] = [
     0, 0, 0, 20, 20, 0, 10, 20, 20, 20, 20, 40, 0, 20, 60, 20, 5, 20, 40, 0, 0, 40, 40, 0,
 ];
@@ -295,12 +288,7 @@ fn clone_npc(
 ) -> Option<uqm_engine::battle::link_queue::LinkId<uqm_engine::world::queues::Fragment>> {
     let fleets = world.avail_races_ref();
     let template = *fleets.get(fleets.at(usize::from(race))?);
-    world.npc_built_ships().clone_fragment(
-        &template,
-        race,
-        0,
-        crate::comm::dispatch::production_captain_name,
-    )
+    world.clone_npc_ship(&template, race, 0)
 }
 
 fn encounter_chance(fleet: &FLEET_INFO, universe: Point, base: u16) -> Option<u16> {
@@ -323,7 +311,7 @@ fn encounter_chance(fleet: &FLEET_INFO, universe: Point, base: u16) -> Option<u1
     })
 }
 
-fn select_encounter(world: &World, home: &[u8; 23], percent: &[u8; 24]) -> (usize, u16) {
+fn select_encounter(world: &mut World, home: &[u8; 23], percent: &[u8; 24]) -> (usize, u16) {
     let universe = world
         .selected_star()
         .unwrap_or_else(|| panic!("group encounter requires a selected star"))
@@ -334,7 +322,7 @@ fn select_encounter(world: &World, home: &[u8; 23], percent: &[u8; 24]) -> (usiz
     let mut index = 0usize;
     while let Some(id) = handle {
         let fleets = world.avail_races_ref();
-        let fleet = fleets.get(id);
+        let fleet = *fleets.get(id);
         let next = fleets.succ(id);
         let radius = fleet.actual_strength;
         let chance = percent[index] as u16;
@@ -354,8 +342,8 @@ fn select_encounter(world: &World, home: &[u8; 23], percent: &[u8; 24]) -> (usiz
                 };
                 break;
             }
-            if let Some(mut chance) = encounter_chance(fleet, universe, chance) {
-                let random = TFB_Random();
+            if let Some(mut chance) = encounter_chance(&fleet, universe, chance) {
+                let random = world.random.next_random();
                 if (random as u16 % 100) < chance
                     && (best_percent == 0
                         || ((random >> 16) % (chance + best_percent) as u32) < chance as u32)
@@ -386,7 +374,7 @@ pub fn build_groups(world: &mut World, solar: &uqm_engine::world::generation::So
     }
     let (best_index, best_percent) = select_encounter(world, &home, &percent);
     if best_percent != 0 {
-        let mut number = ((TFB_Random() as u16 % (best_percent >> 1)) + 1) as u8;
+        let mut number = ((world.random.next_random() as u16 % (best_percent >> 1)) + 1) as u8;
         if number > MAX_BATTLE_GROUPS {
             number = MAX_BATTLE_GROUPS;
         } else if number < 5
@@ -403,7 +391,7 @@ pub fn build_groups(world: &mut World, solar: &uqm_engine::world::generation::So
         while number != 0 {
             let makeup = ENCOUNTER_MAKEUP[best_index];
             for ships in (1..=makeup >> 4).rev() {
-                if ships <= makeup & 15 || (TFB_Random() as u16 % 100) < 50 {
+                if ships <= makeup & 15 || (world.random.next_random() as u16 % 100) < 50 {
                     clone_npc(world, best_index as u8);
                 }
             }
@@ -420,31 +408,33 @@ fn initialize_group(
     group: &mut IP_GROUP,
     which: u8,
     solar: &uqm_engine::world::generation::SolarSnapshot,
+    random: &mut RandomContext,
 ) {
     group.group_id = which;
     group.in_system = 1;
-    let random = TFB_Random();
-    let mut task = random as u8 % IP_GROUP::ON_STATION;
+    let draw = random.next_random();
+    let mut task = draw as u8 % IP_GROUP::ON_STATION;
     if task == IP_GROUP::FLEE {
         task = IP_GROUP::ON_STATION;
     }
-    group.orbit_pos = (random >> 16) as u8 & 15;
+    group.orbit_pos = (draw >> 16) as u8 & 15;
     let mut location = solar.planet_count;
     if location == 1 && task == IP_GROUP::EXPLORE {
         task = IP_GROUP::IN_ORBIT;
     } else {
-        location = ((random >> 8) as u8 % location) + 1;
+        location = ((draw >> 8) as u8 % location) + 1;
     }
     group.dest_loc = location;
-    let random = TFB_Random();
-    group.loc.x = ((random as u16 % 10000) as i32 - 5000) as i16;
-    group.loc.y = (((random >> 16) % 10000) as i32 - 5000) as i16;
+    let draw = random.next_random();
+    group.loc.x = ((draw as u16 % 10000) as i32 - 5000) as i16;
+    group.loc.y = (((draw >> 16) % 10000) as i32 - 5000) as i16;
     group.group_counter = 0;
     if task == IP_GROUP::EXPLORE {
-        group.group_counter = (TFB_Random() as u16 % MAX_REVOLUTIONS as u16) << FACING_SHIFT;
+        group.group_counter =
+            (random.next_random() as u16 % MAX_REVOLUTIONS as u16) << FACING_SHIFT;
     } else if task == IP_GROUP::ON_STATION {
         let origin = crate::planets::solar_coords::outer_location(solar, location as u16 - 1);
-        let angle = (group.orbit_pos as u32 + 1) << (CIRCLE_SHIFT - FACING_SHIFT);
+        let angle = (u16::from(group.orbit_pos) + 1) << (CIRCLE_SHIFT - FACING_SHIFT);
         group.loc.x = (origin.x as i32 + cosine(angle, STATION_RADIUS as i32)) as i16;
         group.loc.y = (origin.y as i32 + sine(angle, STATION_RADIUS as i32)) as i16;
         location = 0;
@@ -564,7 +554,9 @@ fn initialize_saved_groups(
             continue;
         }
         let id = build_group(world, race).unwrap_or_else(|| panic!("IP group capacity"));
-        initialize_group(world.ip_groups().get_mut(id), which, solar);
+        let mut group = *world.ip_groups_ref().get(id);
+        initialize_group(&mut group, which, solar, &mut world.random);
+        *world.ip_groups().get_mut(id) = group;
     }
     if offset != 0 {
         init_group_info(world, 0);

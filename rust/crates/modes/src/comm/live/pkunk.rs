@@ -90,7 +90,6 @@ mod api {
                 self.cx.borrow_mut().world,
                 uqm_engine::species::ship::PKUNK_SHIP as u16,
                 4,
-                fleet::captain_name,
             );
             match added {
                 Some(count) => {

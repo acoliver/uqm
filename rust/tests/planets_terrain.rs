@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
-use uqm_engine::math::{random as TFB_Random, seed_random as TFB_SeedRandom, RandomContext};
+use uqm_engine::math::RandomContext;
 use uqm_modes::comm::locdata::{CPoint, CRect};
 use uqm_modes::planets::render::topo_gen::{make_crater, make_gas_giant, make_storms, MAP_HEIGHT};
 
@@ -117,7 +117,9 @@ fn compare_cases(fixture: &[u8], parameters: &str, raw_var: &str) -> [usize; 3] 
         let source = bytes(&cells);
         assert_eq!(format!("{:x}", Sha256::digest(&source)), case.input_sha256);
         let mut rng = RandomContext::with_seed(case.seed);
-        TFB_SeedRandom(case.global_seed);
+        // The capture's trailing gameplay draw shows the operation left that
+        // stream alone; terrain now has no way to reach it.
+        let mut gameplay = RandomContext::with_seed(case.global_seed);
         let rect = CRect {
             corner: CPoint {
                 x: case.x,
@@ -149,7 +151,7 @@ fn compare_cases(fixture: &[u8], parameters: &str, raw_var: &str) -> [usize; 3] 
             case,
         );
         let mut actual = rng.seed().to_le_bytes().to_vec();
-        actual.extend_from_slice(&TFB_Random().to_le_bytes());
+        actual.extend_from_slice(&gameplay.next_random().to_le_bytes());
         for _ in 0..8 {
             actual.extend_from_slice(&rng.next_random().to_le_bytes());
         }

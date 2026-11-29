@@ -6,6 +6,8 @@ mod battle_context;
 mod battle;
 #[path = "support/special_hooks.rs"]
 mod special_hooks;
+use crate::battle_context::random;
+use crate::battle_context::seed_random;
 use battle::*;
 use uqm_content::ships::native::{cosine, facing_to_angle, sine};
 use uqm_engine::battle::ai_constants::ENEMY_WEAPON_INDEX;
@@ -25,8 +27,6 @@ use uqm_engine::collections::observation;
 use uqm_engine::graphics::geometry::Point;
 use uqm_engine::math::battle_types::ONE_SHIFT;
 use uqm_engine::math::battle_types::QUADRANT;
-use uqm_engine::math::random;
-use uqm_engine::math::seed_random;
 use uqm_engine::math::velocity::VELOCITY_SHIFT;
 use uqm_engine::species::species_id::SPECIES_ID_UTWIG_ID;
 

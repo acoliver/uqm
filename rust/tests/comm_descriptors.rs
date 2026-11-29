@@ -44,12 +44,7 @@ fn descriptor_factories_return_independent_values_and_reselect_variants() {
     let mut game = Game::new();
     game.world.story = Some(uqm_engine::state::game_state::StoryState::new());
     let mut battle = Battle::new();
-    let mut cx = Cx::new(
-        &mut battle,
-        &mut game.world,
-        &mut game.kernel,
-        uqm_engine::math::random,
-    );
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     let mut comm = Comm::new();
     comm.init().unwrap();
     let mut first: SessionData = race_descriptor(&mut comm, &mut cx, 16);
@@ -95,12 +90,7 @@ fn all_descriptor_factories_initialize_without_loaded_resources() {
     let mut game = Game::new();
     game.world.story = Some(uqm_engine::state::game_state::StoryState::new());
     let mut battle = Battle::new();
-    let mut cx = Cx::new(
-        &mut battle,
-        &mut game.world,
-        &mut game.kernel,
-        uqm_engine::math::random,
-    );
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     let mut comm = Comm::new();
     comm.init().unwrap();
     for conversation in 0..=25 {
@@ -187,12 +177,7 @@ fn live_callbacks_keep_the_supplied_session_and_phrase_owner(
                     fleets.put(id);
                 }
                 let mut battle = Battle::new();
-                let mut cx = Cx::new(
-                    &mut battle,
-                    &mut game.world,
-                    &mut game.kernel,
-                    uqm_engine::math::random,
-                );
+                let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
                 for variant in [0, 1] {
                     cx.world
                         .set_story_state(StoryKey::STARBASE_AVAILABLE, variant);

@@ -116,12 +116,7 @@ fn cancellation_restores_confirmation_popup_pixels_and_input_policy() {
     game.kernel.install_input_runtime(runtime.clone());
     let mut battle = Battle::new();
     {
-        let mut cx = Cx::new(
-            &mut battle,
-            &mut game.world,
-            &mut game.kernel,
-            uqm_engine::math::random,
-        );
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         let mut observer = Unobserved;
         let mut io = Io {
             observer: &mut observer,
@@ -205,12 +200,7 @@ fn wait_samples_initial_state_then_admits_each_nested_sample_and_flushes_once() 
         let mut io = Io {
             observer: &mut observer,
         };
-        let mut cx = Cx::new(
-            &mut battle,
-            &mut game.world,
-            &mut game.kernel,
-            uqm_engine::math::random,
-        );
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         assert_eq!(
             uqm_modes::ui::util::wait_for_any_button(&mut cx, &mut io, 1, u32::MAX, 1),
             1

@@ -564,12 +564,7 @@ fn the_conversation_summary_pages_through_what_was_said() {
     let line = CString::new("Something the alien said").unwrap();
     let mut game = uqm_engine::Game::new();
     let mut battle = uqm_engine::battle::Battle::new();
-    let mut cx = uqm_engine::battle::Cx::new(
-        &mut battle,
-        &mut game.world,
-        &mut game.kernel,
-        uqm_engine::math::random,
-    );
+    let mut cx = uqm_engine::battle::Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     let mut observer = uqm_engine::observe::Unobserved;
     let mut io = uqm_engine::observe::Io {
         observer: &mut observer,

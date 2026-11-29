@@ -44,9 +44,7 @@ pub fn crc_process_element(state: &mut CrcState, value: &ElementState) {
 }
 
 pub fn crc_process_game_state(cx: &uqm_engine::battle::Cx<'_>, state: &mut CrcState) {
-    let seed = uqm_engine::math::seed_random(0);
-    crc_process_u32(state, seed);
-    uqm_engine::math::seed_random(seed);
+    crc_process_u32(state, cx.world.random.seed());
     let mut link = cx.elements().head();
     while let Some(id) = link {
         crc_process_element(state, &cx.element(id));
@@ -104,30 +102,24 @@ mod tests {
         let mut other = uqm_engine::Game::new();
         other.kernel.reset_element_capacity(1);
         let mut other_battle = uqm_engine::battle::Battle::new();
-        let mut other_cx = uqm_engine::battle::Cx::new(
-            &mut other_battle,
-            &mut other.world,
-            &mut other.kernel,
-            || 0,
-        );
+        let mut other_cx =
+            uqm_engine::battle::Cx::new(&mut other_battle, &mut other.world, &mut other.kernel);
         let id = other_cx.alloc_element().unwrap();
         other_cx.element_mut(id).mass = 7;
         other_cx.put(id);
         let mut game = uqm_engine::Game::new();
+        game.world.random.reseed(1234);
         let mut battle = uqm_engine::battle::Battle::new();
-        let cx = uqm_engine::battle::Cx::new(
-            &mut battle,
-            &mut game.world,
-            &mut game.kernel,
-            uqm_engine::math::random,
-        );
-        let previous = uqm_engine::math::seed_random(1234);
+        let cx = uqm_engine::battle::Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         let mut expected = CrcState::new();
         crc_process_u32(&mut expected, 1234);
         let mut actual = CrcState::new();
         crc_process_game_state(&cx, &mut actual);
-        let seed_after = uqm_engine::math::seed_random(previous);
-        assert_eq!(seed_after, 1234);
+        assert_eq!(
+            cx.world.random.seed(),
+            1234,
+            "a checksum read consumes no draw"
+        );
         assert_eq!(crc_finish(&actual), crc_finish(&expected));
         assert!(cx.elements().head().is_none());
     }

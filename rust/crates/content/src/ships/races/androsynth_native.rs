@@ -9,15 +9,14 @@ pub mod engine {
         CHANGING, CREW_OBJECT, DISAPPEARING, FINITE_LIFE, NONSOLID, SHIP_AT_MAX_SPEED,
         SHIP_BEYOND_MAX_SPEED,
     };
+    use uqm_engine::math::{angle_to_facing, normalize_angle};
 
     use uqm_engine::battle::CollisionHook;
     use uqm_engine::battle::{
         Concerns, Cx, ElementId, Race, RaceState, ShipId, WeaponOrigin, WeaponSpawn,
     };
     use uqm_engine::graphics::geometry::Point;
-    use uqm_engine::math::battle_types::{
-        CIRCLE_SHIFT, FACING_SHIFT, FULL_CIRCLE, HALF_CIRCLE, OCTANT, ONE_SHIFT, QUADRANT,
-    };
+    use uqm_engine::math::battle_types::{FACING_SHIFT, HALF_CIRCLE, OCTANT, ONE_SHIFT, QUADRANT};
     // Core characteristics
     pub(crate) const MAX_ENERGY: u8 = 24;
     pub(crate) const ENERGY_REGENERATION: u8 = 1;
@@ -47,21 +46,10 @@ pub mod engine {
     // function-like macros, so bindgen does not emit them.
     const CLOSE_RANGE_WEAPON: i32 = 50 << ONE_SHIFT;
     /// races.h: ((COUNT) ~0)
-    const FULL_CIRCLE_ANGLE: i32 = FULL_CIRCLE as i32;
     const HALF_CIRCLE_ANGLE: i32 = HALF_CIRCLE as i32;
     const QUADRANT_ANGLE: i32 = QUADRANT as i32;
     const OCTANT_ANGLE: i32 = OCTANT as i32;
     const FACING_MASK: i32 = (1 << FACING_SHIFT) - 1;
-
-    /// units.h ANGLE_TO_FACING; evaluated in `int` like the C macro.
-    const fn angle_to_facing(angle: i32) -> i32 {
-        (angle + (1 << (CIRCLE_SHIFT - FACING_SHIFT - 1))) >> (CIRCLE_SHIFT - FACING_SHIFT)
-    }
-
-    /// units.h NORMALIZE_ANGLE
-    const fn normalize_angle(angle: i32) -> i32 {
-        angle & (FULL_CIRCLE_ANGLE - 1)
-    }
 
     /// libs/compiler.h MAKE_BYTE; the high nibble is shifted in a BYTE, so
     /// bits above the nibble are discarded exactly as in C.

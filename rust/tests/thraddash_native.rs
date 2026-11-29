@@ -7,6 +7,8 @@ mod battle;
 mod battle_context;
 #[path = "support/special_hooks.rs"]
 mod special_hooks;
+use crate::battle_context::random;
+use crate::battle_context::seed_random;
 use battle::{Battle, FrameSet, PoolElement, PoolShip, Ship};
 use uqm_content::ships::native::{cosine, facing_to_angle, sine};
 use uqm_engine::battle::ai_constants::ENEMY_WEAPON_INDEX;
@@ -41,8 +43,6 @@ use uqm_engine::battle::EMPTY_PRIMITIVE;
 use uqm_engine::battle::STAMP_PRIMITIVE;
 use uqm_engine::collections::observation;
 use uqm_engine::graphics::geometry::Point;
-use uqm_engine::math::random;
-use uqm_engine::math::seed_random;
 use uqm_engine::math::velocity::VelocityDesc;
 use uqm_engine::math::velocity::VELOCITY_SHIFT;
 use uqm_engine::species::species_id::SPECIES_ID_THRADDASH_ID;

@@ -254,15 +254,9 @@ impl Site<'_, '_, '_> {
         let Some(template) = fleets.at(usize::from(race)).map(|id| *fleets.get(id)) else {
             return;
         };
-        let mut ships = world.npc_built_ships();
-        if let Some(id) = ships.clone_fragment(
-            &template,
-            race,
-            crew,
-            crate::comm::dispatch::production_captain_name,
-        ) {
+        if let Some(id) = world.clone_npc_ship(&template, race, crew) {
             if let Some(captain) = captain {
-                ships.get_mut(id).captains_name_index = captain;
+                world.npc_built_ships().get_mut(id).captains_name_index = captain;
             }
         }
     }

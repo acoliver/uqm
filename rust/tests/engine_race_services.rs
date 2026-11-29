@@ -9,10 +9,14 @@ fn with_context(call: impl FnOnce(&mut Cx<'_>)) {
     game.kernel.reset_ship_capacity(0, 2);
     game.kernel.reset_ship_capacity(1, 2);
     let mut battle = Battle::new();
-    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || {
-        panic!("race projections and winner selection must not draw RNG")
-    });
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+    let rng_before = cx.world.random.seed();
     call(&mut cx);
+    assert_eq!(
+        cx.world.random.seed(),
+        rng_before,
+        "race projections and winner selection must not draw RNG"
+    );
 }
 
 fn owner(cx: &mut Cx<'_>, side: usize) -> (ShipId, ElementId) {

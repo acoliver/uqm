@@ -126,7 +126,7 @@ pub(super) fn with_map(test: impl FnOnce(&mut StarMap, &mut Cx<'_>, &Rc<Driver>)
     game.kernel.install_input_runtime(driver.clone());
     {
         let mut battle = Battle::new();
-        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || 0);
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         let mut map = StarMap::new(&cx);
         map.transition = false;
         test(&mut map, &mut cx, &driver);

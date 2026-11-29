@@ -181,12 +181,7 @@ mod owner_tests {
         let element = game.kernel.elements.alloc().unwrap();
         game.kernel.elements.record_mut(element).parent = Parent::Ship(ship);
         let mut battle = Battle::new();
-        let cx = Cx::new(
-            &mut battle,
-            &mut game.world,
-            &mut game.kernel,
-            crate::math::random,
-        );
+        let cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         assert_eq!(cx.element_parent_address(element), address);
         let observed = super::element(
             cx.elements(),

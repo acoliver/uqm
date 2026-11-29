@@ -120,12 +120,7 @@ fn empty_battle_resets_do_not_acquire_a_context_or_apply_an_effect() {
     let mut game = uqm_engine::Game::new();
     game.world.story = Some(StoryState::new());
     let mut battle = uqm_engine::battle::Battle::new();
-    let mut cx = Cx::new(
-        &mut battle,
-        &mut game.world,
-        &mut game.kernel,
-        uqm_engine::math::random,
-    );
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     for activity in [0, IN_BATTLE, IN_HYPERSPACE | IN_BATTLE] {
         cx.world.set_activity(activity);
         reset_crew_battle(&mut cx, |_, _, _| panic!("no battle ship"));
@@ -186,7 +181,7 @@ fn battle_refills_borrow_the_player_descriptor_and_restore_status_selection() {
         ships.ship_id(id)
     };
     let mut battle = uqm_engine::battle::Battle::new();
-    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || 0);
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     let element = cx.alloc_element().unwrap();
     {
         let mut state = cx.element_mut(element);
@@ -278,21 +273,29 @@ fn debug_key_uses_the_supplied_rng_and_real_status_resources() {
         );
     }
     let mut battle = uqm_engine::battle::Battle::new();
-    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || 11);
-    let global_rng_before = uqm_engine::math::random_state();
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+    let mut stream = cx.world.random.clone();
     debug_key_pressed_synchronous(
         &mut cx,
         |_, _, _| panic!("no battle crew effect"),
         |_, _, _| panic!("no battle energy effect"),
     );
-    assert_eq!(uqm_engine::math::random_state(), global_rng_before);
+    // One captain per distinct race, each named by the next game draw.
+    let mut expected: Vec<u8> = (0..12)
+        .map(|_| uqm_engine::world::fleet::captain_name(&mut stream))
+        .collect();
+    assert_eq!(cx.world.random.seed(), stream.seed());
     let ships = cx.world.built_ships_ref();
     assert_eq!(ships.count(), 12);
+    let mut named = Vec::new();
     let mut next = ships.head();
     while let Some(id) = next {
-        assert_eq!(ships.get(id).captains_name_index, 16);
+        named.push(ships.get(id).captains_name_index);
         next = ships.succ(id);
     }
+    named.sort_unstable();
+    expected.sort_unstable();
+    assert_eq!(named, expected);
     assert_eq!(cx.world.data.flagship.crew_enlisted, 250);
     assert_eq!(cx.world.data.flagship.fuel_on_board, 21_000);
     assert!(cx.kernel.instant_move);
@@ -323,9 +326,8 @@ fn event_skip_uses_the_supplied_calendar_and_dispatches_equal_date_events() {
     clock.day_in_ticks = 1;
     clock.tick_count = 1;
     let mut battle = uqm_engine::battle::Battle::new();
-    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || {
-        panic!("interplanetary daily events must not draw encounter RNG")
-    });
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+    let rng_before = cx.world.random.seed();
     forward_to_next_event(&mut cx, true);
     assert_eq!(cx.world.clock.date(), (2, 1, 2155));
     for (day, selector) in [(2, HYPERSPACE_ENCOUNTER_EVENT), (3, ARILOU_UMGAH_CHECK)] {
@@ -353,6 +355,11 @@ fn event_skip_uses_the_supplied_calendar_and_dispatches_equal_date_events() {
     forward_to_next_event(&mut cx, true);
     assert_eq!(cx.world.clock.date(), (2, 4, 2155));
     assert_eq!(cx.world.clock.events_ref().head(), Some(head));
+    assert_eq!(
+        cx.world.random.seed(),
+        rng_before,
+        "interplanetary daily events must not draw encounter RNG"
+    );
     display.finish(game);
 }
 
@@ -410,9 +417,8 @@ fn moon_dump_preserves_world_bytes_and_skips_shielded_and_special_scans() {
         ..PlanetInfo::default()
     };
     let mut battle = uqm_engine::battle::Battle::new();
-    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || {
-        panic!("diagnostic formatting must not consume campaign RNG")
-    });
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+    let rng_before = cx.world.random.seed();
     let mut observer = uqm_engine::observe::Unobserved;
     let mut io = Io {
         observer: &mut observer,
@@ -439,6 +445,11 @@ fn moon_dump_preserves_world_bytes_and_skips_shielded_and_special_scans() {
         .as_bytes(),
     );
     assert_eq!(out, expected);
+    assert_eq!(
+        cx.world.random.seed(),
+        rng_before,
+        "diagnostic formatting must not consume campaign RNG"
+    );
     for (kind, name) in [
         (HIERARCHY_STARBASE, b"StarBase".as_slice()),
         (SA_MATRA, b"Sa-Matra".as_slice()),

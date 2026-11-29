@@ -99,12 +99,7 @@ mod tests {
     fn unsettled_admission_refunds_only_the_dispatched_crew() {
         let mut owner = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let cx = &mut Cx::new(
-            &mut battle,
-            &mut owner.world,
-            &mut owner.kernel,
-            uqm_engine::math::random,
-        );
+        let cx = &mut Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
         let changes = RefCell::new(Vec::new());
         let trip = TripDebit::begin(cx, Ship(&changes), &debit()).unwrap();
         drop(trip);
@@ -124,12 +119,7 @@ mod tests {
     fn settlement_consumes_debit_before_later_device_failure() {
         let mut owner = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let cx = &mut Cx::new(
-            &mut battle,
-            &mut owner.world,
-            &mut owner.kernel,
-            uqm_engine::math::random,
-        );
+        let cx = &mut Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
         for delta in [
             ShipDelta {
                 crew: 9,
@@ -154,12 +144,7 @@ mod tests {
     fn explicit_abort_keeps_the_existing_no_writeback_contract() {
         let mut owner = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let cx = &mut Cx::new(
-            &mut battle,
-            &mut owner.world,
-            &mut owner.kernel,
-            uqm_engine::math::random,
-        );
+        let cx = &mut Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
         let changes = RefCell::new(Vec::new());
         let mut trip = TripDebit::begin(cx, Ship(&changes), &debit()).unwrap();
         trip.lend().1.abort();

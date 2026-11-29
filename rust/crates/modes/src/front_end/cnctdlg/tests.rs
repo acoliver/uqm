@@ -40,7 +40,7 @@ fn editor_keeps_initial_49_bytes_but_inserts_only_up_to_48_utf8_bytes() {
             None,
         );
         game.kernel.install_input_runtime(driver.clone());
-        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || 0);
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         let mut observer = Unobserved;
         let mut io = Io {
             observer: &mut observer,
@@ -369,7 +369,7 @@ fn dialog_frames_commit_cancel_and_abort_with_independent_sessions() {
         if abort {
             game.world.set_activity(0x4000);
         }
-        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || 0);
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         let mut observer = Unobserved;
         let mut io = Io {
             observer: &mut observer,
@@ -418,7 +418,7 @@ fn safe_editor_applies_utf8_deletions_and_rolls_back_cancelled_edits() {
             sleeps: std::cell::Cell::new(0),
         });
         game.kernel.install_input_runtime(driver.clone());
-        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || 0);
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         let mut observer = Unobserved;
         let mut io = Io {
             observer: &mut observer,

@@ -159,12 +159,7 @@ mod tests {
     fn with_context<R>(body: impl FnOnce(&mut Cx<'_>) -> R) -> R {
         let mut game = crate::Game::new();
         let mut battle = crate::battle::Battle::new();
-        body(&mut Cx::new(
-            &mut battle,
-            &mut game.world,
-            &mut game.kernel,
-            crate::math::random,
-        ))
+        body(&mut Cx::new(&mut battle, &mut game.world, &mut game.kernel))
     }
 
     #[test]

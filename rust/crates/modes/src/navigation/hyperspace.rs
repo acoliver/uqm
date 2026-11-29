@@ -91,10 +91,10 @@ const PERCENT: [u16; 24] = [
     20, 0, 0, 20, 40, 0, 20, 40, 60, 40, 40, 60, 0, 30, 60, 40, 2, 30, 70, 0, 0, 70, 60, 0,
 ];
 
+/// Spatial checks come first; only an eligible sphere consumes a game draw.
 pub fn check_hyperspace_encounter(
     world: &mut uqm_engine::World,
     geometry: super::hyper_units::Geometry,
-    random: &mut impl FnMut() -> u32,
 ) {
     let universe = Point {
         x: geometry.universe_x(world.data.flagship.log_x),
@@ -152,7 +152,7 @@ pub fn check_hyperspace_encounter(
             if dx < radius
                 && dy < radius
                 && dx as u32 * dx as u32 + dy as u32 * (dy as u32) < radius as u32 * radius as u32
-                && (random() as u16 % 100) < percent
+                && (world.random.next_random() as u16 % 100) < percent
             {
                 let mut encounters = world.encounters();
                 if let Some(id) = encounters.alloc() {
@@ -199,11 +199,9 @@ mod tests {
 
     fn move_retained(game: &mut uqm_engine::Game, mut dx: i16, mut dy: i16) -> Vec<i16> {
         let mut battle = uqm_engine::battle::Battle::new();
-        let mut cx =
-            uqm_engine::battle::Cx::new(&mut battle, &mut game.world, &mut game.kernel, || {
-                panic!("movement RNG")
-            });
-        move_sis(
+        let mut cx = uqm_engine::battle::Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+        let rng_before = cx.world.random.seed();
+        let moved: Vec<i16> = move_sis(
             &mut cx,
             &mut dx,
             &mut dy,
@@ -211,7 +209,9 @@ mod tests {
         )
         .map(|change| (change.after as i32 - change.before as i32) as i16)
         .into_iter()
-        .collect()
+        .collect();
+        assert_eq!(cx.world.random.seed(), rng_before, "movement RNG");
+        moved
     }
 
     #[test]
@@ -279,10 +279,8 @@ mod tests {
         game.world.data.flagship.log_y = 3;
         game.kernel.reset_element_capacity(2);
         let mut battle = uqm_engine::battle::Battle::new();
-        let mut cx =
-            uqm_engine::battle::Cx::new(&mut battle, &mut game.world, &mut game.kernel, || {
-                panic!("movement RNG")
-            });
+        let mut cx = uqm_engine::battle::Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+        let rng_before = cx.world.random.seed();
         let ship = cx.alloc_element().unwrap();
         cx.element_mut(ship).flags = PLAYER_SHIP;
         cx.put(ship);
@@ -315,5 +313,6 @@ mod tests {
             ),
             (0, 0)
         );
+        assert_eq!(cx.world.random.seed(), rng_before, "movement RNG");
     }
 }

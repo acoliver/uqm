@@ -497,7 +497,7 @@ mod tests {
 
     struct Random;
     impl GameplayRandom for Random {
-        fn next(&mut self) -> u32 {
+        fn next(&mut self, _: &mut uqm_engine::math::RandomContext) -> u32 {
             0
         }
     }
@@ -706,12 +706,7 @@ mod tests {
         };
         let mut owner = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let cx = &mut uqm_engine::battle::Cx::new(
-            &mut battle,
-            &mut owner.world,
-            &mut owner.kernel,
-            uqm_engine::math::random,
-        );
+        let cx = &mut uqm_engine::battle::Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
         // A fixture mineral must appear in the world and its frames/masks, but
         // never in SurfaceAssembly.generated, which production reserves for native
         // generated scan nodes and their pickup/persistence.  It still collects
@@ -775,7 +770,12 @@ mod tests {
             lava_frame_count: 7,
         };
         let before = port.telemetry.borrow().snapshot().observation;
-        let contacts = port.contacts(&session.lander).unwrap();
+        let contacts = port
+            .contacts(
+                &session.lander,
+                &mut uqm_engine::math::RandomContext::with_seed(1),
+            )
+            .unwrap();
         let contact = *contacts
             .iter()
             .find(|c| matches!(c.collision, LanderCollision::Mineral { amount: 5, .. }))
@@ -1025,12 +1025,7 @@ mod tests {
         };
         let mut owner = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let cx = &mut uqm_engine::battle::Cx::new(
-            &mut battle,
-            &mut owner.world,
-            &mut owner.kernel,
-            uqm_engine::math::random,
-        );
+        let cx = &mut uqm_engine::battle::Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
         let anchor = SurfacePoint { x: 50, y: 80 };
         let session = session_at(anchor);
         let surface = share_empty();
@@ -1066,7 +1061,12 @@ mod tests {
 
         let mut port = adapter(&surface);
         let before = port.telemetry.borrow().snapshot().observation;
-        let contacts = port.contacts(&session.lander).unwrap();
+        let contacts = port
+            .contacts(
+                &session.lander,
+                &mut uqm_engine::math::RandomContext::with_seed(1),
+            )
+            .unwrap();
         assert_eq!(
             contacts.len(),
             2,
@@ -1118,12 +1118,7 @@ mod tests {
         };
         let mut owner = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let cx = &mut uqm_engine::battle::Cx::new(
-            &mut battle,
-            &mut owner.world,
-            &mut owner.kernel,
-            uqm_engine::math::random,
-        );
+        let cx = &mut uqm_engine::battle::Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
 
         let anchor = SurfacePoint { x: 50, y: 80 };
         let session = session_at(anchor);
@@ -1149,7 +1144,11 @@ mod tests {
         })
         .unwrap();
         let result = port
-            .step_world(&session.lander, HazardChances::default())
+            .step_world(
+                &session.lander,
+                HazardChances::default(),
+                &mut uqm_engine::math::RandomContext::with_seed(1),
+            )
             .unwrap();
         // C plays LANDER_HITS inside shotCreature, which a Brainbox never reaches.
         assert!(!result.effects.sounds.contains(&SoundCue::LanderHits));
@@ -1171,12 +1170,7 @@ mod tests {
         };
         let mut owner = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let cx = &mut uqm_engine::battle::Cx::new(
-            &mut battle,
-            &mut owner.world,
-            &mut owner.kernel,
-            uqm_engine::math::random,
-        );
+        let cx = &mut uqm_engine::battle::Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
 
         let anchor = SurfacePoint { x: 50, y: 80 };
         let session = session_at(anchor);
@@ -1210,7 +1204,11 @@ mod tests {
 
         let mut port = adapter(&surface);
         let result = port
-            .step_world(&session.lander, HazardChances::default())
+            .step_world(
+                &session.lander,
+                HazardChances::default(),
+                &mut uqm_engine::math::RandomContext::with_seed(1),
+            )
             .unwrap();
         port.apply_world_step(cx, io, &result, &mut Audio { played: Vec::new() })
             .unwrap();

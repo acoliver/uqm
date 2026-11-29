@@ -287,7 +287,7 @@ pub fn rust_do_communication(
     }
 
     // Step 2e: Update animations (C bridge, no lock)
-    super::talk_segue::c_bridge::call_update_comm_graphics(comm, input);
+    super::talk_segue::c_bridge::call_update_comm_graphics(comm, input, &mut cx.world.random);
 
     1
 }

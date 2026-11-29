@@ -19,7 +19,7 @@ use super::state::Comm;
 use std::ffi::c_int;
 use uqm_engine::input::InputSession;
 use uqm_engine::observe::CheckpointView;
-use uqm_engine::{battle::Cx, observe::Io, World};
+use uqm_engine::{battle::Cx, math::RandomContext as Stream, observe::Io, World};
 
 fn communication_background_volume(background: u8, using_speech: u32) -> u8 {
     if using_speech != 0 {
@@ -57,7 +57,7 @@ mod fresh_press;
 // Test-mode c_bridge stub — provides constants and no-op wrappers so ffi.rs
 // tests compile without real C linkage.
 pub(super) mod c_bridge {
-    use super::Comm;
+    use super::{Comm, InputSession, Stream};
     pub use crate::comm::comm_abi::check_subtitles;
     pub use crate::comm::comm_abi::clear_subtitles;
     pub use crate::comm::comm_abi::clear_subtitles_pending;
@@ -114,8 +114,8 @@ pub(super) mod c_bridge {
     ) {
         super::super::sis_graphics::select_conversation_summary(comm, cx, io);
     }
-    pub fn call_update_comm_graphics(comm: &mut Comm, input: &uqm_engine::input::InputSession) {
-        super::do_update_animations(comm, input, false)
+    pub fn call_update_comm_graphics(comm: &mut Comm, input: &InputSession, rng: &mut Stream) {
+        super::do_update_animations(comm, input, false, rng)
     }
     pub fn call_feedback_player_phrase(comm: &mut Comm, cx: &mut super::Cx<'_>) {
         let activity = cx.world.activity();
@@ -175,10 +175,10 @@ pub mod dinput {
         comm: &mut Comm,
         input: &InputSession,
         ts: &mut TalkingStateDInput,
-        activity: u16,
+        cx: &mut Cx<'_>,
     ) -> Option<c_int> {
         // Abort check: GLOBAL(CurrentActivity) & CHECK_ABORT
-        let activity = u32::from(activity);
+        let activity = u32::from(cx.world.activity());
         if (activity & CHECK_ABORT) != 0 {
             ts.ended = 1;
             return None;
@@ -228,7 +228,7 @@ pub mod dinput {
             c_bridge::check_subtitles(comm);
         }
 
-        super::do_update_animations(comm, input, ts.seeking != 0);
+        super::do_update_animations(comm, input, ts.seeking != 0, &mut cx.world.random);
         rust_update_speech_graphics(comm);
 
         let cur_track = c_bridge::PlayingTrack();
@@ -253,7 +253,7 @@ pub mod dinput {
             }
             super::set_run_talking_anim(comm);
             while super::running_intro_anim(comm) {
-                super::do_run_comm_anim_frame(comm, input);
+                super::do_run_comm_anim_frame(comm, input, &mut cx.world.random);
             }
         };
         let mut ts = TalkingStateDInput {
@@ -279,8 +279,7 @@ pub mod dinput {
             .set_menu_sounds(MENU_SOUND_NONE, MENU_SOUND_NONE);
         let runtime = cx.kernel.input_runtime();
         comm.run_input(cx, io, false, |comm, cx, _| {
-            let activity = cx.world.activity();
-            let Some(more) = do_talk_segue_frame(comm, input, &mut ts, activity) else {
+            let Some(more) = do_talk_segue_frame(comm, input, &mut ts, cx) else {
                 return false;
             };
             runtime.sleep_until(cx, ts.next_time);
@@ -303,7 +302,7 @@ pub mod dinput {
                 super::set_stop_talking_anim(comm);
             }
             while super::running_talking_anim(comm) {
-                super::do_run_comm_anim_frame(comm, input);
+                super::do_run_comm_anim_frame(comm, input, &mut cx.world.random);
             }
         };
         ts.ended != 0
@@ -359,7 +358,7 @@ pub mod dinput {
                 + (c_bridge::ONE_SECOND_TICKS as u32) / 60;
         }
 
-        super::do_update_animations(comm, input, false);
+        super::do_update_animations(comm, input, false, &mut cx.world.random);
 
         cx.kernel.input_runtime().sleep_until(cx, lrs.next_time);
         lrs.next_time = c_bridge::clock::now_ticks() + (c_bridge::ONE_SECOND_TICKS as u32) / 40;
@@ -515,7 +514,7 @@ pub fn do_talk_segue(
         check_subtitles(comm);
     }
 
-    update_animations(input, comm, ts.seeking);
+    update_animations(input, comm, ts.seeking, &mut cx.world.random);
     update_speech_graphics(comm);
 
     // In test mode, advance the track each iteration to prevent infinite loops.
@@ -555,7 +554,7 @@ pub fn talk_segue(input: &InputSession, cx: &mut Cx<'_>, comm: &mut Comm, wait_t
 
         // wait for intro animation to finish
         while running_intro_anim(comm) {
-            run_comm_anim_frame(input, comm);
+            run_comm_anim_frame(input, comm, &mut cx.world.random);
         }
     }
 
@@ -594,7 +593,7 @@ pub fn talk_segue(input: &InputSession, cx: &mut Cx<'_>, comm: &mut Comm, wait_t
     }
 
     while running_talking_anim(comm) {
-        run_comm_anim_frame(input, comm);
+        run_comm_anim_frame(input, comm, &mut cx.world.random);
     }
 
     ts.ended
@@ -629,7 +628,7 @@ pub fn alien_talk_segue(input: &InputSession, cx: &mut Cx<'_>, comm: &mut Comm, 
             play_alien_music(comm, music_enabled);
             set_music_background_vol(comm);
 
-            super::commanim_abi::runtime::init_comm_animations(comm);
+            super::commanim_abi::runtime::init_comm_animations(comm, &mut cx.world.random);
         };
         cx.world.last_activity &= !0x1000;
     }
@@ -743,7 +742,7 @@ pub fn player_response_input(
         update_response_scroll(cx.world.activity(), comm);
     }
 
-    update_comm_graphics(input, comm);
+    update_comm_graphics(input, comm, &mut cx.world.random);
 
     PlayerInputResult::Continue
 }
@@ -768,7 +767,7 @@ pub fn alien_talk_first_call_init(comm: &mut Comm, cx: &mut Cx<'_>) {
         comm_intro_transition(comm);
         c_bridge::play_alien_music(comm, enabled);
         c_bridge::FadeMusic((c_bridge::music_volume::BACKGROUND) as u8, 0i16);
-        c_bridge::init_comm_animations(comm);
+        c_bridge::init_comm_animations(comm, &mut cx.world.random);
     };
     cx.world.last_activity &= !0x1000;
 }
@@ -1135,17 +1134,17 @@ fn set_slider_image(comm: &mut Comm, img: SliderImage) {
     }
 }
 
-fn update_animations(_input: &uqm_engine::input::InputSession, comm: &mut Comm, seeking: bool) {
+fn update_animations(_input: &InputSession, comm: &mut Comm, seeking: bool, rng: &mut Stream) {
     #[cfg(not(test))]
     {
         let _ = comm;
-        do_update_animations(comm, _input, seeking);
+        do_update_animations(comm, _input, seeking, rng);
     }
     #[cfg(test)]
     {
         if !seeking {
             let now = comm.animation_runtime.last_time.wrapping_add(1);
-            super::commanim_abi::runtime::advance_at(comm, now, &mut uqm_engine::math::random);
+            super::commanim_abi::runtime::advance_at(comm, now, &mut || rng.next_random());
         }
     }
 }
@@ -1153,14 +1152,13 @@ fn update_animations(_input: &uqm_engine::input::InputSession, comm: &mut Comm, 
 /// Ported from c_UpdateAnimations — processes communication animations with
 /// context switching, batched graphics, and subtitle redraw.
 ///
-fn do_update_animations(comm: &mut Comm, input: &uqm_engine::input::InputSession, seeking: bool) {
+fn do_update_animations(comm: &mut Comm, input: &InputSession, seeking: bool, rng: &mut Stream) {
     comm.apply_phrase_events();
     let do_clear = c_bridge::clear_subtitles_pending(comm);
     let context = comm.animation_context();
     context.with_selected(|| {
         context.with_batch(|| {
-            let change =
-                c_bridge::process_comm_animations(comm, do_clear, if seeking { 1 } else { 0 });
+            let change = c_bridge::process_comm_animations(comm, do_clear, i32::from(seeking), rng);
             if change != 0 || do_clear != 0 {
                 c_bridge::comm_redraw_subtitles(comm, input.preferences().subtitles != 0);
             }
@@ -1171,22 +1169,22 @@ fn do_update_animations(comm: &mut Comm, input: &uqm_engine::input::InputSession
 
 /// Ported from c_RunCommAnimFrame — one animation frame + sleep.
 ///
-fn do_run_comm_anim_frame(comm: &mut Comm, input: &uqm_engine::input::InputSession) {
-    do_update_animations(comm, input, false);
+fn do_run_comm_anim_frame(comm: &mut Comm, input: &InputSession, rng: &mut Stream) {
+    do_update_animations(comm, input, false, rng);
     uqm_engine::threading::pacing::GameThreadPacer::new(comm.animation_context())
         .sleep_for(840 / 40);
 }
 
-fn update_comm_graphics(_input: &uqm_engine::input::InputSession, comm: &mut Comm) {
+fn update_comm_graphics(_input: &InputSession, comm: &mut Comm, rng: &mut Stream) {
     #[cfg(not(test))]
     {
         let _ = comm;
         // UpdateCommGraphics() — calls UpdateAnimations + redraw
-        do_update_animations(comm, _input, false);
+        do_update_animations(comm, _input, false, rng);
     }
     #[cfg(test)]
     {
-        let _ = comm;
+        let _ = (comm, rng);
     }
 }
 
@@ -1224,17 +1222,17 @@ fn running_talking_anim(comm: &Comm) -> bool {
     comm.data.definition.alien_talk_desc.anim_flags & 8 != 0
 }
 
-fn run_comm_anim_frame(_input: &uqm_engine::input::InputSession, comm: &mut Comm) {
+fn run_comm_anim_frame(_input: &InputSession, comm: &mut Comm, rng: &mut Stream) {
     #[cfg(not(test))]
     {
         let _ = comm;
-        do_run_comm_anim_frame(comm, _input);
+        do_run_comm_anim_frame(comm, _input, rng);
     }
     #[cfg(test)]
     {
         // Advance animations by one tick
         let now = comm.animation_runtime.last_time.wrapping_add(1);
-        super::commanim_abi::runtime::advance_at(comm, now, &mut uqm_engine::math::random);
+        super::commanim_abi::runtime::advance_at(comm, now, &mut || rng.next_random());
     }
 }
 
@@ -1447,12 +1445,7 @@ mod tests {
     fn with_world<R>(mut world: World, call: impl FnOnce(&mut Cx<'_>, &mut Io<'_>) -> R) -> R {
         let mut kernel = uqm_engine::Kernel::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let mut cx = Cx::new(
-            &mut battle,
-            &mut world,
-            &mut kernel,
-            uqm_engine::math::random,
-        );
+        let mut cx = Cx::new(&mut battle, &mut world, &mut kernel);
         let mut observer = uqm_engine::observe::Unobserved;
         call(
             &mut cx,

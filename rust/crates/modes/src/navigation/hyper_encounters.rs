@@ -422,9 +422,8 @@ mod tests {
         let mut game = Game::new();
         game.world.story = Some(uqm_engine::world::story::StoryState::new());
         let mut battle = Battle::new();
-        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || {
-            panic!("unexpected RNG draw")
-        });
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+        let rng_before = cx.world.random.seed();
         let mut encounter = uqm_engine::world::queues::EncounterRecord {
             flags: (ENCOUNTER_REFORMING | ONE_SHOT_ENCOUNTER),
             num_ships: 1,
@@ -439,5 +438,6 @@ mod tests {
         assert!(add(&mut cx, &mut encounter, Point { x: 100, y: 100 }).is_none());
         assert_eq!(encounter.transition_state, 9);
         assert_eq!(encounter.flags, ENCOUNTER_REFORMING);
+        assert_eq!(cx.world.random.seed(), rng_before, "unexpected RNG draw");
     }
 }

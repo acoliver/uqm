@@ -13,7 +13,11 @@ impl PlanetSideInput for Input {
 
 struct Collisions(Vec<(LanderCollision, CollisionRolls)>);
 impl PlanetSideCollision for Collisions {
-    fn contacts(&mut self, _lander: &LanderState) -> Result<Vec<CollisionContact>, AdapterError> {
+    fn contacts(
+        &mut self,
+        _lander: &LanderState,
+        _random: &mut uqm_engine::math::RandomContext,
+    ) -> Result<Vec<CollisionContact>, AdapterError> {
         Ok(std::mem::take(&mut self.0)
             .into_iter()
             .map(|(collision, rolls)| CollisionContact {
@@ -27,7 +31,11 @@ impl PlanetSideCollision for Collisions {
 
 struct EffectCollision(SpecialPickupEffects);
 impl PlanetSideCollision for EffectCollision {
-    fn contacts(&mut self, _lander: &LanderState) -> Result<Vec<CollisionContact>, AdapterError> {
+    fn contacts(
+        &mut self,
+        _lander: &LanderState,
+        _random: &mut uqm_engine::math::RandomContext,
+    ) -> Result<Vec<CollisionContact>, AdapterError> {
         Ok(vec![CollisionContact {
             entity: None,
             collision: LanderCollision::Energy { node: 0 },
@@ -152,12 +160,7 @@ fn frame_releases_retained_context_between_audio_and_provider_calls() {
     }
     let mut owner = uqm_engine::Game::new();
     let mut battle = uqm_engine::battle::Battle::new();
-    let mut game = Cx::new(
-        &mut battle,
-        &mut owner.world,
-        &mut owner.kernel,
-        uqm_engine::math::random,
-    );
+    let mut game = Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
     let events = std::cell::RefCell::new(Vec::new());
     let mut session = session();
     session.phase = SessionPhase::Warmup;
@@ -190,12 +193,7 @@ fn warmup_transitions_to_launch_and_plays_departs_sound() {
     };
     let mut owner = uqm_engine::Game::new();
     let mut battle = uqm_engine::battle::Battle::new();
-    let cx = &mut uqm_engine::battle::Cx::new(
-        &mut battle,
-        &mut owner.world,
-        &mut owner.kernel,
-        uqm_engine::math::random,
-    );
+    let cx = &mut uqm_engine::battle::Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
 
     let mut session = PlanetSideSession::new(
         LanderState::new(
@@ -239,12 +237,7 @@ fn frame_routes_dangerous_collision_damage_and_sounds_before_render() {
     };
     let mut owner = uqm_engine::Game::new();
     let mut battle = uqm_engine::battle::Battle::new();
-    let cx = &mut uqm_engine::battle::Cx::new(
-        &mut battle,
-        &mut owner.world,
-        &mut owner.kernel,
-        uqm_engine::math::random,
-    );
+    let cx = &mut uqm_engine::battle::Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
 
     let mut session = session();
     let mut adapters = RuntimeAdapters {
@@ -287,12 +280,7 @@ fn takeoff_enters_takingoff_phase_before_return_sound() {
     };
     let mut owner = uqm_engine::Game::new();
     let mut battle = uqm_engine::battle::Battle::new();
-    let cx = &mut uqm_engine::battle::Cx::new(
-        &mut battle,
-        &mut owner.world,
-        &mut owner.kernel,
-        uqm_engine::math::random,
-    );
+    let cx = &mut uqm_engine::battle::Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
 
     let mut session = session();
     session.minerals.collect(2, 4);
@@ -331,12 +319,7 @@ fn abort_never_applies_ship_writeback() {
     };
     let mut owner = uqm_engine::Game::new();
     let mut battle = uqm_engine::battle::Battle::new();
-    let cx = &mut uqm_engine::battle::Cx::new(
-        &mut battle,
-        &mut owner.world,
-        &mut owner.kernel,
-        uqm_engine::math::random,
-    );
+    let cx = &mut uqm_engine::battle::Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
 
     let mut session = session();
     let mut adapters = RuntimeAdapters {
@@ -367,12 +350,7 @@ fn fatal_collision_enters_explosion_phase_and_delays_settlement() {
     };
     let mut owner = uqm_engine::Game::new();
     let mut battle = uqm_engine::battle::Battle::new();
-    let cx = &mut uqm_engine::battle::Cx::new(
-        &mut battle,
-        &mut owner.world,
-        &mut owner.kernel,
-        uqm_engine::math::random,
-    );
+    let cx = &mut uqm_engine::battle::Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
 
     let mut session = session();
     session.lander.crew = CrewCount::new(1);
@@ -436,12 +414,7 @@ fn special_pickup_effects_update_crew_and_request_takeoff() {
     };
     let mut owner = uqm_engine::Game::new();
     let mut battle = uqm_engine::battle::Battle::new();
-    let cx = &mut uqm_engine::battle::Cx::new(
-        &mut battle,
-        &mut owner.world,
-        &mut owner.kernel,
-        uqm_engine::math::random,
-    );
+    let cx = &mut uqm_engine::battle::Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
 
     let mut session = session();
     let mut adapters = RuntimeAdapters {
@@ -476,12 +449,7 @@ fn fatal_pickup_effects_keep_takeoff_before_explosion_order() {
     };
     let mut owner = uqm_engine::Game::new();
     let mut battle = uqm_engine::battle::Battle::new();
-    let cx = &mut Cx::new(
-        &mut battle,
-        &mut owner.world,
-        &mut owner.kernel,
-        uqm_engine::math::random,
-    );
+    let cx = &mut Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
     for takeoff_requested in [false, true] {
         let mut session = session();
         let mut adapters = RuntimeAdapters {
@@ -528,12 +496,7 @@ fn special_pickup_auto_takeoff_completes_without_input() {
     };
     let mut owner = uqm_engine::Game::new();
     let mut battle = uqm_engine::battle::Battle::new();
-    let cx = &mut uqm_engine::battle::Cx::new(
-        &mut battle,
-        &mut owner.world,
-        &mut owner.kernel,
-        uqm_engine::math::random,
-    );
+    let cx = &mut uqm_engine::battle::Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
 
     let mut session = session();
     let mut adapters = RuntimeAdapters {
@@ -583,12 +546,7 @@ fn full_phase_progression_warmup_to_complete_via_takeoff() {
     };
     let mut owner = uqm_engine::Game::new();
     let mut battle = uqm_engine::battle::Battle::new();
-    let cx = &mut uqm_engine::battle::Cx::new(
-        &mut battle,
-        &mut owner.world,
-        &mut owner.kernel,
-        uqm_engine::math::random,
-    );
+    let cx = &mut uqm_engine::battle::Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
 
     let mut session = PlanetSideSession::new(
         LanderState::new(
@@ -703,12 +661,7 @@ fn cargo_meters_update_every_active_frame() {
     };
     let mut owner = uqm_engine::Game::new();
     let mut battle = uqm_engine::battle::Battle::new();
-    let cx = &mut uqm_engine::battle::Cx::new(
-        &mut battle,
-        &mut owner.world,
-        &mut owner.kernel,
-        uqm_engine::math::random,
-    );
+    let cx = &mut uqm_engine::battle::Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
 
     let mut session = session();
     session.minerals.collect(0, 3);
@@ -740,12 +693,7 @@ fn lifecycle_phases_render_with_animation_frame_and_offset() {
     };
     let mut owner = uqm_engine::Game::new();
     let mut battle = uqm_engine::battle::Battle::new();
-    let cx = &mut uqm_engine::battle::Cx::new(
-        &mut battle,
-        &mut owner.world,
-        &mut owner.kernel,
-        uqm_engine::math::random,
-    );
+    let cx = &mut uqm_engine::battle::Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
 
     let mut session = PlanetSideSession::new(
         LanderState::new(
@@ -802,12 +750,7 @@ fn adapter_failure_stops_the_frame_as_a_typed_error() {
     };
     let mut owner = uqm_engine::Game::new();
     let mut battle = uqm_engine::battle::Battle::new();
-    let cx = &mut uqm_engine::battle::Cx::new(
-        &mut battle,
-        &mut owner.world,
-        &mut owner.kernel,
-        uqm_engine::math::random,
-    );
+    let cx = &mut uqm_engine::battle::Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
 
     struct FailingInput;
     impl PlanetSideInput for FailingInput {
@@ -840,7 +783,11 @@ struct WorldTrackingCollision {
 }
 
 impl PlanetSideCollision for WorldTrackingCollision {
-    fn contacts(&mut self, _lander: &LanderState) -> Result<Vec<CollisionContact>, AdapterError> {
+    fn contacts(
+        &mut self,
+        _lander: &LanderState,
+        _random: &mut uqm_engine::math::RandomContext,
+    ) -> Result<Vec<CollisionContact>, AdapterError> {
         Ok(Vec::new())
     }
 
@@ -853,6 +800,7 @@ impl PlanetSideCollision for WorldTrackingCollision {
         &mut self,
         _lander: &LanderState,
         _chances: super::super::world::HazardChances,
+        _random: &mut uqm_engine::math::RandomContext,
     ) -> Result<WorldStepResult, AdapterError> {
         self.world_steps += 1;
         Ok(WorldStepResult::default())
@@ -868,12 +816,7 @@ fn spawn_shot_effect_registers_shot_in_collision_adapter() {
     };
     let mut owner = uqm_engine::Game::new();
     let mut battle = uqm_engine::battle::Battle::new();
-    let cx = &mut uqm_engine::battle::Cx::new(
-        &mut battle,
-        &mut owner.world,
-        &mut owner.kernel,
-        uqm_engine::math::random,
-    );
+    let cx = &mut uqm_engine::battle::Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
 
     let mut session = session();
     let mut adapters = RuntimeAdapters {
@@ -912,12 +855,7 @@ fn world_step_advances_each_active_frame() {
     };
     let mut owner = uqm_engine::Game::new();
     let mut battle = uqm_engine::battle::Battle::new();
-    let cx = &mut uqm_engine::battle::Cx::new(
-        &mut battle,
-        &mut owner.world,
-        &mut owner.kernel,
-        uqm_engine::math::random,
-    );
+    let cx = &mut uqm_engine::battle::Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
 
     let mut session = session();
     let mut adapters = RuntimeAdapters {
@@ -952,12 +890,7 @@ fn begin_explosion_sets_the_phase_resets_the_animation_and_sounds_once() {
     };
     let mut owner = uqm_engine::Game::new();
     let mut battle = uqm_engine::battle::Battle::new();
-    let cx = &mut uqm_engine::battle::Cx::new(
-        &mut battle,
-        &mut owner.world,
-        &mut owner.kernel,
-        uqm_engine::math::random,
-    );
+    let cx = &mut uqm_engine::battle::Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
 
     let mut session = session();
     session.animation.advance(99);
@@ -986,12 +919,7 @@ fn continue_after_lifecycle_renders_before_sleeping() {
     };
     let mut owner = uqm_engine::Game::new();
     let mut battle = uqm_engine::battle::Battle::new();
-    let cx = &mut Cx::new(
-        &mut battle,
-        &mut owner.world,
-        &mut owner.kernel,
-        uqm_engine::math::random,
-    );
+    let cx = &mut Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
     let mut session = session();
     session.phase = SessionPhase::Return;
     let mut adapters = RuntimeAdapters {
@@ -1023,12 +951,7 @@ fn step_surface_world_reports_no_early_exit_while_crew_survive() {
     };
     let mut owner = uqm_engine::Game::new();
     let mut battle = uqm_engine::battle::Battle::new();
-    let cx = &mut uqm_engine::battle::Cx::new(
-        &mut battle,
-        &mut owner.world,
-        &mut owner.kernel,
-        uqm_engine::math::random,
-    );
+    let cx = &mut uqm_engine::battle::Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
 
     let mut session = session();
     let mut adapters = RuntimeAdapters {
@@ -1056,12 +979,7 @@ fn run_lander_simulation_reports_an_abort_without_presenting_a_frame() {
     };
     let mut owner = uqm_engine::Game::new();
     let mut battle = uqm_engine::battle::Battle::new();
-    let cx = &mut uqm_engine::battle::Cx::new(
-        &mut battle,
-        &mut owner.world,
-        &mut owner.kernel,
-        uqm_engine::math::random,
-    );
+    let cx = &mut uqm_engine::battle::Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
 
     let mut session = session();
     let mut adapters = RuntimeAdapters {

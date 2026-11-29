@@ -115,12 +115,7 @@ fn production_provider_threads_pickup_effects_and_only_persists_accepted_nodes()
     ));
     game.world.current_star = Some(uqm_engine::StarId(0));
     let mut battle = Battle::new();
-    let mut owner = Cx::new(
-        &mut battle,
-        &mut game.world,
-        &mut game.kernel,
-        uqm_engine::math::random,
-    );
+    let mut owner = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     let mut observer = Unobserved;
     let mut io = Io {
         observer: &mut observer,
@@ -248,7 +243,7 @@ fn production_site_presents_and_consumes_an_empty_report_with_supplied_owners() 
     ));
     {
         let mut battle = Battle::new();
-        let owner = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || 0);
+        let owner = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         let mut observer = Unobserved;
         let mut io = Io {
             observer: &mut observer,

@@ -102,6 +102,7 @@ mod tests {
         fn contacts(
             &mut self,
             _lander: &LanderState,
+            _random: &mut uqm_engine::math::RandomContext,
         ) -> Result<Vec<super::super::runtime::CollisionContact>, AdapterError> {
             Ok(Vec::new())
         }
@@ -188,12 +189,7 @@ mod tests {
         };
         let mut owner = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let cx = &mut uqm_engine::battle::Cx::new(
-            &mut battle,
-            &mut owner.world,
-            &mut owner.kernel,
-            uqm_engine::math::random,
-        );
+        let cx = &mut uqm_engine::battle::Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
 
         // Takeoff now runs through TakingOff + Return animation phases before
         // settling, so the budget must cover those extra frames.
@@ -219,12 +215,7 @@ mod tests {
         };
         let mut owner = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let cx = &mut uqm_engine::battle::Cx::new(
-            &mut battle,
-            &mut owner.world,
-            &mut owner.kernel,
-            uqm_engine::math::random,
-        );
+        let cx = &mut uqm_engine::battle::Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
 
         let mut controller =
             PlanetSideController::new(session(), adapters(vec![FrameInput::default()]), 1, 1);
@@ -243,12 +234,7 @@ mod tests {
         };
         let mut owner = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let cx = &mut uqm_engine::battle::Cx::new(
-            &mut battle,
-            &mut owner.world,
-            &mut owner.kernel,
-            uqm_engine::math::random,
-        );
+        let cx = &mut uqm_engine::battle::Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
         let budget = 3 + u32::from(super::super::lifecycle::LifecycleAnimation::takeoff_total());
         let mut input = vec![FrameInput::default(); budget as usize];
         input[1].takeoff = true;

@@ -34,12 +34,7 @@ fn transact(initial: u16, delta: i16, allied: bool) -> (u16, u8, Vec<(u16, u8)>)
         }
     }
     let mut battle = Battle::new();
-    let mut cx = Cx::new(
-        &mut battle,
-        &mut game.world,
-        &mut game.kernel,
-        uqm_engine::math::random,
-    );
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     let mut repaints = Vec::new();
     crew::crew_transaction(&mut cx, delta, |cx| {
         repaints.push((

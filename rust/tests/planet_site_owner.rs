@@ -58,12 +58,7 @@ fn with_pickup_site(
     run: impl FnOnce(&mut Site<'_, '_, '_>, &mut SolarSys<'_>),
 ) {
     let mut battle = Battle::new();
-    let mut owner = Cx::new(
-        &mut battle,
-        &mut game.world,
-        &mut game.kernel,
-        uqm_engine::math::random,
-    );
+    let mut owner = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     let mut observer = Unobserved;
     let mut io = Io {
         observer: &mut observer,

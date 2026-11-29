@@ -46,9 +46,8 @@ pub fn checkpoint(
             resources.write(&mut fields, prefix, journal, &hooks);
         }
     }
-    custom::pkunk_sound(&mut fields);
-    let seed = uqm_engine::math::seed_random(0);
-    uqm_engine::math::seed_random(seed);
+    custom::pkunk_sound(&mut fields, cx.world);
+    let seed = cx.world.random.seed();
     value(&mut fields, "mode", "rng", seed);
     let mut crc = CrcState::new();
     crc.process_u32(seed);

@@ -10,12 +10,7 @@ fn orbital_story_and_queue_hosts_share_the_caller_owner() {
     let mut game = Game::new();
     game.world.story = Some(uqm_engine::state::game_state::StoryState::new());
     let mut battle = Battle::new();
-    let owner = RefCell::new(Cx::new(
-        &mut battle,
-        &mut game.world,
-        &mut game.kernel,
-        uqm_engine::math::random,
-    ));
+    let owner = RefCell::new(Cx::new(&mut battle, &mut game.world, &mut game.kernel));
     let mut observer = Unobserved;
     let io = RefCell::new(Io {
         observer: &mut observer,

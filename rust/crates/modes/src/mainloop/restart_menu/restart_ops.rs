@@ -13,11 +13,13 @@ use uqm_engine::{
     StoryKey,
 };
 
-pub fn seed_new_campaign(automation_seed: u32, clock_seed: impl FnOnce()) {
+/// The seed a restarted campaign installs: a nonzero automation seed wins over
+/// the clock, which is read only when needed.
+pub fn new_campaign_seed(automation_seed: u32, clock: impl FnOnce() -> u32) -> u32 {
     if automation_seed != 0 {
-        uqm_engine::math::seed_random(automation_seed);
+        automation_seed
     } else {
-        clock_seed();
+        clock()
     }
 }
 
@@ -264,9 +266,8 @@ impl RestartMenuOps for Operations<'_, '_, '_> {
             })
             .seed
             .unwrap_or(0);
-        seed_new_campaign(seed, || {
-            crate::ui::util::seed_random_numbers();
-        });
+        let seed = new_campaign_seed(seed, get_time_counter);
+        self.cx.world.random.reseed(seed);
     }
     fn load_menu_graphic(&mut self) {
         self.menu.graphic = Some(

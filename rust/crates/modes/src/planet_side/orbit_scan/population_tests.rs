@@ -60,12 +60,7 @@ fn real_population_preserves_category_and_reverse_node_order_and_retrieval() {
     let mut game = uqm_engine::Game::new();
     game.kernel.misc_data_frame = misc.lease().frame(0).unwrap();
     let mut battle = uqm_engine::battle::Battle::new();
-    let mut cx = Cx::new(
-        &mut battle,
-        &mut game.world,
-        &mut game.kernel,
-        uqm_engine::math::random,
-    );
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     let mut generator = Generator::default();
     generate_planet_side(
         &mut cx,
@@ -111,12 +106,7 @@ fn absent_misc_frame_does_not_call_the_supplied_generator() {
     };
     let mut game = uqm_engine::Game::new();
     let mut battle = uqm_engine::battle::Battle::new();
-    let mut cx = Cx::new(
-        &mut battle,
-        &mut game.world,
-        &mut game.kernel,
-        uqm_engine::math::random,
-    );
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     let mut generator = Generator::default();
     let frames = std::array::from_fn(|_| Frame::ABSENT);
     generate_planet_side(

@@ -118,29 +118,14 @@ pub mod engine {
     };
 
     // SIZE assignments happen both before and after the C WRAP_DELTA macros.
-    fn wrap_delta(delta: i16, extent: i32) -> i16 {
-        let delta = i32::from(delta);
-        if delta < 0 {
-            if -delta <= extent >> 1 {
-                delta as i16
-            } else {
-                (extent + delta) as i16
-            }
-        } else if delta <= extent >> 1 {
-            delta as i16
-        } else {
-            (delta - extent) as i16
-        }
-    }
-
     fn wrapped_deltas(cx: &Cx<'_>, a: ElementId, b: ElementId) -> (i16, i16) {
         let dx = (i32::from(cx.element(a).current.location.x)
             - i32::from(cx.element(b).current.location.x)) as i16;
         let dy = (i32::from(cx.element(a).current.location.y)
             - i32::from(cx.element(b).current.location.y)) as i16;
         (
-            wrap_delta(dx, ((cx.screen_dimensions().0 - 64) << ONE_SHIFT) << 3),
-            wrap_delta(dy, (cx.screen_dimensions().1 << ONE_SHIFT) << 3),
+            math::wrap_delta(dx, ((cx.screen_dimensions().0 - 64) << ONE_SHIFT) << 3),
+            math::wrap_delta(dy, (cx.screen_dimensions().1 << ONE_SHIFT) << 3),
         )
     }
 

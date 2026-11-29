@@ -49,7 +49,7 @@ fn retained_pixels_preserve_row_padding_and_survive_owner_release() {
 #[test]
 fn real_rotation_and_zoom_compile_in_the_library_test_target() {
     let _: fn(&mut SphereState, i32, bool) = live::init_sphere_rotation;
-    let _: fn(&uqm_engine::graphics::context::ContextLease, &std::cell::RefCell<SphereState>) =
+    let _: fn(&uqm_engine::graphics::context::ContextLease, &std::cell::RefCell<SphereState>, u32) =
         live::zoom_in_planet_sphere;
     let _: fn(&uqm_engine::graphics::context::ContextLease, &SphereState) =
         live::draw_default_planet_sphere;
