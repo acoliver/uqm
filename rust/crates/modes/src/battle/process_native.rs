@@ -449,18 +449,16 @@ pub mod engine {
                                 cx.refresh_intersect_frame(el);
                                 if state_flags & PLAYER_SHIP as u16 != 0 {
                                     let owner = cx.owner(el);
-                                    cx.ship_state_mut(owner).facing = cx.frame_number(
-                                        cx.elements()[el].state.next.image.frame.view(),
-                                    );
+                                    let frame = &cx.elements()[el].state.next.image.frame;
+                                    cx.ship_state_mut(owner).facing = cx.frame_number(frame.view());
                                 }
                                 cx.init_intersect_start(test);
                                 cx.init_intersect_end(test);
                                 cx.refresh_intersect_frame(test);
                                 if test_state_flags & PLAYER_SHIP as u16 != 0 {
                                     let owner = cx.owner(test);
-                                    cx.ship_state_mut(owner).facing = cx.frame_number(
-                                        cx.elements()[test].state.next.image.frame.view(),
-                                    );
+                                    let frame = &cx.elements()[test].state.next.image.frame;
+                                    cx.ship_state_mut(owner).facing = cx.frame_number(frame.view());
                                 }
                             }
                         }
@@ -748,28 +746,20 @@ pub mod engine {
                                 } else {
                                     calc_zoom_stuff(cx.b.zoom_out)
                                 };
+                                let image = &cx.elements()[e].state.next.image;
                                 let frame = cx.equivalent_frame(
-                                    cx.elements()[e]
-                                        .state
-                                        .next
-                                        .image
-                                        .frames
-                                        .view(usize::from(index)),
-                                    cx.elements()[e].state.next.image.frame.view(),
+                                    image.frames.view(usize::from(index)),
+                                    image.frame.view(),
                                 );
                                 cx.set_frame(e, true, frame);
                                 if scale_mode == SCALE_TRILINEAR
                                     && index < 2
                                     && scale != GSCALE_IDENTITY as u16
                                 {
-                                    let frame = cx.elements()[e].state.next.image.frame.clone();
+                                    let image = &cx.elements()[e].state.next.image;
+                                    let frame = image.frame.clone();
                                     let mmframe = cx.equivalent_frame(
-                                        cx.elements()[e]
-                                            .state
-                                            .next
-                                            .image
-                                            .frames
-                                            .view(usize::from(index) + 1),
+                                        image.frames.view(usize::from(index) + 1),
                                         frame.view(),
                                     );
                                     if !frame.is_absent() && !mmframe.is_absent() {
