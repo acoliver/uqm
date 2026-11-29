@@ -17,4 +17,4 @@ jobs:
         with:
           workspaces: rust
           key: u11-discovery
-      - run: cargo test --locked --no-default-features --features audio_heart,debug-process,native --test ship_content -- --test-threads=1 --nocapture
+      - run: cargo test --locked --no-default-features --features audio_heart,debug-process --test ship_content -- --test-threads=1 --nocapture
