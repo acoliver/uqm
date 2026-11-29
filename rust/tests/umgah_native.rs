@@ -130,23 +130,29 @@ fn descriptor_matches_all_c_initializer_fields_and_resources() {
         {
             let d = battle::descriptor(SPECIES_ID_UMGAH_ID);
             assert_eq!(
-                d.ship_info.ship_flags,
+                d.stats.ship_info.ship_flags,
                 (FIRES_FORE | IMMEDIATE_WEAPON) as u16
             );
-            assert_eq!(d.ship_info.ship_cost, 7);
-            assert_eq!((d.ship_info.crew_level, d.ship_info.max_crew), (10, 10));
-            assert_eq!((d.ship_info.energy_level, d.ship_info.max_energy), (30, 30));
+            assert_eq!(d.stats.ship_info.ship_cost, 7);
+            assert_eq!(
+                (d.stats.ship_info.crew_level, d.stats.ship_info.max_crew),
+                (10, 10)
+            );
+            assert_eq!(
+                (d.stats.ship_info.energy_level, d.stats.ship_info.max_energy),
+                (30, 30)
+            );
             assert_eq!(d.resources.strings.unwrap(), c"ship.umgah.text");
             assert_eq!(d.resources.icons.unwrap(), c"ship.umgah.icons");
             assert_eq!(d.resources.melee_icon.unwrap(), c"ship.umgah.meleeicons");
             assert!(
-                d.ship_info.race_strings.is_none()
-                    && d.ship_info.icons.is_null()
-                    && d.ship_info.melee_icon.is_null()
+                d.stats.ship_info.race_strings.is_none()
+                    && d.stats.ship_info.icons.is_null()
+                    && d.stats.ship_info.melee_icon.is_null()
             );
             assert_eq!(d.fleet.strength, 150);
             assert_eq!((d.fleet.known_loc.x, d.fleet.known_loc.y), (1798, 6000));
-            let c = d.characteristics;
+            let c = d.stats.characteristics;
             assert_eq!(
                 (c.max_thrust, c.thrust_increment, c.energy_regeneration),
                 (18, 6, 30)
@@ -199,8 +205,8 @@ fn descriptor_matches_all_c_initializer_fields_and_resources() {
             assert!(d.ship_data.victory_ditty.is_null() && d.ship_data.ship_sounds.is_none());
             assert_eq!(
                 (
-                    d.cyborg_control.maneuverability_index,
-                    d.cyborg_control.weapon_range
+                    d.stats.intelligence.maneuverability,
+                    d.stats.intelligence.weapon_range
                 ),
                 (0, 16000)
             );
@@ -231,16 +237,19 @@ fn per_init_descriptor_copies_isolate_energy_resources_animation_and_custom_data
                 (first.descriptor_mut().ship_data.special.view(0).raw()).index(),
                 21
             );
-            first.descriptor_mut().ship_info.energy_level = 1;
-            first.descriptor_mut().characteristics.special_wait = 77;
+            first.descriptor_mut().stats.ship_info.energy_level = 1;
+            first.descriptor_mut().stats.characteristics.special_wait = 77;
             let mut second =
                 Ship::with_frames(&_battle, SPECIES_ID_UMGAH_ID, 1, [16, 16, 48], [4, 4]);
             let first_descriptor = std::ptr::from_ref(&*first.descriptor_mut());
             let second_descriptor = std::ptr::from_ref(&*second.descriptor_mut());
             assert_ne!(first_descriptor, second_descriptor);
             assert!(previous_facing(&mut second).is_none());
-            assert_eq!(second.descriptor_mut().ship_info.energy_level, 30);
-            assert_eq!(second.descriptor_mut().characteristics.special_wait, 2);
+            assert_eq!(second.descriptor_mut().stats.ship_info.energy_level, 30);
+            assert_eq!(
+                second.descriptor_mut().stats.characteristics.special_wait,
+                2
+            );
             assert_eq!(
                 (second.descriptor_mut().ship_data.special.view(0).raw()).index(),
                 0
@@ -264,18 +273,18 @@ fn per_init_descriptor_copies_isolate_energy_resources_animation_and_custom_data
             battle_context::dispose(h);
             battle_context::dispose(other);
             let mut template = battle::descriptor(SPECIES_ID_UMGAH_ID);
-            template.ship_info.energy_level = 0;
-            template.characteristics.special_wait = 0;
+            template.stats.ship_info.energy_level = 0;
+            template.stats.characteristics.special_wait = 0;
             template.race_callbacks.pre = uqm_engine::battle::Selection::Disabled;
-            assert_eq!(template.ship_info.energy_level, 0);
-            assert_eq!(template.characteristics.special_wait, 0);
+            assert_eq!(template.stats.ship_info.energy_level, 0);
+            assert_eq!(template.stats.characteristics.special_wait, 0);
             assert!(matches!(
                 template.race_callbacks.pre,
                 uqm_engine::battle::Selection::Disabled
             ));
             let fresh = battle::descriptor(SPECIES_ID_UMGAH_ID);
-            assert_eq!(fresh.ship_info.energy_level, 30);
-            assert_eq!(fresh.characteristics.special_wait, 2);
+            assert_eq!(fresh.stats.ship_info.energy_level, 30);
+            assert_eq!(fresh.stats.characteristics.special_wait, 2);
             assert!(fresh.race.unwrap().preprocess.is_some());
         }
     })
@@ -420,7 +429,7 @@ fn appearance_and_uninit_free_only_the_instance_custom_data_and_are_repeatable()
             battle::get_mut(ship.id).state.flags |= APPEARING as u16;
             with_rng(4, 0, || ship.preprocess());
             assert!(previous_facing(&mut ship).is_none());
-            assert_eq!(ship.descriptor_mut().ship_info.energy_level, 30);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 30);
             assert_eq!(ship.ship_mut().state.special_counter, 9);
             assert_eq!(
                 velocity_fields(&battle::get(ship.id).state.velocity),
@@ -454,7 +463,7 @@ fn failed_cone_allocation_still_updates_private_facing_and_returns_one_slot() {
                 (ship.descriptor_mut().ship_data.special.view(0).raw()).index(),
                 15
             );
-            assert_eq!(ship.descriptor_mut().ship_info.energy_level, 30);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 30);
             ship.ship_mut().state.facing = 4;
             assert!(fire(&mut ship).is_none());
             assert_eq!(previous_facing(&mut ship).unwrap(), 4);
@@ -600,7 +609,7 @@ fn retropropulsion_adds_the_exact_reverse_vector_for_every_facing_then_stops_all
                     | SHIP_IN_GRAVITY_WELL
                     | WEAPON) as u16;
                 ship.ship_mut().state.special_counter = 17;
-                ship.descriptor_mut().ship_info.energy_level = 30;
+                ship.descriptor_mut().stats.ship_info.energy_level = 30;
                 (battle::get_mut(ship.id).state.velocity).set_components(123, -456);
                 let mut expected = battle::get(ship.id).state.velocity;
                 let a = facing_to_angle(i32::from(facing)) + 32;
@@ -614,7 +623,7 @@ fn retropropulsion_adds_the_exact_reverse_vector_for_every_facing_then_stops_all
                     velocity_fields(&battle::get(ship.id).state.velocity),
                     velocity_fields(&expected)
                 );
-                assert_eq!(ship.descriptor_mut().ship_info.energy_level, 29);
+                assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 29);
                 assert_eq!(ship.ship_mut().state.energy_counter, 150);
                 assert_eq!(
                     ship.ship_mut().state.special_counter,
@@ -662,7 +671,7 @@ fn retropropulsion_gates_on_appearance_thrust_wait_key_and_energy() {
                 ship.ship_mut().state.status = if key { SPECIAL as u16 } else { 0 };
                 ship.ship_mut().state.special_counter = 0;
                 ship.ship_mut().state.energy_counter = 19;
-                ship.descriptor_mut().ship_info.energy_level = energy;
+                ship.descriptor_mut().stats.ship_info.energy_level = energy;
                 (battle::get_mut(ship.id).state.velocity).set_components(333, -555);
                 let before = velocity_fields(&battle::get(ship.id).state.velocity);
                 battle_context::observe();
@@ -673,7 +682,7 @@ fn retropropulsion_gates_on_appearance_thrust_wait_key_and_energy() {
                     velocity_fields(&battle::get(ship.id).state.velocity),
                     before
                 );
-                assert_eq!(ship.descriptor_mut().ship_info.energy_level, energy);
+                assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, energy);
                 assert_eq!(ship.ship_mut().state.special_counter, 0);
                 assert_eq!(ship.ship_mut().state.energy_counter, 19);
                 assert_eq!(ship.ship_mut().state.status & (1 << 5) != 0, low);
@@ -686,9 +695,9 @@ fn retropropulsion_gates_on_appearance_thrust_wait_key_and_energy() {
             }
             battle::get_mut(ship.id).state.flags = PLAYER_SHIP as u16;
             battle::get_mut(ship.id).state.thrust = 0;
-            ship.descriptor_mut().ship_info.energy_level = 1;
+            ship.descriptor_mut().stats.ship_info.energy_level = 1;
             ship.preprocess();
-            assert_eq!(ship.descriptor_mut().ship_info.energy_level, 0);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 0);
             assert_eq!(ship.ship_mut().state.special_counter, 2);
             assert_eq!(ship.ship_mut().state.status & (1 << 5), 0);
         }
@@ -764,8 +773,11 @@ fn short_range_ai_resets_special_wait_and_fires_only_before_turn_16() {
                         input,
                         (THRUST | LEFT | if turn < 16 { WEAPON } else { 0 }) as u8
                     );
-                    assert_eq!(ship.descriptor_mut().cyborg_control.weapon_range, 200);
-                    assert_eq!(ship.descriptor_mut().characteristics.special_wait, 255);
+                    assert_eq!(ship.descriptor_mut().stats.intelligence.weapon_range, 200);
+                    assert_eq!(
+                        ship.descriptor_mut().stats.characteristics.special_wait,
+                        255
+                    );
                 }
             }
         }
@@ -786,8 +798,8 @@ fn rearward_zip_uses_one_draw_with_both_random_turn_directions() {
                 let mut c = enemy_concern(&enemy, 8);
                 let input = with_rng(seed, 1, || think(&mut ship, &mut c, THRUST as u8, 0));
                 assert_eq!(input, (SPECIAL | if odd { LEFT } else { RIGHT }) as u8);
-                assert_eq!(ship.descriptor_mut().characteristics.special_wait, 8);
-                assert_eq!(ship.descriptor_mut().cyborg_control.weapon_range, 32000);
+                assert_eq!(ship.descriptor_mut().stats.characteristics.special_wait, 8);
+                assert_eq!(ship.descriptor_mut().stats.intelligence.weapon_range, 32000);
             }
         }
     })
@@ -818,7 +830,7 @@ fn ai_rng_follows_shared_steering_and_uses_old_turn_flags_for_alignment() {
                     (SPECIAL | LEFT | RIGHT) as u8,
                     "second draw is Umgah's turn, after the shared turn"
                 );
-                assert_eq!(ship.descriptor_mut().characteristics.special_wait, 8);
+                assert_eq!(ship.descriptor_mut().stats.characteristics.special_wait, 8);
             }
             ship.ship_mut().state.facing = 0;
             ship.ship_mut().state.old_status = LEFT as u16;
@@ -861,7 +873,7 @@ fn rear_zip_alignment_and_randomness_change_at_turns_8_and_16() {
                 );
                 assert_eq!(input & THRUST as u8, 0);
                 assert_eq!(
-                    ship.descriptor_mut().characteristics.special_wait,
+                    ship.descriptor_mut().stats.characteristics.special_wait,
                     if boost { turn as u8 } else { 255 }
                 );
             }
@@ -888,12 +900,12 @@ fn ai_energy_test_is_strict_and_uses_world_to_turn_shift() {
                 (3, 6, true),
                 (3, 7, false),
             ] {
-                ship.descriptor_mut().ship_info.energy_level = energy;
+                ship.descriptor_mut().stats.ship_info.energy_level = energy;
                 let mut c = enemy_concern(&enemy, turn);
                 let input = with_rng(6, 0, || think(&mut ship, &mut c, THRUST as u8, 0));
                 assert_eq!(input & SPECIAL as u8 != 0, boost);
                 assert_eq!(
-                    ship.descriptor_mut().cyborg_control.weapon_range,
+                    ship.descriptor_mut().stats.intelligence.weapon_range,
                     if boost { 32000 } else { 200 }
                 );
                 assert_eq!(input & THRUST as u8 != 0, !boost);
@@ -922,17 +934,20 @@ fn ai_uses_enemy_maneuverability_and_inclusive_16_through_24_range() {
                 (25, 26, false),
                 (25, 25, true),
             ] {
-                enemy.descriptor_mut().cyborg_control.maneuverability_index = maneuver;
+                enemy.descriptor_mut().stats.intelligence.maneuverability = maneuver;
                 let mut c = enemy_concern(&enemy, turn);
                 let input = with_rng(9, 0, || think(&mut ship, &mut c, THRUST as u8, 0));
                 assert_eq!(
-                    ship.descriptor_mut().cyborg_control.weapon_range,
+                    ship.descriptor_mut().stats.intelligence.weapon_range,
                     if long { 32000 } else { 200 }
                 );
                 assert_eq!(input & THRUST as u8 != 0, !long);
                 assert_eq!(input & WEAPON as u8 != 0, turn < 16);
                 assert_eq!(input & SPECIAL as u8, 0);
-                assert_eq!(ship.descriptor_mut().characteristics.special_wait, 255);
+                assert_eq!(
+                    ship.descriptor_mut().stats.characteristics.special_wait,
+                    255
+                );
             }
         }
     })
@@ -949,7 +964,7 @@ fn active_zip_continues_on_nonincreasing_turns_then_exits_with_thrust_and_no_ste
             battle::get_mut(enemy.id).state.next.location = Point { x: 4000, y: 3600 };
             ship.ship_mut().state.old_status = SPECIAL as u16;
             for (turn, previous, continuing) in [(9, 10, true), (10, 10, true), (11, 10, false)] {
-                ship.descriptor_mut().characteristics.special_wait = previous;
+                ship.descriptor_mut().stats.characteristics.special_wait = previous;
                 let mut c = enemy_concern(&enemy, turn);
                 let input = with_rng(3, 0, || {
                     think(
@@ -968,18 +983,18 @@ fn active_zip_continues_on_nonincreasing_turns_then_exits_with_thrust_and_no_ste
                     }
                 );
                 assert_eq!(
-                    ship.descriptor_mut().characteristics.special_wait,
+                    ship.descriptor_mut().stats.characteristics.special_wait,
                     if continuing { turn as u8 } else { 255 }
                 );
             }
-            ship.descriptor_mut().ship_info.energy_level = 255;
+            ship.descriptor_mut().stats.ship_info.energy_level = 255;
             for turn in [255, 256, u16::MAX] {
-                ship.descriptor_mut().characteristics.special_wait = 255;
+                ship.descriptor_mut().stats.characteristics.special_wait = 255;
                 let mut c = enemy_concern(&enemy, turn);
                 let input = with_rng(3, 0, || think(&mut ship, &mut c, THRUST as u8, 0));
                 assert_eq!(input, SPECIAL as u8);
                 assert_eq!(
-                    ship.descriptor_mut().characteristics.special_wait,
+                    ship.descriptor_mut().stats.characteristics.special_wait,
                     255,
                     "turn estimate saturates to a byte"
                 );
@@ -1046,7 +1061,8 @@ fn fire(ship: &mut Ship<'_>) -> Option<ElementId> {
     h
 }
 fn previous_facing(ship: &mut Ship<'_>) -> Option<u16> {
-    let uqm_engine::battle::RaceState::Umgah { previous_facing } = ship.descriptor_mut().race_state
+    let uqm_engine::battle::RaceState::Umgah { previous_facing } =
+        ship.descriptor_mut().stats.state
     else {
         panic!("Umgah fixture state")
     };

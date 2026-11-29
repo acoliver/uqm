@@ -33,20 +33,20 @@ fn descriptor_and_fusion_match_c() {
         {
             let mut ship = Ship::new(&_battle, SPECIES_ID_UR_QUAN_ID, 0);
             assert_eq!(
-                ship.descriptor_mut().ship_info.ship_flags,
+                ship.descriptor_mut().stats.ship_info.ship_flags,
                 (FIRES_FORE | SEEKING_SPECIAL) as u16
             );
             {
                 let descriptor = ship.descriptor_mut();
                 assert_eq!(
                     (
-                        descriptor.ship_info.crew_level,
-                        descriptor.ship_info.energy_level
+                        descriptor.stats.ship_info.crew_level,
+                        descriptor.stats.ship_info.energy_level
                     ),
                     (42, 42)
                 );
             }
-            assert_eq!(ship.descriptor_mut().cyborg_control.weapon_range, 1600);
+            assert_eq!(ship.descriptor_mut().stats.intelligence.weapon_range, 1600);
             {
                 let descriptor = ship.descriptor_mut();
                 assert_eq!(
@@ -89,8 +89,8 @@ fn fighters_launch_left_then_right_and_return_crew() {
             let mut ship = Ship::new(&_battle, SPECIES_ID_UR_QUAN_ID, 0);
             ship.ship_mut().state.status = SPECIAL as u16;
             with_rng(7, 0, || ship.postprocess());
-            assert_eq!(ship.descriptor_mut().ship_info.crew_level, 40);
-            assert_eq!(ship.descriptor_mut().ship_info.energy_level, 34);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.crew_level, 40);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 34);
             assert_eq!(ship.ship_mut().state.special_counter, 9);
             let all = queued();
             assert_eq!(all.len(), 3);
@@ -137,7 +137,7 @@ fn fighters_launch_left_then_right_and_return_crew() {
                 assert_ne!(battle::get(e).state.flags & NONSOLID as u16, 0);
                 assert_eq!(battle::get(e).state.flags & DISAPPEARING as u16, 0);
             }
-            assert_eq!(ship.descriptor_mut().ship_info.crew_level, 42);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.crew_level, 42);
         }
     })
 }
@@ -149,13 +149,13 @@ fn two_crew_launches_one_right_fighter_and_allocation_failure_keeps_crew() {
             {
                 let mut ship = Ship::new(&_battle, SPECIES_ID_UR_QUAN_ID, 0);
                 ship.ship_mut().state.status = SPECIAL as u16;
-                ship.descriptor_mut().ship_info.crew_level = 2;
+                ship.descriptor_mut().stats.ship_info.crew_level = 2;
                 battle::get_mut(ship.id).state.hits = 2;
                 ship.postprocess();
-                assert_eq!(ship.descriptor_mut().ship_info.energy_level, 34);
+                assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 34);
                 assert_eq!(ship.ship_mut().state.special_counter, 9);
                 assert_eq!(
-                    ship.descriptor_mut().ship_info.crew_level,
+                    ship.descriptor_mut().stats.ship_info.crew_level,
                     if capacity == 1 { 2 } else { 1 }
                 );
                 if capacity == 2 {
@@ -258,13 +258,13 @@ fn ai_fighter_budget_point_defense_and_crew_boundaries() {
             let mut ship = Ship::new(&_battle, SPECIES_ID_UR_QUAN_ID, 0);
             let mut enemy = Ship::new(&_battle, SPECIES_ID_UR_QUAN_ID, 1);
             ship.ship_mut().state.weapon_counter = 1;
-            enemy.descriptor_mut().cyborg_control.maneuverability_index = 100;
+            enemy.descriptor_mut().stats.intelligence.maneuverability = 100;
             for crew in [10, 11] {
                 for fighters in [5, 6] {
                     for defense in [false, true] {
-                        ship.descriptor_mut().ship_info.crew_level = crew;
-                        ship.descriptor_mut().characteristics.special_wait = fighters;
-                        enemy.descriptor_mut().ship_info.ship_flags =
+                        ship.descriptor_mut().stats.ship_info.crew_level = crew;
+                        ship.descriptor_mut().stats.characteristics.special_wait = fighters;
+                        enemy.descriptor_mut().stats.ship_info.ship_flags =
                             if defense { POINT_DEFENSE as u16 } else { 0 };
                         let mut concerns: [Concern; 4] = [Concern::default(); 4];
                         concerns[ENEMY_SHIP_INDEX as usize].object = Some(enemy.id);
@@ -274,7 +274,7 @@ fn ai_fighter_budget_point_defense_and_crew_boundaries() {
                             ship.ship_mut().state.input & SPECIAL as u8 != 0,
                             crew > 10 && fighters < 6 && !defense
                         );
-                        assert_eq!(ship.descriptor_mut().characteristics.special_wait, 0);
+                        assert_eq!(ship.descriptor_mut().stats.characteristics.special_wait, 0);
                         assert_eq!(
                             concerns[ENEMY_SHIP_INDEX as usize].movement,
                             MOVEMENT_STATE_PURSUE

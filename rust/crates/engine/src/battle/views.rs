@@ -111,47 +111,16 @@ pub struct ShipState {
     pub crew: u16,
 }
 #[derive(Clone, Copy, Debug, Default)]
-pub struct Info {
-    pub ship_flags: u16,
-    pub ship_cost: u8,
-    pub crew_level: u16,
-    pub max_crew: u16,
-    pub energy_level: u8,
-    pub max_energy: u8,
-}
-#[derive(Clone, Copy, Debug, Default)]
 pub struct Intelligence {
     pub maneuverability: u16,
     pub weapon_range: u16,
 }
 #[derive(Clone, Copy, Debug)]
 pub struct RaceStats {
-    pub ship_info: Info,
+    pub ship_info: crate::battle::record::ShipInfoRecord,
     pub characteristics: CharacteristicRecord,
     pub intelligence: Intelligence,
     pub state: crate::battle::RaceState,
-}
-
-pub struct Edit<'a, T: Clone, R> {
-    pub(super) value: T,
-    pub(super) record: &'a mut R,
-    pub(super) commit: fn(&mut R, T),
-}
-impl<T: Clone, R> std::ops::Deref for Edit<'_, T, R> {
-    type Target = T;
-    fn deref(&self) -> &T {
-        &self.value
-    }
-}
-impl<T: Clone, R> std::ops::DerefMut for Edit<'_, T, R> {
-    fn deref_mut(&mut self) -> &mut T {
-        &mut self.value
-    }
-}
-impl<T: Clone, R> Drop for Edit<'_, T, R> {
-    fn drop(&mut self) {
-        (self.commit)(self.record, self.value.clone());
-    }
 }
 
 #[derive(Clone, Debug)]

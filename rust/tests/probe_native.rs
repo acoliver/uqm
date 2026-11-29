@@ -10,7 +10,7 @@ mod battle_context;
 fn drone_descriptor_preserves_resources_stats_and_absent_callbacks() {
     battle_context::run(|_| {
         let d = battle::descriptor(uqm_engine::species::species_id::SPECIES_ID_UR_QUAN_PROBE_ID);
-        let info = d.ship_info;
+        let info = d.stats.ship_info;
         assert_eq!((info.ship_flags, info.ship_cost), (0, 0));
         assert_eq!((info.crew_level, info.max_crew), (1, 1));
         assert_eq!((info.energy_level, info.max_energy), (1, 1));
@@ -22,7 +22,7 @@ fn drone_descriptor_preserves_resources_stats_and_absent_callbacks() {
         assert!(info.melee_icon.is_null());
         assert_eq!(d.fleet.strength, 0);
         assert_eq!((d.fleet.known_loc.x, d.fleet.known_loc.y), (0, 0));
-        let c = d.characteristics;
+        let c = d.stats.characteristics;
         assert_eq!((c.max_thrust, c.thrust_increment), (0, 0));
         assert_eq!(
             (
@@ -72,8 +72,8 @@ fn drone_descriptor_preserves_resources_stats_and_absent_callbacks() {
         assert!(d.ship_data.ship_sounds.is_none());
         assert_eq!(
             (
-                d.cyborg_control.maneuverability_index,
-                d.cyborg_control.weapon_range
+                d.stats.intelligence.maneuverability,
+                d.stats.intelligence.weapon_range
             ),
             (0, 0)
         );

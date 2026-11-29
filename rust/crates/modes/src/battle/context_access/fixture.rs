@@ -65,7 +65,7 @@ pub struct Ship {
     pub index: u16,
     pub element: Option<ElementId>,
     clear_element: bool,
-    pub info: Option<Info>,
+    pub info: Option<ShipInfoRecord>,
     pub data: Option<ShipFrames>,
     pub characteristics: Option<CharacteristicRecord>,
     pub phoenix: Option<Phoenix>,
@@ -116,7 +116,7 @@ impl Ship {
             index: s.index,
             element: Some(element),
             clear_element: false,
-            info: Some(uqm_engine::battle::access::observe_descriptor_record(d).ship_info),
+            info: Some(d.stats.ship_info),
             data: Some(ShipFrames {
                 ship: Frames::shared(
                     uqm_engine::battle::frames::SharedFrames::Fixture(0),
@@ -132,7 +132,7 @@ impl Ship {
                 ),
                 captain_special: d.ship_data.captain_control.special.clone(),
             }),
-            characteristics: Some(d.characteristics),
+            characteristics: Some(d.stats.characteristics),
             phoenix: None,
         }
     }
@@ -188,7 +188,7 @@ impl FixtureOps for Cx<'_> {
             special: self.ship_frame_set(id, 2),
             captain_special: d.ship_data.captain_control.special.clone(),
         });
-        view.phoenix = match d.race_state {
+        view.phoenix = match d.stats.state {
             uqm_engine::battle::RaceState::Pkunk {
                 phoenix,
                 saved_pre,

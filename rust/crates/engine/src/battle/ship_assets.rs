@@ -178,7 +178,7 @@ impl RaceDesc {
         let strings = resources
             .strings
             .and_then(|key| LoadedTextTable::load(content, key).ok());
-        let info = &mut self.raw.ship_info;
+        let info = &mut self.raw.stats.ship_info;
         info.icons = icon_frame(&icons);
         info.melee_icon = icon_frame(&melee_icon);
         info.race_strings = strings.as_ref().map(|table| table.entry_ref(0));

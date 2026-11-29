@@ -33,16 +33,22 @@ fn eluder_descriptor_matches_the_c_template() {
             let d = battle::descriptor(SPECIES_ID_SPATHI_ID);
             let desc = &d;
             assert_eq!(
-                desc.ship_info.ship_flags,
+                desc.stats.ship_info.ship_flags,
                 (FIRES_FORE | FIRES_AFT | SEEKING_SPECIAL | DONT_CHASE) as u16
             );
-            assert_eq!(desc.ship_info.ship_cost, 18);
+            assert_eq!(desc.stats.ship_info.ship_cost, 18);
             assert_eq!(
-                (desc.ship_info.crew_level, desc.ship_info.max_crew),
+                (
+                    desc.stats.ship_info.crew_level,
+                    desc.stats.ship_info.max_crew
+                ),
                 (30, 30)
             );
             assert_eq!(
-                (desc.ship_info.energy_level, desc.ship_info.max_energy),
+                (
+                    desc.stats.ship_info.energy_level,
+                    desc.stats.ship_info.max_energy
+                ),
                 (10, 10)
             );
             assert_eq!(desc.resources.strings.unwrap(), c"ship.spathi.text");
@@ -57,7 +63,7 @@ fn eluder_descriptor_matches_the_c_template() {
                 (desc.fleet.known_loc.x, desc.fleet.known_loc.y),
                 (2549, 3600)
             );
-            let c = &desc.characteristics;
+            let c = &desc.stats.characteristics;
             assert_eq!(
                 (c.max_thrust, c.thrust_increment, c.energy_regeneration),
                 (48, 12, 1)
@@ -101,8 +107,8 @@ fn eluder_descriptor_matches_the_c_template() {
             assert_eq!(desc.resources.sounds.unwrap(), c"ship.spathi.sounds");
 
             // MISSILE_SPEED * MISSILE_LIFE: the cyborg's weapon range.
-            assert_eq!(desc.cyborg_control.maneuverability_index, 0);
-            assert_eq!(desc.cyborg_control.weapon_range, 1200);
+            assert_eq!(desc.stats.intelligence.maneuverability, 0);
+            assert_eq!(desc.stats.intelligence.weapon_range, 1200);
             assert!(desc.race.unwrap().intelligence.is_some());
             assert!(desc.race.unwrap().postprocess.is_some());
             assert!(desc.race.unwrap().init_weapon.is_some());
@@ -209,7 +215,7 @@ fn butt_leaves_the_tail_not_the_nose() {
                 ),
                 (400 - 20 * 4 + 32, 500)
             );
-            assert_eq!(fleet.descriptor_mut().ship_info.energy_level, 7);
+            assert_eq!(fleet.descriptor_mut().stats.ship_info.energy_level, 7);
             assert_eq!(fleet.ship_mut().state.special_counter, 7);
         }
     })
@@ -230,7 +236,7 @@ fn butt_rear_facing_wraps_through_sixteen_facings() {
         for (ship_facing, rear) in [(0, 8), (3, 11), (8, 0), (15, 7)] {
             fleet.ship_mut().state.facing = ship_facing;
             fleet.ship_mut().state.special_counter = 0;
-            fleet.descriptor_mut().ship_info.energy_level = 10;
+            fleet.descriptor_mut().stats.ship_info.energy_level = 10;
             fleet.postprocess();
             let butt = queue_tail();
             assert_eq!(
@@ -257,21 +263,21 @@ fn butt_needs_the_special_key_a_ready_counter_and_energy() {
             fleet.ship_mut().state.status = 0;
             fleet.postprocess();
             assert_eq!(queue_tail(), tail);
-            assert_eq!(fleet.descriptor_mut().ship_info.energy_level, 10);
+            assert_eq!(fleet.descriptor_mut().stats.ship_info.energy_level, 10);
 
             // Counter still running.
             fleet.ship_mut().state.status = SPECIAL as u16;
             fleet.ship_mut().state.special_counter = 1;
             fleet.postprocess();
             assert_eq!(queue_tail(), tail);
-            assert_eq!(fleet.descriptor_mut().ship_info.energy_level, 10);
+            assert_eq!(fleet.descriptor_mut().stats.ship_info.energy_level, 10);
 
             // Not enough energy for SPECIAL_ENERGY_COST (3).
             fleet.ship_mut().state.special_counter = 0;
-            fleet.descriptor_mut().ship_info.energy_level = 2;
+            fleet.descriptor_mut().stats.ship_info.energy_level = 2;
             fleet.postprocess();
             assert_eq!(queue_tail(), tail);
-            assert_eq!(fleet.descriptor_mut().ship_info.energy_level, 2);
+            assert_eq!(fleet.descriptor_mut().stats.ship_info.energy_level, 2);
             assert_eq!(fleet.ship_mut().state.special_counter, 0);
         }
     })

@@ -100,13 +100,14 @@ pub mod engine {
 
     fn descriptor(world: &mut uqm_engine::battle::World) -> uqm_engine::battle::RaceDesc {
         let d = uqm_engine::battle::template::RaceTemplate {
-            info: uqm_engine::battle::views::Info {
+            info: uqm_engine::battle::record::ShipInfoRecord {
                 ship_flags: (FIRES_FORE | FIRES_LEFT | FIRES_RIGHT) as u16,
                 ship_cost: 20,
                 crew_level: MAX_CREW,
                 max_crew: MAX_CREW,
                 energy_level: MAX_ENERGY,
                 max_energy: MAX_ENERGY,
+                ..Default::default()
             },
             resources: uqm_engine::battle::template::RaceResources {
                 strings: Some(c"ship.pkunk.text"),
@@ -314,7 +315,7 @@ pub mod engine {
         }
         cx.set_preprocess(ss, Selection::Default);
         {
-            let mut desc = cx.race_stats_mut(ss);
+            let desc = cx.race_stats_mut(ss);
             desc.ship_info.crew_level = MAX_CREW;
             desc.ship_info.energy_level = MAX_ENERGY;
             desc.characteristics.max_thrust = MAX_THRUST;

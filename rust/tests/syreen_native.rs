@@ -53,12 +53,12 @@ fn descriptor_matches_the_c_race_data() {
                 desc.race.unwrap(),
                 descriptor(SPECIES_ID_SYREEN_ID).race.unwrap()
             ));
-            assert_eq!(desc.ship_info.ship_flags, FIRES_FORE as u16);
-            assert_eq!(desc.ship_info.ship_cost, 13);
-            assert_eq!(desc.ship_info.crew_level, 12);
-            assert_eq!(desc.ship_info.max_crew, 42);
-            assert_eq!(desc.ship_info.energy_level, 16);
-            assert_eq!(desc.ship_info.max_energy, 16);
+            assert_eq!(desc.stats.ship_info.ship_flags, FIRES_FORE as u16);
+            assert_eq!(desc.stats.ship_info.ship_cost, 13);
+            assert_eq!(desc.stats.ship_info.crew_level, 12);
+            assert_eq!(desc.stats.ship_info.max_crew, 42);
+            assert_eq!(desc.stats.ship_info.energy_level, 16);
+            assert_eq!(desc.stats.ship_info.max_energy, 16);
             let text = |p: Option<&'static CStr>| p.unwrap();
             assert_eq!(text(desc.resources.strings), c"ship.syreen.text");
             assert_eq!(text(desc.resources.icons), c"ship.syreen.icons");
@@ -66,7 +66,7 @@ fn descriptor_matches_the_c_race_data() {
             assert_eq!(desc.fleet.strength, 0);
             assert_eq!((desc.fleet.known_loc.x, desc.fleet.known_loc.y), (0, 0));
 
-            let c = desc.characteristics;
+            let c = desc.stats.characteristics;
             assert_eq!(
                 (c.max_thrust, c.thrust_increment, c.energy_regeneration),
                 (36, 9, 1)
@@ -97,8 +97,8 @@ fn descriptor_matches_the_c_race_data() {
             assert_eq!(text(desc.resources.sounds), c"ship.syreen.sounds");
 
             // MISSILE_SPEED * MISSILE_LIFE * 2 / 3 with MISSILE_SPEED = 120
-            assert_eq!(desc.cyborg_control.weapon_range, 800);
-            assert_eq!(desc.cyborg_control.maneuverability_index, 0);
+            assert_eq!(desc.stats.intelligence.weapon_range, 800);
+            assert_eq!(desc.stats.intelligence.maneuverability, 0);
             assert!(desc.callbacks()[4] != 0);
             assert!(desc.callbacks()[2] != 0);
             assert!(desc.callbacks()[3] != 0);
@@ -153,15 +153,15 @@ fn song_needs_the_special_key_a_ready_cooldown_and_energy() {
             ship.postprocess();
             assert!(battle::tail().is_none());
             assert_eq!(ship.ship_mut().state.special_counter, 3);
-            assert_eq!(ship.descriptor_mut().ship_info.energy_level, 16);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 16);
 
             // Too little energy: the engine records the shortage and nothing starts.
             ship.ship_mut().state.special_counter = 0;
-            ship.descriptor_mut().ship_info.energy_level = 4;
+            ship.descriptor_mut().stats.ship_info.energy_level = 4;
             ship.postprocess();
             assert!(battle::tail().is_none());
             assert_eq!(ship.ship_mut().state.special_counter, 0);
-            assert_eq!(ship.descriptor_mut().ship_info.energy_level, 4);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 4);
         }
     })
 }
@@ -176,7 +176,7 @@ fn song_pays_energy_and_queues_the_deferred_scan() {
             ship.ship_mut().state.status = SPECIAL as u16;
             ship.postprocess();
 
-            assert_eq!(ship.descriptor_mut().ship_info.energy_level, 16 - 5);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 16 - 5);
             assert_eq!(ship.ship_mut().state.special_counter, 20);
             let scan = battle::tail().unwrap();
             assert_eq!(
@@ -198,7 +198,7 @@ fn song_pays_energy_and_queues_the_deferred_scan() {
 
             // The song cannot be restarted during the cooldown.
             ship.postprocess();
-            assert_eq!(ship.descriptor_mut().ship_info.energy_level, 16 - 5);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 16 - 5);
             assert_eq!(battle::tail(), Some(scan));
         }
     })
@@ -207,7 +207,7 @@ fn song_pays_energy_and_queues_the_deferred_scan() {
 fn enter_battle(ship: &mut Ship<'_>, location: Point, crew: u16) {
     ship.element_mut().state.next.location = location;
     ship.element_mut().state.set_hit_points(crew);
-    ship.descriptor_mut().ship_info.crew_level = crew;
+    ship.descriptor_mut().stats.ship_info.crew_level = crew;
     ship.queue();
 }
 
@@ -382,7 +382,7 @@ fn ai_sings_only_when_it_can_drain_a_reachable_crew() {
 
             drop(duel);
             let mut duel = Duel::new(&_battle, 14);
-            duel.enemy.descriptor_mut().ship_info.ship_flags = CREW_IMMUNE as u16;
+            duel.enemy.descriptor_mut().stats.ship_info.ship_flags = CREW_IMMUNE as u16;
             duel.ship.ship_mut().state.input = special;
             duel.run();
             assert_eq!(duel.input(), 0, "crew immune");

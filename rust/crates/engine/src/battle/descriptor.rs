@@ -6,33 +6,40 @@ impl RaceDescriptor {
     pub const EMPTY: Self = Self {
         assets: None,
         resources: crate::battle::template::RaceResources::EMPTY,
-        ship_info: ShipInfoRecord {
-            ship_flags: 0,
-            ship_cost: 0,
-            crew_level: 0,
-            max_crew: 0,
-            energy_level: 0,
-            max_energy: 0,
-            race_strings: None,
-            icons: crate::graphics::drawable::FrameId::NULL,
-            melee_icon: crate::graphics::drawable::FrameId::NULL,
+        stats: crate::battle::views::RaceStats {
+            ship_info: ShipInfoRecord {
+                ship_flags: 0,
+                ship_cost: 0,
+                crew_level: 0,
+                max_crew: 0,
+                energy_level: 0,
+                max_energy: 0,
+                race_strings: None,
+                icons: crate::graphics::drawable::FrameId::NULL,
+                melee_icon: crate::graphics::drawable::FrameId::NULL,
+            },
+            characteristics: CharacteristicRecord {
+                max_thrust: 0,
+                thrust_increment: 0,
+                energy_regeneration: 0,
+                weapon_energy_cost: 0,
+                special_energy_cost: 0,
+                energy_wait: 0,
+                turn_wait: 0,
+                thrust_wait: 0,
+                weapon_wait: 0,
+                special_wait: 0,
+                ship_mass: 0,
+            },
+            intelligence: crate::battle::views::Intelligence {
+                maneuverability: 0,
+                weapon_range: 0,
+            },
+            state: crate::battle::RaceState::None,
         },
         fleet: FleetRecord {
             strength: 0,
             known_loc: Point { x: 0, y: 0 },
-        },
-        characteristics: CharacteristicRecord {
-            max_thrust: 0,
-            thrust_increment: 0,
-            energy_regeneration: 0,
-            weapon_energy_cost: 0,
-            special_energy_cost: 0,
-            energy_wait: 0,
-            turn_wait: 0,
-            thrust_wait: 0,
-            weapon_wait: 0,
-            special_wait: 0,
-            ship_mass: 0,
         },
         ship_data: DataRecord {
             captain_control: CaptainRecord {
@@ -48,12 +55,7 @@ impl RaceDescriptor {
             victory_ditty: std::ptr::null_mut(),
             ship_sounds: None,
         },
-        cyborg_control: IntelRecord {
-            maneuverability_index: 0,
-            weapon_range: 0,
-        },
         race: None,
-        race_state: crate::battle::RaceState::None,
         race_callbacks: crate::battle::Callbacks {
             pre: crate::battle::Selection::Default,
             post: crate::battle::Selection::Default,
@@ -70,8 +72,8 @@ mod tests {
     fn empty_descriptor_has_no_resources_or_callbacks() {
         let descriptor = RaceDescriptor::EMPTY;
         assert!(descriptor.race.is_none());
-        assert_eq!(descriptor.ship_info.crew_level, 0);
-        assert_eq!(descriptor.characteristics.max_thrust, 0);
+        assert_eq!(descriptor.stats.ship_info.crew_level, 0);
+        assert_eq!(descriptor.stats.characteristics.max_thrust, 0);
         for resource in descriptor
             .resources
             .ship

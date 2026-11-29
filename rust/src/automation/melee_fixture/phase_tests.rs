@@ -13,9 +13,9 @@ fn records() -> ([Element; 2], [ShipRecord; 2], [RaceDescriptor; 2]) {
     let states = Default::default();
     let mut races = [RaceDescriptor::EMPTY; 2];
     for race in &mut races {
-        race.ship_info.crew_level = 10;
-        race.ship_info.max_energy = 100;
-        race.ship_info.energy_level = 50;
+        race.stats.ship_info.crew_level = 10;
+        race.stats.ship_info.max_energy = 100;
+        race.stats.ship_info.energy_level = 50;
     }
     (std::array::from_fn(|_| Element::new()), states, races)
 }
@@ -266,7 +266,7 @@ fn cyborg_effect_uses_both_live_spawned_elements_and_descriptor_crew() {
 fn mutual_loss_captain_effect_comes_from_the_live_shofixti_descriptor() {
     let (mut elements, mut states, mut races) = records();
     states[0].species_id = SPECIES_ID_SHOFIXTI_ID;
-    races[1].ship_info.crew_level = 6;
+    races[1].stats.ship_info.crew_level = 6;
     let mut world = world(&mut elements, &mut states, &mut races);
     let mut run = run(&world, FixtureName::MixedCollision);
     let captain = world
@@ -310,8 +310,8 @@ fn blazer_setup_dispatches_pre_then_post_for_the_same_ship() {
 
 fn special_records() -> ([Element; 2], [ShipRecord; 2], [RaceDescriptor; 2]) {
     let (elements, states, mut races) = records();
-    races[0].characteristics.special_wait = 30;
-    races[0].characteristics.special_energy_cost = 16;
+    races[0].stats.characteristics.special_wait = 30;
+    races[0].stats.characteristics.special_energy_cost = 16;
     (elements, states, races)
 }
 
@@ -390,7 +390,7 @@ fn druuge_furnace_fails_when_the_held_special_never_arms_the_race() {
 #[test]
 fn druuge_furnace_needs_a_crew_to_burn() {
     let (mut elements, mut states, mut races) = special_records();
-    races[0].ship_info.crew_level = 1;
+    races[0].stats.ship_info.crew_level = 1;
     let mut world = world(&mut elements, &mut states, &mut races);
     let mut run = run(&world, FixtureName::DruugeFurnace);
     let error = failure(specials::furnace(&mut run, &mut world));

@@ -14,8 +14,8 @@ fn owner(cx: &mut Cx<'_>, side: usize, position: Point) -> (ShipId, ElementId) {
         ship
     };
     let mut descriptor = uqm_engine::battle::record::RaceDescriptor::EMPTY;
-    descriptor.ship_info.crew_level = 10;
-    descriptor.ship_info.max_crew = 10;
+    descriptor.stats.ship_info.crew_level = 10;
+    descriptor.stats.ship_info.max_crew = 10;
     cx.attach_descriptor(ship, RaceDesc::fixture(Box::new(descriptor)));
     let element = cx
         .alloc_element()
@@ -174,7 +174,7 @@ static RACE: uqm_engine::battle::Race = uqm_engine::battle::Race {
 
 fn attach_race(cx: &mut Cx<'_>, ship: ShipId) {
     let mut descriptor = uqm_engine::battle::record::RaceDescriptor::EMPTY;
-    descriptor.ship_info = cx.desc(ship).ship_info;
+    descriptor.stats.ship_info = cx.desc(ship).stats.ship_info;
     let mut descriptor = RaceDesc::fixture(Box::new(descriptor));
     descriptor.set_race(&RACE);
     cx.attach_descriptor(ship, descriptor);

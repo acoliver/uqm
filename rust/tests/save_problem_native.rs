@@ -591,12 +591,12 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                         };
                         let mut descriptor =
                             Box::new(uqm_engine::battle::record::RaceDescriptor::EMPTY);
-                        descriptor.ship_info.icons = icon;
-                        descriptor.ship_info.max_crew = 3;
-                        descriptor.ship_info.max_energy = 4;
-                        descriptor.ship_info.crew_level = 2;
-                        descriptor.ship_info.energy_level = 3;
-                        descriptor.ship_info.ship_cost = 7;
+                        descriptor.stats.ship_info.icons = icon;
+                        descriptor.stats.ship_info.max_crew = 3;
+                        descriptor.stats.ship_info.max_energy = 4;
+                        descriptor.stats.ship_info.crew_level = 2;
+                        descriptor.stats.ship_info.energy_level = 3;
+                        descriptor.stats.ship_info.ship_cost = 7;
                         let record = cx.kernel.fixture_ship_mut(id);
                         record.descriptor = Some(descriptor);
                         record.state.player = 0;
@@ -604,7 +604,7 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                         uqm_modes::ui::shipstat::draw_battle_status(cx, id, None);
                         let selected = native_probe::selected_context();
                         assert_eq!(selected, previous);
-                        let info = &cx.desc(id).ship_info;
+                        let info = &cx.desc(id).stats.ship_info;
                         assert_eq!((info.crew_level, info.energy_level), (2, 3));
                         assert_eq!(
                             (info.icons, info.max_crew, info.max_energy, info.ship_cost),
@@ -634,7 +634,7 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                         );
                         let selected = native_probe::selected_context();
                         assert_eq!(selected, previous);
-                        let info = &cx.desc(id).ship_info;
+                        let info = &cx.desc(id).stats.ship_info;
                         assert_eq!((info.crew_level, info.energy_level), (3, 2));
                         assert_eq!(
                             (info.icons, info.max_crew, info.max_energy, info.ship_cost),
@@ -643,8 +643,8 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                         cx.draw_statistics(id, 0, 0);
                         assert_eq!(
                             (
-                                cx.desc(id).ship_info.crew_level,
-                                cx.desc(id).ship_info.energy_level
+                                cx.desc(id).stats.ship_info.crew_level,
+                                cx.desc(id).stats.ship_info.energy_level
                             ),
                             (3, 2)
                         );
@@ -652,8 +652,8 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                         cx.draw_statistics(id, -1, 1);
                         assert_eq!(
                             (
-                                cx.desc(id).ship_info.crew_level,
-                                cx.desc(id).ship_info.energy_level
+                                cx.desc(id).stats.ship_info.crew_level,
+                                cx.desc(id).stats.ship_info.energy_level
                             ),
                             (2, 3)
                         );
@@ -682,7 +682,9 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                             },
                         },
                     );
-                    let mut ship = uqm_engine::battle::record::RaceDescriptor::EMPTY.ship_info;
+                    let mut ship = uqm_engine::battle::record::RaceDescriptor::EMPTY
+                        .stats
+                        .ship_info;
                     ship.max_crew = 2;
                     ship.max_energy = 2;
                     ship.crew_level = 2;
@@ -768,7 +770,9 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                     }
                 }
             }
-            let mut stats = uqm_engine::battle::record::RaceDescriptor::EMPTY.ship_info;
+            let mut stats = uqm_engine::battle::record::RaceDescriptor::EMPTY
+                .stats
+                .ship_info;
             stats.ship_flags = 1 << 13;
             let update = |stats: &mut uqm_engine::battle::record::ShipInfoRecord, crew, energy| {
                 uqm_modes::ui::shipstat::update_statistics(

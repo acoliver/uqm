@@ -2,13 +2,14 @@
 pub mod engine {
     fn build_descriptor(_world: &mut uqm_engine::battle::World) -> uqm_engine::battle::RaceDesc {
         uqm_engine::battle::RaceTemplate {
-            info: uqm_engine::battle::views::Info {
+            info: uqm_engine::battle::record::ShipInfoRecord {
                 ship_flags: 128 | 8 | 32,
                 ship_cost: 12,
                 crew_level: 20,
                 max_crew: 20,
                 energy_level: 40,
                 max_energy: 40,
+                ..Default::default()
             },
             characteristics: uqm_engine::battle::record::CharacteristicRecord {
                 max_thrust: 21,
@@ -101,7 +102,7 @@ pub mod engine {
     ) {
         if cx.element(b).flags & PLAYER_SHIP as u16 != 0 {
             let other = cx.owner(b);
-            let mut d = cx.race_stats_mut(other);
+            let d = cx.race_stats_mut(other);
             d.characteristics.turn_wait = d.characteristics.turn_wait.wrapping_add(1);
             if d.characteristics.turn_wait == 0 {
                 d.characteristics.turn_wait = d.characteristics.turn_wait.wrapping_sub(1);
@@ -118,7 +119,6 @@ pub mod engine {
                 d.characteristics.max_thrust = d.characteristics.thrust_increment.wrapping_mul(n);
             }
             d.intelligence.maneuverability = 0;
-            drop(d);
             let ss = cx.owner(a);
             cx.process_ship_sound(ss, 2, b);
             let index = cx.random() as u16;

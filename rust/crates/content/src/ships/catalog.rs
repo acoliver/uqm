@@ -156,7 +156,7 @@ mod tests {
 
     fn push(queue: &mut MasterCatalog, species: Species, cost: u8) {
         let mut descriptor = RaceDescriptor::EMPTY;
-        descriptor.ship_info.ship_cost = cost;
+        descriptor.stats.ship_info.ship_cost = cost;
         let id = queue
             .alloc(CatalogEntry {
                 species,

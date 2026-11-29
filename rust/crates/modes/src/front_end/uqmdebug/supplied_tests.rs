@@ -198,7 +198,7 @@ fn battle_refills_borrow_the_player_descriptor_and_restore_status_selection() {
     cx.attach_descriptor(ship, stats);
     for (crew, energy) in [(0, 0), (19, 8), (20, 10), (22, 12)] {
         {
-            let mut stats = cx.race_stats_mut(ship);
+            let stats = cx.race_stats_mut(ship);
             stats.ship_info.crew_level = crew;
             stats.ship_info.max_crew = 20;
             stats.ship_info.energy_level = energy;

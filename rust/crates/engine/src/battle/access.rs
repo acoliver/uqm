@@ -33,9 +33,9 @@ impl Cx<'_> {
 
     /// Move the boss result before descriptor disposal; no live graph is retained.
     pub fn retain_terminal_outcome(&mut self, owner: ShipId) {
-        if matches!(self.desc(owner).race_state, super::RaceState::SaMatra(_)) {
+        if matches!(self.desc(owner).stats.state, super::RaceState::SaMatra(_)) {
             assert!(self.b.terminal_outcome.is_none(), "duplicate boss outcome");
-            self.b.terminal_outcome = Some(std::mem::take(&mut self.desc_mut(owner).race_state));
+            self.b.terminal_outcome = Some(std::mem::take(&mut self.desc_mut(owner).stats.state));
         }
     }
 
@@ -289,7 +289,7 @@ impl Cx<'_> {
     }
     #[inline]
     pub fn race_stats(&self, id: ShipId) -> RaceStats {
-        RaceStats::decode(self.desc(id))
+        self.desc(id).stats
     }
     /// Records a SPECIAL activation that runs inline in a race callback under
     /// that race's `special` hook. `marker` only names the hook; it is not called.
@@ -602,11 +602,6 @@ impl Cx<'_> {
     pub fn has_descriptor(&self, ship: ShipId) -> bool {
         !self.ship(ship).descriptor.is_none()
     }
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn observe_descriptor_record(record: &super::record::RaceDescriptor) -> RaceStats {
-    RaceStats::decode(record)
 }
 
 impl Cx<'_> {

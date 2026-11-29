@@ -43,13 +43,14 @@ pub mod engine {
 
     fn descriptor(world: &mut uqm_engine::battle::World) -> uqm_engine::battle::RaceDesc {
         let mut d = uqm_engine::battle::template::RaceTemplate {
-            info: uqm_engine::battle::views::Info {
+            info: uqm_engine::battle::record::ShipInfoRecord {
                 ship_flags: FIRES_FORE as u16,
                 ship_cost: 5,
                 crew_level: MAX_CREW,
                 max_crew: MAX_CREW,
                 energy_level: MAX_ENERGY,
                 max_energy: MAX_ENERGY,
+                ..Default::default()
             },
             resources: uqm_engine::battle::template::RaceResources {
                 strings: Some(c"ship.shofixti.text"),

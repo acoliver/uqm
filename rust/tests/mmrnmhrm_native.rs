@@ -30,27 +30,33 @@ fn descriptor_exposes_xwing_defaults_and_both_form_resources() {
             let mut fixture = Ship::bare(&_battle, SPECIES_ID_MMRNMHRM_ID, 0);
             let desc = fixture.descriptor_mut();
             assert_eq!(
-                desc.ship_info.ship_flags,
+                desc.stats.ship_info.ship_flags,
                 (FIRES_FORE | IMMEDIATE_WEAPON) as u16
             );
-            assert_eq!(desc.ship_info.ship_cost, 19);
+            assert_eq!(desc.stats.ship_info.ship_cost, 19);
             assert_eq!(
-                (desc.ship_info.crew_level, desc.ship_info.max_crew),
+                (
+                    desc.stats.ship_info.crew_level,
+                    desc.stats.ship_info.max_crew
+                ),
                 (20, 20)
             );
             assert_eq!(
-                (desc.ship_info.energy_level, desc.ship_info.max_energy),
+                (
+                    desc.stats.ship_info.energy_level,
+                    desc.stats.ship_info.max_energy
+                ),
                 (10, 10)
             );
             assert_eq!(desc.resources.strings.unwrap(), c"ship.mmrnmhrm.text");
-            assert_eq!(desc.characteristics.max_thrust, 20);
-            assert_eq!(desc.characteristics.thrust_increment, 5);
-            assert_eq!(desc.characteristics.energy_regeneration, 2);
-            assert_eq!(desc.characteristics.special_energy_cost, 10);
-            assert_eq!(desc.characteristics.turn_wait, 2);
-            assert_eq!(desc.characteristics.thrust_wait, 1);
-            assert_eq!(desc.characteristics.weapon_wait, 0);
-            assert_eq!(desc.characteristics.ship_mass, 3);
+            assert_eq!(desc.stats.characteristics.max_thrust, 20);
+            assert_eq!(desc.stats.characteristics.thrust_increment, 5);
+            assert_eq!(desc.stats.characteristics.energy_regeneration, 2);
+            assert_eq!(desc.stats.characteristics.special_energy_cost, 10);
+            assert_eq!(desc.stats.characteristics.turn_wait, 2);
+            assert_eq!(desc.stats.characteristics.thrust_wait, 1);
+            assert_eq!(desc.stats.characteristics.weapon_wait, 0);
+            assert_eq!(desc.stats.characteristics.ship_mass, 3);
             assert_eq!(
                 desc.resources.ship[0].unwrap(),
                 c"ship.mmrnmhrm.graphics.xform.large"
@@ -63,7 +69,7 @@ fn descriptor_exposes_xwing_defaults_and_both_form_resources() {
                 desc.resources.special[0].unwrap(),
                 c"ship.mmrnmhrm.graphics.ywing.large"
             );
-            assert_eq!(desc.cyborg_control.weapon_range, 200);
+            assert_eq!(desc.stats.intelligence.weapon_range, 200);
             assert!(desc.callbacks()[1] != 0);
             assert!(desc.callbacks()[2] != 0);
             assert!(desc.callbacks()[3] != 0);
@@ -105,7 +111,7 @@ fn special_transform_checks_appearance_energy_and_cooldown() {
             // Cooldown and appearing state preserve the selected form and energy.
             fixture.ship_mut().state.special_counter = 1;
             battle::get_mut(ship).state.next.image.frames = fixture.frame_set(2);
-            assert_eq!(fixture.descriptor_mut().ship_info.energy_level, 0);
+            assert_eq!(fixture.descriptor_mut().stats.ship_info.energy_level, 0);
             fixture.preprocess();
             assert_eq!(
                 special_hooks::count(&battle_context::events(), "mmrnmhrm"),
@@ -189,12 +195,17 @@ fn transforming_swaps_characteristics_and_each_ship_owns_its_alternate_form() {
             first_fixture.ship_mut().state.weapon_counter = 7;
             first_fixture.postprocess();
             assert_eq!(
-                first_fixture.descriptor_mut().characteristics.max_thrust,
+                first_fixture
+                    .descriptor_mut()
+                    .stats
+                    .characteristics
+                    .max_thrust,
                 50
             );
             assert_eq!(
                 first_fixture
                     .descriptor_mut()
+                    .stats
                     .characteristics
                     .thrust_increment,
                 10
@@ -202,25 +213,41 @@ fn transforming_swaps_characteristics_and_each_ship_owns_its_alternate_form() {
             assert_eq!(
                 first_fixture
                     .descriptor_mut()
+                    .stats
                     .characteristics
                     .energy_regeneration,
                 1
             );
-            assert_eq!(first_fixture.descriptor_mut().characteristics.turn_wait, 14);
             assert_eq!(
-                first_fixture.descriptor_mut().characteristics.weapon_wait,
+                first_fixture
+                    .descriptor_mut()
+                    .stats
+                    .characteristics
+                    .turn_wait,
+                14
+            );
+            assert_eq!(
+                first_fixture
+                    .descriptor_mut()
+                    .stats
+                    .characteristics
+                    .weapon_wait,
                 20
             );
             assert_eq!(
-                first_fixture.descriptor_mut().cyborg_control.weapon_range,
+                first_fixture
+                    .descriptor_mut()
+                    .stats
+                    .intelligence
+                    .weapon_range,
                 3999
             );
             assert_ne!(
-                first_fixture.descriptor_mut().ship_info.ship_flags & SEEKING_WEAPON as u16,
+                first_fixture.descriptor_mut().stats.ship_info.ship_flags & SEEKING_WEAPON as u16,
                 0
             );
             assert_eq!(
-                first_fixture.descriptor_mut().ship_info.ship_flags & IMMEDIATE_WEAPON as u16,
+                first_fixture.descriptor_mut().stats.ship_info.ship_flags & IMMEDIATE_WEAPON as u16,
                 0
             );
             assert_eq!(first_fixture.ship_mut().state.weapon_counter, 0);
@@ -230,34 +257,57 @@ fn transforming_swaps_characteristics_and_each_ship_owns_its_alternate_form() {
                 0
             );
             assert_eq!(
-                second_fixture.descriptor_mut().characteristics.max_thrust,
+                second_fixture
+                    .descriptor_mut()
+                    .stats
+                    .characteristics
+                    .max_thrust,
                 20
             );
             assert_eq!(alternate(&second_fixture.descriptor_mut()).max_thrust, 50);
             assert_eq!(sound_index(&mut first_fixture), Some(2));
             assert_eq!(sound_index(&mut second_fixture), Some(0));
 
-            first_fixture.descriptor_mut().characteristics.turn_wait = 17;
+            first_fixture
+                .descriptor_mut()
+                .stats
+                .characteristics
+                .turn_wait = 17;
             battle::get_mut(ship).state.current.image.frames = first_fixture.frame_set(2);
             battle::get_mut(ship).state.next.image.frames = first_fixture.frame_set(0);
             first_fixture.ship_mut().state.status = SHIP_AT_MAX_SPEED as u16;
             first_fixture.postprocess();
             assert_eq!(
-                first_fixture.descriptor_mut().characteristics.max_thrust,
+                first_fixture
+                    .descriptor_mut()
+                    .stats
+                    .characteristics
+                    .max_thrust,
                 20
             );
-            assert_eq!(first_fixture.descriptor_mut().characteristics.turn_wait, 2);
+            assert_eq!(
+                first_fixture
+                    .descriptor_mut()
+                    .stats
+                    .characteristics
+                    .turn_wait,
+                2
+            );
             assert_eq!(alternate(&first_fixture.descriptor_mut()).turn_wait, 17);
             assert_eq!(
-                first_fixture.descriptor_mut().cyborg_control.weapon_range,
+                first_fixture
+                    .descriptor_mut()
+                    .stats
+                    .intelligence
+                    .weapon_range,
                 200
             );
             assert_eq!(
-                first_fixture.descriptor_mut().ship_info.ship_flags & SEEKING_WEAPON as u16,
+                first_fixture.descriptor_mut().stats.ship_info.ship_flags & SEEKING_WEAPON as u16,
                 0
             );
             assert_ne!(
-                first_fixture.descriptor_mut().ship_info.ship_flags & IMMEDIATE_WEAPON as u16,
+                first_fixture.descriptor_mut().stats.ship_info.ship_flags & IMMEDIATE_WEAPON as u16,
                 0
             );
             assert_eq!(
@@ -269,11 +319,11 @@ fn transforming_swaps_characteristics_and_each_ship_owns_its_alternate_form() {
             assert_eq!(sound_index(&mut first_fixture), Some(0));
             second_fixture.uninit();
             assert!(matches!(
-                first_fixture.descriptor_mut().race_state,
+                first_fixture.descriptor_mut().stats.state,
                 RaceState::None
             ));
             assert!(matches!(
-                second_fixture.descriptor_mut().race_state,
+                second_fixture.descriptor_mut().stats.state,
                 RaceState::None
             ));
         }
@@ -330,7 +380,7 @@ fn xwing_launches_two_lasers_and_preserves_friendly_ships() {
 }
 
 fn alternate(desc: &RaceDescriptor) -> CharacteristicRecord {
-    let RaceState::Mmrnmhrm { alternate } = desc.race_state else {
+    let RaceState::Mmrnmhrm { alternate } = desc.stats.state else {
         panic!("Mmrnmhrm alternate characteristics missing");
     };
     alternate

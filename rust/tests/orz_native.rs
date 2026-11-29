@@ -41,7 +41,7 @@ use uqm_engine::species::species_id::SPECIES_ID_ORZ_ID;
 
 fn orz(battle: &Battle, player: i16) -> Ship<'_> {
     let mut ship = Ship::with_frames(battle, SPECIES_ID_ORZ_ID, player, [16, 16, 32], [4, 4]);
-    ship.descriptor_mut().ship_info.icons = ship.raw_frame(0, 0);
+    ship.descriptor_mut().stats.ship_info.icons = ship.raw_frame(0, 0);
     ship
 }
 
@@ -207,21 +207,27 @@ fn descriptor_preserves_c_resources_characteristics_and_callback_abi() {
             let d = battle::descriptor(SPECIES_ID_ORZ_ID);
             let race = d.race.unwrap();
             assert_eq!(
-                d.ship_info.ship_flags,
+                d.stats.ship_info.ship_flags,
                 (FIRES_FORE | SEEKING_SPECIAL) as u16
             );
-            assert_eq!(d.ship_info.ship_cost, 23);
-            assert_eq!((d.ship_info.crew_level, d.ship_info.max_crew), (16, 16));
-            assert_eq!((d.ship_info.energy_level, d.ship_info.max_energy), (20, 20));
+            assert_eq!(d.stats.ship_info.ship_cost, 23);
+            assert_eq!(
+                (d.stats.ship_info.crew_level, d.stats.ship_info.max_crew),
+                (16, 16)
+            );
+            assert_eq!(
+                (d.stats.ship_info.energy_level, d.stats.ship_info.max_energy),
+                (20, 20)
+            );
             assert_eq!(d.resources.strings.unwrap(), c"ship.orz.text");
             assert_eq!(d.resources.icons.unwrap(), c"ship.orz.icons");
             assert_eq!(d.resources.melee_icon.unwrap(), c"ship.orz.meleeicons");
-            assert!(d.ship_info.race_strings.is_none());
-            assert!(d.ship_info.icons.is_null());
-            assert!(d.ship_info.melee_icon.is_null());
+            assert!(d.stats.ship_info.race_strings.is_none());
+            assert!(d.stats.ship_info.icons.is_null());
+            assert!(d.stats.ship_info.melee_icon.is_null());
             assert_eq!(d.fleet.strength, 60);
             assert_eq!((d.fleet.known_loc.x, d.fleet.known_loc.y), (3608, 2637));
-            let c = d.characteristics;
+            let c = d.stats.characteristics;
             assert_eq!(
                 (c.max_thrust, c.thrust_increment, c.energy_regeneration),
                 (35, 5, 1)
@@ -260,8 +266,8 @@ fn descriptor_preserves_c_resources_characteristics_and_callback_abi() {
             assert_eq!(d.resources.captain.unwrap(), c"ship.orz.graphics.captain");
             assert_eq!(d.resources.victory.unwrap(), c"ship.orz.ditty");
             assert_eq!(d.resources.sounds.unwrap(), c"ship.orz.sounds");
-            assert_eq!(d.cyborg_control.weapon_range, 1440);
-            assert_eq!(d.cyborg_control.maneuverability_index, 0);
+            assert_eq!(d.stats.intelligence.weapon_range, 1440);
+            assert_eq!(d.stats.intelligence.maneuverability, 0);
             assert!(race.preprocess.is_some());
             assert!(race.init_weapon.is_some());
             assert!(race.intelligence.is_some());
@@ -270,13 +276,13 @@ fn descriptor_preserves_c_resources_characteristics_and_callback_abi() {
             let _: ElementFn = intruder_preprocess;
             let _: CollisionFn = marine_collision;
             let mut changed = battle::descriptor(SPECIES_ID_ORZ_ID);
-            changed.characteristics.turn_wait = 99;
-            changed.ship_info.crew_level = 0;
-            assert_eq!(changed.characteristics.turn_wait, 99);
-            assert_eq!(changed.ship_info.crew_level, 0);
+            changed.stats.characteristics.turn_wait = 99;
+            changed.stats.ship_info.crew_level = 0;
+            assert_eq!(changed.stats.characteristics.turn_wait, 99);
+            assert_eq!(changed.stats.ship_info.crew_level, 0);
             let again = battle::descriptor(SPECIES_ID_ORZ_ID);
-            assert_eq!(again.characteristics.turn_wait, 1);
-            assert_eq!(again.ship_info.crew_level, 16);
+            assert_eq!(again.stats.characteristics.turn_wait, 1);
+            assert_eq!(again.stats.ship_info.crew_level, 16);
             assert_eq!(again.callbacks(), d.callbacks());
         }
     })
@@ -425,7 +431,7 @@ fn howitzer_ignores_friendlies_but_damages_enemies_through_engine_collision() {
                 )
             });
             assert_eq!(battle::get(enemy.id).state.hits, 13);
-            assert_eq!(enemy.descriptor_mut().ship_info.crew_level, 13);
+            assert_eq!(enemy.descriptor_mut().stats.ship_info.crew_level, 13);
             assert_eq!(battle::get(missile).state.life, 0);
             assert_eq!(battle::get(missile).state.hits, 0);
             assert_ne!(
@@ -503,7 +509,7 @@ fn turret_replacement_decrements_wait_once_rotates_and_updates_firing_quadrant()
                 ship.tick_turret();
                 let expected = (FIRES_FORE << (normalize_facing(i32::from(face) + 2) / 4)) as u16;
                 assert_eq!(
-                    ship.descriptor_mut().ship_info.ship_flags,
+                    ship.descriptor_mut().stats.ship_info.ship_flags,
                     SEEKING_SPECIAL as u16 | expected
                 );
             }
@@ -592,7 +598,7 @@ fn marines_launch_at_rear_with_exact_state_and_cost_only_after_allocation() {
             for facing in [0, 4, 7, 15] {
                 ship.ship_mut().state.facing = facing;
                 ship.at(i16::MAX - 10, i16::MIN + 10);
-                let old_crew = ship.descriptor_mut().ship_info.crew_level;
+                let old_crew = ship.descriptor_mut().stats.ship_info.crew_level;
                 let marine = with_rng(50, 0, || ship.launch());
                 assert_eq!(
                     battle::get(marine).state.flags,
@@ -632,10 +638,13 @@ fn marines_launch_at_rear_with_exact_state_and_cost_only_after_allocation() {
                     battle::get(marine).state.current.location.y,
                     (i32::from(i16::MIN) + 10 - i32::from(sine(a, 56))) as i16
                 );
-                assert_eq!(ship.descriptor_mut().ship_info.crew_level, old_crew - 1);
+                assert_eq!(
+                    ship.descriptor_mut().stats.ship_info.crew_level,
+                    old_crew - 1
+                );
                 assert_eq!(battle::get(ship.id).state.hits, old_crew - 1);
                 assert_eq!(ship.ship_mut().state.special_counter, 12);
-                assert_eq!(ship.descriptor_mut().ship_info.energy_level, 20);
+                assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 20);
                 // Retain an aligned cached target so launch eligibility never ties.
                 battle::get_mut(ship.id).target = Some(enemy.id);
             }
@@ -656,7 +665,7 @@ fn marine_limit_counts_only_live_matching_nonfinite_nondisappearing_elements() {
             for _ in 0..8 {
                 marines.push(ship.launch());
             }
-            assert_eq!(ship.descriptor_mut().ship_info.crew_level, 8);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.crew_level, 8);
             ship.ship_mut().state.special_counter = 0;
             battle::get_mut(battle::tail().unwrap()).state.flags &= !(APPEARING as u16);
             let before = queued().len();
@@ -671,7 +680,7 @@ fn marine_limit_counts_only_live_matching_nonfinite_nondisappearing_elements() {
             ship.launch();
             battle::get_mut(marines[3]).state.current.image.frames = enemy.frame_set(2);
             ship.launch();
-            assert_eq!(ship.descriptor_mut().ship_info.crew_level, 4);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.crew_level, 4);
         }
     })
 }
@@ -693,7 +702,7 @@ fn launch_gates_require_both_keys_counter_zero_crew_and_a_trackable_enemy() {
             ] {
                 ship.ship_mut().state.status = status as u16;
                 ship.ship_mut().state.special_counter = counter;
-                ship.descriptor_mut().ship_info.crew_level = crew;
+                ship.descriptor_mut().stats.ship_info.crew_level = crew;
                 battle::get_mut(ship.id).state.hits = crew;
                 battle::get_mut(ship.id).target = None;
                 battle::prim_mut(enemy.id).kind = if cloaked {
@@ -706,7 +715,7 @@ fn launch_gates_require_both_keys_counter_zero_crew_and_a_trackable_enemy() {
                 battle::get_mut(enemy.id).state.flags &= !(APPEARING as u16);
                 with_rng(3, 0, || ship.tick_turret());
                 assert_eq!(queued().len(), before);
-                assert_eq!(ship.descriptor_mut().ship_info.crew_level, crew);
+                assert_eq!(ship.descriptor_mut().stats.ship_info.crew_level, crew);
                 assert_eq!(ship.ship_mut().state.special_counter, counter);
             }
         }
@@ -745,7 +754,7 @@ fn boarding_claims_first_unused_slot_and_immediately_kills_one_enemy_crew_withou
                 assert_eq!(battle::get(enemy.id).state.flags & COLLISION as u16, 0);
                 marines.push(marine);
             }
-            assert_eq!(enemy.descriptor_mut().ship_info.crew_level, 13);
+            assert_eq!(enemy.descriptor_mut().stats.ship_info.crew_level, 13);
             battle::get_mut(marines[1]).state.life = 0;
             battle::get_mut(marines[1]).state.flags |= DISAPPEARING as u16;
             let marine = ship.launch();
@@ -755,10 +764,10 @@ fn boarding_claims_first_unused_slot_and_immediately_kills_one_enemy_crew_withou
                 battle::get(marine).state.next.image.frame.raw(),
                 ship.raw_frame(2, 23)
             );
-            let crew = enemy.descriptor_mut().ship_info.crew_level;
+            let crew = enemy.descriptor_mut().stats.ship_info.crew_level;
             collide(marine, enemy.id);
             assert_eq!(
-                enemy.descriptor_mut().ship_info.crew_level,
+                enemy.descriptor_mut().stats.ship_info.crew_level,
                 crew,
                 "nonsolid intruder cannot board twice"
             );
@@ -777,7 +786,7 @@ fn marine_collision_handles_return_planets_nonships_and_last_enemy_crew() {
             enemy.at(4500, 4000);
             let marine = ship.launch();
             with_rng(8, 0, || collide(marine, ship.id));
-            assert_eq!(ship.descriptor_mut().ship_info.crew_level, 16);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.crew_level, 16);
             assert_eq!(battle::get(marine).state.life, 0);
             assert_eq!(battle::get(marine).state.hits, 0);
             assert_ne!(
@@ -805,7 +814,7 @@ fn marine_collision_handles_return_planets_nonships_and_last_enemy_crew() {
                 (NONSOLID | FINITE_LIFE) as u16
             );
             let marine = ship.launch();
-            enemy.descriptor_mut().ship_info.crew_level = 1;
+            enemy.descriptor_mut().stats.ship_info.crew_level = 1;
             battle::get_mut(enemy.id).state.hits = 1;
             with_rng(8, 0, || collide(marine, enemy.id));
             assert_eq!(battle::get(enemy.id).state.hits, 0);
@@ -841,7 +850,7 @@ fn marine_collision_ignores_finite_targets_dead_marines_and_in_progress_collisio
                 battle::get_mut(marine).state.turn = 0x90;
                 battle::get_mut(enemy.id).state.flags = target_flags as u16;
                 with_rng(5, 0, || collide(marine, enemy.id));
-                assert_eq!(enemy.descriptor_mut().ship_info.crew_level, 16);
+                assert_eq!(enemy.descriptor_mut().stats.ship_info.crew_level, 16);
                 assert_eq!(battle::get(marine).state.flags, marine_flags as u16);
                 assert_eq!(battle::get(marine).state.turn, 0x90);
             }
@@ -865,7 +874,7 @@ fn intruder_rng_byte_boundaries_distinguish_death_damage_and_no_action() {
                 battle::get_mut(marine).state.life = 1;
                 battle::get_mut(marine).state.flags = (IGNORE_SIMILAR | NONSOLID) as u16;
                 battle::get_mut(marine).state.thrust = 1;
-                enemy.descriptor_mut().ship_info.crew_level = 10;
+                enemy.descriptor_mut().stats.ship_info.crew_level = 10;
                 battle::get_mut(enemy.id).state.hits = 10;
                 battle::get_mut(enemy.id).state.next.location = Point { x: -123, y: 456 };
                 let seed = seed_for_byte(byte);
@@ -877,7 +886,7 @@ fn intruder_rng_byte_boundaries_distinguish_death_damage_and_no_action() {
                 );
                 let damaged = (16..144).contains(&byte);
                 assert_eq!(
-                    enemy.descriptor_mut().ship_info.crew_level,
+                    enemy.descriptor_mut().stats.ship_info.crew_level,
                     if damaged { 9 } else { 10 }
                 );
                 assert_eq!(
@@ -919,13 +928,13 @@ fn intruder_wait_resets_attack_silhouette_without_rng_then_counts_down() {
             battle::get_mut(marine).state.thrust = 13;
             with_rng(8, 0, || intruder(marine));
             assert_eq!(battle::get(marine).state.thrust, 11);
-            assert_eq!(enemy.descriptor_mut().ship_info.crew_level, 15);
+            assert_eq!(enemy.descriptor_mut().stats.ship_info.crew_level, 15);
             for expected in (1..=10).rev() {
                 with_rng(8, 0, || intruder(marine));
                 assert_eq!(battle::get(marine).state.thrust, expected);
             }
             let seed = seed_for_byte(16);
-            enemy.descriptor_mut().ship_info.crew_level = 1;
+            enemy.descriptor_mut().stats.ship_info.crew_level = 1;
             battle::get_mut(enemy.id).state.hits = 1;
             with_rng(seed, 1, || intruder(marine));
             assert_eq!(battle::get(enemy.id).state.life, 0);
@@ -1022,10 +1031,10 @@ fn returning_marine_tracks_owner_cannot_board_again_and_replenishes_crew() {
             );
             battle::get_mut(enemy.id).state.hits = 15;
             collide(marine, enemy.id);
-            assert_eq!(enemy.descriptor_mut().ship_info.crew_level, 15);
+            assert_eq!(enemy.descriptor_mut().stats.ship_info.crew_level, 15);
             assert_eq!(battle::get(marine).state.flags & NONSOLID as u16, 0);
             with_rng(10, 0, || collide(marine, ship.id));
-            assert_eq!(ship.descriptor_mut().ship_info.crew_level, 16);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.crew_level, 16);
             assert_eq!(battle::get(ship.id).state.hits, 16);
             assert_eq!(battle::get(marine).state.life, 0);
         }
@@ -1097,8 +1106,11 @@ fn marine_thrust_restores_owner_state_and_inserts_preprocessed_five_color_ion_tr
                     ship.ship_mut().state.status,
                     (SPECIAL | SHIP_IN_GRAVITY_WELL) as u16
                 );
-                assert_eq!(ship.descriptor_mut().characteristics.max_thrust, 35);
-                assert_eq!(ship.descriptor_mut().characteristics.thrust_increment, 5);
+                assert_eq!(ship.descriptor_mut().stats.characteristics.max_thrust, 35);
+                assert_eq!(
+                    ship.descriptor_mut().stats.characteristics.thrust_increment,
+                    5
+                );
             }
             assert_eq!(
                 battle::get(marine).state.thrust,
@@ -1368,10 +1380,10 @@ fn ai_launch_budget_obeys_crew_point_defense_maneuverability_turn_and_marine_cou
             ] {
                 ship.ship_mut().state.special_counter = counter;
                 ship.ship_mut().state.input = SPECIAL as u8;
-                ship.descriptor_mut().ship_info.crew_level = crew;
-                enemy.descriptor_mut().ship_info.ship_flags =
+                ship.descriptor_mut().stats.ship_info.crew_level = crew;
+                enemy.descriptor_mut().stats.ship_info.ship_flags =
                     if defense { POINT_DEFENSE as u16 } else { 0 };
-                enemy.descriptor_mut().cyborg_control.maneuverability_index = maneuver;
+                enemy.descriptor_mut().stats.intelligence.maneuverability = maneuver;
                 battle::get_mut(a).state.life = 1;
                 battle::get_mut(b).state.life = u16::from(active == 2);
                 let mut concerns: [Concern; 4] = [Concern::default(); 4];
@@ -1511,7 +1523,7 @@ fn failed_replacement_and_marine_allocation_leave_crew_and_special_budget_untouc
                 with_rng(3, 0, || {
                     hooks::invoke_element(battle::get(old).state.post.unwrap(), old)
                 });
-                assert_eq!(ship.descriptor_mut().ship_info.crew_level, 16);
+                assert_eq!(ship.descriptor_mut().stats.ship_info.crew_level, 16);
                 assert_eq!(battle::get(ship.id).state.hits, 16);
                 assert_eq!(ship.ship_mut().state.special_counter, 0);
                 assert_eq!(battle::prim(old).kind, EMPTY_PRIMITIVE);
@@ -1571,8 +1583,11 @@ fn failed_muzzle_flash_allocation_does_not_recoil_and_failed_ion_allocation_stil
                     velocity_fields(&battle::get(marine).state.velocity),
                     velocity_toward(8, 0)
                 );
-                assert_eq!(ship.descriptor_mut().characteristics.max_thrust, 35);
-                assert_eq!(ship.descriptor_mut().characteristics.thrust_increment, 5);
+                assert_eq!(ship.descriptor_mut().stats.characteristics.max_thrust, 35);
+                assert_eq!(
+                    ship.descriptor_mut().stats.characteristics.thrust_increment,
+                    5
+                );
             }
         }
     })
@@ -1672,7 +1687,7 @@ fn marine_without_target_clears_stale_gravity_and_decelerates_only_when_overspee
                 );
                 assert_eq!(queued().len(), before + usize::from(overspeed));
                 assert_eq!(ship.ship_mut().state.facing, 0);
-                assert_eq!(ship.descriptor_mut().characteristics.max_thrust, 35);
+                assert_eq!(ship.descriptor_mut().stats.characteristics.max_thrust, 35);
             }
         }
     })

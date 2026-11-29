@@ -69,14 +69,14 @@ fn descriptor_matches_the_c_race_data() {
                 uqm_content::ships::races::race(uqm_engine::species::Species::Androsynth)
             ));
             assert_eq!(
-                desc.ship_info.ship_flags,
+                desc.stats.ship_info.ship_flags,
                 (FIRES_FORE | SEEKING_WEAPON) as u16
             );
-            assert_eq!(desc.ship_info.ship_cost, 15);
-            assert_eq!(desc.ship_info.crew_level, 20);
-            assert_eq!(desc.ship_info.max_crew, 20);
-            assert_eq!(desc.ship_info.energy_level, 24);
-            assert_eq!(desc.ship_info.max_energy, 24);
+            assert_eq!(desc.stats.ship_info.ship_cost, 15);
+            assert_eq!(desc.stats.ship_info.crew_level, 20);
+            assert_eq!(desc.stats.ship_info.max_crew, 20);
+            assert_eq!(desc.stats.ship_info.energy_level, 24);
+            assert_eq!(desc.stats.ship_info.max_energy, 24);
             let text = |p: Option<&'static CStr>| p.unwrap();
             assert_eq!(text(desc.resources.strings), c"ship.androsynth.text");
             assert_eq!(text(desc.resources.icons), c"ship.androsynth.icons");
@@ -90,7 +90,7 @@ fn descriptor_matches_the_c_race_data() {
                 (4999, 4999)
             );
 
-            let c = desc.characteristics;
+            let c = desc.stats.characteristics;
             assert_eq!(
                 (c.max_thrust, c.thrust_increment, c.energy_regeneration),
                 (24, 3, 1)
@@ -125,8 +125,8 @@ fn descriptor_matches_the_c_race_data() {
             assert_eq!(text(desc.resources.sounds), c"ship.androsynth.sounds");
 
             // LONG_RANGE_WEAPON >> 2
-            assert_eq!(desc.cyborg_control.weapon_range, 1000);
-            assert_eq!(desc.cyborg_control.maneuverability_index, 0);
+            assert_eq!(desc.stats.intelligence.weapon_range, 1000);
+            assert_eq!(desc.stats.intelligence.maneuverability, 0);
             assert!(desc.callbacks()[4] != 0);
             assert!(desc.callbacks()[0] != 0);
             assert!(desc.callbacks()[1] != 0);
@@ -232,7 +232,7 @@ fn bubble_steers_toward_the_nearest_enemy_with_a_random_wobble() {
                 (Point { x: -300, y: 0 }, false),
             ] {
                 let mut enemy_ship = Ship::bare(&_battle, SPECIES_ID_ANDROSYNTH_ID, 1);
-                enemy_ship.descriptor_mut().ship_info.crew_level = 5;
+                enemy_ship.descriptor_mut().stats.ship_info.crew_level = 5;
                 enemy_ship.element_mut().state.set_life_span(1);
                 enemy_ship.element_mut().state.current.location = location;
                 enemy_ship.element_mut().state.next.location = location;
@@ -302,10 +302,10 @@ fn special_switches_to_blazer_and_saves_the_collision_function() {
             // Weapon is suppressed on the switching frame; special is still held.
             assert_eq!(ship.ship_mut().state.status, SPECIAL as u16);
             assert_ne!(ship.element_mut().state.flags & CHANGING as u16, 0);
-            assert!(matches!(ship.descriptor_mut().race_state, RaceState::None));
+            assert!(matches!(ship.descriptor_mut().stats.state, RaceState::None));
 
             ship.postprocess();
-            let c = ship.descriptor_mut().characteristics;
+            let c = ship.descriptor_mut().stats.characteristics;
             assert_eq!(c.energy_regeneration, 0xff, "BLAZER_DEGENERATION as BYTE");
             assert_eq!(ship.ship_mut().state.energy_counter, 8);
             assert_eq!(ship.element_mut().state.turn, 0);
@@ -319,7 +319,7 @@ fn special_switches_to_blazer_and_saves_the_collision_function() {
 
             // The engine copy owns a block that remembers the original handler.
             assert!(matches!(
-                ship.descriptor_mut().race_state,
+                ship.descriptor_mut().stats.state,
                 RaceState::Androsynth { .. }
             ));
             let saved = ship.saved_collision();
@@ -338,16 +338,16 @@ fn special_switches_to_blazer_and_saves_the_collision_function() {
             );
             assert!(
                 matches!(
-                    battle::descriptor(SPECIES_ID_ANDROSYNTH_ID).race_state,
+                    battle::descriptor(SPECIES_ID_ANDROSYNTH_ID).stats.state,
                     RaceState::None
                 ),
                 "the template descriptor never owns collision data"
             );
 
             ship.uninit();
-            assert!(matches!(ship.descriptor_mut().race_state, RaceState::None));
+            assert!(matches!(ship.descriptor_mut().stats.state, RaceState::None));
             ship.uninit();
-            assert!(matches!(ship.descriptor_mut().race_state, RaceState::None));
+            assert!(matches!(ship.descriptor_mut().stats.state, RaceState::None));
         }
     })
 }
@@ -358,7 +358,7 @@ fn low_energy_special_flashes_text_without_switching() {
         let _battle = Battle::new(32);
         {
             let mut ship = Ship::bare(&_battle, SPECIES_ID_ANDROSYNTH_ID, 0).guardian_form();
-            ship.descriptor_mut().ship_info.energy_level = 1;
+            ship.descriptor_mut().stats.ship_info.energy_level = 1;
             ship.ship_mut().state.status = (SPECIAL | WEAPON) as u16;
             ship.preprocess();
             let frames = ship.element_mut().state.next.image.frames.clone();
@@ -366,7 +366,7 @@ fn low_energy_special_flashes_text_without_switching() {
             assert_eq!(ship.element_mut().state.flags & CHANGING as u16, 0);
             // The status word written back is the one read before DeltaEnergy.
             assert_eq!(ship.ship_mut().state.status, (SPECIAL | WEAPON) as u16);
-            assert_eq!(ship.descriptor_mut().ship_info.energy_level, 1);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 1);
         }
     })
 }
@@ -429,13 +429,13 @@ fn blazer_clamps_turn_wait_against_vux_slowing() {
         {
             let mut ship = Ship::bare(&_battle, SPECIES_ID_ANDROSYNTH_ID, 0).guardian_form();
             enter_blazer(&mut ship);
-            ship.descriptor_mut().characteristics.turn_wait = 5;
-            ship.descriptor_mut().characteristics.special_wait = 4;
+            ship.descriptor_mut().stats.characteristics.turn_wait = 5;
+            ship.descriptor_mut().stats.characteristics.special_wait = 4;
             ship.element_mut().state.thrust = 1;
             ship.ship_mut().state.status = 0;
             ship.preprocess();
-            assert_eq!(ship.descriptor_mut().characteristics.turn_wait, 1);
-            assert_eq!(ship.descriptor_mut().characteristics.special_wait, 8);
+            assert_eq!(ship.descriptor_mut().stats.characteristics.turn_wait, 1);
+            assert_eq!(ship.descriptor_mut().stats.characteristics.special_wait, 8);
         }
     })
 }
@@ -460,7 +460,7 @@ fn exhausted_blazer_reverts_and_restores_the_saved_collision_function() {
                 60,
                 3,
             );
-            ship.descriptor_mut().ship_info.energy_level = 0;
+            ship.descriptor_mut().stats.ship_info.energy_level = 0;
             ship.ship_mut().state.status =
                 (LEFT | RIGHT | THRUST | SHIP_AT_MAX_SPEED | SHIP_BEYOND_MAX_SPEED) as u16;
             ship.element_mut().state.flags &= !(CHANGING as u16);
@@ -471,8 +471,14 @@ fn exhausted_blazer_reverts_and_restores_the_saved_collision_function() {
             assert_ne!(ship.element_mut().state.flags & CHANGING as u16, 0);
             assert_eq!(velocity_fields(&ship.element_mut().state.velocity), [0; 9]);
             assert_eq!(ship.ship_mut().state.status, 0);
-            assert_eq!(ship.descriptor_mut().characteristics.turn_wait, 4);
-            assert_eq!(ship.descriptor_mut().characteristics.energy_regeneration, 1);
+            assert_eq!(ship.descriptor_mut().stats.characteristics.turn_wait, 4);
+            assert_eq!(
+                ship.descriptor_mut()
+                    .stats
+                    .characteristics
+                    .energy_regeneration,
+                1
+            );
             assert_eq!(ship.element_mut().state.mass, 6);
             assert_ne!(address(ship.element_mut().state.collide), blazer_handler);
             assert_eq!(
@@ -484,11 +490,11 @@ fn exhausted_blazer_reverts_and_restores_the_saved_collision_function() {
 
             // The block stays with the descriptor until uninit frees it once.
             assert!(matches!(
-                ship.descriptor_mut().race_state,
+                ship.descriptor_mut().stats.state,
                 RaceState::Androsynth { .. }
             ));
             ship.uninit();
-            assert!(matches!(ship.descriptor_mut().race_state, RaceState::None));
+            assert!(matches!(ship.descriptor_mut().stats.state, RaceState::None));
         }
     })
 }
@@ -510,10 +516,10 @@ fn transforming_again_replaces_the_saved_block_instead_of_leaking_it() {
             );
 
             // Revert, restore the original handler, then transform a second time.
-            ship.descriptor_mut().ship_info.energy_level = 0;
+            ship.descriptor_mut().stats.ship_info.energy_level = 0;
             ship.ship_mut().state.status = 0;
             ship.preprocess();
-            ship.descriptor_mut().ship_info.energy_level = 24;
+            ship.descriptor_mut().stats.ship_info.energy_level = 24;
             assert_eq!(
                 address(ship.element_mut().state.collide),
                 address(Some(uqm_engine::battle::CollisionHook::Native(
@@ -522,7 +528,7 @@ fn transforming_again_replaces_the_saved_block_instead_of_leaking_it() {
             );
             enter_blazer(&mut ship);
             assert!(matches!(
-                ship.descriptor_mut().race_state,
+                ship.descriptor_mut().stats.state,
                 RaceState::Androsynth { .. }
             ));
             assert_eq!(
@@ -532,7 +538,7 @@ fn transforming_again_replaces_the_saved_block_instead_of_leaking_it() {
                 )))
             );
             ship.uninit();
-            assert!(matches!(ship.descriptor_mut().race_state, RaceState::None));
+            assert!(matches!(ship.descriptor_mut().stats.state, RaceState::None));
         }
     })
 }
@@ -597,8 +603,8 @@ struct Opponent<'a> {
 impl<'a> Opponent<'a> {
     fn new(_battle: &'a Battle, weapon_range: u16, crew: u16, maneuverability: u16) -> Self {
         let mut ship = Ship::bare(_battle, SPECIES_ID_ANDROSYNTH_ID, 1);
-        ship.descriptor_mut().cyborg_control.weapon_range = weapon_range;
-        ship.descriptor_mut().cyborg_control.maneuverability_index = maneuverability;
+        ship.descriptor_mut().stats.intelligence.weapon_range = weapon_range;
+        ship.descriptor_mut().stats.intelligence.maneuverability = maneuverability;
         ship.element_mut().state.hits = crew;
         Self { ship }
     }
@@ -672,7 +678,7 @@ fn guardian_ai_entices_only_under_the_c_conditions() {
                 turn,
             );
             duel.ship.ship_mut().state.special_counter = counter;
-            duel.ship.descriptor_mut().ship_info.energy_level = energy;
+            duel.ship.descriptor_mut().stats.ship_info.energy_level = energy;
             duel.run();
             let expected = if enticing {
                 MOVEMENT_STATE_ENTICE
@@ -701,7 +707,7 @@ fn guardian_ai_morphs_when_threatened_or_when_outranging_is_possible() {
                     Opponent::new(&_battle, range, crew, maneuver),
                     turn,
                 );
-                duel.ship.descriptor_mut().ship_info.energy_level = energy;
+                duel.ship.descriptor_mut().stats.ship_info.energy_level = energy;
                 if preset {
                     duel.ship.ship_mut().state.input = SPECIAL as u8;
                 }
@@ -798,7 +804,7 @@ fn guardian_preprocess_keeps_an_absent_optional_image_set() {
             ship.preprocess();
             assert!(ship.element_mut().state.current.image.frames.is_absent());
             assert!(ship.element_mut().state.next.image.frames.is_absent());
-            assert_eq!(ship.descriptor_mut().ship_info.energy_level, 24);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 24);
         }
     });
 }

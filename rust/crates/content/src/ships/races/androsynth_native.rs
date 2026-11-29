@@ -75,13 +75,14 @@ pub mod engine {
         const INFINITE_RADIUS: u16 = u16::MAX;
         const MAX_UNIVERSE: i32 = 9999;
         uqm_engine::battle::RaceTemplate {
-            info: uqm_engine::battle::views::Info {
+            info: uqm_engine::battle::record::ShipInfoRecord {
                 ship_flags: 128 | 4,
                 ship_cost: 15,
                 crew_level: MAX_CREW,
                 max_crew: MAX_CREW,
                 energy_level: MAX_ENERGY,
                 max_energy: MAX_ENERGY,
+                ..Default::default()
             },
             fleet_strength: INFINITE_RADIUS,
             fleet_location: uqm_engine::graphics::geometry::Point {

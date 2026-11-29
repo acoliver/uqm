@@ -36,21 +36,21 @@ fn descriptor_and_six_lance_order_and_coordinates() {
         {
             let mut ship = Ship::new(&_battle, SPECIES_ID_UTWIG_ID, 0);
             assert_eq!(
-                ship.descriptor_mut().ship_info.ship_flags,
+                ship.descriptor_mut().stats.ship_info.ship_flags,
                 (FIRES_FORE | POINT_DEFENSE | SHIELD_DEFENSE) as u16
             );
             {
                 let descriptor = ship.descriptor_mut();
                 assert_eq!(
                     (
-                        descriptor.ship_info.crew_level,
-                        descriptor.ship_info.energy_level,
-                        descriptor.ship_info.max_energy
+                        descriptor.stats.ship_info.crew_level,
+                        descriptor.stats.ship_info.energy_level,
+                        descriptor.stats.ship_info.max_energy
                     ),
                     (20, 10, 20)
                 );
             }
-            assert_eq!(ship.descriptor_mut().characteristics.energy_wait, 255);
+            assert_eq!(ship.descriptor_mut().stats.characteristics.energy_wait, 255);
             {
                 let descriptor = ship.descriptor_mut();
                 assert_eq!(
@@ -128,7 +128,7 @@ fn shield_absorbs_damage_before_collision_and_recharges_on_next_preprocess() {
             battle_context::events();
             with_rng(1, 0, || ship.preprocess());
             assert_eq!(special_hooks::count(&battle_context::events(), "utwig"), 1);
-            assert_eq!(ship.descriptor_mut().ship_info.energy_level, 9);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 9);
             assert_eq!(ship.ship_mut().state.special_counter, 12);
             assert_eq!(battle::get(e).state.life, 2);
             assert_eq!(battle::get(e).state.color_cycle, 1);
@@ -150,12 +150,12 @@ fn shield_absorbs_damage_before_collision_and_recharges_on_next_preprocess() {
                 )
             });
             assert_eq!(battle::get(e).state.life, 8);
-            assert_eq!(ship.descriptor_mut().ship_info.crew_level, 20);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.crew_level, 20);
             ship.ship_mut().state.special_counter = 11;
             ship.preprocess();
             // The shield is already running, so its pulse does not start again.
             assert_eq!(special_hooks::count(&battle_context::events(), "utwig"), 0);
-            assert_eq!(ship.descriptor_mut().ship_info.energy_level, 15);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 15);
             assert_eq!(battle::get(e).state.life, 2);
             for index in [3, 4, 5, 6, 7, 1] {
                 ship.preprocess();
@@ -177,21 +177,21 @@ fn failed_shield_removes_defense_flags_and_half_period_drains_energy() {
         {
             let mut ship = Ship::new(&_battle, SPECIES_ID_UTWIG_ID, 0);
             ship.ship_mut().state.status = SPECIAL as u16;
-            ship.descriptor_mut().ship_info.energy_level = 0;
+            ship.descriptor_mut().stats.ship_info.energy_level = 0;
             battle_context::observe();
             battle_context::events();
             ship.preprocess();
             assert_eq!(
-                ship.descriptor_mut().ship_info.ship_flags,
+                ship.descriptor_mut().stats.ship_info.ship_flags,
                 FIRES_FORE as u16
             );
             assert_eq!(ship.ship_mut().state.special_counter, 0);
-            ship.descriptor_mut().ship_info.energy_level = 3;
+            ship.descriptor_mut().stats.ship_info.energy_level = 3;
             ship.ship_mut().state.special_counter = 6;
             ship.preprocess();
             // Neither a failed payment nor a half-period drain activates the shield.
             assert_eq!(special_hooks::count(&battle_context::events(), "utwig"), 0);
-            assert_eq!(ship.descriptor_mut().ship_info.energy_level, 2);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 2);
             assert_eq!(ship.ship_mut().state.special_counter, 6);
             assert_eq!(ship.ship_mut().state.weapon_counter, 1);
         }
@@ -239,7 +239,7 @@ fn ai_halves_finite_threat_turns_and_consumes_rng_only_at_shield_boundary() {
                     );
                 }
             }
-            ship.descriptor_mut().ship_info.energy_level = 0;
+            ship.descriptor_mut().stats.ship_info.energy_level = 0;
             let mut concerns: [Concern; 4] = [Concern::default(); 4];
             with_rng(2, 0, || ship.think(ship.id, &mut concerns, 0));
             assert_eq!(ship.ship_mut().state.input & SPECIAL as u8, 0);

@@ -78,14 +78,20 @@ fn avenger_descriptor_matches_the_c_template() {
     battle_context::run(|_| {
         {
             let desc = battle::descriptor(SPECIES_ID_ILWRATH_ID);
-            assert_eq!(desc.ship_info.ship_flags, FIRES_FORE as u16);
-            assert_eq!(desc.ship_info.ship_cost, 10);
+            assert_eq!(desc.stats.ship_info.ship_flags, FIRES_FORE as u16);
+            assert_eq!(desc.stats.ship_info.ship_cost, 10);
             assert_eq!(
-                (desc.ship_info.crew_level, desc.ship_info.max_crew),
+                (
+                    desc.stats.ship_info.crew_level,
+                    desc.stats.ship_info.max_crew
+                ),
                 (22, 22)
             );
             assert_eq!(
-                (desc.ship_info.energy_level, desc.ship_info.max_energy),
+                (
+                    desc.stats.ship_info.energy_level,
+                    desc.stats.ship_info.max_energy
+                ),
                 (16, 16)
             );
             assert_eq!(desc.resources.strings.unwrap(), c"ship.ilwrath.text");
@@ -97,7 +103,7 @@ fn avenger_descriptor_matches_the_c_template() {
             // 1410 / SPHERE_RADIUS_INCREMENT * 2
             assert_eq!(desc.fleet.strength, 256);
             assert_eq!((desc.fleet.known_loc.x, desc.fleet.known_loc.y), (48, 1700));
-            let c = &desc.characteristics;
+            let c = &desc.stats.characteristics;
             assert_eq!(
                 (c.max_thrust, c.thrust_increment, c.energy_regeneration),
                 (25, 5, 4)
@@ -136,8 +142,8 @@ fn avenger_descriptor_matches_the_c_template() {
             assert_eq!(desc.resources.sounds.unwrap(), c"ship.ilwrath.sounds");
 
             // CLOSE_RANGE_WEAPON: DISPLAY_TO_WORLD (50).
-            assert_eq!(desc.cyborg_control.maneuverability_index, 0);
-            assert_eq!(desc.cyborg_control.weapon_range, 200);
+            assert_eq!(desc.stats.intelligence.maneuverability, 0);
+            assert_eq!(desc.stats.intelligence.weapon_range, 200);
             assert!(desc.callbacks()[4] != 0);
             assert!(desc.callbacks()[1] != 0);
             assert!(desc.callbacks()[3] != 0);
@@ -316,7 +322,7 @@ fn special_key_starts_the_cloak_and_spends_energy() {
             );
             assert_eq!(prim_kind(ship), STAMPFILL_PRIMITIVE);
             assert_eq!(color_of(ship), WHITE);
-            assert_eq!(fleet.descriptor_mut().ship_info.energy_level, 13);
+            assert_eq!(fleet.descriptor_mut().stats.ship_info.energy_level, 13);
             assert_eq!(fleet.ship_mut().state.special_counter, 13);
             assert_ne!(battle::get(ship).state.flags & CHANGING as u16, 0);
             // The key state belongs to the engine: only a local copy is cleared.
@@ -336,7 +342,7 @@ fn cloak_needs_energy_and_a_ready_counter() {
         paint(ship, STAMP_PRIMITIVE, WHITE);
         fleet.ship_mut().state.status = SPECIAL as u16;
 
-        fleet.descriptor_mut().ship_info.energy_level = 2;
+        fleet.descriptor_mut().stats.ship_info.energy_level = 2;
         battle_context::observe();
         battle_context::events();
         preprocess(&mut fleet, ship);
@@ -345,14 +351,14 @@ fn cloak_needs_energy_and_a_ready_counter() {
             0
         );
         assert_eq!(prim_kind(ship), STAMP_PRIMITIVE);
-        assert_eq!(fleet.descriptor_mut().ship_info.energy_level, 2);
+        assert_eq!(fleet.descriptor_mut().stats.ship_info.energy_level, 2);
         assert_eq!(fleet.ship_mut().state.special_counter, 0);
 
-        fleet.descriptor_mut().ship_info.energy_level = 16;
+        fleet.descriptor_mut().stats.ship_info.energy_level = 16;
         fleet.ship_mut().state.special_counter = 3;
         preprocess(&mut fleet, ship);
         assert_eq!(prim_kind(ship), STAMP_PRIMITIVE);
-        assert_eq!(fleet.descriptor_mut().ship_info.energy_level, 16);
+        assert_eq!(fleet.descriptor_mut().stats.ship_info.energy_level, 16);
 
         fleet.ship_mut().state.special_counter = 0;
         fleet.ship_mut().state.status = 0;
@@ -390,7 +396,7 @@ fn cloak_fades_to_black_one_step_per_frame_and_drops_pursuers() {
                 preprocess(&mut fleet, ship);
                 assert_eq!(color_of(ship), expected);
                 assert_ne!(battle::get(ship).state.flags & CHANGING as u16, 0);
-                assert_eq!(fleet.descriptor_mut().ship_info.energy_level, 13);
+                assert_eq!(fleet.descriptor_mut().stats.ship_info.energy_level, 13);
                 assert_eq!(fleet.ship_mut().state.special_counter, 13);
             }
             // Reaching black untargets the ship.
@@ -433,7 +439,7 @@ fn decloak_walks_back_up_and_ends_as_a_plain_stamp() {
             );
             assert_eq!(color_of(ship), BLUE_DARK);
             assert_eq!(prim_kind(ship), STAMPFILL_PRIMITIVE);
-            assert_eq!(fleet.descriptor_mut().ship_info.energy_level, 16);
+            assert_eq!(fleet.descriptor_mut().stats.ship_info.energy_level, 16);
             assert_eq!(fleet.ship_mut().state.special_counter, 0);
             assert_ne!(battle::get(ship).state.flags & CHANGING as u16, 0);
             // The pressed key is still reported to the ship afterwards.
@@ -454,7 +460,7 @@ fn decloak_walks_back_up_and_ends_as_a_plain_stamp() {
             assert_eq!(prim_kind(ship), STAMP_PRIMITIVE);
             assert_eq!(color_of(ship), WHITE);
             assert_ne!(battle::get(ship).state.flags & CHANGING as u16, 0);
-            assert_eq!(fleet.descriptor_mut().ship_info.energy_level, 16);
+            assert_eq!(fleet.descriptor_mut().stats.ship_info.energy_level, 16);
 
             // A visible ship with no key held is left alone.
             battle::get_mut(ship).state.flags &= !(CHANGING as u16);
@@ -566,7 +572,7 @@ fn firing_needs_energy_to_break_the_cloak() {
         paint(ship, STAMPFILL_PRIMITIVE, BLACK);
         fleet.ship_mut().state.special_counter = 5;
         fleet.ship_mut().state.status = WEAPON as u16;
-        fleet.descriptor_mut().ship_info.energy_level = 0;
+        fleet.descriptor_mut().stats.ship_info.energy_level = 0;
 
         preprocess(&mut fleet, ship);
 

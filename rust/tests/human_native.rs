@@ -21,22 +21,22 @@ fn cruiser_descriptor_and_registered_weapon_and_defense_callbacks() {
             let mut ship = Ship::new(&battle, SPECIES_ID_EARTHLING_ID, 0);
             let desc = descriptor(SPECIES_ID_EARTHLING_ID);
             assert_eq!(
-                desc.ship_info.ship_flags,
+                desc.stats.ship_info.ship_flags,
                 (FIRES_FORE | SEEKING_WEAPON | POINT_DEFENSE) as u16
             );
-            assert_eq!(desc.ship_info.ship_cost, 11);
-            assert_eq!(desc.ship_info.crew_level, 18);
-            assert_eq!(desc.ship_info.max_crew, 18);
-            assert_eq!(desc.ship_info.energy_level, 18);
-            assert_eq!(desc.ship_info.max_energy, 18);
+            assert_eq!(desc.stats.ship_info.ship_cost, 11);
+            assert_eq!(desc.stats.ship_info.crew_level, 18);
+            assert_eq!(desc.stats.ship_info.max_crew, 18);
+            assert_eq!(desc.stats.ship_info.energy_level, 18);
+            assert_eq!(desc.stats.ship_info.max_energy, 18);
             assert_eq!(desc.resources.strings.unwrap(), c"ship.earthling.text");
             assert_eq!(
                 desc.resources.weapon[0].unwrap(),
                 c"ship.earthling.graphics.saturn.large"
             );
-            assert_eq!(desc.characteristics.special_energy_cost, 4);
-            assert_eq!(desc.characteristics.special_wait, 9);
-            assert_eq!(desc.cyborg_control.weapon_range, 4000);
+            assert_eq!(desc.stats.characteristics.special_energy_cost, 4);
+            assert_eq!(desc.stats.characteristics.special_wait, 9);
+            assert_eq!(desc.stats.intelligence.weapon_range, 4000);
             assert!(desc.race.is_some());
             assert_eq!(desc.callbacks()[0], 0);
             assert_eq!(desc.callbacks()[1], 0);
@@ -90,7 +90,7 @@ fn cruiser_descriptor_and_registered_weapon_and_defense_callbacks() {
             assert!(battle::get(defense).state.death.is_some());
             call_element("ships::races::human_native::spawn_point_defense", defense);
             assert_eq!(
-                ship.descriptor_mut().ship_info.energy_level,
+                ship.descriptor_mut().stats.ship_info.energy_level,
                 18,
                 "no targets, no energy payment"
             );

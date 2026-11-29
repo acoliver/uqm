@@ -22,7 +22,7 @@ impl PrimitiveServices for ModeServices {
             .map(uqm_engine::graphics::context::ContextLease::retain)
             .and_then(|context| context.selected_context());
         let font = cx.kernel.battle_font();
-        let mut info = cx.desc(ship).ship_info;
+        let mut info = cx.desc(ship).stats.ship_info;
         crate::ui::shipstat::update_statistics(
             context.as_ref(),
             true,
@@ -32,7 +32,7 @@ impl PrimitiveServices for ModeServices {
             y,
             (crew, energy),
         );
-        let mut stats = cx.race_stats_mut(ship);
+        let stats = cx.race_stats_mut(ship);
         stats.ship_info.crew_level = info.crew_level;
         stats.ship_info.energy_level = info.energy_level;
     }

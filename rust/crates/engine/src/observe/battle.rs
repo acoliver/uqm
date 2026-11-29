@@ -208,8 +208,8 @@ mod tests {
             let key = pool.id_at(usize::from(owner.slot())).unwrap();
             let ship = pool.get_mut(key);
             let mut descriptor = crate::battle::record::RaceDescriptor::EMPTY;
-            descriptor.ship_info.crew_level = 8 + side as u16;
-            descriptor.ship_info.energy_level = 12 + side as u8;
+            descriptor.stats.ship_info.crew_level = 8 + side as u16;
+            descriptor.stats.ship_info.energy_level = 12 + side as u8;
             ship.descriptor = Some(Box::new(descriptor));
             ship.species_id = 13 + side as u32;
             ship.ship_element = Some(element);

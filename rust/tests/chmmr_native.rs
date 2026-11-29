@@ -97,20 +97,26 @@ fn descriptor_matches_the_entire_c_template_and_init_reinstalls_callbacks() {
         {
             let d = battle::descriptor(SPECIES_ID_CHMMR_ID);
             assert_eq!(
-                d.ship_info.ship_flags,
+                d.stats.ship_info.ship_flags,
                 (FIRES_FORE | IMMEDIATE_WEAPON | SEEKING_SPECIAL | POINT_DEFENSE) as u16
             );
-            assert_eq!(d.ship_info.ship_cost, 30);
-            assert_eq!((d.ship_info.crew_level, d.ship_info.max_crew), (42, 42));
-            assert_eq!((d.ship_info.energy_level, d.ship_info.max_energy), (42, 42));
+            assert_eq!(d.stats.ship_info.ship_cost, 30);
+            assert_eq!(
+                (d.stats.ship_info.crew_level, d.stats.ship_info.max_crew),
+                (42, 42)
+            );
+            assert_eq!(
+                (d.stats.ship_info.energy_level, d.stats.ship_info.max_energy),
+                (42, 42)
+            );
             assert_eq!(d.resources.strings.unwrap(), c"ship.chmmr.text");
             assert_eq!(d.resources.icons.unwrap(), c"ship.chmmr.icons");
             assert_eq!(d.resources.melee_icon.unwrap(), c"ship.chmmr.meleeicons");
-            assert!(d.ship_info.race_strings.is_none());
-            assert!(d.ship_info.icons.is_null());
-            assert!(d.ship_info.melee_icon.is_null());
+            assert!(d.stats.ship_info.race_strings.is_none());
+            assert!(d.stats.ship_info.icons.is_null());
+            assert!(d.stats.ship_info.melee_icon.is_null());
             assert_eq!((d.fleet.strength, point(d.fleet.known_loc)), (0, (0, 0)));
-            let c = d.characteristics;
+            let c = d.stats.characteristics;
             assert_eq!(
                 (c.max_thrust, c.thrust_increment, c.energy_regeneration),
                 (35, 7, 1)
@@ -163,8 +169,8 @@ fn descriptor_matches_the_entire_c_template_and_init_reinstalls_callbacks() {
             assert!(d.ship_data.ship_sounds.is_none());
             assert_eq!(
                 (
-                    d.cyborg_control.maneuverability_index,
-                    d.cyborg_control.weapon_range
+                    d.stats.intelligence.maneuverability,
+                    d.stats.intelligence.weapon_range
                 ),
                 (0, 200)
             );
@@ -528,13 +534,13 @@ fn satellites_wrap_space_cap_speed_and_preserve_half_space_ties() {
                     x: (desired_x - dx) as i16,
                     y: (desired_y - dy) as i16,
                 };
-                ship.descriptor_mut().ship_info.ship_flags &= !(POINT_DEFENSE as u16);
+                ship.descriptor_mut().stats.ship_info.ship_flags &= !(POINT_DEFENSE as u16);
                 hooks::invoke_element(preprocess, s);
                 assert_eq!(battle::get(s).state.life, 0);
                 assert_eq!(battle::get(s).state.turn, 0);
                 assert_eq!((battle::get(s).state.next.image.frame.raw()).index(), 0);
                 assert_ne!(
-                    ship.descriptor_mut().ship_info.ship_flags & POINT_DEFENSE as u16,
+                    ship.descriptor_mut().stats.ship_info.ship_flags & POINT_DEFENSE as u16,
                     0
                 );
                 let expected =
@@ -577,7 +583,7 @@ fn satellite_collision_is_noop_and_death_installs_four_tick_animation() {
             battle::get_mut(s).state.flags |= DISAPPEARING as u16;
             hooks::invoke_element(battle::get(s).state.death.unwrap(), s);
             assert_eq!(
-                ship.descriptor_mut().ship_info.ship_flags & POINT_DEFENSE as u16,
+                ship.descriptor_mut().stats.ship_info.ship_flags & POINT_DEFENSE as u16,
                 0
             );
             assert_eq!(battle::get(s).state.flags & DISAPPEARING as u16, 0);
@@ -602,13 +608,17 @@ fn satellite_collision_is_noop_and_death_installs_four_tick_animation() {
             let survivor = satellites[1];
             hooks::invoke_element(battle::get(survivor).state.pre.unwrap(), survivor);
             assert_ne!(
-                ship.descriptor_mut().ship_info.ship_flags & POINT_DEFENSE as u16,
+                ship.descriptor_mut().stats.ship_info.ship_flags & POINT_DEFENSE as u16,
                 0
             );
             // Reinitializing the template does not mutate this ship's descriptor.
-            ship.descriptor_mut().ship_info.ship_flags &= !(POINT_DEFENSE as u16);
+            ship.descriptor_mut().stats.ship_info.ship_flags &= !(POINT_DEFENSE as u16);
             assert_ne!(
-                battle::descriptor(SPECIES_ID_CHMMR_ID).ship_info.ship_flags & POINT_DEFENSE as u16,
+                battle::descriptor(SPECIES_ID_CHMMR_ID)
+                    .stats
+                    .ship_info
+                    .ship_flags
+                    & POINT_DEFENSE as u16,
                 0
             );
         }
@@ -856,7 +866,7 @@ fn tractor_applies_mass_division_speed_flags_and_head_inserted_blue_shadows() {
                     enemy.ship_mut().state.status,
                     (LEFT | expected_flags) as u16
                 );
-                assert_eq!(ship.descriptor_mut().ship_info.energy_level, 41);
+                assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 41);
                 assert_eq!(ship.ship_mut().state.energy_counter, 1);
                 assert_eq!(ship.ship_mut().state.special_counter, 0);
                 let mut h = battle::head();
@@ -923,7 +933,7 @@ fn tractor_energy_target_gravity_and_allocation_boundaries() {
                     // TrackShip must see no target, including through its queue scan.
                     battle::get_mut(enemy.id).state.flags = 0;
                 }
-                ship.descriptor_mut().ship_info.energy_level = energy;
+                ship.descriptor_mut().stats.ship_info.energy_level = energy;
                 ship.ship_mut().state.status = SPECIAL as u16;
                 ship.ship_mut().state.special_counter = 3;
                 let held = if exhaust_queue { exhaust() } else { Vec::new() };
@@ -938,7 +948,7 @@ fn tractor_energy_target_gravity_and_allocation_boundaries() {
                     usize::from(energy != 0)
                 );
                 assert_eq!(ship.ship_mut().state.special_counter, 0);
-                assert_eq!(ship.descriptor_mut().ship_info.energy_level, 0);
+                assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 0);
                 assert_eq!(battle::tail(), tail);
                 assert_eq!({ battle::head() }, Some(ship.id));
                 let affected = energy != 0 && mass < 100 && has_target;
@@ -1025,7 +1035,7 @@ fn tractor_tracking_consumes_only_the_half_turn_rng_before_shadow_allocation() {
                 ship.postprocess();
                 assert_eq!(battle::get(ship.id).target, Some(enemy.id));
                 assert_eq!(velocity(enemy.id), (0, -38));
-                assert_eq!(ship.descriptor_mut().ship_info.energy_level, 41);
+                assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 41);
                 // Two free slots produce offsets 8 then 17; later allocations fail.
                 let second = battle::head().unwrap();
                 let first = battle::succ(second).unwrap();
@@ -1106,7 +1116,7 @@ fn unrequested_special_and_failed_muzzle_allocation_only_reset_cycle() {
             seed_random(81);
             ship.postprocess();
             assert_eq!(ship.ship_mut().state.special_counter, 0);
-            assert_eq!(ship.descriptor_mut().ship_info.energy_level, 42);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 42);
             assert_eq!({ battle::head() }, Some(ship.id));
             assert_rng_after(81, 0);
             let h = laser(&mut ship).unwrap();

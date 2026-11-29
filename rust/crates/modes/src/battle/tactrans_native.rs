@@ -227,7 +227,7 @@ pub mod engine {
     pub fn cleanup_dead_ship(cx: &mut Cx<'_>, dead: ElementId) {
         cx.silence_battle_sounds();
         let dead_ship = cx.owner(dead);
-        cx.ship_state_mut(dead_ship).crew = cx.desc(dead_ship).ship_info.crew_level;
+        cx.ship_state_mut(dead_ship).crew = cx.desc(dead_ship).stats.ship_info.crew_level;
         let mut music_started = false;
         let mut next = cx.elements().head();
         while let Some(e) = next {

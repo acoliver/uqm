@@ -389,7 +389,7 @@ pub mod engine {
             if cx.element(e).hit_points() == 0 {
                 cx.ship_state_mut(ship).status &=
                     !((LEFT | RIGHT | THRUST | WEAPON | SPECIAL) as u16);
-                if cx.desc(ship).ship_info.crew_level == 0 {
+                if cx.desc(ship).stats.ship_info.crew_level == 0 {
                     cx.draw_explosion_flash(cx.element(e).life_span(), y);
                 }
             }

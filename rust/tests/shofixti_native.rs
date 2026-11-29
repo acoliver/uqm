@@ -212,14 +212,14 @@ fn complete_descriptor_and_damaged_tanaka_katana_variant_are_fresh_each_call() {
             set_recruited(recruited);
             let mut original = battle::descriptor(SPECIES_ID_SHOFIXTI_ID);
             let d = &original;
-            assert_eq!(d.ship_info.ship_flags, FIRES_FORE as u16);
-            assert_eq!(d.ship_info.ship_cost, 5);
+            assert_eq!(d.stats.ship_info.ship_flags, FIRES_FORE as u16);
+            assert_eq!(d.stats.ship_info.ship_cost, 5);
             assert_eq!(
                 (
-                    d.ship_info.crew_level,
-                    d.ship_info.max_crew,
-                    d.ship_info.energy_level,
-                    d.ship_info.max_energy
+                    d.stats.ship_info.crew_level,
+                    d.stats.ship_info.max_crew,
+                    d.stats.ship_info.energy_level,
+                    d.stats.ship_info.max_energy
                 ),
                 (6, 6, 4, 4)
             );
@@ -227,15 +227,15 @@ fn complete_descriptor_and_damaged_tanaka_katana_variant_are_fresh_each_call() {
             assert_eq!(d.resources.icons.unwrap(), c"ship.shofixti.icons");
             assert_eq!(d.resources.melee_icon.unwrap(), c"ship.shofixti.meleeicons");
             assert!(
-                d.ship_info.race_strings.is_none()
-                    && d.ship_info.icons.is_null()
-                    && d.ship_info.melee_icon.is_null()
+                d.stats.ship_info.race_strings.is_none()
+                    && d.stats.ship_info.icons.is_null()
+                    && d.stats.ship_info.melee_icon.is_null()
             );
             assert_eq!(
                 (d.fleet.strength, d.fleet.known_loc.x, d.fleet.known_loc.y),
                 (0, 0, 0)
             );
-            let c = d.characteristics;
+            let c = d.stats.characteristics;
             assert_eq!(
                 (
                     c.max_thrust,
@@ -306,18 +306,18 @@ fn complete_descriptor_and_damaged_tanaka_katana_variant_are_fresh_each_call() {
             assert!(d.ship_data.victory_ditty.is_null() && d.ship_data.ship_sounds.is_none());
             assert_eq!(
                 (
-                    d.cyborg_control.maneuverability_index,
-                    d.cyborg_control.weapon_range
+                    d.stats.intelligence.maneuverability,
+                    d.stats.intelligence.weapon_range
                 ),
                 (0, 960)
             );
             assert!(d.callbacks()[4] != 0 && d.callbacks()[2] != 0 && d.callbacks()[3] != 0);
             assert!(d.callbacks()[1] == 0 && d.callbacks()[0] == 0);
-            original.characteristics.max_thrust = 999;
-            original.ship_info.crew_level = 0;
+            original.stats.characteristics.max_thrust = 999;
+            original.stats.ship_info.crew_level = 0;
             original.race_callbacks.post = uqm_engine::battle::Selection::Disabled;
             let fresh = battle::descriptor(SPECIES_ID_SHOFIXTI_ID);
-            assert_eq!(fresh.ship_info.crew_level, 6);
+            assert_eq!(fresh.stats.ship_info.crew_level, 6);
             assert_ne!(fresh.callbacks()[2], 0);
         }
     })
@@ -543,7 +543,7 @@ fn both_switch_edges_advance_and_only_the_third_remaining_frame_detonates() {
         assert!(
             battle::get(deferred).target.is_none() && battle::get(deferred).state.death.is_some()
         );
-        assert_eq!(ship.inner.descriptor_mut().ship_info.crew_level, 0);
+        assert_eq!(ship.inner.descriptor_mut().stats.ship_info.crew_level, 0);
         assert_eq!(battle::get(ship.id).state.life, 0);
         assert_ne!(battle::get(ship.id).state.flags & NONSOLID as u16, 0);
         assert!(battle::get(ship.id).state.death.is_some());
@@ -556,8 +556,8 @@ fn deferred_glory_damage_obeys_solidity_marine_identity_radius_and_gravity() {
         let _battle = Battle::new(64);
         let mut ship = Ship::new(&_battle, 0);
         let mut enemy = Ship::new(&_battle, 1);
-        enemy.inner.descriptor_mut().ship_info.max_crew = 50;
-        enemy.inner.descriptor_mut().ship_info.crew_level = 50;
+        enemy.inner.descriptor_mut().stats.ship_info.max_crew = 50;
+        enemy.inner.descriptor_mut().stats.ship_info.crew_level = 50;
         battle::get_mut(enemy.id).state.hits = 50;
         let mut objects = Vec::new();
         for (flags, mass, dx, dy, expected) in [
@@ -600,7 +600,7 @@ fn deferred_glory_damage_obeys_solidity_marine_identity_radius_and_gravity() {
         );
         with_rng(2, 0, || hooks::invoke_element(kill, deferred));
         assert_eq!(battle::get(enemy.id).state.hits, 31);
-        assert_eq!(enemy.inner.descriptor_mut().ship_info.crew_level, 31);
+        assert_eq!(enemy.inner.descriptor_mut().stats.ship_info.crew_level, 31);
         for (object, hp) in &mut objects {
             let obj = object.id;
             assert_eq!(battle::get(obj).state.hits, *hp);
@@ -613,11 +613,11 @@ fn deferred_glory_damage_obeys_solidity_marine_identity_radius_and_gravity() {
         for obj in [preprocess_only, collision_only] {
             assert_eq!(battle::get(obj).state.hits, 1);
         }
-        enemy.inner.descriptor_mut().ship_info.crew_level = 1;
+        enemy.inner.descriptor_mut().stats.ship_info.crew_level = 1;
         battle::get_mut(enemy.id).state.hits = 1;
         hooks::invoke_element(kill, deferred);
         assert_eq!(battle::get(enemy.id).state.life, 0);
-        assert_eq!(enemy.inner.descriptor_mut().ship_info.crew_level, 0);
+        assert_eq!(enemy.inner.descriptor_mut().stats.ship_info.crew_level, 0);
     })
 }
 
@@ -630,7 +630,7 @@ fn failed_deferred_allocation_still_kills_the_ship() {
         assert_eq!({ battle::tail() }, Some(ship.id));
         assert_eq!(battle::get(ship.id).state.life, 0);
         assert_eq!(battle::get(ship.id).state.hits, 0);
-        assert_eq!(ship.inner.descriptor_mut().ship_info.crew_level, 0);
+        assert_eq!(ship.inner.descriptor_mut().stats.ship_info.crew_level, 0);
         assert!(battle::get(ship.id).state.death.is_some());
     })
 }
@@ -649,7 +649,7 @@ fn glory_death_selects_the_winner_preserves_prior_winners_and_counts_the_death()
             let _battle = Battle::new(8);
             let mut ship = Ship::new(&_battle, 0);
             let mut other = Ship::new(&_battle, 1);
-            other.inner.descriptor_mut().ship_info.crew_level = other_crew;
+            other.inner.descriptor_mut().stats.ship_info.crew_level = other_crew;
             battle::get_mut(other.id).state.mass = other_mass;
             if prior == 1 {
                 crate::battle_context::with(|cx| {
@@ -686,7 +686,7 @@ fn glory_death_selects_the_winner_preserves_prior_winners_and_counts_the_death()
             assert_eq!(expected_status & 0x200 != 0, ditty);
             assert_eq!(crate::battle_context::with(|cx| cx.b.counters[0]), 9);
             assert_eq!(battle::get(ship.id).state.life, 36);
-            assert_eq!(ship.inner.descriptor_mut().ship_info.energy_level, 0);
+            assert_eq!(ship.inner.descriptor_mut().stats.ship_info.energy_level, 0);
             assert_eq!(battle::get(ship.id).state.velocity.travel_angle, 0);
             assert!(
                 battle::get(ship.id).state.pre.is_some()
@@ -901,8 +901,8 @@ fn glory_mutual_loss_applies_both_rosters_and_selects_both_replacements() {
                     // process both deaths within the same simulated frame.
                     let blast = ship.arm().unwrap();
                     hooks::invoke_element(blast, battle::tail().unwrap());
-                    let own = ship.inner.descriptor_mut().ship_info.crew_level;
-                    let rival = other.inner.descriptor_mut().ship_info.crew_level;
+                    let own = ship.inner.descriptor_mut().stats.ship_info.crew_level;
+                    let rival = other.inner.descriptor_mut().stats.ship_info.crew_level;
                     assert_eq!((own, rival), (0, 0));
                     hooks::invoke_element(battle::get(ship.id).state.death.unwrap(), ship.id);
                     core(transitions::ship_death, other.id);

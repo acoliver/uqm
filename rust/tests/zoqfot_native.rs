@@ -29,15 +29,15 @@ fn descriptor_and_spit_animation_preserve_jitter_rng_and_speed() {
         {
             let mut ship = Ship::new(&_battle, SPECIES_ID_ZOQFOTPIK_ID, 0);
             assert_eq!(
-                ship.descriptor_mut().ship_info.ship_flags,
+                ship.descriptor_mut().stats.ship_info.ship_flags,
                 FIRES_FORE as u16
             );
             {
                 let descriptor = ship.descriptor_mut();
                 assert_eq!(
                     (
-                        descriptor.ship_info.crew_level,
-                        descriptor.ship_info.energy_level
+                        descriptor.stats.ship_info.crew_level,
+                        descriptor.stats.ship_info.energy_level
                     ),
                     (10, 10)
                 );
@@ -49,7 +49,7 @@ fn descriptor_and_spit_animation_preserve_jitter_rng_and_speed() {
                     (3761, 5333)
                 );
             }
-            assert_eq!(ship.descriptor_mut().cyborg_control.weapon_range, 400);
+            assert_eq!(ship.descriptor_mut().stats.intelligence.weapon_range, 400);
             let h = with_rng(19, 0, || {
                 ship.weapon(1)
                     .into_iter()
@@ -108,7 +108,7 @@ fn tongue_chain_extends_in_facing_direction_and_stops_at_zero() {
             ship.ship_mut().state.facing = 0;
             ship.ship_mut().state.status = SPECIAL as u16;
             with_rng(3, 0, || ship.postprocess());
-            assert_eq!(ship.descriptor_mut().ship_info.energy_level, 3);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 3);
             assert_eq!(ship.ship_mut().state.special_counter, 6);
             let mut e = battle::tail().unwrap();
             assert_eq!(battle::get(e).state.turn, 6);
@@ -155,7 +155,7 @@ fn first_tongue_collision_damages_but_later_frames_only_cancel_extension() {
                     &mut b,
                 )
             });
-            assert_eq!(enemy.descriptor_mut().ship_info.crew_level, 0);
+            assert_eq!(enemy.descriptor_mut().stats.ship_info.crew_level, 0);
             assert_eq!(ship.ship_mut().state.special_counter, 0);
             assert_eq!(battle::get(tongue).state.turn, 0);
             assert_ne!(battle::get(tongue).state.flags & NONSOLID as u16, 0);
@@ -186,7 +186,7 @@ fn tongue_allocation_failure_still_spends_energy_and_sets_counter() {
             let mut ship = Ship::new(&_battle, SPECIES_ID_ZOQFOTPIK_ID, 0);
             ship.ship_mut().state.status = SPECIAL as u16;
             ship.postprocess();
-            assert_eq!(ship.descriptor_mut().ship_info.energy_level, 3);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 3);
             assert_eq!(ship.ship_mut().state.special_counter, 6);
             assert_eq!(queued(), vec![ship.id]);
         }
@@ -200,7 +200,7 @@ fn ai_tongue_range_and_facing_suppress_spit_without_energy_gate() {
             let mut ship = Ship::new(&_battle, SPECIES_ID_ZOQFOTPIK_ID, 0);
             let enemy = Ship::new(&_battle, SPECIES_ID_ZOQFOTPIK_ID, 1);
             battle::get_mut(enemy.id).state.next.location = Point { x: 4000, y: 3900 };
-            ship.descriptor_mut().ship_info.energy_level = 0;
+            ship.descriptor_mut().stats.ship_info.energy_level = 0;
             for (turn, face, tongue) in [(4, 0, true), (4, 1, false), (5, 0, false)] {
                 let mut concerns: [Concern; 4] = [Concern::default(); 4];
                 concerns[ENEMY_SHIP_INDEX as usize] = Concern {

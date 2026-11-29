@@ -33,7 +33,7 @@ impl RaceResources {
 
 #[derive(Clone, Copy, Debug)]
 pub struct RaceTemplate {
-    pub info: Info,
+    pub info: ShipInfoRecord,
     pub characteristics: CharacteristicRecord,
     pub intelligence: Intelligence,
     pub fleet_strength: u16,
@@ -45,8 +45,8 @@ pub struct RaceTemplate {
 impl Default for RaceTemplate {
     fn default() -> Self {
         Self {
-            info: Info::default(),
-            characteristics: RaceDesc::empty().raw.characteristics,
+            info: ShipInfoRecord::default(),
+            characteristics: RaceDesc::empty().raw.stats.characteristics,
             intelligence: Intelligence::default(),
             fleet_strength: 0,
             fleet_location: Point { x: 0, y: 0 },
@@ -59,15 +59,12 @@ impl Default for RaceTemplate {
 impl RaceTemplate {
     pub fn descriptor(self, race: &'static Race) -> RaceDesc {
         let mut raw = RaceDesc::empty().raw;
-        RaceStats::apply(
-            &mut raw,
-            RaceStats {
-                ship_info: self.info,
-                characteristics: self.characteristics,
-                intelligence: self.intelligence,
-                state: self.state,
-            },
-        );
+        raw.stats = RaceStats {
+            ship_info: self.info,
+            characteristics: self.characteristics,
+            intelligence: self.intelligence,
+            state: self.state,
+        };
         raw.fleet.strength = self.fleet_strength;
         raw.fleet.known_loc = self.fleet_location;
         raw.race = Some(race);

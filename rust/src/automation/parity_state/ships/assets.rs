@@ -149,7 +149,7 @@ mod tests {
         descriptor.ship_data.ship =
             FrameArray::fixture([uqm_engine::graphics::drawable::FrameId::NULL; 3], ());
         let assets = Assets::borrow(
-            &descriptor.ship_info,
+            &descriptor.stats.ship_info,
             &descriptor.resources,
             &descriptor.ship_data,
         );

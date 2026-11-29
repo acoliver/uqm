@@ -38,7 +38,7 @@ pub struct DescriptorObservation<'a> {
     pub data: &'a DataRecord,
     pub fleet: &'a FleetRecord,
     pub characteristics: &'a CharacteristicRecord,
-    pub intel: &'a IntelRecord,
+    pub intel: &'a Intelligence,
     pub callbacks: [usize; 5],
     pub code_loaded: bool,
     pub custom: CustomData<'a>,

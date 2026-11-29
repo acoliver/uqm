@@ -191,16 +191,16 @@ fn descriptor_matches_all_c_stats_resources_and_callbacks() {
         let _battle = Battle::new(8);
         let d = battle::descriptor(SPECIES_ID_SLYLANDRO_ID);
         assert_eq!(
-            d.ship_info.ship_flags,
+            d.stats.ship_info.ship_flags,
             (SEEKING_WEAPON | CREW_IMMUNE) as u16
         );
-        assert_eq!(d.ship_info.ship_cost, 17);
+        assert_eq!(d.stats.ship_info.ship_cost, 17);
         assert_eq!(
             (
-                d.ship_info.crew_level,
-                d.ship_info.max_crew,
-                d.ship_info.energy_level,
-                d.ship_info.max_energy
+                d.stats.ship_info.crew_level,
+                d.stats.ship_info.max_crew,
+                d.stats.ship_info.energy_level,
+                d.stats.ship_info.max_energy
             ),
             (12, 12, 20, 20)
         );
@@ -211,15 +211,15 @@ fn descriptor_matches_all_c_stats_resources_and_callbacks() {
             c"ship.slylandro.meleeicons"
         );
         assert!(
-            d.ship_info.race_strings.is_none()
-                && d.ship_info.icons.is_null()
-                && d.ship_info.melee_icon.is_null()
+            d.stats.ship_info.race_strings.is_none()
+                && d.stats.ship_info.icons.is_null()
+                && d.stats.ship_info.melee_icon.is_null()
         );
         assert_eq!(
             (d.fleet.strength, d.fleet.known_loc.x, d.fleet.known_loc.y),
             (65535, 333, 9812)
         );
-        let c = d.characteristics;
+        let c = d.stats.characteristics;
         assert_eq!(
             (
                 c.max_thrust,
@@ -270,8 +270,8 @@ fn descriptor_matches_all_c_stats_resources_and_callbacks() {
         assert!(d.ship_data.victory_ditty.is_null() && d.ship_data.ship_sounds.is_none());
         assert_eq!(
             (
-                d.cyborg_control.maneuverability_index,
-                d.cyborg_control.weapon_range
+                d.stats.intelligence.maneuverability,
+                d.stats.intelligence.weapon_range
             ),
             (0, 400)
         );
@@ -417,7 +417,7 @@ fn roots_choose_nearest_live_visible_opponent_not_a_cached_target_ally_or_dead_s
         let mut dead =
             Ship::with_frames(&_battle._pool, SPECIES_ID_SLYLANDRO_ID, 1, [16; 3], [4, 4]);
         at(&mut dead, 4000, 3998);
-        dead.descriptor_mut().ship_info.crew_level = 0;
+        dead.descriptor_mut().stats.ship_info.crew_level = 0;
         let mut cloaked =
             Ship::with_frames(&_battle._pool, SPECIES_ID_SLYLANDRO_ID, 1, [16; 3], [4, 4]);
         at(&mut cloaked, 4000, 3997);
@@ -487,7 +487,7 @@ fn child_segments_keep_unrounded_travel_angle_inherit_color_and_retain_selected_
                 (5, 0, -1000, 15),
             ] {
                 at(&mut enemy, 4000 + dx, 4000 + dy);
-                cached.descriptor_mut().ship_info.crew_level = 0;
+                cached.descriptor_mut().stats.ship_info.crew_level = 0;
                 battle::get_mut(parent).state.velocity.travel_angle = angle;
                 battle::get_mut(parent).target = None;
                 let (random, _) = randoms(77);
@@ -513,7 +513,7 @@ fn child_segments_keep_unrounded_travel_angle_inherit_color_and_retain_selected_
                 battle_context::dispose(child_h);
             }
             // A child with a cached target uses that target even if a nearer ship exists.
-            cached.descriptor_mut().ship_info.crew_level = 12;
+            cached.descriptor_mut().stats.ship_info.crew_level = 12;
             at(&mut enemy, 4000, 3999);
             battle::get_mut(parent).state.velocity.travel_angle = 1;
             battle::get_mut(parent).target = Some(cached.id);
@@ -526,7 +526,7 @@ fn child_segments_keep_unrounded_travel_angle_inherit_color_and_retain_selected_
             );
             battle_context::dispose(child_h);
             // A dead cached target is cleared without starting a fresh queue scan.
-            cached.descriptor_mut().ship_info.crew_level = 0;
+            cached.descriptor_mut().stats.ship_info.crew_level = 0;
             battle::get_mut(parent).target = Some(cached.id);
             let child_h = with_rng(99, 1, || fire_from(parent)).unwrap();
             assert!(battle::get(parent).target.is_none());
@@ -535,7 +535,7 @@ fn child_segments_keep_unrounded_travel_angle_inherit_color_and_retain_selected_
                 bolt_velocity(1, -1, random)
             );
             battle_context::dispose(child_h);
-            enemy.descriptor_mut().ship_info.crew_level = 0;
+            enemy.descriptor_mut().stats.ship_info.crew_level = 0;
             battle::get_mut(parent).state.turn = 0;
             let child_h = with_rng(99, 1, || fire_from(parent)).unwrap();
             assert_eq!(battle::get(child_h).state.turn, 255);
@@ -755,8 +755,8 @@ fn movement_reverses_on_thrust_press_turns_with_left_priority_and_animates_next_
                 );
             }
         }
-        ship.descriptor_mut().characteristics.turn_wait = 255;
-        ship.descriptor_mut().characteristics.thrust_wait = 255;
+        ship.descriptor_mut().stats.characteristics.turn_wait = 255;
+        ship.descriptor_mut().stats.characteristics.thrust_wait = 255;
         battle::get_mut(ship.id).state.turn = 0;
         battle::get_mut(ship.id).state.thrust = 0;
         ship.preprocess();
@@ -815,7 +815,7 @@ fn harvester_filters_all_junk_flags_collision_rules_and_inclusive_distance_bound
         let foreign = foreign_fixture.id;
         battle::get_mut(foreign).state.player = 1;
         objects.push((foreign, false));
-        ship.descriptor_mut().ship_info.energy_level = 3;
+        ship.descriptor_mut().stats.ship_info.energy_level = 3;
         with_rng(11, 0, || ship.postprocess());
         for (e, harvest) in objects {
             assert_eq!(battle::get(e).state.life, if harvest { 0 } else { 50 });
@@ -828,7 +828,7 @@ fn harvester_filters_all_junk_flags_collision_rules_and_inclusive_distance_bound
                 "harvesting changes life, not hit points"
             );
         }
-        assert_eq!(ship.descriptor_mut().ship_info.energy_level, 20);
+        assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 20);
         assert_eq!(ship.ship_mut().state.energy_counter, 10);
         assert_eq!(ship.ship_mut().state.special_counter, 20);
     })
@@ -883,7 +883,7 @@ fn harvester_requires_key_and_ready_counter_but_can_run_at_full_energy() {
                 let e = e_fixture.id;
                 ship.ship_mut().state.status = if key { SPECIAL as u16 } else { 0 };
                 ship.ship_mut().state.special_counter = counter;
-                ship.descriptor_mut().ship_info.energy_level = energy;
+                ship.descriptor_mut().stats.ship_info.energy_level = energy;
                 battle_context::observe();
                 battle_context::events();
                 with_rng(6, 0, || ship.postprocess());
@@ -897,21 +897,21 @@ fn harvester_requires_key_and_ready_counter_but_can_run_at_full_energy() {
                     if harvest { 20 } else { counter }
                 );
                 assert_eq!(
-                    ship.descriptor_mut().ship_info.energy_level,
+                    ship.descriptor_mut().stats.ship_info.energy_level,
                     if harvest { 20 } else { energy }
                 );
                 // Exclude this object from later cases.
                 battle::get_mut(e).state.flags |= NONSOLID as u16;
             }
             ship.ship_mut().state.special_counter = 0;
-            ship.descriptor_mut().ship_info.energy_level = 0;
+            ship.descriptor_mut().stats.ship_info.energy_level = 0;
             ship.postprocess();
             assert_eq!(
                 special_hooks::count(&battle_context::events(), "slylandro"),
                 0
             );
             assert_eq!(ship.ship_mut().state.special_counter, 0);
-            assert_eq!(ship.descriptor_mut().ship_info.energy_level, 0);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 0);
             at(&mut ship, -32760, 4000);
             let e_fixture = junk(&ship, 0, 0, 0, 1);
             let e = e_fixture.id;
@@ -956,7 +956,7 @@ fn ai_encounter_weapon_range_recharge_range_and_close_pursuit_boundaries() {
             concerns[0].movement = movement;
             concerns[2].object = Some(enemy.id);
             concerns[4].which_turn = special_turns;
-            ship.descriptor_mut().ship_info.energy_level = energy;
+            ship.descriptor_mut().stats.ship_info.energy_level = energy;
             ship.ship_mut().state.input = (WEAPON | SPECIAL) as u8;
             battle::get_mut(ship.id).state.thrust = 255;
             with_rng(17, 0, || think(&mut ship, &mut concerns, 0));
@@ -998,7 +998,7 @@ fn empty_energy_expands_concerns_only_without_gravity_and_cooldown_and_suppresse
             (0, 1, false, false),
             (0, 0, true, false),
         ] {
-            ship.descriptor_mut().ship_info.energy_level = energy;
+            ship.descriptor_mut().stats.ship_info.energy_level = energy;
             ship.ship_mut().state.special_counter = cooldown;
             ship.ship_mut().state.input = 0;
             ship.ship_mut().state.facing = 0;
@@ -1024,7 +1024,7 @@ fn native_ai_preserves_fifth_concern_and_expands_active_count() {
             Ship::with_frames(&battle._pool, SPECIES_ID_SLYLANDRO_ID, 0, [16; 3], [4, 4]);
         let debris = junk(&ship, 1000, 0, 0, 1);
         let debris = debris.id;
-        ship.descriptor_mut().ship_info.energy_level = 0;
+        ship.descriptor_mut().stats.ship_info.energy_level = 0;
         ship.ship_mut().state.special_counter = 0;
         with_rng(8, 0, || {
             crate::battle_context::with(|cx| {
@@ -1069,7 +1069,7 @@ fn shared_ai_turns_toward_a_ship_without_applying_generic_thrust() {
         concerns[0].object = Some(enemy.id);
         concerns[0].movement = MOVEMENT_STATE_PURSUE;
         concerns[0].which_turn = 10;
-        ship.descriptor_mut().ship_info.energy_level = 1;
+        ship.descriptor_mut().stats.ship_info.energy_level = 1;
         let before = velocity(&battle::get(ship.id).state.velocity);
         with_rng(71, 0, || think(&mut ship, &mut concerns, 1));
         assert_eq!(ship.ship_mut().state.facing, 1);

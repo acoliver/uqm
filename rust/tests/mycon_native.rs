@@ -16,10 +16,19 @@ use uqm_engine::species::species_id::SPECIES_ID_MYCON_ID;
 fn descriptor_and_plasmoid_callbacks_match_mycon_c_data() {
     battle_context::run(|_| {
         let d = descriptor(SPECIES_ID_MYCON_ID);
-        assert_eq!(d.ship_info.ship_flags, (FIRES_FORE | SEEKING_WEAPON) as u16);
-        assert_eq!(d.ship_info.ship_cost, 21);
-        assert_eq!((d.ship_info.crew_level, d.ship_info.max_crew), (20, 20));
-        assert_eq!((d.ship_info.energy_level, d.ship_info.max_energy), (40, 40));
+        assert_eq!(
+            d.stats.ship_info.ship_flags,
+            (FIRES_FORE | SEEKING_WEAPON) as u16
+        );
+        assert_eq!(d.stats.ship_info.ship_cost, 21);
+        assert_eq!(
+            (d.stats.ship_info.crew_level, d.stats.ship_info.max_crew),
+            (20, 20)
+        );
+        assert_eq!(
+            (d.stats.ship_info.energy_level, d.stats.ship_info.max_energy),
+            (40, 40)
+        );
         assert_eq!(d.resources.strings.unwrap(), c"ship.mycon.text");
         assert_eq!(d.resources.icons.unwrap(), c"ship.mycon.icons");
         assert_eq!(d.resources.melee_icon.unwrap(), c"ship.mycon.meleeicons");
@@ -27,26 +36,26 @@ fn descriptor_and_plasmoid_callbacks_match_mycon_c_data() {
         assert_eq!((d.fleet.known_loc.x, d.fleet.known_loc.y), (6392, 2200));
         assert_eq!(
             (
-                d.characteristics.max_thrust,
-                d.characteristics.thrust_increment
+                d.stats.characteristics.max_thrust,
+                d.stats.characteristics.thrust_increment
             ),
             (27, 9)
         );
         assert_eq!(
             (
-                d.characteristics.weapon_energy_cost,
-                d.characteristics.special_energy_cost
+                d.stats.characteristics.weapon_energy_cost,
+                d.stats.characteristics.special_energy_cost
             ),
             (20, 40)
         );
         assert_eq!(
             (
-                d.characteristics.energy_wait,
-                d.characteristics.turn_wait,
-                d.characteristics.thrust_wait,
-                d.characteristics.weapon_wait,
-                d.characteristics.special_wait,
-                d.characteristics.ship_mass
+                d.stats.characteristics.energy_wait,
+                d.stats.characteristics.turn_wait,
+                d.stats.characteristics.thrust_wait,
+                d.stats.characteristics.weapon_wait,
+                d.stats.characteristics.special_wait,
+                d.stats.characteristics.ship_mass
             ),
             (4, 6, 6, 5, 0, 7)
         );
@@ -59,7 +68,7 @@ fn descriptor_and_plasmoid_callbacks_match_mycon_c_data() {
             c"ship.mycon.graphics.plasma.small"
         );
         assert!(d.resources.special.iter().all(|r| r.is_none()));
-        assert_eq!(d.cyborg_control.weapon_range, 3200);
+        assert_eq!(d.stats.intelligence.weapon_range, 3200);
         assert!(d.callbacks()[4] != 0);
         assert!(d.callbacks()[2] != 0);
         assert!(d.callbacks()[3] != 0);
@@ -97,14 +106,14 @@ fn plasma_launch_and_postprocess_boundaries_match_c() {
         fixture.ship_mut().state.status = SPECIAL as u16;
         fixture.postprocess();
         assert_eq!(battle::get(ship).state.hits, 20);
-        assert_eq!(fixture.descriptor_mut().ship_info.energy_level, 0);
+        assert_eq!(fixture.descriptor_mut().stats.ship_info.energy_level, 0);
         assert_eq!(fixture.ship_mut().state.special_counter, 0);
 
         battle::get_mut(ship).state.hits = 10;
-        fixture.descriptor_mut().ship_info.energy_level = 39;
+        fixture.descriptor_mut().stats.ship_info.energy_level = 39;
         fixture.postprocess();
         assert_eq!(battle::get(ship).state.hits, 10);
-        assert_eq!(fixture.descriptor_mut().ship_info.energy_level, 39);
+        assert_eq!(fixture.descriptor_mut().stats.ship_info.energy_level, 39);
         battle_context::dispose(handles[0]);
     })
 }

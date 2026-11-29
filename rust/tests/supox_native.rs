@@ -59,12 +59,12 @@ fn descriptor_matches_the_c_race_data() {
                 desc.race.unwrap(),
                 descriptor(SPECIES_ID_SUPOX_ID).race.unwrap()
             ));
-            assert_eq!(desc.ship_info.ship_flags, FIRES_FORE as u16);
-            assert_eq!(desc.ship_info.ship_cost, 16);
-            assert_eq!(desc.ship_info.crew_level, 12);
-            assert_eq!(desc.ship_info.max_crew, 12);
-            assert_eq!(desc.ship_info.energy_level, 16);
-            assert_eq!(desc.ship_info.max_energy, 16);
+            assert_eq!(desc.stats.ship_info.ship_flags, FIRES_FORE as u16);
+            assert_eq!(desc.stats.ship_info.ship_cost, 16);
+            assert_eq!(desc.stats.ship_info.crew_level, 12);
+            assert_eq!(desc.stats.ship_info.max_crew, 12);
+            assert_eq!(desc.stats.ship_info.energy_level, 16);
+            assert_eq!(desc.stats.ship_info.max_energy, 16);
             let text = |p: Option<&'static CStr>| p.unwrap();
             assert_eq!(text(desc.resources.strings), c"ship.supox.text");
             assert_eq!(text(desc.resources.icons), c"ship.supox.icons");
@@ -76,7 +76,7 @@ fn descriptor_matches_the_c_race_data() {
                 (7468, 9246)
             );
 
-            let c = desc.characteristics;
+            let c = desc.stats.characteristics;
             assert_eq!(
                 (c.max_thrust, c.thrust_increment, c.energy_regeneration),
                 (40, 8, 1)
@@ -104,8 +104,8 @@ fn descriptor_matches_the_c_race_data() {
             assert_eq!(text(desc.resources.sounds), c"ship.supox.sounds");
 
             // (MISSILE_SPEED * MISSILE_LIFE) >> 1 with MISSILE_SPEED = 120
-            assert_eq!(desc.cyborg_control.weapon_range, 600);
-            assert_eq!(desc.cyborg_control.maneuverability_index, 0);
+            assert_eq!(desc.stats.intelligence.weapon_range, 600);
+            assert_eq!(desc.stats.intelligence.maneuverability, 0);
             assert!(desc.callbacks()[4] != 0);
             assert!(desc.callbacks()[1] != 0);
             assert!(desc.callbacks()[3] != 0);

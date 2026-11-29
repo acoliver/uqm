@@ -265,11 +265,11 @@ pub fn draw_battle_status(
     let selected = cx.pick_ship(id);
     let y = cx.kernel.status_offsets[selected.player as usize];
     let descriptor = cx.desc(id);
-    let mut info = descriptor.ship_info;
+    let mut info = descriptor.stats.ship_info;
     let portrait = uqm_engine::graphics::drawable::ContextFrame::retain(info.icons).next_frame();
     let title = battle_title(descriptor, selected, &cx.world.data.flagship.ship_name);
     graphics.draw(&mut info, &portrait, y, clip, title);
-    let mut stats = cx.race_stats_mut(id);
+    let stats = cx.race_stats_mut(id);
     stats.ship_info.crew_level = info.crew_level;
     stats.ship_info.energy_level = info.energy_level;
 }

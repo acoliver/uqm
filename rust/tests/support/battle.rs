@@ -215,8 +215,8 @@ impl<'a> Ship<'a> {
             descriptor.ship_data.weapon = frames[1].array();
             descriptor.ship_data.special = frames[2].array();
             (
-                descriptor.ship_info.crew_level,
-                descriptor.characteristics.ship_mass,
+                descriptor.stats.ship_info.crew_level,
+                descriptor.stats.characteristics.ship_mass,
             )
         };
         let ship_frames = ship.ship_frames();
@@ -405,7 +405,7 @@ impl<'a> Ship<'a> {
             .descriptor
             .as_deref()
             .unwrap_or_else(|| panic!("fixture owns its loaded descriptor"));
-        let RaceState::Androsynth { collision } = descriptor.race_state else {
+        let RaceState::Androsynth { collision } = descriptor.stats.state else {
             panic!("no saved Androsynth collision")
         };
         collision

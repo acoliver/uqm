@@ -488,13 +488,13 @@ fn template_preserves_typed_resources_stats_and_initial_state() {
         previous_facing: None,
     };
     let raw = template.descriptor(&EMPTY_RACE).into_legacy();
-    assert_eq!(raw.ship_info.crew_level, 17);
-    assert_eq!(raw.characteristics.max_thrust, 23);
+    assert_eq!(raw.stats.ship_info.crew_level, 17);
+    assert_eq!(raw.stats.characteristics.max_thrust, 23);
     assert_eq!(raw.resources.ship[0], Some(c"ship.synthetic.graphics"));
     assert!(raw.resources.ship[1].is_none());
     assert_eq!(raw.resources.captain, Some(c"ship.synthetic.captain"));
     assert!(matches!(
-        raw.race_state,
+        raw.stats.state,
         RaceState::Umgah {
             previous_facing: None
         }
@@ -539,7 +539,7 @@ fn descriptor_world_observes_activity_and_typed_story_and_writes_the_same_author
                 assert_eq!(cx.story_state(key), value);
             }
             let d = (RACE.descriptor)(cx.world).into_legacy();
-            assert_eq!(d.ship_info.crew_level, 17);
+            assert_eq!(d.stats.ship_info.crew_level, 17);
             assert_eq!(d.resources.captain, Some(c"ship.synthetic.oldcaptain"));
             assert_eq!(cx.world.story_state(StoryKey::BOMB_CARRIER), 1);
             cx.set_story_state(StoryKey::SHOFIXTI_RECRUITED, 1);

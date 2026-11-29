@@ -38,15 +38,15 @@ fn descriptor_laser_and_limpet_launch() {
         {
             let mut ship = Ship::new(&_battle, SPECIES_ID_VUX_ID, 0);
             assert_eq!(
-                ship.descriptor_mut().ship_info.ship_flags,
+                ship.descriptor_mut().stats.ship_info.ship_flags,
                 (FIRES_FORE | SEEKING_SPECIAL | IMMEDIATE_WEAPON) as u16
             );
             {
                 let descriptor = ship.descriptor_mut();
                 assert_eq!(
                     (
-                        descriptor.ship_info.crew_level,
-                        descriptor.ship_info.energy_level
+                        descriptor.stats.ship_info.crew_level,
+                        descriptor.stats.ship_info.energy_level
                     ),
                     (20, 40)
                 );
@@ -71,7 +71,7 @@ fn descriptor_laser_and_limpet_launch() {
             battle_context::dispose(laser);
             ship.ship_mut().state.status = SPECIAL as u16;
             with_rng(11, 0, || ship.postprocess());
-            assert_eq!(ship.descriptor_mut().ship_info.energy_level, 38);
+            assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 38);
             assert_eq!(ship.ship_mut().state.special_counter, 7);
             let e = battle::tail().unwrap();
             assert_eq!(
@@ -109,11 +109,15 @@ fn limpets_saturate_waits_and_reduce_thrust_without_rng_for_nonships() {
             for (increment, max, expected_inc, expected_max) in
                 [(7, 21, 6, 18), (5, 25, 4, 20), (4, 20, 4, 8), (1, 10, 1, 2)]
             {
-                enemy.descriptor_mut().characteristics.turn_wait = 255;
-                enemy.descriptor_mut().characteristics.thrust_wait = 254;
-                enemy.descriptor_mut().characteristics.thrust_increment = increment;
-                enemy.descriptor_mut().characteristics.max_thrust = max;
-                enemy.descriptor_mut().cyborg_control.maneuverability_index = 99;
+                enemy.descriptor_mut().stats.characteristics.turn_wait = 255;
+                enemy.descriptor_mut().stats.characteristics.thrust_wait = 254;
+                enemy
+                    .descriptor_mut()
+                    .stats
+                    .characteristics
+                    .thrust_increment = increment;
+                enemy.descriptor_mut().stats.characteristics.max_thrust = max;
+                enemy.descriptor_mut().stats.intelligence.maneuverability = 99;
                 // Null icons make ModifySilhouette return before its placement RNG.
                 with_rng(12, 1, || {
                     call_collision(
@@ -124,20 +128,24 @@ fn limpets_saturate_waits_and_reduce_thrust_without_rng_for_nonships() {
                         &mut Point { x: 0, y: 0 },
                     )
                 });
-                assert_eq!(enemy.descriptor_mut().characteristics.turn_wait, 255);
-                assert_eq!(enemy.descriptor_mut().characteristics.thrust_wait, 255);
+                assert_eq!(enemy.descriptor_mut().stats.characteristics.turn_wait, 255);
                 assert_eq!(
-                    enemy.descriptor_mut().characteristics.thrust_increment,
+                    enemy.descriptor_mut().stats.characteristics.thrust_wait,
+                    255
+                );
+                assert_eq!(
+                    enemy
+                        .descriptor_mut()
+                        .stats
+                        .characteristics
+                        .thrust_increment,
                     expected_inc
                 );
                 assert_eq!(
-                    enemy.descriptor_mut().characteristics.max_thrust,
+                    enemy.descriptor_mut().stats.characteristics.max_thrust,
                     expected_max
                 );
-                assert_eq!(
-                    enemy.descriptor_mut().cyborg_control.maneuverability_index,
-                    0
-                );
+                assert_eq!(enemy.descriptor_mut().stats.intelligence.maneuverability, 0);
                 assert_eq!(battle::get(e).state.life, 0);
                 assert_eq!(battle::get(e).state.hits, 0);
                 assert_eq!(
@@ -219,7 +227,7 @@ fn ai_changes_threat_state_and_uses_turning_energy_threshold() {
             for flags in [0, FINITE_LIFE, FINITE_LIFE | CREW_OBJECT] {
                 for energy in [19, 20] {
                     threat.element_mut().state.flags = flags as u16;
-                    ship.descriptor_mut().ship_info.energy_level = energy;
+                    ship.descriptor_mut().stats.ship_info.energy_level = energy;
                     ship.ship_mut().state.input = LEFT as u8;
                     let mut concerns: [Concern; 4] = [Concern::default(); 4];
                     concerns[ENEMY_SHIP_INDEX as usize] = Concern {

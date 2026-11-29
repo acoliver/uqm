@@ -96,7 +96,7 @@ fn definition(species: u32, descriptor: &RaceDesc) -> String {
 }
 
 fn variant(descriptor: &RaceDescriptor) -> String {
-    let c = descriptor.characteristics;
+    let c = descriptor.stats.characteristics;
     let r = descriptor.resources;
     format!(
         "thrust={}/{} waits={}/{}/{}/{}/{} costs={}/{} regen={} mass={} crew={}/{} flags={:#x} \
@@ -112,9 +112,9 @@ fn variant(descriptor: &RaceDescriptor) -> String {
         c.special_energy_cost,
         c.energy_regeneration,
         c.ship_mass,
-        descriptor.ship_info.crew_level,
-        descriptor.ship_info.max_crew,
-        descriptor.ship_info.ship_flags,
+        descriptor.stats.ship_info.crew_level,
+        descriptor.stats.ship_info.max_crew,
+        descriptor.stats.ship_info.ship_flags,
         r.ship[0],
         r.special[0],
         r.captain,

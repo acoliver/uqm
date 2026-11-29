@@ -30,7 +30,7 @@ fn owner(cx: &mut Cx<'_>, side: usize) -> (ShipId, ElementId) {
         ship
     };
     let mut descriptor = uqm_engine::battle::record::RaceDescriptor::EMPTY;
-    descriptor.ship_info.crew_level = 10;
+    descriptor.stats.ship_info.crew_level = 10;
     cx.attach_descriptor(ship, RaceDesc::fixture(Box::new(descriptor)));
     let element = cx
         .alloc_element()
@@ -175,7 +175,7 @@ fn engine_intelligence_dispatch_observes_before_mutating_the_supplied_projection
     with_context(|cx| {
         let (ship, element) = owner(cx, 0);
         let mut descriptor = uqm_engine::battle::record::RaceDescriptor::EMPTY;
-        descriptor.ship_info.crew_level = 10;
+        descriptor.stats.ship_info.crew_level = 10;
         let mut descriptor = RaceDesc::fixture(Box::new(descriptor));
         descriptor.set_race(&RACE);
         cx.attach_descriptor(ship, descriptor);
