@@ -3,7 +3,7 @@ use crate::sound::{
     decoder::Decoder, mixer::buffer as mixer_buffer, session::state as session, types::*,
 };
 use parking_lot::Mutex;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 // =============================================================================
 // Sample Lifecycle (spec §3.1.3)
@@ -139,4 +139,29 @@ pub(super) fn prepare_source(sample: &Arc<Mutex<SoundSample>>, index: usize) -> 
     drop(source);
     stop_stream(index)?;
     Ok(get_source(index)?.generation)
+}
+
+/// The sample a source is streaming, captured for a decoder pass.
+///
+/// A pass works on the source with its lock released in between, as the
+/// stream can be stopped at any point. It therefore keeps only the sample's
+/// identity and takes ownership again under the source lock, so a stop that
+/// has returned has released the sample synchronously, as C's `StopStream`
+/// does by serialising on the stream mutex.
+pub(super) fn playing_stream_identity(source_index: usize) -> Option<Weak<Mutex<SoundSample>>> {
+    let source = session().sources.get(source_index)?.lock_arc();
+    if !source.stream_should_be_playing {
+        return None;
+    }
+    source.sample.as_ref().map(Arc::downgrade)
+}
+
+/// The source's sample, if it is still the stream a pass captured. The pass's
+/// `Weak` keeps the allocation, so its address cannot name a newer sample.
+pub(super) fn current_stream(
+    source: &SoundSource,
+    stream: &Weak<Mutex<SoundSample>>,
+) -> Option<Arc<Mutex<SoundSample>>> {
+    let current = source.sample.as_ref()?;
+    std::ptr::eq(Arc::as_ptr(current), stream.as_ptr()).then(|| Arc::clone(current))
 }

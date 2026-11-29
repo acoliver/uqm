@@ -458,7 +458,7 @@ fn a_finished_buffer_is_recycled_with_the_next_chunk_and_reported() {
     let finished = finish_front_buffer();
     log.lock().clear();
 
-    process_source_stream(TEST_SOURCE, &sample, false);
+    process_source_stream(TEST_SOURCE, &Arc::downgrade(&sample), false);
 
     assert_eq!(log_of(&log), [format!("queue {finished}")]);
     let source = get_source(TEST_SOURCE).unwrap();
@@ -513,7 +513,7 @@ fn a_pass_over_a_sample_captured_before_the_stream_was_stopped_does_nothing() {
     assert!(stale.lock().decoder.is_some());
     let decoded_before = stale.lock().decoder.as_ref().unwrap().get_frame();
 
-    process_source_stream(TEST_SOURCE, &stale, false);
+    process_source_stream(TEST_SOURCE, &Arc::downgrade(&stale), false);
 
     assert_eq!(
         stale.lock().decoder.as_ref().unwrap().get_frame(),
@@ -566,7 +566,7 @@ fn a_pass_over_a_sample_captured_before_a_new_stream_replaced_it_does_nothing() 
     let decoded_before = replacement.lock().decoder.as_ref().unwrap().get_frame();
     let stale_decoded_before = stale.lock().decoder.as_ref().unwrap().get_frame();
 
-    process_source_stream(TEST_SOURCE, &stale, false);
+    process_source_stream(TEST_SOURCE, &Arc::downgrade(&stale), false);
 
     let source = get_source(TEST_SOURCE).unwrap();
     assert!(Arc::ptr_eq(source.sample.as_ref().unwrap(), &replacement));
@@ -604,7 +604,7 @@ fn a_pass_over_a_paused_stream_leaves_it_to_the_resume() {
     let (sample, log) = playing_stream_with_a_finished_buffer();
     pause_stream(TEST_SOURCE).unwrap();
 
-    process_source_stream(TEST_SOURCE, &sample, false);
+    process_source_stream(TEST_SOURCE, &Arc::downgrade(&sample), false);
 
     assert_eq!(
         mixer_source::mixer_source_status(get_source(TEST_SOURCE).unwrap().handle)
@@ -635,7 +635,7 @@ fn a_tagged_buffer_reports_its_tag_when_it_finishes_playing() {
     assert_eq!(finished, front);
     log.lock().clear();
 
-    process_source_stream(TEST_SOURCE, &sample, false);
+    process_source_stream(TEST_SOURCE, &Arc::downgrade(&sample), false);
 
     assert_eq!(
         log_of(&log),
@@ -655,7 +655,7 @@ fn a_decoder_at_eof_asks_for_a_successor_and_keeps_streaming_from_it() {
     finish_front_buffer();
     log.lock().clear();
 
-    process_source_stream(TEST_SOURCE, &sample, false);
+    process_source_stream(TEST_SOURCE, &Arc::downgrade(&sample), false);
 
     let events = log_of(&log);
     assert_eq!(events.len(), 2, "{events:?}");
@@ -683,7 +683,7 @@ fn when_no_successor_exists_the_failure_is_remembered_and_not_retried() {
     finish_front_buffer();
     log.lock().clear();
 
-    process_source_stream(TEST_SOURCE, &sample, false);
+    process_source_stream(TEST_SOURCE, &Arc::downgrade(&sample), false);
     assert!(get_source(TEST_SOURCE).unwrap().end_chunk_failed);
     let after_first = log_of(&log).len();
     assert_eq!(after_first, 1, "{:?}", log_of(&log));
@@ -696,7 +696,7 @@ fn when_no_successor_exists_the_failure_is_remembered_and_not_retried() {
     );
 
     finish_front_buffer();
-    process_source_stream(TEST_SOURCE, &sample, false);
+    process_source_stream(TEST_SOURCE, &Arc::downgrade(&sample), false);
     assert_eq!(
         log_of(&log).len(),
         after_first,
@@ -714,7 +714,7 @@ fn a_decode_failure_stops_the_stream_without_ending_it_normally() {
     play_stream(Arc::clone(&sample), TEST_SOURCE, false, false, true).unwrap();
     finish_front_buffer();
 
-    process_source_stream(TEST_SOURCE, &sample, false);
+    process_source_stream(TEST_SOURCE, &Arc::downgrade(&sample), false);
 
     assert!(!playing_stream(TEST_SOURCE));
     assert!(!log_of(&log).contains(&"end_stream".to_string()));
@@ -735,7 +735,7 @@ fn an_idle_source_with_nothing_left_to_decode_ends_the_stream_once() {
         source.stream_should_be_playing = true;
     }
 
-    process_source_stream(TEST_SOURCE, &sample, false);
+    process_source_stream(TEST_SOURCE, &Arc::downgrade(&sample), false);
 
     assert!(!playing_stream(TEST_SOURCE));
     assert_eq!(
@@ -763,7 +763,7 @@ fn an_idle_source_restarts_when_the_decoder_still_has_audio() {
         source.stream_should_be_playing = true;
     }
 
-    process_source_stream(TEST_SOURCE, &sample, false);
+    process_source_stream(TEST_SOURCE, &Arc::downgrade(&sample), false);
 
     assert!(playing_stream(TEST_SOURCE));
     assert_eq!(
@@ -794,7 +794,7 @@ fn callbacks_for_a_stream_that_was_replaced_are_dropped() {
             DeferredCallback::EndStream,
             DeferredCallback::QueueBuffer { buf_handle: 3 },
         ],
-        &stale,
+        &Arc::downgrade(&stale),
         TEST_SOURCE,
     );
 
@@ -818,7 +818,7 @@ fn deferred_callbacks_run_in_order_for_the_current_stream() {
             DeferredCallback::EndChunk { buf_handle: 3 },
             DeferredCallback::EndStream,
         ],
-        &sample,
+        &Arc::downgrade(&sample),
         TEST_SOURCE,
     );
 
@@ -827,6 +827,85 @@ fn deferred_callbacks_run_in_order_for_the_current_stream() {
         ["queue 3", "tagged 5", "end_chunk 3", "end_stream"]
     );
     assert!(sample.lock().callbacks.is_some(), "callbacks are put back");
+}
+
+/// Records, for each callback, whether its source was locked while it ran.
+struct SourceLockProbe(Arc<Mutex<Vec<bool>>>);
+
+impl SourceLockProbe {
+    fn record(&self) {
+        let locked = session().sources[TEST_SOURCE].try_lock().is_none();
+        self.0.lock().push(locked);
+    }
+}
+
+impl StreamCallbacks for SourceLockProbe {
+    fn on_end_stream(&mut self, _sample: &mut SoundSample) {
+        self.record();
+    }
+    fn on_tagged_buffer(&mut self, _sample: &mut SoundSample, _tag: &SoundTag) {
+        self.record();
+    }
+    fn on_queue_buffer(&mut self, _sample: &mut SoundSample, _buffer: usize) {
+        self.record();
+    }
+}
+
+#[test]
+fn a_stop_releases_the_stream_a_pass_captured_before_it() {
+    let _guard = lock_test();
+    let sample =
+        create_stream_cursor(Box::new(ScriptedDecoder::new(chunks(6))), TEST_SOURCE).unwrap();
+    play_stream(sample, TEST_SOURCE, false, false, true).unwrap();
+    finish_front_buffer();
+    // The decoder thread captures the stream, then releases the source lock
+    // before working on it; the game thread stops the stream in that gap.
+    let captured = playing_stream_identity(TEST_SOURCE).unwrap();
+
+    stop_stream(TEST_SOURCE).unwrap();
+
+    assert!(
+        captured.upgrade().is_none(),
+        "the stop released the stream although a pass had captured it"
+    );
+    process_source_stream(TEST_SOURCE, &captured, false);
+    assert!(!playing_stream(TEST_SOURCE));
+    let mut cursor = get_source(TEST_SOURCE)
+        .unwrap()
+        .spare_stream
+        .take()
+        .unwrap();
+    destroy_sound_sample(&mut cursor).unwrap();
+}
+
+#[test]
+fn deferred_callbacks_hold_their_source_so_no_stop_returns_under_them() {
+    let _guard = lock_test();
+    let locked = Arc::default();
+    let probe: Box<dyn StreamCallbacks + Send> = Box::new(SourceLockProbe(Arc::clone(&locked)));
+    let sample = Arc::new(Mutex::new(
+        create_sound_sample(None, 1, Some(probe)).unwrap(),
+    ));
+    get_source(TEST_SOURCE).unwrap().sample = Some(Arc::clone(&sample));
+
+    execute_deferred_callbacks(
+        vec![
+            DeferredCallback::QueueBuffer { buf_handle: 3 },
+            DeferredCallback::TaggedBuffer {
+                buf_handle: 3,
+                tag_data: 5,
+            },
+            DeferredCallback::EndStream,
+        ],
+        &Arc::downgrade(&sample),
+        TEST_SOURCE,
+    );
+
+    assert_eq!(*locked.lock(), [true, true, true]);
+    assert!(
+        session().sources[TEST_SOURCE].try_lock().is_some(),
+        "the source is released once the callbacks are done"
+    );
 }
 
 // ---------------------------------------------------------------------------
