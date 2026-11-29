@@ -202,7 +202,7 @@ fn hyper_save_uses_unpublished_owners_and_leaves_absent_flagship_state_unchanged
     assert_eq!(game.world.data.game.in_orbit, 3);
 }
 
-mod late_restore_characterization {
+mod late_restore_transaction {
     use super::*;
     use uqm_engine::{
         battle::link_queue::{LinkId, LinkQueue, QueueRecord},
@@ -237,7 +237,7 @@ mod late_restore_characterization {
     }
 
     #[test]
-    fn late_statefile_rejection_keeps_files_and_sis_but_has_installed_earlier_owners() {
+    fn late_section_rejection_leaves_every_owner_and_id_as_before() {
         let saved =
             uqm_save::decode_save(include_bytes!("fixtures/savegame/legacy-save.00")).unwrap();
         let first = StoryKey::SHOFIXTI_GRPOFFS0.start();
@@ -432,120 +432,63 @@ mod late_restore_characterization {
             ))
         );
 
-        // Characterize the partial install, not the future rollback contract.
+        // A rejected late section leaves every owner, ID and handle as it was.
+        let unchanged = |world: &World| {
+            assert_eq!(world.story.as_ref().unwrap().packed(), before_story);
+            assert_eq!(clock(world), before_clock);
+            assert_eq!(location(world), before_location);
+            assert_eq!(world.data.game.crew_cost, before_cost);
+            assert_eq!(rows(world.clock.events_ref(), event), before_events);
+            assert_eq!(rows(world.avail_races_ref(), fleet), before_fleets);
+            assert_eq!(rows(world.built_ships_ref(), ship_entry), before_ships);
+            assert_eq!(rows(world.ip_groups_ref(), group), before_groups);
+            assert_eq!(world.npc_built_ships_ref().count(), 1);
+            assert!(world.npc_built_ships_ref().contains(old_npc));
+            assert_eq!(world.encounters_ref().count(), 1);
+            assert!(world.encounters_ref().contains(old_encounter));
+            assert_eq!(files(world), before_files);
+            assert_eq!(world.files.canned_nodes, before_nodes);
+            assert_eq!(world.data.game.battle_group_ref, before_ref);
+            assert_eq!(sis(world), before_sis);
+            assert_eq!(handoff(world), before_handoff);
+        };
+        unchanged(&world);
+
+        // An encounter naming a race with no fleet template fails in the
+        // group section, after the runtime and queue sections have passed.
+        let mut unknown_race = saved.clone();
+        unknown_race.encounters.push(uqm_save::EncounterEntry {
+            transition_state: 0,
+            origin: uqm_save::Point::default(),
+            radius: 0,
+            loc_pt: uqm_save::Point::default(),
+            race_id: 24,
+            num_ships: 0,
+            flags: 0,
+            ship_list: Default::default(),
+            log_x: 0,
+            log_y: 0,
+        });
+        let error = save::apply(unknown_race, &mut world).unwrap_err();
+        assert!(matches!(
+            error.downcast_ref::<save::groups::GroupError>(),
+            Some(save::groups::GroupError::UnknownRace { race: 24, .. })
+        ));
+        unchanged(&world);
+
+        // The corrected save restores on the same campaign.
+        assert_eq!(
+            save::apply(saved.clone(), &mut world).unwrap(),
+            saved.global.current_activity
+        );
         assert_eq!(world.story.as_ref().unwrap().packed(), saved.game_state);
-        assert_ne!(clock(&world), before_clock);
-        let incoming = &saved.global.clock;
         assert_eq!(
-            clock(&world),
-            (
-                incoming.day_index,
-                incoming.month_index,
-                incoming.year_index,
-                incoming.tick_count,
-                incoming.day_in_ticks
-            )
-        );
-        assert_ne!(location(&world), before_location);
-        assert_eq!(
-            location(&world),
-            (saved.global.ip_location.x, saved.global.ip_location.y)
-        );
-        assert_ne!(world.data.game.crew_cost, before_cost);
-        assert_eq!(world.data.game.crew_cost, saved.global.crew_cost);
-        let after_events = rows(world.clock.events_ref(), event);
-        assert_eq!(
-            after_events
-                .iter()
-                .map(|(_, value)| value.clone())
-                .collect::<Vec<_>>(),
-            saved.events
-        );
-        for (id, _) in before_events {
-            assert!(!world.clock.events_ref().contains(id));
-        }
-        let after_fleets = rows(world.avail_races_ref(), fleet);
-        assert_eq!(after_fleets.len(), before_fleets.len());
-        assert_ne!(after_fleets[0].1 .0, before_fleets[0].1 .0);
-        for ((id, before), (after_id, after)) in before_fleets.iter().zip(&after_fleets) {
-            assert_eq!(id, after_id);
-            assert!(world.avail_races_ref().contains(*id));
-            assert_eq!(
-                (before.1, before.2, before.3, before.4),
-                (after.1, after.2, after.3, after.4)
-            );
-        }
-        for entry in &saved.race_queue {
-            assert_eq!(
-                after_fleets[usize::from(entry.index)].1 .0,
-                entry.crew_level
-            );
-        }
-        let after_ships = rows(world.built_ships_ref(), ship_entry);
-        assert_eq!(
-            after_ships
-                .iter()
-                .map(|(_, value)| value.clone())
+            rows(world.built_ships_ref(), ship_entry)
+                .into_iter()
+                .map(|(_, ship)| ship)
                 .collect::<Vec<_>>(),
             saved.ship_queue
         );
-        assert_ne!(after_ships[0].1, before_ships[0].1);
-        for (id, _) in before_ships {
-            assert!(!world.built_ships_ref().contains(id));
-        }
-        for (id, _) in &after_ships {
-            let ships = world.built_ships_ref();
-            let ship = ships.get(*id);
-            let fleets = world.avail_races_ref();
-            let template = fleets.get(fleets.at(usize::from(ship.race_id)).unwrap());
-            assert_eq!(
-                (
-                    ship.species_id,
-                    ship.race_strings,
-                    ship.icons,
-                    ship.melee_icon
-                ),
-                (
-                    template.species_id,
-                    template.race_strings,
-                    template.icons,
-                    template.melee_icon
-                )
-            );
-        }
         assert_eq!(world.npc_built_ships_ref().count(), 0);
-        assert!(!world.npc_built_ships_ref().contains(old_npc));
-        let after_groups = rows(world.ip_groups_ref(), group);
-        let icon = before_fleets[0].1 .4;
-        assert_eq!(
-            after_groups
-                .iter()
-                .map(|(_, value)| *value)
-                .collect::<Vec<_>>(),
-            saved
-                .ip_group_queue
-                .iter()
-                .map(|g| (
-                    g.group_counter,
-                    g.race_id,
-                    g.group_id,
-                    g.loc.x,
-                    g.loc.y,
-                    icon
-                ))
-                .collect::<Vec<_>>()
-        );
-        assert_ne!(after_groups[0].1, before_groups[0].1);
-        for (id, _) in before_groups {
-            assert!(!world.ip_groups_ref().contains(id));
-        }
-        assert_eq!(world.encounters_ref().count(), 0);
-        assert!(!world.encounters_ref().contains(old_encounter));
-
-        assert_eq!(files(&world), before_files);
-        assert_eq!(world.files.canned_nodes, before_nodes);
-        assert_eq!(world.data.game.battle_group_ref, before_ref);
-        assert_eq!(sis(&world), before_sis);
-        assert_eq!(handoff(&world), before_handoff);
     }
 }

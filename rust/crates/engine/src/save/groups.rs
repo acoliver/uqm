@@ -221,12 +221,10 @@ pub fn restore_loaded_groups(game: &mut World, sections: &GroupSections) -> Resu
     restore_groups_with_icons(game, sections, true)
 }
 
-fn restore_groups_with_icons(
-    game: &mut World,
-    sections: &GroupSections,
-    first_fleet_icon: bool,
-) -> Result<(), GroupError> {
-    let templates = entries(game.avail_races_ref(), |_, fleet| *fleet);
+/// Check `sections` against the live fleet templates and pool capacities;
+/// nothing changes.
+pub fn validate_restore(game: &World, sections: &GroupSections) -> Result<(), GroupError> {
+    let races = game.avail_races_ref().count();
     check_capacity(
         QueueKind::IpGroups,
         sections.ip_group_queue.len(),
@@ -237,8 +235,17 @@ fn restore_groups_with_icons(
         sections.encounters.len(),
         MAX_ENCOUNTERS as usize,
     )?;
-    validate_groups(&sections.ip_group_queue, templates.len())?;
-    validate_encounters(&sections.encounters, templates.len())?;
+    validate_groups(&sections.ip_group_queue, races)?;
+    validate_encounters(&sections.encounters, races)
+}
+
+fn restore_groups_with_icons(
+    game: &mut World,
+    sections: &GroupSections,
+    first_fleet_icon: bool,
+) -> Result<(), GroupError> {
+    validate_restore(game, sections)?;
+    let templates = entries(game.avail_races_ref(), |_, fleet| *fleet);
     let mut groups = game.ip_groups();
     groups.reinit();
     for entry in &sections.ip_group_queue {

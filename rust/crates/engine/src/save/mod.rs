@@ -236,11 +236,42 @@ pub fn apply_legacy(
     )
 }
 
+/// Restore `save` as one transaction: every section is checked against the
+/// live campaign before the first owner changes, so a rejected save leaves the
+/// story, calendar, records, queues, groups, files, flagship and random stream
+/// as they were. Captain names are drawn only while installing.
 fn apply_with_files(
     save: uqm_save::SaveFile,
     world: &mut super::World,
     files: StateFiles,
 ) -> anyhow::Result<u16> {
+    let queues = queues::QueueSections {
+        race_queue: save.race_queue,
+        npc_ship_queue: save.npc_ship_queue,
+        ship_queue: save.ship_queue,
+    };
+    let groups = groups::GroupSections {
+        ip_group_queue: save.ip_group_queue,
+        encounters: save.encounters,
+    };
+    let sections = statefiles::StateFileSections {
+        scan: save.scan,
+        canned_nodes: save.canned_nodes,
+        group_list: save.group_list,
+        battle_groups: save.battle_groups,
+    };
+    events::validate_restore(&save.events).map_err(RuntimeError::from)?;
+    queues::validate_restore(world, &queues)?;
+    groups::validate_restore(world, &groups)?;
+    if matches!(files, StateFiles::Sections) {
+        statefiles::validate_restore(&save.game_state, &sections)
+            .map_err(RuntimeError::StateFiles)?;
+    }
+
+    // Nothing below can reject the save.
+    let checked = |section: &str, error: RuntimeError| -> ! {
+        panic!("checked restore rejected its {section} section: {error}")
+    };
     let restored = restore_runtime(
         &mut world.data.game,
         &mut world.story,
@@ -248,41 +279,26 @@ fn apply_with_files(
         &save.game_state,
         &save.events,
         &mut world.clock,
-    )?;
-    queues::restore_queues(
-        world,
-        &queues::QueueSections {
-            race_queue: save.race_queue,
-            npc_ship_queue: save.npc_ship_queue,
-            ship_queue: save.ship_queue,
-        },
-    )?;
-    groups::restore_loaded_groups(
-        world,
-        &groups::GroupSections {
-            ip_group_queue: save.ip_group_queue,
-            encounters: save.encounters,
-        },
-    )?;
+    )
+    .unwrap_or_else(|error| checked("runtime", error));
+    queues::restore_queues(world, &queues).unwrap_or_else(|error| checked("queue", error.into()));
+    groups::restore_loaded_groups(world, &groups)
+        .unwrap_or_else(|error| checked("group", error.into()));
     match files {
         StateFiles::Sections => statefiles::restore_state_files(
             &mut world.data.game,
             &mut world.story,
             &mut world.files,
-            &statefiles::StateFileSections {
-                scan: save.scan,
-                canned_nodes: save.canned_nodes,
-                group_list: save.group_list,
-                battle_groups: save.battle_groups,
-            },
-        )?,
+            &sections,
+        )
+        .unwrap_or_else(|error| checked("state-file", error)),
         StateFiles::Legacy {
             images,
             battle_group_ref,
         } => {
             world.files.canned_nodes.clear();
             for (index, image) in [0, 2, 1].into_iter().zip(&images) {
-                world.files.replace_contents(index, image)?;
+                world.files.replace(index, image);
             }
             world.data.game.battle_group_ref = battle_group_ref;
         }

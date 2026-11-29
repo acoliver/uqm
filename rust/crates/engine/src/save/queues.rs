@@ -315,15 +315,9 @@ pub fn restore_queues(game: &mut World, sections: &QueueSections) -> Result<(), 
     restore_queues_with(game, sections, &mut captain_name)
 }
 
-/// `restore_queues` with the captain-name mapping supplied by the caller. The
-/// mapping always draws from the game's own stream.
-///
-/// On error the queues are untouched.
-pub fn restore_queues_with(
-    game: &mut World,
-    sections: &QueueSections,
-    pick_name: &mut dyn FnMut(&mut RandomContext) -> u8,
-) -> Result<(), QueueError> {
+/// Check `sections` against the live fleet templates and queue capacities;
+/// nothing changes.
+pub fn validate_restore(game: &World, sections: &QueueSections) -> Result<(), QueueError> {
     let races = game.avail_races_ref().count();
     validate_races(&sections.race_queue, races)?;
     for (capacity, kind, entries) in [
@@ -339,6 +333,19 @@ pub fn restore_queues_with(
         }
         validate_ships(kind, entries, races)?;
     }
+    Ok(())
+}
+
+/// `restore_queues` with the captain-name mapping supplied by the caller. The
+/// mapping always draws from the game's own stream.
+///
+/// On error the queues are untouched.
+pub fn restore_queues_with(
+    game: &mut World,
+    sections: &QueueSections,
+    pick_name: &mut dyn FnMut(&mut RandomContext) -> u8,
+) -> Result<(), QueueError> {
+    validate_restore(game, sections)?;
 
     for entry in &sections.race_queue {
         let id = game
