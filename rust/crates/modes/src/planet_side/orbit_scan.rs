@@ -426,16 +426,17 @@ mod retrieval_tests {
             position: SurfacePoint { x: 80, y: 100 },
             finite_life: None,
         });
-        let mut bio_dot = ElementState::default();
-        bio_dot.life = (1 << 8) | 2;
-        bio_dot.flags |= ElementFlags::APPEARING.bits();
-        bio_dot.current.location.x = 241;
-        bio_dot.current.location.y = 12;
-        let mut mineral_dot = ElementState::default();
-        mineral_dot.life = 1 << 8;
-        mineral_dot.flags |= ElementFlags::APPEARING.bits();
-        mineral_dot.current.location.x = 20;
-        mineral_dot.current.location.y = 25;
+        let dot = |life: u16, x: i16, y: i16| {
+            let mut state = ElementState {
+                life,
+                flags: ElementFlags::APPEARING.bits(),
+                ..ElementState::default()
+            };
+            state.current.location = Point { x, y };
+            state
+        };
+        let mut bio_dot = dot((1 << 8) | 2, 241, 12);
+        let mut mineral_dot = dot(1 << 8, 20, 25);
         step_world(
             &mut world,
             WorldStepInputs {
@@ -471,9 +472,11 @@ mod retrieval_tests {
     fn retrieved_blips_stay_hidden_on_redraw_and_rescan_for_every_category() {
         let mut info = PlanetInfo::default();
         for scan in 0..3 {
-            let mut element = ElementState::default();
-            element.life = (32 << 8) | scan;
-            element.flags |= ElementFlags::APPEARING.bits();
+            let mut element = ElementState {
+                life: (32 << 8) | scan,
+                flags: ElementFlags::APPEARING.bits(),
+                ..ElementState::default()
+            };
             assert!(node_visible(element.flags, element.life, &info));
             crate::planets::scan::set_node_retrieved(&mut info, scan as u8, 31);
             assert!(node_retrieved(element.life, &info));
