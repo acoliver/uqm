@@ -240,7 +240,7 @@ pub enum SharedFrames {
     Portal,
     Flagship,
     Planet,
-    GroupIcon(usize),
+    GroupIcon(crate::collections::pool::SlotKey),
     Fixture(u32),
 }
 

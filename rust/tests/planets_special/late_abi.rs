@@ -173,7 +173,7 @@ fn check_live_queues(harness: &mut Harness) {
             groups.put(id);
             id
         });
-        (saved, ids, groups.raw(ids[0]))
+        (saved, ids, ids[0].slot_key())
     });
     let mut visited = Vec::new();
     crate::invoke_generation(&mut harness.state, |_, host| {
@@ -207,7 +207,7 @@ fn check_live_queues(harness: &mut Harness) {
         let reused = groups
             .alloc()
             .unwrap_or_else(|| panic!("fixture pool capacity"));
-        assert_eq!(groups.raw(reused), first);
+        assert_eq!(reused.slot_key(), first);
         assert_ne!(reused, ids[0]);
         groups.free(reused);
     });
