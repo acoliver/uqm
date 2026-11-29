@@ -24,10 +24,20 @@ pub trait PrimitiveServices {
     );
 }
 
-/// Application-supplied arena setup and teardown, borrowing the active battle owner.
+/// The arena an admitted battle runs in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Arena {
+    /// Hyperspace: the flagship alone, against encounters.
+    Hyperspace,
+    /// Both fleets in space.
+    Fleets,
+}
+
+/// Application-supplied arena setup and teardown, borrowing the active battle
+/// owner. Setup returns `None` when the arena's resources cannot be admitted.
 #[derive(Clone, Copy)]
 pub struct ShipLifecycle {
-    pub init: fn(&mut Cx<'_>) -> i16,
+    pub init: fn(&mut Cx<'_>) -> Option<Arena>,
     pub uninit: fn(&mut Cx<'_>),
 }
 /// Application-supplied game options menu, entered from battle and hyperspace

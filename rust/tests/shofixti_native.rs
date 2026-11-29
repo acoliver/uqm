@@ -971,7 +971,7 @@ fn glory_mutual_loss_applies_both_rosters_and_selects_both_replacements() {
                                         },
                                     );
                                     assert_eq!(chosen.is_some(), expected_selection);
-                                    chosen.is_some() as u32
+                                    chosen.is_some()
                                 }
                             })
                         });

@@ -219,7 +219,7 @@ impl FixtureOps for Cx<'_> {
         Descriptor(self.take_descriptor(id))
     }
     fn fixture_spawn(&mut self, id: ShipId) -> bool {
-        crate::battle::ship_native::spawn_ship(self, id) != 0
+        crate::battle::ship_native::spawn_ship(self, id)
     }
     fn fixture_damage(&mut self, id: ElementId, damage: i16) {
         self.damage(id, damage);

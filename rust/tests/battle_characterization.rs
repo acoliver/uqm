@@ -12,7 +12,7 @@ use battle::{Battle, PoolElement, Ship};
 use std::cell::RefCell;
 use uqm_engine::battle::flags::{CREW_OBJECT, PLAYER_SHIP};
 use uqm_engine::battle::record::ShipInfoRecord;
-use uqm_engine::battle::services::PrimitiveServices;
+use uqm_engine::battle::services::{Arena, PrimitiveServices};
 use uqm_engine::battle::views::FrameSelection;
 use uqm_engine::battle::{CollisionHook, Cx, ElementId, RaceDesc, ShipId};
 use uqm_engine::graphics::geometry::{Point, Rect};
@@ -411,14 +411,14 @@ fn campaign_successors_flagship_loss_and_infinite_replenishment() {
     });
 }
 
-fn lifecycle_init_two(_: &mut Cx<'_>) -> i16 {
+fn lifecycle_init_fleets(_: &mut Cx<'_>) -> Option<Arena> {
     LIFECYCLE.with(|calls| calls.borrow_mut().push("init"));
-    2
+    Some(Arena::Fleets)
 }
 
-fn lifecycle_init_none(_: &mut Cx<'_>) -> i16 {
+fn lifecycle_init_refused(_: &mut Cx<'_>) -> Option<Arena> {
     LIFECYCLE.with(|calls| calls.borrow_mut().push("init"));
-    0
+    None
 }
 
 fn lifecycle_uninit(cx: &mut Cx<'_>) {
@@ -433,7 +433,7 @@ fn lifecycle_uninit(cx: &mut Cx<'_>) {
     });
 }
 
-fn run_battle(init: fn(&mut Cx<'_>) -> i16, instant_victory: bool) -> (bool, [u8; 2]) {
+fn run_battle(init: fn(&mut Cx<'_>) -> Option<Arena>, instant_victory: bool) -> [u8; 2] {
     LIFECYCLE.with(|calls| calls.borrow_mut().clear());
     battle_context::with(|cx| {
         cx.kernel
@@ -446,10 +446,10 @@ fn run_battle(init: fn(&mut Cx<'_>) -> i16, instant_victory: bool) -> (bool, [u8
         let mut io = uqm_engine::observe::Io {
             observer: &mut observer,
         };
-        let result = uqm_modes::battle::battle_native::battle(cx, &mut io, None);
+        uqm_modes::battle::battle_native::battle(cx, &mut io, None);
         assert_eq!(cx.kernel.instant_victory, 0);
         assert!(cx.b.net.is_none());
-        (result, cx.b.counters)
+        cx.b.counters
     })
 }
 
@@ -463,15 +463,13 @@ fn battle_admission_instant_victory_zero_count_and_a_subsequent_match() {
         battle_context::with(|cx| cx.world.set_activity(SUPER_MELEE));
 
         // Instant victory skips the arena after init and reports side 0 alive.
-        let (result, counters) = run_battle(lifecycle_init_two, true);
-        assert!(!result);
+        let counters = run_battle(lifecycle_init_fleets, true);
         assert_eq!(counters, [1, 0]);
         assert_eq!(LIFECYCLE.with(|calls| calls.take()), ["init", "uninit"]);
         battle_context::with(|cx| assert_eq!(cx.world.activity() & IN_BATTLE, 0));
 
         // A subsequent zero-count admission keeps the previous side counts.
-        let (result, counters) = run_battle(lifecycle_init_none, false);
-        assert!(!result);
+        let counters = run_battle(lifecycle_init_refused, false);
         assert_eq!(counters, [1, 0]);
         assert_eq!(LIFECYCLE.with(|calls| calls.take()), ["init", "uninit"]);
         battle_context::with(|cx| {

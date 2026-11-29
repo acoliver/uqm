@@ -451,7 +451,7 @@ fn spawn_without_an_element_slot_leaves_the_battle_descriptor_on_its_ship() {
     let mut battle = Battle::new();
     let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     trace.drain();
-    assert_eq!(uqm_modes::battle::ship_native::spawn_ship(&mut cx, ship), 0);
+    assert!(!uqm_modes::battle::ship_native::spawn_ship(&mut cx, ship));
     let (loaded, freed) = drawables(&trace);
     assert!(freed.is_empty(), "failed spawn released {freed:?}");
     assert!(cx.optional_ship_element(ship).is_none());

@@ -314,7 +314,7 @@ pub mod engine {
     pub fn new_ship_with_picker(
         cx: &mut Cx<'_>,
         dead: ElementId,
-        pick: impl FnOnce(&mut Cx<'_>, uqm_engine::battle::ShipId, u16) -> u32,
+        pick: impl FnOnce(&mut Cx<'_>, uqm_engine::battle::ShipId, u16) -> bool,
     ) {
         let net = cx.b.net.clone();
         let ship = cx.owner(dead);
@@ -353,7 +353,7 @@ pub mod engine {
             crate::battle::encount_native::engine::update_ship_frag_crew(cx, ship);
             cx.set_ship_species(ship, SPECIES_ID_NO_ID);
         }
-        if pick(cx, ship, cx.ship_state(ship).player as u16) != 0 {
+        if pick(cx, ship, cx.ship_state(ship).player as u16) {
             if net
                 .as_ref()
                 .is_some_and(|net| !cx.negotiate_battle(net.as_ref(), NetState::InBattle))

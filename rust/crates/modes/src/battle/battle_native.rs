@@ -133,6 +133,7 @@ pub(crate) mod engine {
         STAMPFILL_PRIMITIVE,
     };
     use uqm_engine::battle::net::NetState;
+    use uqm_engine::battle::services::Arena;
 
     use crate::supermelee::netplay::crc::{crc_finish, crc_init};
     use crate::supermelee::netplay::{ResetReason, CHECKSUM_INTERVAL};
@@ -387,9 +388,9 @@ pub(crate) mod engine {
         advance_observation(cx, io);
     }
 
-    fn select_all_ships(cx: &mut uqm_engine::battle::Cx<'_>, count: i16) -> u32 {
+    fn select_all_ships(cx: &mut uqm_engine::battle::Cx<'_>, arena: Arena) -> bool {
         let controls = cx.kernel.player_control;
-        if count == 1 {
+        if arena == Arena::Hyperspace {
             return crate::battle::ship_native::engine::next_star_ship(cx, None, 0);
         }
         if controls[0] & NETWORK_CONTROL != 0 && controls[1] & NETWORK_CONTROL != 0 {
@@ -397,7 +398,7 @@ pub(crate) mod engine {
                 uqm_engine::logging::LogLevel::Error,
                 "Only one side at a time can be network controlled.\n",
             );
-            return 0;
+            return false;
         }
         crate::battle::ship_native::initial_star_ships(cx)
     }
@@ -430,11 +431,13 @@ pub(crate) mod engine {
         }
     }
 
+    /// Run one battle in the arena the ship lifecycle admits. Instant victory
+    /// admits no arena and leaves side 0 as the survivor.
     pub fn battle(
         cx: &mut uqm_engine::battle::Cx<'_>,
         io: &mut Io<'_>,
         callback: Option<fn(&mut uqm_engine::battle::Cx<'_>, &mut Io<'_>)>,
-    ) -> bool {
+    ) {
         let (net, had_net) = initialize_battle(cx);
         let activity = cx.world.activity() as u8;
         let current = cx.world.random.seed();
@@ -445,13 +448,13 @@ pub(crate) mod engine {
         cx.world.random.reseed(installed);
         battle_song(cx.kernel, cx.world, false);
         let ships = cx.kernel.ship_lifecycle();
-        let mut count = (ships.init)(cx);
+        let mut arena = (ships.init)(cx);
         if cx.kernel.instant_victory != 0 {
-            count = 0;
+            arena = None;
             cx.b.counters = [1, 0];
             cx.kernel.instant_victory = 0;
         }
-        if count != 0 {
+        if let Some(arena) = arena {
             cx.world.set_activity(cx.world.activity() | IN_BATTLE);
             cx.b.counters = std::array::from_fn(|side| cx.kernel.ships(side).count() as u8);
             reset_observation(io);
@@ -468,7 +471,7 @@ pub(crate) mod engine {
             };
             net.begin();
             reset_winner(cx.kernel);
-            if select_all_ships(cx, count) == 0 {
+            if !select_all_ships(cx, arena) {
                 cx.world.set_activity(cx.world.activity() | CHECK_ABORT);
             } else {
                 battle_song(cx.kernel, cx.world, true);
@@ -502,13 +505,12 @@ pub(crate) mod engine {
             }
             net.finish();
         }
-        finish_battle(cx, count != 0);
+        finish_battle(cx, arena.is_some());
         (ships.uninit)(cx);
         free_battle_song(cx.kernel);
         if !had_net {
             cx.b.net = None;
         }
-        count < 0
     }
 }
 
