@@ -403,6 +403,7 @@ mod late_restore_transaction {
         let before_ref = world.data.game.battle_group_ref;
         let before_sis = sis(&world);
         let before_handoff = handoff(&world);
+        let before_seed = world.random.seed();
         assert_ne!(before_story, saved.game_state);
         assert_eq!(before_location, (91, 92));
         assert_eq!(before_events.len(), 1);
@@ -451,6 +452,7 @@ mod late_restore_transaction {
             assert_eq!(world.data.game.battle_group_ref, before_ref);
             assert_eq!(sis(world), before_sis);
             assert_eq!(handoff(world), before_handoff);
+            assert_eq!(world.random.seed(), before_seed);
         };
         unchanged(&world);
 
@@ -501,5 +503,10 @@ mod late_restore_transaction {
             saved.ship_queue
         );
         assert_eq!(world.npc_built_ships_ref().count(), 0);
+        // The save carries no random seed: installing its one escort draws
+        // one captain name from the stream the rejected attempts left alone.
+        let mut expected = uqm_engine::math::RandomContext::with_seed(before_seed);
+        expected.next_random();
+        assert_eq!(world.random.seed(), expected.seed());
     }
 }
