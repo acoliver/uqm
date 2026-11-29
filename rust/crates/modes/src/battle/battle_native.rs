@@ -1,5 +1,6 @@
 //! Battle entry, ordered input processing, and frame scheduling from `battle.c`.
 
+use crate::battle::ai::NETWORK_CONTROL;
 use crate::battle::context_access::ContextOps;
 
 const BATTLE_LEFT: u8 = 1 << 0;
@@ -112,7 +113,7 @@ fn initialize_battle(
         .get_or_insert_with(|| crate::supermelee::netplay::NetplaySession::default().battle_net());
     let net = cx.b.network();
     for side in 0..2 {
-        if cx.kernel.player_control[side] & engine::NETWORK_CONTROL != 0 {
+        if cx.kernel.player_control[side] & NETWORK_CONTROL != 0 {
             cx.kernel.player_input[side]
                 .as_mut()
                 .unwrap_or_else(|| panic!("missing player input"))
@@ -150,11 +151,6 @@ pub(crate) mod engine {
 
     const BATTLE_ESCAPE: u8 = 1 << 5;
 
-    pub const NETWORK_CONTROL: u8 = 1 << 3;
-    pub const HUMAN_CONTROL: u8 = 1;
-    pub const CYBORG_CONTROL: u8 = 1 << 1;
-    pub const STANDARD_RATING: u8 = 1 << 4;
-    pub const AWESOME_RATING: u8 = 1 << 6;
     // gfx_common.h SCALE enum starts with the stepped scaler.
     pub const SCALE_STEP: i32 = 0;
 
