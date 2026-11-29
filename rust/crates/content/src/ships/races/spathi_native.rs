@@ -4,17 +4,8 @@
 //! `units.h` is translated here with the same `int` promotion the C macros
 //! get, so facing math wraps exactly as the original does.
 
-use uqm_engine::math::battle_types::{CIRCLE_SHIFT, FACING_SHIFT, HALF_CIRCLE, QUADRANT};
-
-/// `ANGLE_TO_FACING`: rounds an angle to the nearest of sixteen facings.
-const fn angle_to_facing(angle: i32) -> i32 {
-    (angle + (1 << (CIRCLE_SHIFT - FACING_SHIFT - 1))) >> (CIRCLE_SHIFT - FACING_SHIFT)
-}
-
-/// `NORMALIZE_FACING`: the macro masks an `int` and casts the result to COUNT.
-const fn normalize_facing(facing: i32) -> u16 {
-    (facing & ((1 << FACING_SHIFT) - 1)) as u16
-}
+use uqm_engine::math::battle_types::{HALF_CIRCLE, QUADRANT};
+use uqm_engine::math::{angle_to_facing, normalize_facing};
 
 /// `ANGLE_TO_FACING (HALF_CIRCLE)`, the facing directly behind a ship.
 const HALF_FACING: i32 = angle_to_facing(HALF_CIRCLE as i32);

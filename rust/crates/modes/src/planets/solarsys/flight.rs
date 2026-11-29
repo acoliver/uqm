@@ -5,6 +5,8 @@ use super::*;
 use crate::comm::locdata::CPoint;
 use crate::planets::solar_system::{SolarSystem, SystemLocation};
 use uqm_engine::input_port::frames as input;
+use uqm_engine::math::battle_types::{facing_to_angle, HALF_CIRCLE};
+use uqm_engine::math::{cosine, normalize_facing, sine};
 use uqm_engine::world::generation::Body;
 use uqm_engine::{Kernel, World};
 
@@ -18,9 +20,6 @@ const SHIP_AT_MAX_SPEED: u16 = 1 << 7;
 const END_INTERPLANETARY: u16 = 1 << 11;
 const MAX_TIME_VALUE: u16 = (1 << 8) + 1;
 const THRUST_WAIT: u8 = 1;
-const HALF_CIRCLE: u16 = 32;
-const QUADRANT: u16 = 16;
-const SIN_SHIFT: u32 = 14;
 
 use crate::battle::process_native::engine::redraw_queue;
 use crate::navigation::events::game_clock_tick;
@@ -28,27 +27,6 @@ use uqm_engine::battle::Cx;
 use uqm_engine::graphics::{
     context::ContextLease, drawable::ContextFrame, intersection::FrameIntersection,
 };
-
-#[inline]
-fn normalize_facing(facing: u16) -> u16 {
-    facing & 15
-}
-
-#[inline]
-fn facing_to_angle(facing: u16) -> u16 {
-    facing.wrapping_shl(6 - 4)
-}
-
-#[inline]
-fn sine(angle: u16, magnitude: i32) -> i16 {
-    ((i64::from(uqm_engine::math::SINE_TABLE[usize::from(angle & 63)]) * i64::from(magnitude))
-        >> SIN_SHIFT) as i16
-}
-
-#[inline]
-fn cosine(angle: u16, magnitude: i32) -> i16 {
-    sine(angle.wrapping_add(QUADRANT), magnitude)
-}
 
 #[inline]
 fn make_word(low: u8, high: u8) -> u16 {
@@ -183,37 +161,42 @@ pub(super) fn flagship_inertial_thrust(
     let (mut current_dx, mut current_dy) = (velocity_x as i16, velocity_y as i16);
     let travel_angle = velocity.travel_angle;
     if travel_angle == current_angle
-        && current_dx == cosine(current_angle, i32::from(max_speed))
-        && current_dy == sine(current_angle, i32::from(max_speed))
+        && current_dx == cosine(i32::from(current_angle), i32::from(max_speed))
+        && current_dy == sine(i32::from(current_angle), i32::from(max_speed))
     {
         return SHIP_AT_MAX_SPEED;
     }
 
-    let dx =
-        (i32::from(current_dx) + i32::from(cosine(current_angle, IP_SHIP_THRUST_INCREMENT))) as i16;
-    let dy =
-        (i32::from(current_dy) + i32::from(sine(current_angle, IP_SHIP_THRUST_INCREMENT))) as i16;
+    let dx = (i32::from(current_dx)
+        + i32::from(cosine(i32::from(current_angle), IP_SHIP_THRUST_INCREMENT)))
+        as i16;
+    let dy = (i32::from(current_dy)
+        + i32::from(sine(i32::from(current_angle), IP_SHIP_THRUST_INCREMENT))) as i16;
     let mut desired_speed = speed_squared(dx, dy);
     let max_speed_squared = u32::from(max_speed) * u32::from(max_speed);
     if desired_speed <= max_speed_squared {
         (velocity).set_components(i32::from(dx), i32::from(dy));
     } else if travel_angle == current_angle {
         (velocity).set_components(
-            i32::from(cosine(current_angle, i32::from(max_speed))),
-            i32::from(sine(current_angle, i32::from(max_speed))),
+            i32::from(cosine(i32::from(current_angle), i32::from(max_speed))),
+            i32::from(sine(i32::from(current_angle), i32::from(max_speed))),
         );
         return SHIP_AT_MAX_SPEED;
     } else {
         let mut candidate = *velocity;
         (candidate).delta_components(
             i32::from(
-                (i32::from(cosine(current_angle, IP_SHIP_THRUST_INCREMENT >> 1))
-                    - i32::from(cosine(travel_angle, IP_SHIP_THRUST_INCREMENT)))
+                (i32::from(cosine(
+                    i32::from(current_angle),
+                    IP_SHIP_THRUST_INCREMENT >> 1,
+                )) - i32::from(cosine(i32::from(travel_angle), IP_SHIP_THRUST_INCREMENT)))
                     as i16,
             ),
             i32::from(
-                (i32::from(sine(current_angle, IP_SHIP_THRUST_INCREMENT >> 1))
-                    - i32::from(sine(travel_angle, IP_SHIP_THRUST_INCREMENT)))
+                (i32::from(sine(
+                    i32::from(current_angle),
+                    IP_SHIP_THRUST_INCREMENT >> 1,
+                )) - i32::from(sine(i32::from(travel_angle), IP_SHIP_THRUST_INCREMENT)))
                     as i16,
             ),
         );
@@ -224,8 +207,8 @@ pub(super) fn flagship_inertial_thrust(
         desired_speed = speed_squared(current_dx, current_dy);
         if desired_speed > max_speed_squared {
             (velocity).set_components(
-                i32::from(cosine(current_angle, i32::from(max_speed))),
-                i32::from(sine(current_angle, i32::from(max_speed))),
+                i32::from(cosine(i32::from(current_angle), i32::from(max_speed))),
+                i32::from(sine(i32::from(current_angle), i32::from(max_speed))),
             );
             return SHIP_AT_MAX_SPEED;
         }
@@ -269,9 +252,9 @@ pub(super) fn process_ship_controls(
         solar.turn_counter -= 1;
     } else if dx != 0 {
         if dx < 0 {
-            index = normalize_facing(index.wrapping_sub(1));
+            index = normalize_facing(i32::from(index) - 1);
         } else {
-            index = normalize_facing(index.wrapping_add(1));
+            index = normalize_facing(i32::from(index) + 1);
         }
         game.ship_stamp.frame = resources::frame(&resources::retained(kernel).flagship, index);
         solar.turn_counter = solar.turn_wait;
@@ -297,8 +280,10 @@ pub(super) fn enter_inner_system(
     let game = &mut cx.world.data.game;
     let angle = facing_to_angle(resources::ship_facing(cx.kernel, game)).wrapping_add(HALF_CIRCLE);
     let (width, height) = solar.coordinates().dimensions();
-    game.ship_stamp.origin.x = ((width >> 1) + i32::from(cosine(angle, INNER_ENTRY_DISTANCE))) as _;
-    game.ship_stamp.origin.y = ((height >> 1) + i32::from(sine(angle, INNER_ENTRY_DISTANCE))) as _;
+    game.ship_stamp.origin.x =
+        ((width >> 1) + i32::from(cosine(i32::from(angle), INNER_ENTRY_DISTANCE))) as _;
+    game.ship_stamp.origin.y =
+        ((height >> 1) + i32::from(sine(i32::from(angle), INNER_ENTRY_DISTANCE))) as _;
     if game.ship_stamp.origin.y < 0 {
         game.ship_stamp.origin.y = 1;
     } else if i32::from(game.ship_stamp.origin.y) >= height {
@@ -508,7 +493,7 @@ mod tests {
 
     #[test]
     fn facing_wraps_and_angles_use_sixty_four_positions() {
-        assert_eq!(normalize_facing(0_u16.wrapping_sub(1)), 15);
+        assert_eq!(normalize_facing(-1), 15);
         assert_eq!(normalize_facing(15 + 1), 0);
         for facing in 0..16 {
             assert_eq!(facing_to_angle(facing), facing * 4);
@@ -524,7 +509,7 @@ mod tests {
         assert_eq!(sine(1, 8), -8);
         assert_eq!(sine(33, 8), 7);
         assert_eq!(sine(65, 8), sine(1, 8));
-        assert_eq!(cosine(u16::MAX, 100), cosine(63, 100));
+        assert_eq!(cosine(i32::from(u16::MAX), 100), cosine(63, 100));
     }
 
     #[test]

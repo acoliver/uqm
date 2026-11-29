@@ -231,48 +231,12 @@ pub static SINE_TABLE: [i16; 64] = [
     -10394, -11585, -12665, -13623, -14449, -15137, -15679, -16069, -16305,
 ];
 
-const FACING_SHIFT: u32 = 4;
-const CIRCLE_SHIFT: u32 = 6;
-const FULL_CIRCLE: u16 = 1 << CIRCLE_SHIFT; // 64
-const HALF_CIRCLE: u16 = FULL_CIRCLE >> 1; // 32
-const QUADRANT: u16 = FULL_CIRCLE >> 2; // 16
+use battle_types::{CIRCLE_SHIFT, FACING_SHIFT, FULL_CIRCLE};
 
-/// C: `COUNT arctan(SIZE delta_x, SIZE delta_y)`
-///
-/// Integer arctangent returning angle in UQM's 64-position circle.
-/// Exact port of C trans.c algorithm.
+/// C: `COUNT arctan(SIZE delta_x, SIZE delta_y)` at SIZE width; the wide
+/// battle arctangent is the one implementation.
 pub fn arctan(delta_x: i16, delta_y: i16) -> u16 {
-    const ATANTAB: [u16; 33] = [
-        0, 0, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 6, 6, 6, 6, 7, 7, 7, 7, 7, 7,
-        8, 8, 8,
-    ];
-
-    if delta_x == 0 && delta_y == 0 {
-        return FULL_CIRCLE;
-    }
-
-    let v1_abs = (delta_x as i32).unsigned_abs();
-    let v2_abs = (delta_y as i32).unsigned_abs();
-
-    let v1 = if v1_abs > v2_abs {
-        let ratio = ((v2_abs << (CIRCLE_SHIFT - 1)) + (v1_abs >> 1)) / v1_abs;
-        let idx = (ratio as usize).min(ATANTAB.len() - 1);
-        QUADRANT - ATANTAB[idx]
-    } else {
-        let ratio = ((v1_abs << (CIRCLE_SHIFT - 1)) + (v2_abs >> 1)) / v2_abs;
-        let idx = (ratio as usize).min(ATANTAB.len() - 1);
-        ATANTAB[idx]
-    };
-
-    let mut result = v1;
-    if delta_x < 0 {
-        result = FULL_CIRCLE.wrapping_sub(result);
-    }
-    if delta_y > 0 {
-        result = HALF_CIRCLE.wrapping_sub(result);
-    }
-
-    result & (FULL_CIRCLE - 1) // NORMALIZE_ANGLE
+    battle_types::arctan(i32::from(delta_x), i32::from(delta_y))
 }
 
 // ---------------------------------------------------------------------------
@@ -370,5 +334,124 @@ mod tests {
         assert_eq!(square_root(8), 2);
         // floor(sqrt(10)) = 3
         assert_eq!(square_root(10), 3);
+    }
+
+    /// Two games advanced in an interleaved order reproduce the values each
+    /// game draws when it runs alone, so no draw crosses between owners.
+    #[test]
+    fn interleaved_games_keep_their_individual_streams() {
+        let solo = |seed: u32, draws: usize| -> Vec<u32> {
+            let mut game = crate::World::new();
+            game.random.reseed(seed);
+            (0..draws).map(|_| game.random.next_random()).collect()
+        };
+        let (mut first, mut second) = (crate::World::new(), crate::World::new());
+        first.random.reseed(1);
+        second.random.reseed(1437213463);
+        let (mut a, mut b) = (Vec::new(), Vec::new());
+        for round in 0..40 {
+            a.push(first.random.next_random());
+            if round % 3 == 0 {
+                // A checksum or trace read between draws must not advance either game.
+                let _ = (first.random.seed(), second.random.seed());
+            }
+            b.push(second.random.next_random());
+            b.push(second.random.next_random());
+        }
+        assert_eq!(a, solo(1, 40));
+        assert_eq!(b, solo(1437213463, 80));
+        assert_eq!(a[..3], [16_807, 282_475_249, 1_622_650_073]);
+    }
+
+    #[test]
+    fn a_new_game_starts_at_the_original_unseeded_position() {
+        assert_eq!(crate::World::new().random.seed(), INITIAL_SEED);
+        assert_eq!(crate::World::new().last_pkunk_sound, 0);
+    }
+
+    /// The bit-serial root against `u32::isqrt`, densely around every perfect
+    /// square of both the 16-bit and the high-word branch.
+    #[test]
+    fn square_root_matches_the_library_root_around_perfect_squares() {
+        for root in 0..=u32::from(u16::MAX) {
+            let square = root * root;
+            for value in [square.saturating_sub(1), square, square.saturating_add(1)] {
+                assert_eq!(u32::from(square_root(value)), value.isqrt(), "{value}");
+            }
+        }
+        for value in [u32::from(u16::MAX), 1 << 16, u32::MAX - 1, u32::MAX] {
+            assert_eq!(u32::from(square_root(value)), value.isqrt(), "{value}");
+        }
+    }
+
+    /// Ties at exactly half an extent keep their sign; one past flips it.
+    #[test]
+    fn wrap_delta_ties_and_axis_wrap_at_both_parities() {
+        for extent in [8192, 8191, 2560] {
+            let half = (extent >> 1) as i16;
+            assert_eq!(wrap_delta(half, extent), half);
+            assert_eq!(wrap_delta(-half, extent), -half);
+            assert_eq!(
+                wrap_delta(half + 1, extent),
+                (i32::from(half) + 1 - extent) as i16
+            );
+            assert_eq!(
+                wrap_delta(-half - 1, extent),
+                (extent - i32::from(half) - 1) as i16
+            );
+            assert_eq!(wrap_delta(0, extent), 0);
+        }
+    }
+
+    /// The `i32` facing helpers and the `u16` battle helpers are one domain.
+    #[test]
+    fn facing_helpers_agree_at_both_widths() {
+        use battle_types as narrow;
+        for angle in 0..=u16::MAX {
+            let wide = i32::from(angle);
+            assert_eq!(normalize_angle(wide) as u16, narrow::normalize_angle(angle));
+            if angle < u16::MAX - 2 {
+                assert_eq!(angle_to_facing(wide) as u16, narrow::angle_to_facing(angle));
+            }
+            if angle < 1 << 14 {
+                assert_eq!(facing_to_angle(wide) as u16, narrow::facing_to_angle(angle));
+            }
+            assert_eq!(normalize_facing(wide), narrow::normalize_facing(angle));
+        }
+        assert_eq!(normalize_facing(-1), 15);
+        assert_eq!(normalize_angle(-1), 63);
+    }
+
+    /// The `i16` and `i32` fixed-point sine/cosine agree wherever the product
+    /// fits a SIZE, and both use the C orientation and arithmetic shift.
+    #[test]
+    fn trigonometry_agrees_at_both_widths() {
+        for angle in 0..256 {
+            for magnitude in [-32767, -1600, -1, 0, 1, 7, 100, 1600, 32767] {
+                let wide = battle_types::sine(angle as u16, magnitude);
+                assert_eq!(
+                    i32::from(sine(angle, magnitude)),
+                    wide,
+                    "{angle} {magnitude}"
+                );
+                assert_eq!(
+                    i32::from(cosine(angle, magnitude)),
+                    battle_types::cosine(angle as u16, magnitude)
+                );
+            }
+        }
+        assert_eq!(sine(1, 8), -8);
+        assert_eq!(sine(33, 8), 7);
+    }
+
+    #[test]
+    fn arctan_keeps_the_c_quadrants_and_zero_vector() {
+        assert_eq!(arctan(0, 0), 64);
+        assert_eq!(arctan(0, -10), 0);
+        assert_eq!(arctan(10, 0), 16);
+        assert_eq!(arctan(0, 10), 32);
+        assert_eq!(arctan(-10, 0), 48);
+        assert_eq!(arctan(i16::MIN, i16::MIN), arctan(-1, -1));
+        assert_eq!(arctan(i16::MAX, 1), 16);
     }
 }

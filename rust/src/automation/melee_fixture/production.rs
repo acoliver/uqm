@@ -305,9 +305,6 @@ fn apply(cx: &mut Cx<'_>, effect: Effect, checkpoint: &dyn Fn(&Cx<'_>)) -> Resul
                 Effect::Intelligence(id, concerns) => {
                     cx.fixture_intelligence(id, concerns);
                 }
-                Effect::Seed(seed) => {
-                    cx.world.random.reseed(seed);
-                }
                 _ => unreachable!(),
             }
             Ok(Reply::None)

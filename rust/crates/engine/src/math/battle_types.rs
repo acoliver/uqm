@@ -158,28 +158,13 @@ pub fn shortest_path_delta(from: i32, to: i32, size: i32) -> i32 {
 // Trigonometry Tables and Functions
 // ---------------------------------------------------------------------------
 
-// Quarter-circle sine table (16 entries for 0-90 degrees)
-// Scaled by 16384 (1 << 14) to match C FLT_ADJUST
+// `SINE_TABLE` entries are scaled by 1 << 14 (C `FLT_ADJUST`).
 pub const SIN_SHIFT: u32 = 14;
-/// Full 64-entry sine table from C trans.c (lines 23-89)
-/// UQM angle system: 0=North(-Y), 16=East(+X), 32=South(+Y), 48=West(-X)
-pub const SINE_TABLE: [i32; 64] = [
-    -16384, // angle 0 = North (-Y) = -1.0
-    -16305, -16069, -15679, -15137, -14449, -13623, -12665, -11585, // angle 8 = NE
-    -10394, -9102, -7723, -6270, -4756, -3197, -1608, 0, // angle 16 = East (+X) = 0.0
-    1608, 3197, 4756, 6270, 7723, 9102, 10394, 11585, // angle 24 = SE
-    12665, 13623, 14449, 15137, 15679, 16069, 16305, 16384, // angle 32 = South (+Y) = +1.0
-    16305, 16069, 15679, 15137, 14449, 13623, 12665, 11585, // angle 40 = SW
-    10394, 9102, 7723, 6270, 4756, 3197, 1608, 0, // angle 48 = West (-X) = 0.0
-    -1608, -3197, -4756, -6270, -7723, -9102, -10394, -11585, // angle 56 = NW
-    -12665, -13623, -14449, -15137, -15679, -16069, -16305,
-];
 
 #[inline]
 pub fn sine(angle: u16, magnitude: i32) -> i32 {
-    let angle = normalize_angle(angle) as usize;
-    let sin_val = SINE_TABLE[angle];
-    ((sin_val as i64 * magnitude as i64) >> SIN_SHIFT) as i32
+    let sin_val = super::SINE_TABLE[usize::from(normalize_angle(angle))];
+    ((i64::from(sin_val) * i64::from(magnitude)) >> SIN_SHIFT) as i32
 }
 
 #[inline]

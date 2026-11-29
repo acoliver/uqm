@@ -3,8 +3,8 @@
 use crate::navigation::get;
 use crate::planets::generate::identities::*;
 use uqm_engine::graphics::geometry::Point;
-use uqm_engine::math::battle_types::CIRCLE_SHIFT;
 use uqm_engine::math::battle_types::FACING_SHIFT;
+use uqm_engine::math::battle_types::{cosine, sine, CIRCLE_SHIFT};
 use uqm_engine::math::{square_root, RandomContext};
 use uqm_engine::save::groups::MAX_BATTLE_GROUPS;
 use uqm_engine::species::ship::{SLYLANDRO_SHIP, SUPOX_SHIP, UTWIG_SHIP};
@@ -156,13 +156,6 @@ fn encode_group(group: &IP_GROUP) -> [u8; 16] {
     bytes[12..14].copy_from_slice(&group.loc.x.to_ne_bytes());
     bytes[14..16].copy_from_slice(&group.loc.y.to_ne_bytes());
     bytes
-}
-
-fn sine(angle: u32, magnitude: i32) -> i32 {
-    (uqm_engine::math::SINE_TABLE[(angle & 63) as usize] as i32 * magnitude) >> 14
-}
-fn cosine(angle: u32, magnitude: i32) -> i32 {
-    sine(angle + 16, magnitude)
 }
 
 const ENCOUNTER_PERCENT: [u8; 24] = [
@@ -441,7 +434,7 @@ fn initialize_group(
             (random.next_random() as u16 % MAX_REVOLUTIONS as u16) << FACING_SHIFT;
     } else if task == IP_GROUP::ON_STATION {
         let origin = crate::planets::solar_coords::outer_location(solar, location as u16 - 1);
-        let angle = (group.orbit_pos as u32 + 1) << (CIRCLE_SHIFT - FACING_SHIFT);
+        let angle = (u16::from(group.orbit_pos) + 1) << (CIRCLE_SHIFT - FACING_SHIFT);
         group.loc.x = (origin.x as i32 + cosine(angle, STATION_RADIUS as i32)) as i16;
         group.loc.y = (origin.y as i32 + sine(angle, STATION_RADIUS as i32)) as i16;
         location = 0;

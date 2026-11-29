@@ -13,9 +13,8 @@ pub mod engine {
     };
     use uqm_engine::battle::record::CharacteristicRecord;
     use uqm_engine::graphics::geometry::Point;
-    use uqm_engine::math::battle_types::{
-        CIRCLE_SHIFT, FACING_SHIFT, FULL_CIRCLE, HALF_CIRCLE, OCTANT, ONE_SHIFT, QUADRANT,
-    };
+    use uqm_engine::math::battle_types::{HALF_CIRCLE, OCTANT, ONE_SHIFT, QUADRANT};
+    use uqm_engine::math::{angle_to_facing, facing_to_angle, normalize_angle, normalize_facing};
     use uqm_engine::world::fleet::SPHERE_RADIUS_INCREMENT;
 
     // Core characteristics
@@ -44,31 +43,9 @@ pub mod engine {
     const SPECIAL_ENERGY_COST: u8 = 1;
     const SPECIAL_WAIT: u8 = 0;
 
-    const FULL_CIRCLE_ANGLE: i32 = FULL_CIRCLE as i32;
     const HALF_CIRCLE_ANGLE: i32 = HALF_CIRCLE as i32;
     const QUADRANT_ANGLE: i32 = QUADRANT as i32;
     const OCTANT_ANGLE: i32 = OCTANT as i32;
-    const FACING_MASK: i32 = (1 << FACING_SHIFT) - 1;
-
-    /// units.h ANGLE_TO_FACING; evaluated in `int` like the C macro.
-    const fn angle_to_facing(angle: i32) -> i32 {
-        (angle + (1 << (CIRCLE_SHIFT - FACING_SHIFT - 1))) >> (CIRCLE_SHIFT - FACING_SHIFT)
-    }
-
-    /// units.h FACING_TO_ANGLE
-    const fn facing_to_angle(facing: i32) -> i32 {
-        facing << (CIRCLE_SHIFT - FACING_SHIFT)
-    }
-
-    /// units.h NORMALIZE_ANGLE
-    const fn normalize_angle(angle: i32) -> i32 {
-        angle & (FULL_CIRCLE_ANGLE - 1)
-    }
-
-    /// units.h NORMALIZE_FACING
-    const fn normalize_facing(facing: i32) -> u16 {
-        (facing & FACING_MASK) as u16
-    }
 
     fn descriptor(_world: &mut uqm_engine::battle::World) -> uqm_engine::battle::RaceDesc {
         // All zero fields are null handles, absent callbacks, or zero counters.

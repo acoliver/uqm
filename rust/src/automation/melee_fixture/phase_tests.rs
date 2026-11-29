@@ -191,10 +191,15 @@ fn phoenix_install_invokes_the_native_preprocess_on_its_live_ship() {
         .unwrap()
         .unwrap();
     assert!(
-        matches!(effects.as_slice(), [Effect::Seed(1), Effect::NativeShip(callback, ship)]
+        matches!(effects.as_slice(), [Effect::NativeShip(callback, ship)]
         if std::ptr::fn_addr_eq(*callback, preprocess as uqm_engine::battle::race::ShipFn) && *ship == run.a())
     );
     assert!(world.elements[&run.a()].flags & ElementFlags::APPEARING.bits() != 0);
+    assert_eq!(
+        world.reseed,
+        Some(1),
+        "the rebirth plan seeds the stream first"
+    );
 }
 
 #[test]

@@ -40,6 +40,8 @@ struct World {
     activity: u16,
     counters: [u8; 2],
     star: Option<StarId>,
+    /// A seed the plan installs in the game's stream when it commits.
+    reseed: Option<u32>,
 }
 impl World {
     fn new(activity: u16, counters: [u8; 2], star: Option<StarId>) -> Self {
@@ -51,6 +53,7 @@ impl World {
             activity,
             counters,
             star,
+            reseed: None,
         }
     }
     fn owner(&self, element: ElementId) -> ShipId {
@@ -87,6 +90,9 @@ impl World {
         Ok([a, b])
     }
     fn commit(&self, cx: &mut Cx<'_>) {
+        if let Some(seed) = self.reseed {
+            cx.world.random.reseed(seed);
+        }
         for (&id, element) in &self.elements {
             *cx.element_mut(id) = element.state.clone();
         }
@@ -151,8 +157,6 @@ enum Effect {
     ZoomProof(Frames, ElementId, usize, u16),
     Captain(FrameSelection),
     ClearStar,
-    /// Reseed the game's stream, as the Phoenix fixture does before rebirth.
-    Seed(u32),
 }
 
 struct Battle {

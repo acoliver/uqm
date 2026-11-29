@@ -7,7 +7,8 @@
 
 #[cfg(test)]
 use uqm_engine::math::battle_types::SIN_SHIFT;
-use uqm_engine::math::battle_types::{CIRCLE_SHIFT, FACING_SHIFT, ONE_SHIFT};
+use uqm_engine::math::battle_types::{CIRCLE_SHIFT, ONE_SHIFT};
+use uqm_engine::math::{facing_to_angle, normalize_facing};
 
 /// `MAX_REDUCTION` from `units.h`: how far the battle view can zoom out.
 const MAX_REDUCTION: i32 = 3;
@@ -27,16 +28,6 @@ const fn log_space_width(screen_width: i32) -> i32 {
 /// `LOG_SPACE_HEIGHT` for a given `SCREEN_HEIGHT` (`SAFE_Y` is 0).
 const fn log_space_height(screen_height: i32) -> i32 {
     display_to_world(screen_height) << MAX_REDUCTION
-}
-
-/// `FACING_TO_ANGLE`.
-const fn facing_to_angle(facing: i32) -> i32 {
-    facing << (CIRCLE_SHIFT - FACING_SHIFT)
-}
-
-/// `NORMALIZE_FACING`: the macro masks an `int` and casts the result to COUNT.
-const fn normalize_facing(facing: i32) -> u16 {
-    (facing & ((1 << FACING_SHIFT) - 1)) as u16
 }
 
 /// `NORMALIZE_ANGLE`, as the index into `sinetab`.
