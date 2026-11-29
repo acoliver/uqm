@@ -11,7 +11,7 @@
 
 use crate::sound::session::state as session;
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use parking_lot::Mutex;
@@ -717,26 +717,39 @@ fn process_decoder_pass(replay: bool) -> bool {
     let mut any_active = false;
 
     for source_idx in MUSIC_SOURCE..NUM_SOUNDSOURCES {
-        let source = match session().sources.get(source_idx) {
-            Some(s) => s.lock_arc(),
-            None => continue,
-        };
-
-        if source.sample.is_none() || !source.stream_should_be_playing {
+        let Some(stream) = playing_stream_identity(source_idx) else {
             continue;
-        }
-
-        any_active = true;
-        let sample_arc = match source.sample.as_ref() {
-            Some(s) => Arc::clone(s),
-            None => continue,
         };
-
-        drop(source);
-        process_source_stream(source_idx, &sample_arc, replay);
+        any_active = true;
+        process_source_stream(source_idx, &stream, replay);
     }
 
     any_active
+}
+
+/// The sample a source is streaming, captured for a decoder pass.
+///
+/// A pass works on the source with its lock released in between, as the
+/// stream can be stopped at any point. It therefore keeps only the sample's
+/// identity and takes ownership again under the source lock, so a stop that
+/// has returned has released the sample synchronously, as C's `StopStream`
+/// does by serialising on the stream mutex.
+fn playing_stream_identity(source_index: usize) -> Option<Weak<Mutex<SoundSample>>> {
+    let source = session().sources.get(source_index)?.lock_arc();
+    if !source.stream_should_be_playing {
+        return None;
+    }
+    source.sample.as_ref().map(Arc::downgrade)
+}
+
+/// The source's sample, if it is still the stream a pass captured. The pass's
+/// `Weak` keeps the allocation, so its address cannot name a newer sample.
+fn current_stream(
+    source: &SoundSource,
+    stream: &Weak<Mutex<SoundSample>>,
+) -> Option<Arc<Mutex<SoundSample>>> {
+    let current = source.sample.as_ref()?;
+    std::ptr::eq(Arc::as_ptr(current), stream.as_ptr()).then(|| Arc::clone(current))
 }
 
 /// Consume precisely the PCM frames due at this replay sleep boundary.
@@ -778,7 +791,7 @@ enum DeferredCallback {
 }
 
 /// Process one source's stream: decode, buffer, queue.
-fn process_source_stream(source_index: usize, sample_arc: &Arc<Mutex<SoundSample>>, replay: bool) {
+fn process_source_stream(source_index: usize, stream: &Weak<Mutex<SoundSample>>, replay: bool) {
     let mut deferred: Vec<DeferredCallback> = Vec::new();
 
     {
@@ -786,19 +799,17 @@ fn process_source_stream(source_index: usize, sample_arc: &Arc<Mutex<SoundSample
             Some(s) => s.lock_arc(),
             None => return,
         };
-        // The decoder thread captured `sample_arc` under an earlier lock of this
+        // The decoder thread captured `stream` under an earlier lock of this
         // source. C holds stream_mutex from that check through the processing; here
         // the lock is released in between, so a stop or a new stream may have won
         // the source since. Without this recheck the stale pass would queue buffers
         // and set stream_should_be_playing again, restarting a stopped stream.
-        let still_streaming_this_sample = source.stream_should_be_playing
-            && source
-                .sample
-                .as_ref()
-                .is_some_and(|current| Arc::ptr_eq(current, sample_arc));
-        if !still_streaming_this_sample {
+        // `sample_arc` is dropped before `source` on every path.
+        let Some(sample_arc) =
+            current_stream(&source, stream).filter(|_| source.stream_should_be_playing)
+        else {
             return;
-        }
+        };
         let mut sample = sample_arc.lock();
 
         let processed = mixer_source::mixer_source_status(source.handle)
@@ -862,8 +873,9 @@ fn process_source_stream(source_index: usize, sample_arc: &Arc<Mutex<SoundSample
                             source.stream_should_be_playing = true;
                             let _ = mixer_source::mixer_source_play(source.handle);
                             drop(sample);
+                            drop(sample_arc);
                             drop(source);
-                            execute_deferred_callbacks(deferred, sample_arc, source_index);
+                            execute_deferred_callbacks(deferred, stream, source_index);
                             return;
                         }
                     }
@@ -874,8 +886,9 @@ fn process_source_stream(source_index: usize, sample_arc: &Arc<Mutex<SoundSample
             }
             // Drop locks, execute deferred
             drop(sample);
+            drop(sample_arc);
             drop(source);
-            execute_deferred_callbacks(deferred, sample_arc, source_index);
+            execute_deferred_callbacks(deferred, stream, source_index);
             return;
         }
 
@@ -1016,13 +1029,17 @@ fn process_source_stream(source_index: usize, sample_arc: &Arc<Mutex<SoundSample
         }
     } // locks dropped here
 
-    execute_deferred_callbacks(deferred, sample_arc, source_index);
+    execute_deferred_callbacks(deferred, stream, source_index);
 }
 
-/// Execute deferred callbacks with no locks held.
+/// Execute the callbacks a pass collected, each under the source lock as in
+/// C, with tag dispatch to the game between them and no lock held.
+///
+/// Holding the source lock across a callback is what keeps a concurrent stop
+/// from returning while the callback still owns the sample.
 fn execute_deferred_callbacks(
     deferred: Vec<DeferredCallback>,
-    sample_arc: &Arc<Mutex<SoundSample>>,
+    stream: &Weak<Mutex<SoundSample>>,
     source_index: usize,
 ) {
     if deferred.is_empty() {
@@ -1030,17 +1047,13 @@ fn execute_deferred_callbacks(
     }
 
     for action in deferred {
-        // Validity check: verify source still points to this sample
-        {
-            let source = match session().sources.get(source_index) {
-                Some(s) => s.lock_arc(),
-                None => return,
-            };
-            match source.sample.as_ref() {
-                Some(s) if Arc::ptr_eq(s, sample_arc) => {}
-                _ => return, // stream was stopped
-            }
-        }
+        let Some(source) = session().sources.get(source_index).map(|s| s.lock_arc()) else {
+            return;
+        };
+        // The stream was stopped or replaced since the pass collected this.
+        let Some(sample_arc) = current_stream(&source, stream) else {
+            return;
+        };
 
         let mut sample = sample_arc.lock();
         let mut cbs = sample.callbacks.take();
@@ -1075,6 +1088,8 @@ fn execute_deferred_callbacks(
         }
         sample.callbacks = cbs;
         drop(sample);
+        drop(sample_arc);
+        drop(source);
         super::trackplayer::dispatch_tags();
     }
 }

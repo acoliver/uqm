@@ -505,8 +505,8 @@ pub fn play_track(scope: bool) -> AudioResult<()> {
 pub fn stop_track() -> AudioResult<()> {
     let _ = stream::stop_stream(SPEECH_SOURCE);
 
-    // Deferred callbacks can still own the sample after StopStream returns.
-    // Wait for them before taking track state, in the same order they use.
+    // No stream callback runs once StopStream returns. Lock the sample before
+    // track state anyway, in the order the decoder's callbacks use.
     let sample_arc = session().track.lock_arc().sound_sample.clone();
     let mut sample = sample_arc.as_ref().map(|sample| sample.lock());
     let mut state = session().track.lock_arc();
