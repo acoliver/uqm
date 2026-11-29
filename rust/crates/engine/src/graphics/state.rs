@@ -104,6 +104,7 @@ pub(crate) struct Graphics {
     pub flash_work: Option<ContextId>,
     /// The observing run's sink, lent by its kernel.
     pub trace: crate::collections::observation::Sink,
+    pub highlights: super::highlight::Scheduled,
 }
 
 impl Graphics {
@@ -141,6 +142,7 @@ impl Graphics {
             current: Selection::default(),
             flash_work: None,
             trace: crate::collections::observation::Sink::default(),
+            highlights: super::highlight::Scheduled::default(),
         }
     }
 

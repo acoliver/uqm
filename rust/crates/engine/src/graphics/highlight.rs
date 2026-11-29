@@ -417,8 +417,8 @@ impl Highlight {
     /// Start the flash and keep it running from alarms until dropped.
     pub fn schedule(mut self) -> ScheduledHighlight {
         self.start();
-        let id = SCHEDULED.with(|scheduled| {
-            let mut scheduled = scheduled.borrow_mut();
+        let id = state::with(|g| {
+            let scheduled = &mut g.highlights;
             scheduled.next = scheduled
                 .next
                 .checked_add(1)
@@ -432,12 +432,7 @@ impl Highlight {
             paused: false,
             update_depth: 0,
         }));
-        SCHEDULED.with(|scheduled| {
-            scheduled
-                .borrow_mut()
-                .live
-                .insert(id, Rc::downgrade(&state));
-        });
+        state::with(|g| g.highlights.live.insert(id, Rc::downgrade(&state)));
         state.borrow_mut().schedule();
         ScheduledHighlight(state)
     }
@@ -494,14 +489,11 @@ impl Overlay {
     }
 }
 
+/// The renderer's alarm-driven highlights, by the ID their alarms carry.
 #[derive(Default)]
-struct Scheduled {
+pub(crate) struct Scheduled {
     next: u64,
     live: BTreeMap<u64, Weak<RefCell<ScheduledState>>>,
-}
-
-thread_local! {
-    static SCHEDULED: RefCell<Scheduled> = RefCell::new(Scheduled::default());
 }
 
 struct ScheduledState {
@@ -525,7 +517,8 @@ impl ScheduledState {
 impl Drop for ScheduledState {
     fn drop(&mut self) {
         cancel_alarm(self.alarm.take());
-        SCHEDULED.with(|scheduled| scheduled.borrow_mut().live.remove(&self.id));
+        let id = self.id;
+        state::with(|g| g.highlights.live.remove(&id));
     }
 }
 
@@ -537,8 +530,7 @@ fn cancel_alarm(alarm: Option<AlarmId>) {
 
 /// An alarm for a scheduled highlight: process it and schedule the next.
 fn tick(id: u64) {
-    let state = SCHEDULED
-        .with(|scheduled| scheduled.borrow().live.get(&id).and_then(Weak::upgrade))
+    let state = state::with(|g| g.highlights.live.get(&id).and_then(Weak::upgrade))
         .unwrap_or_else(|| panic!("alarm fired for an unregistered highlight"));
     let mut state = state.borrow_mut();
     state.alarm = None;
