@@ -10,6 +10,13 @@ fn live_sampling_repeat_and_flush_preserve_the_supplied_controls() {
     let other = InputSession::default();
     let mut battle = Battle::new();
     let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+    // FlushInput's VControl_ResetInput zeroes only bound control words, so
+    // every key this test presses is bound as it is in the game.
+    input.vcontrol(|vc| {
+        for (keycode, key) in [(13, KEY_MENU_SELECT), (112, KEY_PAUSE), (27, KEY_EXIT)] {
+            assert!(vc.add_key_binding(keycode, Target::Menu(key as usize)));
+        }
+    });
     set_menu_repeat_delay(&input, 7, 21, 7, 1);
     assert_eq!(input.repeat_config(), (7, 21, 7, true));
     reset_key_repeat(&input);
