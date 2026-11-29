@@ -16,43 +16,6 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  u08-capture-parent:
-    name: U08 capture correction on its parent (temporary)
-    if: github.event_name == 'pull_request' && github.head_ref == 'ir/redesign-u08'
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: rust
-        shell: bash
-    env:
-      SDL_VIDEODRIVER: dummy
-      SDL_AUDIODRIVER: dummy
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - run: sudo apt-get update && sudo apt-get install --yes libasound2-dev libsdl2-dev pkg-config
-      - uses: dtolnay/rust-toolchain@1.98.0
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: rust
-      - name: Capture failure leaves its preparation behind before the correction
-        run: |
-          set -euo pipefail
-          git checkout 169f9e31423d9b6647e6a30bc99c30a54844edfb -- src/savegame/live/save.rs src/automation/save_capture.rs
-          git diff --cached --stat
-          set +e
-          cargo test -p uqm --lib --locked --no-default-features --features audio_heart,debug-process \
-            savegame::live::profile_tests::failed_capture_or_slot_write_leaves_the_campaign_preview_and_slot_unchanged \
-            -- --exact --nocapture > u08-capture-parent.log 2>&1
-          status=$?
-          set -e
-          cat u08-capture-parent.log
-          echo "exit=$status"
-          test "$status" -eq 101
-          grep -F 'test result: FAILED. 0 passed; 1 failed;' u08-capture-parent.log
-          grep -F 'src/savegame/live.rs' u08-capture-parent.log
-
   rust:
     # Toolchain is pinned so new stable lints do not fail unrelated pull requests.
     runs-on: ubuntu-latest
