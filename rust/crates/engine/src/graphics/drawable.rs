@@ -51,14 +51,24 @@ pub const WANT_ALPHA: u8 = 8;
 pub const WANT_PIXMAP: u8 = 2;
 
 /// A copyable name for a drawable (C: `DRAWABLE`). Names are never reused.
+/// A drawable keeps the frame count it was made with, so the name carries
+/// it and frame index arithmetic needs no renderer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct DrawableId(NonZeroU64);
+pub struct DrawableId {
+    key: NonZeroU64,
+    frames: u16,
+}
 
 impl DrawableId {
     /// A stable number for observation journals, distinct from every
     /// [`FrameId::bits`].
     pub fn bits(self) -> usize {
-        (self.0.get() as usize) << 16 | 0xffff
+        (self.key.get() as usize) << 16 | 0xffff
+    }
+
+    /// C: `GetFrameCount`.
+    pub fn frame_count(self) -> u16 {
+        self.frames
     }
 }
 
@@ -97,22 +107,31 @@ impl FrameId {
     /// zero for the null frame.
     pub fn bits(self) -> usize {
         self.0.map_or(0, |(drawable, index)| {
-            (drawable.0.get() as usize) << 16 | usize::from(index)
+            (drawable.key.get() as usize) << 16 | usize::from(index)
         })
     }
 
-    /// The frame named by [`Self::bits`].
-    pub fn from_bits(bits: usize) -> Self {
-        NonZeroU64::new((bits >> 16) as u64).map_or(Self::NULL, |drawable| {
-            Self::new(DrawableId(drawable), bits as u16)
+    /// The frame named by [`Self::bits`] in `renderer`; panics when its
+    /// drawable was released.
+    pub fn from_bits(renderer: &Renderer, bits: usize) -> Self {
+        NonZeroU64::new((bits >> 16) as u64).map_or(Self::NULL, |key| {
+            let frames = renderer.with(|g| g.drawable_entry(key).frames.len() as u16);
+            Self::new(DrawableId { key, frames }, bits as u16)
+        })
+    }
+
+    /// A frame name for fixtures that compare identities only: it names no
+    /// drawable of any renderer, and its frame count is zero.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn fixture(bits: usize) -> Self {
+        NonZeroU64::new((bits >> 16) as u64).map_or(Self::NULL, |key| {
+            Self::new(DrawableId { key, frames: 0 }, bits as u16)
         })
     }
 
     /// C: `GetFrameCount`.
     pub fn count(self) -> u16 {
-        self.drawable().map_or(0, |drawable| {
-            state::with(|g| g.drawable(drawable).frames.len() as u16)
-        })
+        self.drawable().map_or(0, DrawableId::frame_count)
     }
 
     /// C: `SetAbsFrameIndex`: the frame `index` modulo the frame count.
@@ -186,38 +205,37 @@ impl FrameId {
     }
 
     /// C: `GetFrameRect`: the frame's bounds placed at minus its hot spot.
-    pub fn rect(self) -> Option<Rect> {
-        self.0.map(|_| state::with(|g| g.frame(self).rect()))
+    pub fn rect(self, renderer: &Renderer) -> Option<Rect> {
+        self.0.map(|_| renderer.with(|g| g.frame(self).rect()))
     }
 
     /// C: `GetFrameHot`.
-    pub fn hot_spot(self) -> HotSpot {
+    pub fn hot_spot(self, renderer: &Renderer) -> HotSpot {
         if self.is_null() {
             return HotSpot::default();
         }
-        state::with(|g| g.frame(self).hot_spot)
+        renderer.with(|g| g.frame(self).hot_spot)
     }
 
     /// C: `SetFrameHot`: returns the previous hot spot.
-    pub fn set_hot_spot(self, hot: HotSpot) -> HotSpot {
+    pub fn set_hot_spot(self, renderer: &Renderer, hot: HotSpot) -> HotSpot {
         if self.is_null() {
             return HotSpot::default();
         }
-        state::with(|g| std::mem::replace(&mut g.frame_mut(self).hot_spot, hot))
+        renderer.with(|g| std::mem::replace(&mut g.frame_mut(self).hot_spot, hot))
     }
 
     /// Replace the frame's bounds (a fixture's collision box); returns the
     /// previous bounds.
-    pub fn set_bounds(self, bounds: Extent) -> Extent {
-        state::with(|g| std::mem::replace(&mut g.frame_mut(self).bounds, bounds))
+    pub fn set_bounds(self, renderer: &Renderer, bounds: Extent) -> Extent {
+        renderer.with(|g| std::mem::replace(&mut g.frame_mut(self).bounds, bounds))
     }
 
     /// The image identity of a pixel frame and the identity of its mipmap
     /// companion, for zoom-level diagnostics.
-    pub fn image_identity(self) -> Option<(u64, Option<u64>)> {
-        let (_, index) = self.0?;
-        let _ = index;
-        state::with(|g| {
+    pub fn image_identity(self, renderer: &Renderer) -> Option<(u64, Option<u64>)> {
+        self.0?;
+        renderer.with(|g| {
             let image = g.frame(self).image.as_ref()?;
             Some((image.key(), g.images.get(image).mipmap_key()))
         })
@@ -225,8 +243,8 @@ impl FrameId {
 
     /// C: `TFB_DrawScreen_SetMipmap` with the mipmap frame's hot spot: queue
     /// `mipmap` as this frame's trilinear companion.
-    pub fn set_mipmap(self, mipmap: Self) {
-        state::with(|g| {
+    pub fn set_mipmap(self, renderer: &Renderer, mipmap: Self) {
+        renderer.with(|g| {
             let image = g.frame(self).pixel_image().clone();
             let source = g.frame(mipmap);
             let hot = source.hot_spot;
@@ -236,8 +254,8 @@ impl FrameId {
     }
 
     /// The frame's kind; `None` for the null frame.
-    pub fn kind(self) -> Option<FrameKind> {
-        self.0.map(|_| state::with(|g| g.frame(self).kind))
+    pub fn kind(self, renderer: &Renderer) -> Option<FrameKind> {
+        self.0.map(|_| renderer.with(|g| g.frame(self).kind))
     }
 }
 
@@ -273,16 +291,20 @@ pub(crate) struct Drawables {
 
 impl Graphics {
     pub(crate) fn drawable(&self, drawable: DrawableId) -> &Drawable {
+        self.drawable_entry(drawable.key)
+    }
+
+    fn drawable_entry(&self, key: NonZeroU64) -> &Drawable {
         self.drawables
             .entries
-            .get(&drawable.0)
-            .unwrap_or_else(|| panic!("drawable {drawable:?} was released"))
+            .get(&key)
+            .unwrap_or_else(|| panic!("drawable {key} was released"))
     }
 
     fn drawable_mut(&mut self, drawable: DrawableId) -> &mut Drawable {
         self.drawables
             .entries
-            .get_mut(&drawable.0)
+            .get_mut(&drawable.key)
             .unwrap_or_else(|| panic!("drawable {drawable:?} was released"))
     }
 
@@ -300,7 +322,10 @@ impl Graphics {
     pub(crate) fn alloc_drawable(&mut self, count: u16, flags: u8) -> DrawableId {
         self.drawables.next += 1;
         let id = NonZeroU64::new(self.drawables.next).unwrap_or_else(|| unreachable!());
-        let drawable = DrawableId(id);
+        let drawable = DrawableId {
+            key: id,
+            frames: count,
+        };
         self.trace.record(|| Event::Drawable(drawable.bits()));
         for index in 0..count {
             self.trace.record(|| Event::Frame {
@@ -376,7 +401,7 @@ impl Graphics {
         let entry = self
             .drawables
             .entries
-            .get_mut(&drawable.0)
+            .get_mut(&drawable.key)
             .unwrap_or_else(|| panic!("frame belongs to an unowned drawable: {drawable:?}"));
         entry.leases += 1;
     }
@@ -392,7 +417,7 @@ impl Graphics {
         let entry = self
             .drawables
             .entries
-            .remove(&drawable.0)
+            .remove(&drawable.key)
             .unwrap_or_else(|| unreachable!());
         for image in entry.frames.into_iter().filter_map(|frame| frame.image) {
             self.enqueue(DrawCommand::ReleaseImage(image));
@@ -515,12 +540,8 @@ pub struct DrawableLease {
 }
 
 impl DrawableLease {
-    /// Hold `drawable`; panics if it was released.
-    pub fn retain(drawable: DrawableId) -> Self {
-        Self::retain_in(&state::thread_renderer(), drawable)
-    }
-
-    fn retain_in(renderer: &Renderer, drawable: DrawableId) -> Self {
+    /// Hold `drawable` of `renderer`; panics if it was released.
+    pub fn retain(renderer: &Renderer, drawable: DrawableId) -> Self {
         renderer.with(|g| g.retain_drawable(drawable));
         Self::adopt(renderer, drawable)
     }
@@ -543,8 +564,7 @@ impl DrawableLease {
     }
 
     pub fn frame_count(&self) -> u16 {
-        self.renderer
-            .with(|g| g.drawable(self.drawable).frames.len() as u16)
+        self.drawable.frame_count()
     }
 
     /// The frame `index`, if the drawable has it.
@@ -593,7 +613,7 @@ impl DrawableLease {
 
 impl Clone for DrawableLease {
     fn clone(&self) -> Self {
-        Self::retain_in(&self.renderer, self.drawable)
+        Self::retain(&self.renderer, self.drawable)
     }
 }
 
@@ -611,15 +631,10 @@ pub struct LoadedDrawable {
 
 impl LoadedDrawable {
     /// Adopt a drawable just created by the caller in `renderer`.
-    pub(crate) fn adopt_in(renderer: &Renderer, drawable: DrawableId) -> Self {
+    pub(crate) fn adopt(renderer: &Renderer, drawable: DrawableId) -> Self {
         Self {
             lease: Some(DrawableLease::adopt(renderer, drawable)),
         }
-    }
-
-    /// Adopt a drawable just created by the caller.
-    pub(crate) fn adopt(drawable: DrawableId) -> Self {
-        Self::adopt_in(&state::thread_renderer(), drawable)
     }
 
     pub fn drawable(&self) -> DrawableId {
@@ -667,36 +682,36 @@ impl LoadedDrawable {
 
     /// Take back ownership handed out by [`Self::into_frame`]; the null
     /// frame owns nothing.
-    pub fn from_frame(frame: FrameId) -> Option<Self> {
-        frame.drawable().map(Self::adopt)
+    pub fn from_frame(renderer: &Renderer, frame: FrameId) -> Option<Self> {
+        frame
+            .drawable()
+            .map(|drawable| Self::adopt(renderer, drawable))
     }
 
     /// Load a graphics resource.
     pub fn load(
+        renderer: &Renderer,
         content: &crate::resource::Content,
         resource: &std::ffi::CStr,
     ) -> Result<Self, crate::resource::AssetLoadError> {
         let resolved = content.require(resource, crate::resource::AssetKind::Graphic)?;
         let path = std::ffi::CString::new(resolved.descriptor)
             .map_err(|error| resolved.load_error(resource, error))?;
-        Self::load_file(resolved.files, &path).map_err(|error| resolved.load_error(resource, error))
+        Self::load_file(renderer, resolved.files, &path)
+            .map_err(|error| resolved.load_error(resource, error))
     }
 
     /// Load an animation or image file.
     pub fn load_file(
+        renderer: &Renderer,
         files: &crate::io::Dir,
         path: &std::ffi::CStr,
     ) -> Result<Self, crate::resource::FileError> {
-        super::load::load_graphic_file(&state::thread_renderer(), files, path)
+        super::load::load_graphic_file(renderer, files, path)
     }
 
     /// C: `CreateDrawable`.
-    pub fn create(flags: u8, width: i16, height: i16, count: u16) -> Option<Self> {
-        Self::create_in(&state::thread_renderer(), flags, width, height, count)
-    }
-
-    /// C: `CreateDrawable` in `renderer`.
-    pub(crate) fn create_in(
+    pub fn create(
         renderer: &Renderer,
         flags: u8,
         width: i16,
@@ -704,14 +719,13 @@ impl LoadedDrawable {
         count: u16,
     ) -> Option<Self> {
         let drawable = renderer.with(|g| g.create_drawable(flags, width, height, count));
-        Some(Self::adopt_in(renderer, drawable))
+        Some(Self::adopt(renderer, drawable))
     }
 
     /// C: `CreateDisplay`.
-    pub fn display(flags: u8) -> Self {
-        let renderer = state::thread_renderer();
+    pub fn display(renderer: &Renderer, flags: u8) -> Self {
         let drawable = renderer.with(|g| g.create_display(flags));
-        Self::adopt_in(&renderer, drawable)
+        Self::adopt(renderer, drawable)
     }
 
     /// C: `RotateFrame`.
@@ -720,7 +734,7 @@ impl LoadedDrawable {
         let renderer = frame.lease_renderer()?;
         assert_ne!(frame.kind(), Some(FrameKind::Screen));
         let drawable = renderer.with(|g| g.rotate_frame(source, angle));
-        Some(Self::adopt_in(renderer, drawable))
+        Some(Self::adopt(renderer, drawable))
     }
 
     /// Rescale one pixel frame into a separate owner, preserving the source.
@@ -736,7 +750,7 @@ impl LoadedDrawable {
         let renderer = self.renderer();
         let drawable =
             renderer.with(|g| g.rescale_frame(frame.frame(), i32::from(width), i32::from(height)));
-        Some(Self::adopt_in(renderer, drawable))
+        Some(Self::adopt(renderer, drawable))
     }
 
     /// Copy an area relative to the context's clip into an independently owned drawable.
@@ -744,7 +758,7 @@ impl LoadedDrawable {
     pub fn capture(context: &ContextLease, area: Option<Rect>) -> Option<Self> {
         context
             .copy_rect(area)
-            .map(|drawable| Self::adopt_in(context.renderer(), drawable))
+            .map(|drawable| Self::adopt(context.renderer(), drawable))
     }
 
     /// C: `CloneFrame`.
@@ -765,7 +779,7 @@ impl LoadedDrawable {
             g.frame_mut(FrameId::new(drawable, 0)).hot_spot = hot;
             drawable
         });
-        Some(Self::adopt_in(renderer, drawable))
+        Some(Self::adopt(renderer, drawable))
     }
 }
 
@@ -782,13 +796,16 @@ impl Drop for LoadedDrawable {
 mod held_frame;
 pub use held_frame::ContextFrame;
 
-/// Hold the distinct drawables of `frames`.
-pub fn retain_frames(frames: &[FrameId]) -> Vec<DrawableLease> {
+/// Hold the distinct drawables of `frames` in `renderer`.
+pub fn retain_frames(renderer: &Renderer, frames: &[FrameId]) -> Vec<DrawableLease> {
     let mut drawables: Vec<DrawableId> =
         frames.iter().filter_map(|frame| frame.drawable()).collect();
     drawables.sort_unstable();
     drawables.dedup();
-    drawables.into_iter().map(DrawableLease::retain).collect()
+    drawables
+        .into_iter()
+        .map(|drawable| DrawableLease::retain(renderer, drawable))
+        .collect()
 }
 
 #[cfg(test)]
@@ -801,70 +818,90 @@ mod tests {
         use super::super::dcq::Screen;
         use std::{cell::RefCell, rc::Rc};
 
-        state::init_headless(state::VideoMode::default());
-        let display = LoadedDrawable::display(0);
-        let owner = super::super::context::LoadedContext::create(c"retained capture");
+        let renderer = Renderer::new();
+        renderer.init_headless(state::VideoMode::default());
+        let display = LoadedDrawable::display(&renderer, 0);
+        let owner = super::super::context::LoadedContext::create(&renderer, c"retained capture");
         let context = owner.lease();
         context.set_frame(display.lease().context_frame(0));
         let expected = Color::rgb(31, 67, 99);
-        state::draw_on_screen(Screen::Main, |canvas| {
+        renderer.draw_on_screen(Screen::Main, |canvas| {
             canvas.set_pixel(
                 3,
                 4,
                 canvas.map_rgba(expected.r, expected.g, expected.b, 255),
             );
         });
-        state::batch();
+        renderer.batch();
         let captured = LoadedDrawable::capture(&context, Some(Rect::new(3, 4, 1, 1)))
             .unwrap_or_else(|| panic!("drawable fixture allocation"));
-        let before = state::with(|g| g.images.len());
-        let image = state::with(|g| g.frame(captured.first_frame()).pixel_image().downgrade());
+        let before = renderer.with(|g| g.images.len());
+        let image = renderer.with(|g| g.frame(captured.first_frame()).pixel_image().downgrade());
         let actual = Rc::new(RefCell::new(None));
         let observed = actual.clone();
-        state::callback(move || {
+        let reader = renderer.clone();
+        renderer.callback(move || {
             let image = image
                 .upgrade()
                 .unwrap_or_else(|| panic!("queued capture destination retired"));
-            let pixel = state::with(|g| g.images.get(&image).canvas().color_at(0, 0));
+            let pixel = reader.with(|g| g.images.get(&image).canvas().color_at(0, 0));
             *observed.borrow_mut() = Some(pixel);
         });
         drop(captured);
         drop(context);
         drop(owner);
         drop(display);
-        assert_eq!(state::with(|g| g.images.len()), before);
+        assert_eq!(renderer.with(|g| g.images.len()), before);
         assert_eq!(*actual.borrow(), None);
-        state::reset_batch();
-        state::flush_ex(true);
+        renderer.reset_batch();
+        renderer.flush_ex(true);
         assert_eq!(*actual.borrow(), Some(expected));
-        assert_eq!(state::with(|g| g.images.len()), before - 1);
-        state::uninit_headless();
+        assert_eq!(renderer.with(|g| g.images.len()), before - 1);
+        renderer.uninit_headless();
     }
 
     #[test]
     fn released_owner_images_hold_a_queue_slot_until_drained() {
-        state::init_headless(state::VideoMode::default());
-        let owner = LoadedDrawable::create(0, 2, 2, 1)
+        let renderer = Renderer::new();
+        renderer.init_headless(state::VideoMode::default());
+        let owner = LoadedDrawable::create(&renderer, 0, 2, 2, 1)
             .unwrap_or_else(|| panic!("drawable fixture allocation"));
-        let image = state::with(|g| g.frame(owner.first_frame()).pixel_image().downgrade());
-        let queued = state::with(|g| g.queue.visible());
+        let image = renderer.with(|g| g.frame(owner.first_frame()).pixel_image().downgrade());
+        let queued = renderer.with(|g| g.queue.visible());
         drop(owner);
-        assert_eq!(state::with(|g| g.queue.visible()), queued + 1);
+        assert_eq!(renderer.with(|g| g.queue.visible()), queued + 1);
         assert!(image.upgrade().is_some());
-        state::flush_ex(true);
-        assert_eq!(state::with(|g| g.queue.visible()), 0);
+        renderer.flush_ex(true);
+        assert_eq!(renderer.with(|g| g.queue.visible()), 0);
         assert!(image.upgrade().is_none());
-        state::uninit_headless();
+        renderer.uninit_headless();
     }
 
     #[test]
     fn frame_hotspot_and_bounds_preserve_signed_coordinates() {
-        let owner = LoadedDrawable::create(0, 7, 5, 1)
+        let renderer = Renderer::new();
+        let owner = LoadedDrawable::create(&renderer, 0, 7, 5, 1)
             .unwrap_or_else(|| panic!("drawable fixture allocation"));
         let frame = owner.first_frame();
-        assert_eq!(frame.set_hot_spot(HotSpot::new(-2, 3)), HotSpot::default());
-        assert_eq!(frame.rect(), Some(Rect::new(2, -3, 7, 5)));
-        assert_eq!(FrameId::NULL.rect(), None);
+        assert_eq!(
+            frame.set_hot_spot(&renderer, HotSpot::new(-2, 3)),
+            HotSpot::default()
+        );
+        assert_eq!(frame.rect(&renderer), Some(Rect::new(2, -3, 7, 5)));
+        assert_eq!(FrameId::NULL.rect(&renderer), None);
+    }
+
+    #[test]
+    fn frame_bits_reject_a_released_drawable() {
+        let renderer = Renderer::new();
+        let owner = LoadedDrawable::create(&renderer, 0, 1, 1, 3)
+            .unwrap_or_else(|| panic!("drawable fixture allocation"));
+        let bits = owner.first_frame().bits();
+        drop(owner);
+        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            FrameId::from_bits(&renderer, bits)
+        }))
+        .is_err());
     }
 
     #[test]
@@ -878,7 +915,8 @@ mod tests {
 
     #[test]
     fn frame_indexing_wraps_like_pixmap_c() {
-        let owner = LoadedDrawable::create(0, 1, 1, 3)
+        let renderer = Renderer::new();
+        let owner = LoadedDrawable::create(&renderer, 0, 1, 1, 3)
             .unwrap_or_else(|| panic!("drawable fixture allocation"));
         let first = owner.first_frame();
         assert_eq!(first.count(), 3);
@@ -889,13 +927,17 @@ mod tests {
         assert_eq!(first.relative(5).index(), 2);
         assert_eq!(first.at(1).equal_index(first.at(2)).index(), 2);
         assert!(FrameId::NULL.next().is_null());
-        assert_eq!(FrameId::from_bits(first.at(2).bits()), first.at(2));
-        assert_eq!(FrameId::from_bits(0), FrameId::NULL);
+        assert_eq!(
+            FrameId::from_bits(&renderer, first.at(2).bits()),
+            first.at(2)
+        );
+        assert_eq!(FrameId::from_bits(&renderer, 0), FrameId::NULL);
     }
 
     #[test]
     fn owner_release_keeps_leased_frames_until_the_last_lease_drops() {
-        let owner = LoadedDrawable::create(0, 4, 4, 2)
+        let renderer = Renderer::new();
+        let owner = LoadedDrawable::create(&renderer, 0, 4, 4, 2)
             .unwrap_or_else(|| panic!("drawable fixture allocation"));
         let drawable = owner.drawable();
         let lease = owner.lease();
@@ -906,6 +948,9 @@ mod tests {
         drop(lease);
         assert_eq!(frame.next_frame().index(), 0);
         drop(frame);
-        assert!(std::panic::catch_unwind(|| DrawableLease::retain(drawable)).is_err());
+        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            DrawableLease::retain(&renderer, drawable)
+        }))
+        .is_err());
     }
 }

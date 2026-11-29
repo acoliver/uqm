@@ -104,7 +104,8 @@ impl<'a, 'game, 'observer> Site<'a, 'game, 'observer> {
 
     fn load_report(&self, system: &mut SolarSys<'_>, strings: &CStr, report: u16) {
         use uqm_engine::{strings::owned_table::LoadedTextTable, world::generation::ReportSlot};
-        self.report_resources.load(self.content());
+        self.report_resources
+            .load(&self.game.kernel.renderer, self.content());
         {
             system.report = ReportSlot::new(
                 LoadedTextTable::load(self.content(), strings)
@@ -118,9 +119,11 @@ impl<'a, 'game, 'observer> Site<'a, 'game, 'observer> {
         use uqm_engine::graphics::drawable::LoadedDrawable;
         use uqm_engine::strings::owned_table::LoadedTextTable;
         use uqm_engine::world::generation::ReportSlot;
-        self.report_resources.load(self.content());
+        self.report_resources
+            .load(&self.game.kernel.renderer, self.content());
         {
-            system.frames[1] = LoadedDrawable::load(self.content(), graphics).ok();
+            system.frames[1] =
+                LoadedDrawable::load(&self.game.kernel.renderer, self.content(), graphics).ok();
             system.report = ReportSlot::new(
                 LoadedTextTable::load(self.content(), strings)
                     .ok()

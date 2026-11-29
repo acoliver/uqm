@@ -35,11 +35,16 @@ fn with_game_options(
             &mut game,
             |_| {},
             |game| {
-                let space = ContextLease::require(game.kernel.status_context);
-                space.set_frame(ContextFrame::retain(game.kernel.screen));
+                let space =
+                    ContextLease::require(&game.kernel.renderer, game.kernel.status_context);
+                space.set_frame(ContextFrame::retain(
+                    &game.kernel.renderer,
+                    game.kernel.screen,
+                ));
                 game.kernel.space_context = Some(space.context());
                 game.kernel.radar_context = Some(space.context());
                 space.set_font(&uqm_engine::graphics::font::FontLease::retain(
+                    &game.kernel.renderer,
                     game.kernel
                         .tiny_font
                         .unwrap_or_else(|| panic!("fixture tiny font absent")),
@@ -87,7 +92,7 @@ fn two_loaded_conversations_keep_kernel_scope_and_release_assets_after_leases() 
             animation.flush();
             let pixel = space.target().pixel(Point { x: 8, y: 11 });
             assert_eq!((pixel.r, pixel.g, pixel.b), (0, 0, 180));
-            let activity = uqm_engine::graphics::drawable::LoadedDrawable::create(6, 8, 6, 10).unwrap();
+            let activity = uqm_engine::graphics::drawable::LoadedDrawable::create(&game.kernel.renderer, 6, 8, 6, 10).unwrap();
             comm.presentation.activity_frame = activity.lease().frame(0).unwrap();
             super::speech_graphics::SpeechGraphics::init(&mut comm);
             let work = comm.scope.scope_work.as_ref().unwrap().frame();
@@ -145,18 +150,19 @@ fn failed_loads_drop_partial_owners_and_duplicate_admission_is_rejected() {
             assert!(duplicate.is_err());
             drop(comm.display.assets.as_mut().unwrap().intro_batch.take());
             comm.data.uninit_encounter_func = Some(|comm, _| {
-                ContextLease::require(comm.presentation.space_context).draw_text(
-                    &comm.assets().player.lease(),
-                    b"A",
-                    Point { x: 100, y: 100 },
-                    uqm_engine::graphics::geometry::TextAlign::Left,
-                    Color {
-                        r: 255,
-                        g: 255,
-                        b: 255,
-                        a: 255,
-                    },
-                );
+                ContextLease::require(&comm.presentation.renderer, comm.presentation.space_context)
+                    .draw_text(
+                        &comm.assets().player.lease(),
+                        b"A",
+                        Point { x: 100, y: 100 },
+                        uqm_engine::graphics::geometry::TextAlign::Left,
+                        Color {
+                            r: 255,
+                            g: 255,
+                            b: 255,
+                            a: 255,
+                        },
+                    );
                 0
             });
             let mut battle = Battle::new();
@@ -188,7 +194,12 @@ fn releasing_assets_drains_pixels_without_presenting_a_frame() {
             self.0.set(count);
             None
         }
-        fn presented(&mut self, _: Option<uqm_engine::graphics::presented_frame::PresentedFrame>) {}
+        fn presented(
+            &mut self,
+            _: &uqm_engine::graphics::renderer::Renderer,
+            _: Option<uqm_engine::graphics::presented_frame::PresentedFrame>,
+        ) {
+        }
     }
     let options = uqm_engine::graphics::present::GraphicsOptions {
         observer: Some(Box::new(Counter(observed))),
@@ -205,8 +216,9 @@ fn releasing_assets_drains_pixels_without_presenting_a_frame() {
             let mut assets = comm.display.assets.take().unwrap();
             drop(assets.intro_batch.take());
             space.draw_stamp(&assets.frame.lease().context_frame(0), Point { x: 0, y: 0 });
-            let display = uqm_engine::test_support::native_probe::Display::create();
-            let screen = ContextFrame::retain(display.frame());
+            let display =
+                uqm_engine::test_support::native_probe::Display::create(&game.kernel.renderer);
+            let screen = ContextFrame::retain(&game.kernel.renderer, display.frame());
             let before = presentations.get();
             space.with_frame(screen, || {
                 space.draw_stamp(&assets.frame.lease().context_frame(0), Point { x: 0, y: 0 });

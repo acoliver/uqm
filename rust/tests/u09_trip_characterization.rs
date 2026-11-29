@@ -193,8 +193,8 @@ impl Observer for DispatchObserver {
 
 fn missing_brainbox_dispatch() -> (SisState, SisState, SisState, PlanetSideSnapshot) {
     uqm_platform::install(false);
-    let _graphics = Graphics::start();
     let mut application = Application::new(uqm_engine::Game::new(), None);
+    let _graphics = Graphics::start(&application.game.kernel.renderer);
     application.install_input(Default::default());
     let game = &mut application.game;
     let content_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

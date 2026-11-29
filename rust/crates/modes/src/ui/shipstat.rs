@@ -154,18 +154,24 @@ impl StatusGraphics {
 
         Self {
             context: ContextLease::retain(
+                &kernel.renderer,
                 kernel
                     .status_context
                     .unwrap_or_else(|| panic!("status context not admitted")),
             ),
-            frames: uqm_engine::graphics::drawable::retain_frames(&[kernel.status_frame])[0]
-                .clone(),
+            frames: uqm_engine::graphics::drawable::retain_frames(
+                &kernel.renderer,
+                &[kernel.status_frame],
+            )[0]
+            .clone(),
             font: FontLease::retain(
+                &kernel.renderer,
                 kernel
                     .star_con_font
                     .unwrap_or_else(|| panic!("status font not admitted")),
             ),
             tiny_font: FontLease::retain(
+                &kernel.renderer,
                 kernel
                     .tiny_font
                     .unwrap_or_else(|| panic!("status tiny font not admitted")),
@@ -264,7 +270,9 @@ pub fn draw_battle_status(
     let y = cx.kernel.status_offsets[selected.player as usize];
     let descriptor = cx.desc(id);
     let mut info = descriptor.stats.ship_info;
-    let portrait = uqm_engine::graphics::drawable::ContextFrame::retain(info.icons).next_frame();
+    let portrait =
+        uqm_engine::graphics::drawable::ContextFrame::retain(&cx.kernel.renderer, info.icons)
+            .next_frame();
     let title = battle_title(descriptor, selected, &cx.world.data.flagship.ship_name);
     graphics.draw(&mut info, &portrait, y, clip, title);
     let stats = cx.race_stats_mut(id);

@@ -4,11 +4,12 @@ use uqm_engine::graphics::{geometry::Extent, geometry::Point};
 use uqm_engine::math::{arctan, cosine, sine, square_root};
 
 pub(super) fn encounter_icon(
+    renderer: &uqm_engine::graphics::renderer::Renderer,
     icon: uqm_engine::battle::views::FrameRef<'_>,
 ) -> Option<uqm_engine::graphics::drawable::ContextFrame> {
     // The noncombat Ur-Quan drone deliberately has no encounter icon.
     let frame = icon.raw().non_null()?;
-    Some(uqm_engine::graphics::drawable::ContextFrame::retain(frame).indexed_frame(0))
+    Some(uqm_engine::graphics::drawable::ContextFrame::retain(renderer, frame).indexed_frame(0))
 }
 
 pub(super) fn encounter_icon_origin(index: usize, bounds: Extent, dimensions: (i32, i32)) -> Point {
@@ -33,10 +34,12 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn noncombat_drone_has_no_encounter_icon() {
+        let renderer = uqm_engine::graphics::renderer::Renderer::new();
         let icon = uqm_engine::battle::frames::FrameSelection::retain(
+            &renderer,
             uqm_engine::graphics::drawable::FrameId::NULL,
         );
-        assert!(encounter_icon(icon.view()).is_none());
+        assert!(encounter_icon(&renderer, icon.view()).is_none());
     }
 
     #[test]

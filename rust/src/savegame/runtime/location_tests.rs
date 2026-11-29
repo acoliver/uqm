@@ -40,7 +40,7 @@ fn save_solar_location(
 
 /// The frame at `index` of a drawable; only the index is read.
 fn frame(index: u16) -> FrameId {
-    FrameId::from_bits(1 << 16 | usize::from(index))
+    FrameId::fixture(1 << 16 | usize::from(index))
 }
 
 /// A flagship with a recognisable value in every field the step may touch or

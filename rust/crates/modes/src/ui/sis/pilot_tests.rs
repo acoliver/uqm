@@ -19,8 +19,8 @@ fn pilot_uses_the_retained_panel_and_preserves_phase_across_reset() {
     game.world.data.game.autopilot.x = 0;
     game.world.data.game.autopilot.y = 0;
     game.world.data.flagship.fuel_on_board = 100;
-    let context = ContextLease::require(game.kernel.off_screen_context);
-    let frame = ContextFrame::retain(game.kernel.screen);
+    let context = ContextLease::require(&game.kernel.renderer, game.kernel.off_screen_context);
+    let frame = ContextFrame::retain(&game.kernel.renderer, game.kernel.screen);
     let font = game.kernel.tiny_font_lease().unwrap();
     let measurement = font.measure(b"A", Point { x: 85, y: 6 }, TextAlign::Center, u16::MAX);
     let point = Point {

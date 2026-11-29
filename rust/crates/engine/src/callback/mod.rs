@@ -2,13 +2,17 @@
 //!
 //! Callbacks are a FIFO: `process_callbacks` runs the entries queued when it
 //! starts and defers any queued while it runs to the next call. Alarms are a
-//! min-heap by deadline; cancellation is lazy because alarms are few.
+//! min-heap by deadline; cancellation is lazy because alarms are few. An
+//! alarm runs on the game thread with the renderer of the code that
+//! processes it, which it may draw through.
 
 use std::collections::{binary_heap::PeekMut, BinaryHeap, HashSet, VecDeque};
 
+use crate::graphics::renderer::Renderer;
 use parking_lot::Mutex;
 
 type Task = Box<dyn FnOnce() + Send>;
+type AlarmTask = Box<dyn FnOnce(&Renderer) + Send>;
 
 /// Identity of a queued callback, valid until it runs or is cancelled.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,7 +30,7 @@ struct CallbackLink {
 
 struct AlarmEntry {
     deadline_ms: crate::time::units::HostMillis,
-    task: Task,
+    task: AlarmTask,
     id: AlarmId,
 }
 
@@ -132,7 +136,7 @@ impl Dispatch {
     pub fn add_alarm_absolute_ms<T: Send + 'static>(
         &self,
         deadline_ms: u32,
-        callback: impl FnOnce(T) + Send + 'static,
+        callback: impl FnOnce(&Renderer, T) + Send + 'static,
         arg: T,
     ) -> AlarmId {
         let mut alarms = self.alarms.lock();
@@ -140,7 +144,7 @@ impl Dispatch {
         let id = AlarmId(alarms.next_id);
         alarms.heap.push(AlarmEntry {
             deadline_ms: crate::time::units::HostMillis(deadline_ms),
-            task: Box::new(move || callback(arg)),
+            task: Box::new(move |renderer| callback(renderer, arg)),
             id,
         });
         id
@@ -150,8 +154,9 @@ impl Dispatch {
         self.alarms.lock().cancelled.insert(id);
     }
 
-    /// Run the earliest alarm due at `now_ms`; `false` when none is due.
-    pub fn process_one_alarm(&self, now_ms: u32) -> bool {
+    /// Run the earliest alarm due at `now_ms` with `renderer`; `false` when
+    /// none is due.
+    pub fn process_one_alarm(&self, renderer: &Renderer, now_ms: u32) -> bool {
         let mut guard = self.alarms.lock();
         loop {
             let alarms = &mut *guard;
@@ -171,7 +176,7 @@ impl Dispatch {
             }
             let alarm = PeekMut::pop(top);
             drop(guard);
-            (alarm.task)();
+            (alarm.task)(renderer);
             return true;
         }
     }
@@ -195,9 +200,9 @@ impl Dispatch {
 
     /// Run the pending callbacks, then every due alarm, each followed by the
     /// callbacks it queued. `now_ms` is read once per alarm attempt.
-    pub fn process(&self, mut now_ms: impl FnMut() -> u32) {
+    pub fn process(&self, renderer: &Renderer, mut now_ms: impl FnMut() -> u32) {
         self.process_callbacks();
-        while self.process_one_alarm(now_ms()) {
+        while self.process_one_alarm(renderer, now_ms()) {
             self.process_callbacks();
         }
     }
@@ -224,6 +229,11 @@ mod tests {
         move |arg| fired.lock().push(arg)
     }
 
+    fn alarm(fired: &Fired) -> impl Fn(&Renderer, usize) + Clone + Send + 'static {
+        let fired = fired.clone();
+        move |_, arg| fired.lock().push(arg)
+    }
+
     fn fired(fired: &Fired) -> Vec<usize> {
         fired.lock().clone()
     }
@@ -233,18 +243,19 @@ mod tests {
     #[test]
     fn alarm_deadlines_and_cancellation_work_across_millisecond_wrap() {
         let dispatch = Dispatch::new();
+        let renderer = Renderer::new();
         let log = Fired::default();
-        dispatch.add_alarm_absolute_ms(4, recorder(&log), 2);
-        dispatch.add_alarm_absolute_ms(u32::MAX - 2, recorder(&log), 1);
-        let cancelled = dispatch.add_alarm_absolute_ms(1, recorder(&log), 9);
+        dispatch.add_alarm_absolute_ms(4, alarm(&log), 2);
+        dispatch.add_alarm_absolute_ms(u32::MAX - 2, alarm(&log), 1);
+        let cancelled = dispatch.add_alarm_absolute_ms(1, alarm(&log), 9);
         dispatch.remove_alarm(cancelled);
         assert_eq!(dispatch.time_before_next_alarm_ms(u32::MAX - 3), 1);
-        assert!(!dispatch.process_one_alarm(u32::MAX - 3));
-        assert!(dispatch.process_one_alarm(u32::MAX - 2));
-        assert!(!dispatch.process_one_alarm(0));
+        assert!(!dispatch.process_one_alarm(&renderer, u32::MAX - 3));
+        assert!(dispatch.process_one_alarm(&renderer, u32::MAX - 2));
+        assert!(!dispatch.process_one_alarm(&renderer, 0));
         assert_eq!(dispatch.time_before_next_alarm_ms(0), 4);
-        assert!(dispatch.process_one_alarm(4));
-        assert!(!dispatch.process_one_alarm(4));
+        assert!(dispatch.process_one_alarm(&renderer, 4));
+        assert!(!dispatch.process_one_alarm(&renderer, 4));
         assert_eq!(fired(&log), [1, 2]);
     }
 
@@ -323,10 +334,10 @@ mod tests {
         );
         dispatch.add_alarm_absolute_ms(
             1,
-            move |text| alarm_sender.send(text).unwrap(),
+            move |_: &Renderer, text| alarm_sender.send(text).unwrap(),
             String::from("alarm"),
         );
-        dispatch.process(|| 20);
+        dispatch.process(&Renderer::new(), || 20);
         assert_eq!(receiver.recv().unwrap(), "callback");
         assert_eq!(receiver.recv().unwrap(), "alarm");
         assert!(receiver.try_recv().is_err());
@@ -335,23 +346,25 @@ mod tests {
     #[test]
     fn due_alarms_fire_in_deadline_order_one_per_call() {
         let dispatch = Dispatch::new();
+        let renderer = Renderer::new();
         let log = Fired::default();
         for deadline in [3, 1, 2] {
-            dispatch.add_alarm_absolute_ms(deadline, recorder(&log), deadline as usize);
+            dispatch.add_alarm_absolute_ms(deadline, alarm(&log), deadline as usize);
         }
-        assert!(dispatch.process_one_alarm(10));
-        assert!(dispatch.process_one_alarm(10));
-        assert!(dispatch.process_one_alarm(10));
-        assert!(!dispatch.process_one_alarm(10));
+        assert!(dispatch.process_one_alarm(&renderer, 10));
+        assert!(dispatch.process_one_alarm(&renderer, 10));
+        assert!(dispatch.process_one_alarm(&renderer, 10));
+        assert!(!dispatch.process_one_alarm(&renderer, 10));
         assert_eq!(fired(&log), [1, 2, 3]);
     }
 
     #[test]
     fn an_alarm_that_is_not_due_stays_queued() {
         let dispatch = Dispatch::new();
+        let renderer = Renderer::new();
         let log = Fired::default();
-        dispatch.add_alarm_absolute_ms(FAR, recorder(&log), 9);
-        assert!(!dispatch.process_one_alarm(20));
+        dispatch.add_alarm_absolute_ms(FAR, alarm(&log), 9);
+        assert!(!dispatch.process_one_alarm(&renderer, 20));
         assert!(fired(&log).is_empty());
         assert_eq!(dispatch.time_before_next_alarm_ms(20), FAR - 20);
     }
@@ -359,12 +372,13 @@ mod tests {
     #[test]
     fn a_removed_alarm_never_fires_and_later_ones_still_do() {
         let dispatch = Dispatch::new();
+        let renderer = Renderer::new();
         let log = Fired::default();
-        let doomed = dispatch.add_alarm_absolute_ms(1, recorder(&log), 1);
-        dispatch.add_alarm_absolute_ms(2, recorder(&log), 2);
+        let doomed = dispatch.add_alarm_absolute_ms(1, alarm(&log), 1);
+        dispatch.add_alarm_absolute_ms(2, alarm(&log), 2);
         dispatch.remove_alarm(doomed);
-        assert!(dispatch.process_one_alarm(20));
-        assert!(!dispatch.process_one_alarm(20));
+        assert!(dispatch.process_one_alarm(&renderer, 20));
+        assert!(!dispatch.process_one_alarm(&renderer, 20));
         assert_eq!(fired(&log), [2]);
     }
 
@@ -372,9 +386,9 @@ mod tests {
     fn removing_the_earliest_alarm_does_not_lengthen_the_wait_for_the_next() {
         let dispatch = Dispatch::new();
         let log = Fired::default();
-        let earliest = dispatch.add_alarm_absolute_ms(FAR, recorder(&log), 1);
-        dispatch.add_alarm_absolute_ms(FAR + 300, recorder(&log), 2);
-        dispatch.add_alarm_absolute_ms(FAR + 100, recorder(&log), 3);
+        let earliest = dispatch.add_alarm_absolute_ms(FAR, alarm(&log), 1);
+        dispatch.add_alarm_absolute_ms(FAR + 300, alarm(&log), 2);
+        dispatch.add_alarm_absolute_ms(FAR + 100, alarm(&log), 3);
         dispatch.remove_alarm(earliest);
         assert_eq!(dispatch.time_before_next_alarm_ms(0), FAR + 100);
     }
@@ -382,18 +396,19 @@ mod tests {
     #[test]
     fn a_cancelled_alarm_alone_leaves_no_wait() {
         let dispatch = Dispatch::new();
+        let renderer = Renderer::new();
         let log = Fired::default();
-        let only = dispatch.add_alarm_absolute_ms(FAR, recorder(&log), 5);
+        let only = dispatch.add_alarm_absolute_ms(FAR, alarm(&log), 5);
         dispatch.remove_alarm(only);
         assert_eq!(dispatch.time_before_next_alarm_ms(0), u32::MAX);
-        assert!(!dispatch.process_one_alarm(FAR + 1));
+        assert!(!dispatch.process_one_alarm(&renderer, FAR + 1));
         assert!(dispatch.alarms.lock().heap.is_empty());
     }
 
     #[test]
     fn an_overdue_alarm_has_no_wait_left() {
         let dispatch = Dispatch::new();
-        dispatch.add_alarm_absolute_ms(5, |_: ()| {}, ());
+        dispatch.add_alarm_absolute_ms(5, |_: &Renderer, _: ()| {}, ());
         assert_eq!(dispatch.time_before_next_alarm_ms(20), 0);
         assert_eq!(dispatch.time_before_next_ms(|| 20), 0);
     }
@@ -402,7 +417,7 @@ mod tests {
     fn queued_callbacks_report_a_one_millisecond_wait_ahead_of_any_alarm() {
         let dispatch = Dispatch::new();
         let log = Fired::default();
-        dispatch.add_alarm_absolute_ms(FAR, recorder(&log), 1);
+        dispatch.add_alarm_absolute_ms(FAR, alarm(&log), 1);
         dispatch.add_callback(recorder(&log), 2);
         assert_eq!(dispatch.time_before_next_ms(|| unreachable!()), 1);
         dispatch.process_callbacks();
@@ -412,20 +427,22 @@ mod tests {
     #[test]
     fn with_no_alarms_the_wait_is_unbounded() {
         let dispatch = Dispatch::new();
+        let renderer = Renderer::new();
         assert_eq!(dispatch.time_before_next_alarm_ms(0), u32::MAX);
-        assert!(!dispatch.process_one_alarm(0));
+        assert!(!dispatch.process_one_alarm(&renderer, 0));
         assert_eq!(dispatch.time_before_next_ms(|| 0), u32::MAX);
     }
 
     #[test]
     fn clear_drops_every_pending_callback_and_alarm() {
         let dispatch = Dispatch::new();
+        let renderer = Renderer::new();
         let log = Fired::default();
-        dispatch.add_alarm_absolute_ms(1, recorder(&log), 1);
+        dispatch.add_alarm_absolute_ms(1, alarm(&log), 1);
         dispatch.add_callback(recorder(&log), 2);
         dispatch.clear();
         assert!(!dispatch.has_callbacks());
-        assert!(!dispatch.process_one_alarm(20));
+        assert!(!dispatch.process_one_alarm(&renderer, 20));
         dispatch.process_callbacks();
         assert!(fired(&log).is_empty());
     }
@@ -433,8 +450,8 @@ mod tests {
     #[test]
     fn alarm_handles_are_distinct_per_alarm() {
         let dispatch = Dispatch::new();
-        let a = dispatch.add_alarm_absolute_ms(FAR, |_: ()| {}, ());
-        let b = dispatch.add_alarm_absolute_ms(FAR, |_: ()| {}, ());
+        let a = dispatch.add_alarm_absolute_ms(FAR, |_: &Renderer, _: ()| {}, ());
+        let b = dispatch.add_alarm_absolute_ms(FAR, |_: &Renderer, _: ()| {}, ());
         assert_ne!(a, b);
     }
 
@@ -444,7 +461,7 @@ mod tests {
         let log = Fired::default();
         let queue_follow_up = {
             let (dispatch, log) = (dispatch.clone(), log.clone());
-            move |arg: usize| {
+            move |_: &Renderer, arg: usize| {
                 log.lock().push(arg);
                 dispatch.add_callback(recorder(&log), arg + 100);
             }
@@ -452,9 +469,10 @@ mod tests {
         dispatch.add_callback(recorder(&log), 1);
         dispatch.add_alarm_absolute_ms(1, queue_follow_up.clone(), 10);
         dispatch.add_alarm_absolute_ms(2, queue_follow_up, 20);
-        dispatch.process(|| 20);
+        let renderer = Renderer::new();
+        dispatch.process(&renderer, || 20);
         assert_eq!(fired(&log), [1, 10, 110, 20, 120]);
         assert!(!dispatch.has_callbacks());
-        assert!(!dispatch.process_one_alarm(20));
+        assert!(!dispatch.process_one_alarm(&renderer, 20));
     }
 }

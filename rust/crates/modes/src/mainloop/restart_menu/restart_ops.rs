@@ -217,7 +217,8 @@ impl RestartMenuOps for Operations<'_, '_, '_> {
         }
     }
     fn set_screen_context(&mut self) {
-        let context = ContextLease::require(self.cx.kernel.screen_context);
+        let context =
+            ContextLease::require(&self.cx.kernel.renderer, self.cx.kernel.screen_context);
         self.menu.context = Some(context);
     }
     fn fade_screen(&mut self, kind: u32, duration: i16) -> u32 {
@@ -272,8 +273,12 @@ impl RestartMenuOps for Operations<'_, '_, '_> {
     }
     fn load_menu_graphic(&mut self) {
         self.menu.graphic = Some(
-            LoadedDrawable::load(&self.cx.kernel.content(), c"graphics.newgame")
-                .unwrap_or_else(|error| panic!("restart graphic: {error}")),
+            LoadedDrawable::load(
+                &self.cx.kernel.renderer,
+                &self.cx.kernel.content(),
+                c"graphics.newgame",
+            )
+            .unwrap_or_else(|error| panic!("restart graphic: {error}")),
         );
         self.menu.font = Some(
             self.cx
@@ -378,7 +383,7 @@ impl RestartMenuOps for Operations<'_, '_, '_> {
         self.menu.music = None;
     }
     fn fade_music(&mut self, end_volume: u8, duration: i16) -> u32 {
-        uqm_engine::sound::heart_ffi::fade_music(end_volume, duration)
+        uqm_engine::sound::heart_ffi::fade_music(&self.cx.kernel.renderer, end_volume, duration)
     }
     fn create_flash_overlay(&mut self) {
         self.menu.overlay = Some(self.menu.context().overlay());

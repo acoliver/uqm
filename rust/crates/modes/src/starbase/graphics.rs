@@ -10,6 +10,7 @@ use uqm_engine::Kernel;
 /// The starbase drawing view. Its C-shaped callers address one of its
 /// contexts at a time, so the view keeps the context they set.
 pub struct Graphics {
+    renderer: uqm_engine::graphics::renderer::Renderer,
     dimensions: (i32, i32),
     input: uqm_engine::input::InputSession,
     contexts: [Option<ContextLease>; 3],
@@ -31,6 +32,7 @@ impl Graphics {
     pub fn new(kernel: &Kernel, dimensions: (i32, i32), current: &ContextLease) -> Self {
         let fonts = [kernel.star_con_font, kernel.tiny_font, kernel.micro_font];
         Self {
+            renderer: kernel.renderer.clone(),
             dimensions,
             input: kernel.input_runtime().input().clone(),
             saved_fonts: Default::default(),
@@ -42,11 +44,13 @@ impl Graphics {
                 kernel.status_context,
                 kernel.space_context,
             ]
-            .map(|context| context.map(ContextLease::retain)),
-            fonts: fonts.map(|font| font.map(FontLease::retain)),
-            off_screen: kernel.off_screen_context.map(ContextLease::retain),
-            play: ContextFrame::retain(kernel.play_frame),
-            gradient: ContextFrame::retain(kernel.font_grad_frame),
+            .map(|context| context.map(|value| ContextLease::retain(&kernel.renderer, value))),
+            fonts: fonts.map(|font| font.map(|value| FontLease::retain(&kernel.renderer, value))),
+            off_screen: kernel
+                .off_screen_context
+                .map(|value| ContextLease::retain(&kernel.renderer, value)),
+            play: ContextFrame::retain(&kernel.renderer, kernel.play_frame),
+            gradient: ContextFrame::retain(&kernel.renderer, kernel.font_grad_frame),
             text: kernel.game_text_table(),
             highlight: kernel.sis_highlight.clone(),
             pc_menu: kernel.configuration.preferences().menu == 2,
@@ -211,7 +215,7 @@ impl Gfx for Graphics {
     fn draw_stamp(&self, s: Stamp) {
         if let Some(current) = self.current.borrow().as_ref() {
             current.stamp_frame(
-                uqm_engine::graphics::drawable::FrameId::from_bits(s.frame),
+                uqm_engine::graphics::drawable::FrameId::from_bits(&self.renderer, s.frame),
                 point(s.origin),
             );
         }
@@ -219,7 +223,10 @@ impl Gfx for Graphics {
     fn draw_filled_stamp(&self, s: Stamp) {
         let current = self.current();
         current.draw_filled_stamp(
-            &ContextFrame::retain(uqm_engine::graphics::drawable::FrameId::from_bits(s.frame)),
+            &ContextFrame::retain(
+                &self.renderer,
+                uqm_engine::graphics::drawable::FrameId::from_bits(&self.renderer, s.frame),
+            ),
             point(s.origin),
             current.foreground(),
         );
@@ -239,12 +246,12 @@ impl Gfx for Graphics {
         );
     }
     fn abs_frame(&self, f: FrameId, i: u16) -> FrameId {
-        uqm_engine::graphics::drawable::FrameId::from_bits(f)
+        uqm_engine::graphics::drawable::FrameId::from_bits(&self.renderer, f)
             .at(i)
             .bits()
     }
     fn rel_frame(&self, f: FrameId, i: i16) -> FrameId {
-        uqm_engine::graphics::drawable::FrameId::from_bits(f)
+        uqm_engine::graphics::drawable::FrameId::from_bits(&self.renderer, f)
             .relative(i)
             .bits()
     }
@@ -255,10 +262,10 @@ impl Gfx for Graphics {
         self.rel_frame(f, -1)
     }
     fn frame_count(&self, f: FrameId) -> u16 {
-        uqm_engine::graphics::drawable::FrameId::from_bits(f).count()
+        uqm_engine::graphics::drawable::FrameId::from_bits(&self.renderer, f).count()
     }
     fn frame_index(&self, f: FrameId) -> u16 {
-        uqm_engine::graphics::drawable::FrameId::from_bits(f).index()
+        uqm_engine::graphics::drawable::FrameId::from_bits(&self.renderer, f).index()
     }
     fn play_frame(&self) -> FrameId {
         self.play.frame().bits()

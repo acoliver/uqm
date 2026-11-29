@@ -65,11 +65,12 @@ fn renderer_draws_pixels_and_releases_hook_state_on_unwind() {
     if !uqm_engine::test_support::native_process::own_graphics_process("front_end::credits::render::tests::renderer_draws_pixels_and_releases_hook_state_on_unwind") { return; }
     let mut game = crate::test_support::native_game();
     let mut loaded = None;
+    let renderer = game.kernel.renderer.clone();
     let fixture =
         uqm_engine::test_support::campaign_display::CampaignDisplay::install_with_resources(
             &mut game,
             |content| {
-                loaded = Resources::load(content);
+                loaded = Resources::load(&renderer, content);
             },
         )
         .unwrap();
@@ -77,8 +78,11 @@ fn renderer_draws_pixels_and_releases_hook_state_on_unwind() {
     assert_eq!(loaded.table.len(), 1);
     assert!(loaded.background.is_some());
     assert!(loaded.fonts.iter().all(Option::is_some));
-    let context = ContextLease::require(game.kernel.status_context);
-    context.set_frame(ContextFrame::retain(game.kernel.screen));
+    let context = ContextLease::require(&game.kernel.renderer, game.kernel.status_context);
+    context.set_frame(ContextFrame::retain(
+        &game.kernel.renderer,
+        game.kernel.screen,
+    ));
     context.set_clip(Rect {
         corner: Point { x: 0, y: 0 },
         extent: Extent {
@@ -86,7 +90,7 @@ fn renderer_draws_pixels_and_releases_hook_state_on_unwind() {
             height: 240,
         },
     });
-    let background = LoadedDrawable::create(2, 320, 240, 1).unwrap();
+    let background = LoadedDrawable::create(&game.kernel.renderer, 2, 320, 240, 1).unwrap();
     context.with_frame(background.lease().context_frame(0), || {
         context.set_background(crate::ui::rgb15(31, 0, 0));
         context.clear();

@@ -50,6 +50,7 @@ fn fleet_template(info: &ShipInfoRecord, fleet: &FleetRecord) -> FleetTemplate {
 
 fn initialize_races(cx: &mut uqm_engine::battle::Cx<'_>) {
     let content = cx.kernel.content();
+    let renderer = cx.kernel.renderer.clone();
     let kernel = &mut *cx.kernel;
     cx.world.initialize_fleets(
         FleetRoster {
@@ -62,6 +63,7 @@ fn initialize_races(cx: &mut uqm_engine::battle::Cx<'_>) {
         |world, species| {
             if species == Species::UrQuanProbe.id() {
                 if let Some(desc) = uqm_content::ships::load_descriptor(
+                    &renderer,
                     &content,
                     kernel.trace(),
                     world,

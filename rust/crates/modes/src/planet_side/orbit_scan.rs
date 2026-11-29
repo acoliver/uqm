@@ -57,7 +57,7 @@ mod production {
         frames: &[Frame; 6],
         persistence: ScanPersistence,
     ) {
-        let misc = Frame::retain(game.kernel.misc_data_frame);
+        let misc = Frame::retain(&game.kernel.renderer, game.kernel.misc_data_frame);
         if misc.is_absent() {
             return;
         }
@@ -247,15 +247,18 @@ mod retrieval_tests {
     #[test]
     #[serial_test::serial]
     fn scan_frame_indices_wrap_and_retain_the_drawable_after_release() {
+        let renderer = uqm_engine::graphics::renderer::Renderer::new();
         use uqm_engine::battle::views::FrameSelection;
-        let drawable = uqm_engine::graphics::drawable::LoadedDrawable::create(0, 0, 0, 4)
-            .unwrap_or_else(|| panic!("scan fixture drawable"));
+        let drawable =
+            uqm_engine::graphics::drawable::LoadedDrawable::create(&renderer, 0, 0, 0, 4)
+                .unwrap_or_else(|| panic!("scan fixture drawable"));
         let lease = drawable.lease();
-        let source = FrameSelection::retain(lease.frame(2).unwrap());
+        let source = FrameSelection::retain(&renderer, lease.frame(2).unwrap());
         let expected = lease.frame(1).unwrap();
         drop(lease);
         drop(drawable);
         let mut game = uqm_engine::Game::new();
+        game.kernel.renderer = renderer.clone();
         let mut battle = uqm_engine::battle::Battle::new();
         let cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         let wrapped = cx.absolute_frame(source.view(), 5);
@@ -274,14 +277,16 @@ mod retrieval_tests {
             model::SurfacePoint,
         };
         use uqm_engine::graphics::drawable::LoadedDrawable;
-        let misc_owner = LoadedDrawable::create(0, 0, 0, 48).unwrap();
-        let scene_owner = LoadedDrawable::create(0, 0, 0, 6).unwrap();
-        let misc = Frame::retain(misc_owner.lease().frame(0).unwrap());
-        let frames: [Frame; 6] =
-            std::array::from_fn(|index| Frame::retain(scene_owner.lease().frame(index).unwrap()));
+        let mut game = uqm_engine::Game::new();
+        let renderer = game.kernel.renderer.clone();
+        let misc_owner = LoadedDrawable::create(&renderer, 0, 0, 0, 48).unwrap();
+        let scene_owner = LoadedDrawable::create(&renderer, 0, 0, 0, 6).unwrap();
+        let misc = Frame::retain(&renderer, misc_owner.lease().frame(0).unwrap());
+        let frames: [Frame; 6] = std::array::from_fn(|index| {
+            Frame::retain(&renderer, scene_owner.lease().frame(index).unwrap())
+        });
         drop(misc_owner);
         drop(scene_owner);
-        let mut game = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
         let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         let cases = [
@@ -358,7 +363,7 @@ mod retrieval_tests {
             assert_eq!(cx.frame_number(state.current.image.frame.view()), current);
             assert_eq!(cx.frame_number(state.next.image.frame.view()), next);
             assert_eq!(cx.primitive_style(element).kind, 1);
-            let stamp = Frame::retain(cx.primitive_stamp(element).frame);
+            let stamp = Frame::retain(&renderer, cx.primitive_stamp(element).frame);
             assert_eq!(cx.frame_number(stamp.view()), sprite);
             cx.dispose(element);
         }

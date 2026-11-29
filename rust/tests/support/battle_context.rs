@@ -31,7 +31,10 @@ impl Drop for Installed {
     }
 }
 
-fn game(present: fn(uqm_modes::input::frame::PresentationBoundary)) -> Game {
+type Present =
+    fn(&uqm_engine::graphics::renderer::Renderer, uqm_modes::input::frame::PresentationBoundary);
+
+fn game(present: Present) -> Game {
     let mut game = Game::new();
     uqm_modes::battle::services::install(&mut game.kernel);
     game.world.set_catalog(std::borrow::Cow::Borrowed(
@@ -51,7 +54,7 @@ pub fn run<R>(body: impl FnOnce(&uqm_engine::input::InputSession) -> R) -> R {
 }
 
 pub fn run_with_presentation<R>(
-    present: fn(uqm_modes::input::frame::PresentationBoundary),
+    present: Present,
     body: impl FnOnce(&uqm_engine::input::InputSession) -> R,
 ) -> R {
     let _guard = SERIAL
@@ -83,6 +86,11 @@ pub fn with<R>(operation: impl FnOnce(&mut Cx<'_>) -> R) -> R {
     let mut fixture = lend();
     let (game, battle) = &mut *fixture;
     operation(&mut Cx::new(battle, &mut game.world, &mut game.kernel))
+}
+
+/// The fixture game's renderer.
+pub fn renderer() -> uqm_engine::graphics::renderer::Renderer {
+    with(|cx| cx.kernel.renderer.clone())
 }
 
 /// Reseed the fixture game's stream, returning its previous position.

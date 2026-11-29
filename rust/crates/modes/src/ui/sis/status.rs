@@ -81,9 +81,9 @@ pub fn message_rect() -> Rect {
 }
 
 pub fn draw_status_message(kernel: &Kernel, world: &World, text: Option<&CStr>) {
-    let status = ContextLease::require(kernel.status_context);
-    let context = ContextLease::require(kernel.off_screen_context);
-    let screen = ContextFrame::retain(kernel.screen);
+    let status = ContextLease::require(&kernel.renderer, kernel.status_context);
+    let context = ContextLease::require(&kernel.renderer, kernel.off_screen_context);
+    let screen = ContextFrame::retain(&kernel.renderer, kernel.screen);
     let font = kernel
         .tiny_font_lease()
         .unwrap_or_else(|| panic!("status message requires the tiny font"));

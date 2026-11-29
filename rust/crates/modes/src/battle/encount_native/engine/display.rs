@@ -31,11 +31,12 @@ mod tests {
     use uqm_engine::Game;
 
     fn title_pixels(game: &Game) -> Vec<(u8, u8, u8)> {
-        uqm_engine::test_support::native_probe::flush_graphics();
+        game.kernel.renderer.flush();
         (2..9)
             .flat_map(|y| {
                 (193..248).map(move |x| {
                     let pixel = uqm_engine::test_support::native_probe::frame_pixel(
+                        &game.kernel.renderer,
                         game.kernel.screen,
                         Point { x, y },
                     );
@@ -51,8 +52,10 @@ mod tests {
         let mut game = crate::test_support::native_game();
         let display = campaign_display::CampaignDisplay::install(&mut game)
             .unwrap_or_else(|error| panic!("campaign panel fixture failed: {error}"));
-        let context =
-            uqm_engine::graphics::context::ContextLease::require(game.kernel.off_screen_context);
+        let context = uqm_engine::graphics::context::ContextLease::require(
+            &game.kernel.renderer,
+            game.kernel.off_screen_context,
+        );
         let before = title_pixels(&game);
         super::super::draw_encounter_fleet(&game.world, &context, (320, 240));
         assert_eq!(title_pixels(&game), before);

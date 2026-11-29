@@ -104,6 +104,7 @@ fn code_resources_and_species_loader_preserve_mapping_copy_ownership_and_failure
                 let species = Species::ALL[i];
                 let mut first = crate::battle_context::with(|cx| {
                     load_descriptor(
+                        &cx.kernel.renderer,
                         &cx.kernel.content(),
                         cx.kernel.trace(),
                         cx.world,
@@ -114,6 +115,7 @@ fn code_resources_and_species_loader_preserve_mapping_copy_ownership_and_failure
                 .unwrap();
                 let second = crate::battle_context::with(|cx| {
                     load_descriptor(
+                        &cx.kernel.renderer,
                         &cx.kernel.content(),
                         cx.kernel.trace(),
                         cx.world,
@@ -128,6 +130,7 @@ fn code_resources_and_species_loader_preserve_mapping_copy_ownership_and_failure
                 assert_eq!(second.info().ship_cost, original);
                 let loaded = crate::battle_context::with(|cx| {
                     load_descriptor(
+                        &cx.kernel.renderer,
                         &cx.kernel.content(),
                         cx.kernel.trace(),
                         cx.world,
@@ -147,6 +150,7 @@ fn code_resources_and_species_loader_preserve_mapping_copy_ownership_and_failure
             assert!(Species::from_id(u32::MAX).is_none());
             // No graphics are registered in the fixture, so required battle art fails.
             assert!(crate::battle_context::with(|cx| load_descriptor(
+                &cx.kernel.renderer,
                 &cx.kernel.content(),
                 cx.kernel.trace(),
                 cx.world,
@@ -156,6 +160,7 @@ fn code_resources_and_species_loader_preserve_mapping_copy_ownership_and_failure
             .is_none());
             let mut loaded = crate::battle_context::with(|cx| {
                 load_descriptor(
+                    &cx.kernel.renderer,
                     &cx.kernel.content(),
                     cx.kernel.trace(),
                     cx.world,
@@ -177,6 +182,7 @@ fn code_resources_and_species_loader_preserve_mapping_copy_ownership_and_failure
                 .any(|event| matches!(event, Event::ResourcesFree { .. })));
             let mut probe = crate::battle_context::with(|cx| {
                 load_descriptor(
+                    &cx.kernel.renderer,
                     &cx.kernel.content(),
                     cx.kernel.trace(),
                     cx.world,
@@ -201,7 +207,10 @@ fn code_resources_and_species_loader_preserve_mapping_copy_ownership_and_failure
                 [Event::ResourcesFree {
                     descriptor: address, icons: false, battle: false
                 }] if *address == descriptor));
-            let decoy = uqm_engine::graphics::drawable::LoadedDrawable::create(2, 0, 0, 1).unwrap();
+            let renderer = crate::battle_context::renderer();
+            let decoy =
+                uqm_engine::graphics::drawable::LoadedDrawable::create(&renderer, 2, 0, 0, 1)
+                    .unwrap();
             let decoy_frames = decoy.lease();
             crate::battle_context::with(|cx| {
                 let id = cx.world.avail_races().alloc().unwrap();

@@ -3,22 +3,27 @@
 use crate::graphics::drawable::FrameId;
 use crate::{graphics::context::ContextLease, Kernel};
 
-fn context(context: Option<crate::graphics::context::ContextId>, name: &str) -> ContextLease {
+fn context(
+    kernel: &Kernel,
+    context: Option<crate::graphics::context::ContextId>,
+    name: &str,
+) -> ContextLease {
     ContextLease::retain(
+        &kernel.renderer,
         context.unwrap_or_else(|| panic!("hyperspace {name} context is not initialized")),
     )
 }
 
 pub fn radar_context(kernel: &Kernel) -> ContextLease {
-    context(kernel.radar_context, "radar")
+    context(kernel, kernel.radar_context, "radar")
 }
 
 pub fn space_context(kernel: &Kernel) -> ContextLease {
-    context(kernel.space_context, "space")
+    context(kernel, kernel.space_context, "space")
 }
 
 pub fn status_context(kernel: &Kernel) -> ContextLease {
-    context(kernel.status_context, "status")
+    context(kernel, kernel.status_context, "status")
 }
 
 pub fn load(kernel: &mut Kernel) {
@@ -26,12 +31,15 @@ pub fn load(kernel: &mut Kernel) {
     use crate::graphics::palette_cycle::PaletteCycle;
     if kernel.hyperstars[0].is_null() {
         kernel.hyperstars[0] =
-            load_graphic(&kernel.content(), c"graphics.ambient").unwrap_or(FrameId::NULL);
+            load_graphic(&kernel.renderer, &kernel.content(), c"graphics.ambient")
+                .unwrap_or(FrameId::NULL);
         kernel.hyperstars[1] =
-            load_graphic(&kernel.content(), c"graphics.hyperstars").unwrap_or(FrameId::NULL);
+            load_graphic(&kernel.renderer, &kernel.content(), c"graphics.hyperstars")
+                .unwrap_or(FrameId::NULL);
         kernel.cmaps[0] = PaletteCycle::load(&kernel.content(), c"colortable.hyperspace").ok();
         kernel.hyperstars[2] =
-            load_graphic(&kernel.content(), c"graphics.quasispace").unwrap_or(FrameId::NULL);
+            load_graphic(&kernel.renderer, &kernel.content(), c"graphics.quasispace")
+                .unwrap_or(FrameId::NULL);
         kernel.cmaps[1] = PaletteCycle::load(&kernel.content(), c"colortable.quasispace").ok();
     }
 }
@@ -40,6 +48,7 @@ pub fn load(kernel: &mut Kernel) {
 pub fn free_hyper_data(kernel: &mut Kernel) {
     for frame in &mut kernel.hyperstars {
         drop(crate::graphics::drawable::LoadedDrawable::from_frame(
+            &kernel.renderer,
             std::mem::take(frame),
         ));
     }
@@ -50,7 +59,7 @@ pub fn free_hyper_data(kernel: &mut Kernel) {
 
 pub fn select_palette(kernel: &Kernel, quasispace: bool) {
     if let Some(palette) = &kernel.cmaps[usize::from(quasispace)] {
-        palette.apply();
+        palette.apply(&kernel.renderer);
     }
 }
 

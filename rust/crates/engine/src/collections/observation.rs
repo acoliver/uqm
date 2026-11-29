@@ -207,8 +207,8 @@ mod tests {
     #[test]
     fn swapping_views_observes_both_assignments_and_exchanges_the_frames() {
         let trace = Sink::recording();
-        let mut ambient = FrameId::from_bits(1 << 16);
-        let mut view = FrameId::from_bits(2 << 16);
+        let mut ambient = FrameId::fixture(1 << 16);
+        let mut view = FrameId::fixture(2 << 16);
         let (ambient_slot, view_slot) = (
             std::ptr::from_ref(&ambient) as usize,
             std::ptr::from_ref(&view) as usize,
@@ -234,8 +234,8 @@ mod tests {
         assert!(trace.drain().is_empty());
         assert!(trace.take_saves().is_empty());
         assert_eq!(trace.inspect_pending(<[_]>::len), 0);
-        let mut ambient = FrameId::from_bits(1 << 16);
-        let mut view = FrameId::from_bits(2 << 16);
+        let mut ambient = FrameId::fixture(1 << 16);
+        let mut view = FrameId::fixture(2 << 16);
         trace.swap_image_view(&mut ambient, &mut view);
         assert_eq!((ambient.bits(), view.bits()), (2 << 16, 1 << 16));
     }

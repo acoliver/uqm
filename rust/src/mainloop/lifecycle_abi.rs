@@ -56,6 +56,7 @@ fn background_init_kernel(cx: &mut uqm_engine::battle::Cx<'_>, timeout: u32) {
         input.update(cx);
         if uqm_engine::host::is_replay() {
             uqm_engine::threading::pacing::linked::sleep_thread_until(
+                &cx.kernel.renderer,
                 input.input(),
                 timeout.saturating_add(1),
             );

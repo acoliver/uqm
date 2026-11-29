@@ -64,7 +64,10 @@ pub(crate) mod runtime {
             comm.presentation.using_speech != 0,
         ) != 0;
         let frame = if waveform {
-            let context = ContextLease::require(comm.presentation.off_screen_context);
+            let context = ContextLease::require(
+                &comm.presentation.renderer,
+                comm.presentation.off_screen_context,
+            );
             let work = comm
                 .scope
                 .scope_work
@@ -93,7 +96,8 @@ pub(crate) mod runtime {
         } else {
             background
         };
-        let context = ContextLease::require(comm.presentation.radar_context);
+        let context =
+            ContextLease::require(&comm.presentation.renderer, comm.presentation.radar_context);
         context.draw_stamp(frame, Point { x: 0, y: 0 });
     }
 
@@ -134,7 +138,8 @@ pub(crate) mod runtime {
             comm.scope.slider_changed = false;
             comm.scope.last_offset = Some(offset);
             comm.scope.button_origin.x = (i32::from(comm.scope.slider_origin.x) + offset) as i16;
-            let context = ContextLease::require(comm.presentation.space_context);
+            let context =
+                ContextLease::require(&comm.presentation.renderer, comm.presentation.space_context);
             context.with_batch(|| {
                 context.draw_stamp(
                     comm.scope
@@ -163,10 +168,13 @@ pub(crate) mod runtime {
         #[serial_test::serial]
         fn widget_initialization_preserves_cache_and_slider_geometry(
         ) -> Result<(), Box<dyn std::error::Error>> {
-            let surfaces = uqm_engine::test_support::native_probe::SdlSurfaces::install(8, 6)?;
+            let renderer = uqm_engine::graphics::renderer::Renderer::new();
+            let surfaces =
+                uqm_engine::test_support::native_probe::SdlSurfaces::install(&renderer, 8, 6)?;
             let mut comm = Comm::new();
             assert!(comm.scope.scope_work.is_none());
-            let background = LoadedDrawable::create(6, 8, 6, 1).ok_or("missing background")?;
+            let background =
+                LoadedDrawable::create(&renderer, 6, 8, 6, 1).ok_or("missing background")?;
             let frame = background.lease().context_frame(0);
             init_oscilloscope(&mut comm, frame.clone());
             let work = comm.scope.scope_work.as_ref().unwrap().frame();
@@ -268,12 +276,15 @@ mod lifetime_tests {
     #[test]
     #[serial_test::serial]
     fn scope_buffer_survives_two_conversations_until_kernel_drop() {
-        let _surfaces = uqm_engine::test_support::native_probe::SdlSurfaces::install(8, 6).unwrap();
-        let background = LoadedDrawable::create(6, 8, 6, 1).unwrap();
+        let renderer = uqm_engine::graphics::renderer::Renderer::new();
+        let _surfaces =
+            uqm_engine::test_support::native_probe::SdlSurfaces::install(&renderer, 8, 6).unwrap();
+        let background = LoadedDrawable::create(&renderer, 6, 8, 6, 1).unwrap();
         let frame = background.lease().context_frame(0);
         let trace = Sink::recording();
-        uqm_engine::graphics::state::install_trace(trace.clone());
-        let kernel = uqm_engine::Kernel::new();
+        renderer.install_trace(trace.clone());
+        let mut kernel = uqm_engine::Kernel::new();
+        kernel.renderer = renderer.clone();
         let mut comm = Comm::new();
         comm.presentation = crate::comm::presentation::Presentation::from(&kernel);
         init_oscilloscope(&mut comm, frame.clone());

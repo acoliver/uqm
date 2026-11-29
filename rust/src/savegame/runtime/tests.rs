@@ -453,7 +453,7 @@ fn restore_writes_every_glst_field_at_its_c_offset() {
 #[test]
 fn restore_leaves_what_glst_does_not_carry() {
     let mut game = LiveGame::new();
-    let frame = uqm_engine::graphics::drawable::FrameId::from_bits(0x1_0001);
+    let frame = uqm_engine::graphics::drawable::FrameId::fixture(0x1_0001);
     game.ship_stamp.frame = frame;
     game.battle_group_ref = 0xdead_beef;
 

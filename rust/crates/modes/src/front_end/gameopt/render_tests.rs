@@ -16,7 +16,7 @@ fn prepared_picker_draws_empty_and_populated_pages_without_published_owners() {
     game.kernel.space_context = game.kernel.status_context;
     game.kernel.radar_context = game.kernel.status_context;
     game.kernel.star_con_font = game.kernel.tiny_font;
-    let frames = LoadedDrawable::create(8, 1, 1, 100).unwrap();
+    let frames = LoadedDrawable::create(&game.kernel.renderer, 8, 1, 1, 100).unwrap();
     game.kernel.play_frame = frames.lease().frame(0).unwrap();
     game.kernel.misc_data_frame = game.kernel.play_frame;
     game.kernel.flag_stat_frame = game.kernel.play_frame;
@@ -25,8 +25,8 @@ fn prepared_picker_draws_empty_and_populated_pages_without_published_owners() {
         .install_game_text(uqm_engine::strings::owned_table::LoadedTextTable::fixture(
             vec![b"A\0".to_vec(); 600],
         ));
-    let target = ContextFrame::retain(game.kernel.screen);
-    let context = ContextLease::require(game.kernel.space_context);
+    let target = ContextFrame::retain(&game.kernel.renderer, game.kernel.screen);
+    let context = ContextLease::require(&game.kernel.renderer, game.kernel.space_context);
     context.set_frame(target.clone());
     context.set_clip(Rect {
         corner: Point { x: 0, y: 0 },
@@ -35,13 +35,16 @@ fn prepared_picker_draws_empty_and_populated_pages_without_published_owners() {
             height: 240,
         },
     });
-    let source = LoadedContext::create(c"picker frame colors");
+    let source = LoadedContext::create(&game.kernel.renderer, c"picker frame colors");
     let source_context = source.lease();
     for (index, color) in [
         (39, crate::ui::rgb15(31, 0, 0)),
         (40, crate::ui::rgb15(0, 31, 0)),
     ] {
-        source_context.set_frame(ContextFrame::retain(frames.lease().frame(index).unwrap()));
+        source_context.set_frame(ContextFrame::retain(
+            &game.kernel.renderer,
+            frames.lease().frame(index).unwrap(),
+        ));
         source_context.set_background(color);
         source_context.clear();
     }

@@ -50,7 +50,7 @@ impl SetupResources {
             uqm_engine::strings::owned_table::LoadedTextTable::load(content, c"text.setupmenu")
                 .unwrap_or_else(|error| panic!("setup menu strings not loaded: {error}"));
         let strings = SetupStrings::parse(&table);
-        let background = LoadedDrawable::load(content, c"graphics.setupmenu")
+        let background = LoadedDrawable::load(context.renderer(), content, c"graphics.setupmenu")
             .unwrap_or_else(|error| panic!("setup background not loaded: {error}"));
         Self {
             context,

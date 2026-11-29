@@ -40,7 +40,7 @@ pub(super) fn dms_flash_flag_ship(cx: &mut uqm_engine::battle::Cx<'_>) {
 
 /// The shipyard's ship windows are placed in the space context.
 fn space(cx: &uqm_engine::battle::Cx<'_>) -> ContextLease {
-    ContextLease::require(cx.kernel.space_context)
+    ContextLease::require(&cx.kernel.renderer, cx.kernel.space_context)
 }
 
 pub(super) fn dms_flash_escort_ship(cx: &mut uqm_engine::battle::Cx<'_>, slot: u8) {
@@ -48,7 +48,7 @@ pub(super) fn dms_flash_escort_ship(cx: &mut uqm_engine::battle::Cx<'_>, slot: u
 }
 
 pub(super) fn dms_flash_flag_ship_crew_count(cx: &mut uqm_engine::battle::Cx<'_>) {
-    let status = ContextLease::require(cx.kernel.status_context);
+    let status = ContextLease::require(&cx.kernel.renderer, cx.kernel.status_context);
     highlight_rect(cx.kernel, &status, crate::ui::sis::gauges::gauge_rect(true));
 }
 

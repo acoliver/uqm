@@ -23,7 +23,8 @@ fn missing_player_font_aborts_resource_admission() -> Result<(), Box<dyn std::er
     let mut game = native_game::game();
     let display = campaign_display_test::CampaignDisplay::install(&mut game)?;
     game.kernel.space_context = game.kernel.status_context;
-    let space = graphics::context::ContextLease::require(game.kernel.space_context);
+    let space =
+        graphics::context::ContextLease::require(&game.kernel.renderer, game.kernel.space_context);
     let mut comm = Comm::new();
     let error = uqm_modes::comm::hail::prepare(&mut comm, &game.world, &game.kernel, (320, 240))
         .unwrap_err();
@@ -149,8 +150,9 @@ fn live_callbacks_keep_the_supplied_session_and_phrase_owner(
                 game.kernel.screen_context = game.kernel.status_context;
                 game.kernel.activity_frame = game.kernel.screen;
                 game.kernel.star_con_font = game.kernel.tiny_font;
-                let frames = graphics::drawable::LoadedDrawable::create(8, 1, 1, 100)
-                    .ok_or("missing panel frames")?;
+                let frames =
+                    graphics::drawable::LoadedDrawable::create(&game.kernel.renderer, 8, 1, 1, 100)
+                        .ok_or("missing panel frames")?;
                 game.kernel.flag_stat_frame =
                     frames.lease().frame(0).ok_or("missing panel frame")?;
                 game.kernel.font_grad_frame = game.kernel.flag_stat_frame;
@@ -159,7 +161,10 @@ fn live_callbacks_keep_the_supplied_session_and_phrase_owner(
                     0,
                     engine::battle::link_queue::ShipPickerResources::new(
                         None,
-                        engine::battle::frames::FrameSelection::retain(game.kernel.flag_stat_frame),
+                        engine::battle::frames::FrameSelection::retain(
+                            &game.kernel.renderer,
+                            game.kernel.flag_stat_frame,
+                        ),
                     ),
                 );
                 game.world.story = Some(uqm_engine::state::game_state::StoryState::new());
@@ -298,11 +303,15 @@ fn live_callbacks_keep_the_supplied_session_and_phrase_owner(
 fn run_production_intro_modes(game: &mut Game) -> Result<(), Box<dyn std::error::Error>> {
     game.kernel.space_context = game.kernel.status_context;
     game.kernel.radar_context = game.kernel.status_context;
-    let activity =
-        graphics::drawable::LoadedDrawable::create(6, 8, 6, 10).ok_or("missing activity frame")?;
+    let activity = graphics::drawable::LoadedDrawable::create(&game.kernel.renderer, 6, 8, 6, 10)
+        .ok_or("missing activity frame")?;
     game.kernel.activity_frame = activity.first_frame();
-    let space = graphics::context::ContextLease::require(game.kernel.space_context);
-    space.set_frame(graphics::drawable::ContextFrame::retain(game.kernel.screen));
+    let space =
+        graphics::context::ContextLease::require(&game.kernel.renderer, game.kernel.space_context);
+    space.set_frame(graphics::drawable::ContextFrame::retain(
+        &game.kernel.renderer,
+        game.kernel.screen,
+    ));
     let mut battle = Battle::new();
     {
         let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
@@ -323,36 +332,44 @@ fn run_production_intro_modes(game: &mut Game) -> Result<(), Box<dyn std::error:
             comm.set_intro_transition(uqm_modes::comm::CommIntroMode::from(mode), 84);
             uqm_modes::comm::hail::prepare(&mut comm, cx.world, cx.kernel, (320, 240))
                 .map_err(|error| error as Box<dyn std::error::Error>)?;
-            assert_eq!(engine::test_support::native_probe::batch_depth(), 1);
+            assert_eq!(cx.kernel.renderer.batch_depth(), 1);
             assert_eq!(comm.intro_mode() as u32, mode);
             if mode == 3 {
-                graphics::state::fade_screen(254, 0);
-                assert_eq!(graphics::state::fade_amount(), 0);
+                cx.kernel.renderer.fade_screen(254, 0);
+                assert_eq!(cx.kernel.renderer.fade_amount(), 0);
             }
             cx.world.last_activity |= 0x1000;
             let started = engine::host::now_ticks();
             uqm_modes::comm::talk_segue::alien_talk_first_call_init(&mut comm, &mut cx);
-            assert_eq!(engine::test_support::native_probe::batch_depth(), 0);
+            assert_eq!(cx.kernel.renderer.batch_depth(), 0);
             assert_eq!(comm.intro_mode(), uqm_modes::comm::CommIntroMode::Default);
             assert_eq!(cx.world.last_activity & 0x1000, 0);
             assert!(comm.speech_graphics().is_initialized());
             if mode == 3 {
-                assert_eq!(graphics::state::fade_amount(), 0);
+                assert_eq!(cx.kernel.renderer.fade_amount(), 0);
                 let input = cx.kernel.input_runtime();
-                engine::threading::pacing::linked::sleep_thread(input.input(), 42);
-                assert_eq!(graphics::state::fade_amount(), 127);
-                engine::threading::pacing::linked::sleep_thread(input.input(), 42);
-                assert_eq!(graphics::state::fade_amount(), 255);
+                engine::threading::pacing::linked::sleep_thread(
+                    &cx.kernel.renderer,
+                    input.input(),
+                    42,
+                );
+                assert_eq!(cx.kernel.renderer.fade_amount(), 127);
+                engine::threading::pacing::linked::sleep_thread(
+                    &cx.kernel.renderer,
+                    input.input(),
+                    42,
+                );
+                assert_eq!(cx.kernel.renderer.fade_amount(), 255);
             } else {
                 assert!(engine::host::now_ticks().wrapping_sub(started) >= 840 * 31 / 60);
             }
-            graphics::state::flush();
+            cx.kernel.renderer.flush();
             let pixel = space
                 .target()
                 .pixel(graphics::geometry::Point { x: 8, y: 11 });
             assert_eq!((pixel.r, pixel.g, pixel.b), (180, 0, 0));
             uqm_modes::comm::hail::finish(&mut comm, &mut cx);
-            assert_eq!(engine::test_support::native_probe::batch_depth(), 0);
+            assert_eq!(cx.kernel.renderer.batch_depth(), 0);
         }
     }
     drop(space);

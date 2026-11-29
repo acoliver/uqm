@@ -71,7 +71,7 @@ pub fn draw_autopilot_message(
                 draw_message(kernel, width, &text, -1, -1, DSME_NONE);
             }
             PilotUpdate::Pulse(phase) => {
-                let context = ContextLease::require(kernel.off_screen_context);
+                let context = ContextLease::require(&kernel.renderer, kernel.off_screen_context);
                 {
                     context.set_foreground(pilot_color(usize::from(phase)));
                     let text = kernel.game_text(
@@ -136,7 +136,7 @@ pub fn highlight_rect(kernel: &Kernel, context: &ContextLease, rect: Rect) {
         clear_flash(kernel);
         return;
     }
-    let screen = ContextLease::require(kernel.screen_context);
+    let screen = ContextLease::require(&kernel.renderer, kernel.screen_context);
     set_flash_rect(
         &kernel.sis_highlight,
         &screen,
@@ -146,7 +146,7 @@ pub fn highlight_rect(kernel: &Kernel, context: &ContextLease, rect: Rect) {
 }
 
 pub fn repair_sis_border(kernel: &Kernel, dimensions: (i32, i32)) {
-    let context = ContextLease::require(kernel.screen_context);
+    let context = ContextLease::require(&kernel.renderer, kernel.screen_context);
     let mut rect = Rect {
         corner: Point {
             x: SIS_ORG_X - 1,
@@ -174,7 +174,7 @@ pub const CLEAR_SIS_RADAR: u8 = 1 << 2;
 pub const DRAW_SIS_DISPLAY: u8 = 1 << 3;
 
 pub fn clear_sis_rect(kernel: &Kernel, world: &mut World, dimensions: (i32, i32), flags: u8) {
-    let context = ContextLease::require(kernel.status_context);
+    let context = ContextLease::require(&kernel.renderer, kernel.status_context);
     context.with_text_state(|| {
         context.set_foreground(rgb15(10, 10, 10));
         context.with_batch(|| {

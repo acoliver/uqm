@@ -68,9 +68,12 @@ fn commands_draw_retained_frames_and_preserve_wait_call_skip_and_restore_order()
     let mut game = Game::new();
     let fixture =
         uqm_engine::test_support::campaign_display::CampaignDisplay::install(&mut game).unwrap();
-    let context = ContextLease::require(game.kernel.status_context);
+    let context = ContextLease::require(&game.kernel.renderer, game.kernel.status_context);
     game.kernel.screen_context = game.kernel.status_context;
-    context.set_frame(ContextFrame::retain(game.kernel.screen));
+    context.set_frame(ContextFrame::retain(
+        &game.kernel.renderer,
+        game.kernel.screen,
+    ));
     let screen = Rect {
         corner: Point { x: 0, y: 0 },
         extent: Extent {
@@ -80,6 +83,7 @@ fn commands_draw_retained_frames_and_preserve_wait_call_skip_and_restore_order()
     };
     context.set_clip(screen);
     context.set_font(&uqm_engine::graphics::font::FontLease::retain(
+        &game.kernel.renderer,
         game.kernel.tiny_font.unwrap(),
     ));
     let original_font = context.font_lease().unwrap();
@@ -120,7 +124,7 @@ fn commands_draw_retained_frames_and_preserve_wait_call_skip_and_restore_order()
     state.movie_frame = 0;
     state.movie_frame();
     state.movie_frame = -1;
-    let movie = LoadedDrawable::create(2, 2, 2, 2).unwrap();
+    let movie = LoadedDrawable::create(&cx.kernel.renderer, 2, 2, 2, 2).unwrap();
     context.with_frame(movie.lease().context_frame(1), || {
         context.set_background(crate::ui::rgb15(0, 0, 31));
         context.clear();
@@ -201,9 +205,12 @@ fn command_matrix_renders_text_transitions_and_retains_generated_sis_frames() {
         &mut game,
         |_| {},
         |game| {
-            let context = ContextLease::require(game.kernel.status_context);
+            let context = ContextLease::require(&game.kernel.renderer, game.kernel.status_context);
             game.kernel.screen_context = game.kernel.status_context;
-            context.set_frame(ContextFrame::retain(game.kernel.screen));
+            context.set_frame(ContextFrame::retain(
+                &game.kernel.renderer,
+                game.kernel.screen,
+            ));
             context.set_clip(Rect {
                 corner: Point { x: 0, y: 0 },
                 extent: Extent {
@@ -211,8 +218,10 @@ fn command_matrix_renders_text_transitions_and_retains_generated_sis_frames() {
                     height: 240,
                 },
             });
-            let offscreen =
-                uqm_engine::graphics::context::LoadedContext::create(c"intro SIS fixture");
+            let offscreen = uqm_engine::graphics::context::LoadedContext::create(
+                &game.kernel.renderer,
+                c"intro SIS fixture",
+            );
             game.kernel.off_screen_context = Some(offscreen.context());
             let driver = Rc::new(Driver::default());
             game.kernel.install_input_runtime(driver.clone());
@@ -263,9 +272,12 @@ fn command_matrix_renders_text_transitions_and_retains_generated_sis_frames() {
                 false,
                 0,
             );
-            state.fonts[0] =
-                uqm_engine::graphics::font::LoadedFont::load(&cx.kernel.content(), c"fixture.tiny")
-                    .ok();
+            state.fonts[0] = uqm_engine::graphics::font::LoadedFont::load(
+                &cx.kernel.renderer,
+                &cx.kernel.content(),
+                c"fixture.tiny",
+            )
+            .ok();
             assert!(matches!(
                 commands::advance(&mut cx, &mut io, &mut state),
                 commands::Step::Input(true)
@@ -315,7 +327,7 @@ fn command_matrix_renders_text_transitions_and_retains_generated_sis_frames() {
             context.flush();
             assert_eq!(context.target().pixel(Point { x: 50, y: 50 }).r, 255);
             render::draw(&cx, &mut state, b"SIS 50 50 256 90");
-            state.frame = Some(LoadedDrawable::create(2, 2, 2, 1).unwrap());
+            state.frame = Some(LoadedDrawable::create(&cx.kernel.renderer, 2, 2, 2, 1).unwrap());
             render::draw(&cx, &mut state, b"0 60 60 256 90");
             drop(state);
             drop(context);

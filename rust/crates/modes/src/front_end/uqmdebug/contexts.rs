@@ -22,10 +22,10 @@ pub fn debug_contexts(cx: &mut Cx<'_>, io: &mut Io<'_>, out: &mut impl Write) ->
     let Some(_active) = cx.kernel.diagnostics.enter_contexts() else {
         return Ok(());
     };
-    let screen = ContextLease::require(cx.kernel.screen_context);
+    let screen = ContextLease::require(&cx.kernel.renderer, cx.kernel.screen_context);
     {
         let contexts = screen.diagnostic_contexts();
-        let target = ContextFrame::retain(cx.kernel.screen);
+        let target = ContextFrame::retain(&cx.kernel.renderer, cx.kernel.screen);
         let visible = contexts
             .iter()
             .filter(|context| context.target().same_frame(&target))
@@ -46,7 +46,7 @@ pub fn debug_contexts(cx: &mut Cx<'_>, io: &mut Io<'_>, out: &mut impl Write) ->
         )
         .unwrap_or_else(|| panic!("debug screen capture failed"));
         screen.flush();
-        let owner = LoadedContext::create(c"debugDrawContext");
+        let owner = LoadedContext::create(&cx.kernel.renderer, c"debugDrawContext");
         let context = owner.lease();
         let saved_frame = saved.lease().context_frame(0);
         context.set_frame(saved_frame.clone());

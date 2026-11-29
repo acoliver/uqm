@@ -14,8 +14,8 @@ fn color(r: u8, g: u8, b: u8) -> Color {
     }
 }
 pub fn init_siscontexts(kernel: &Kernel, dimensions: (i32, i32)) {
-    let space = ContextLease::require(kernel.space_context);
-    let screen = ContextFrame::retain(kernel.screen);
+    let space = ContextLease::require(&kernel.renderer, kernel.space_context);
+    let screen = ContextFrame::retain(&kernel.renderer, kernel.screen);
     space.set_frame(screen);
     space.set_clip(Rect {
         corner: Point { x: 7, y: 10 },
@@ -28,7 +28,7 @@ pub fn init_siscontexts(kernel: &Kernel, dimensions: (i32, i32)) {
 
 pub fn draw_sis_frame(kernel: &Kernel, world: &mut uqm_engine::World, dimensions: (i32, i32)) {
     let (width, height) = dimensions;
-    let context = ContextLease::require(kernel.screen_context);
+    let context = ContextLease::require(&kernel.renderer, kernel.screen_context);
     let mut r = Rect {
         corner: Point { x: 0, y: 0 },
         extent: Extent {

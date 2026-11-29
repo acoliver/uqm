@@ -104,14 +104,17 @@ pub(crate) fn directories_prepared(content: &Dir, config: &Dir, saves: &Dir, tea
     });
 }
 
-pub(crate) fn checkpoint(event: Event) -> bool {
+pub(crate) fn checkpoint(
+    renderer: &uqm_engine::graphics::renderer::Renderer,
+    event: Event,
+) -> bool {
     ACTIVE.with(|active| {
         let mut active = active.borrow_mut();
         let Some(probe) = active.as_mut() else {
             return false;
         };
         if event == Event::DisplayAcquired {
-            assert!(uqm_engine::graphics::present::has_display());
+            assert!(renderer.has_display());
             assert!(probe.mount_disk.as_ref().unwrap().upgrade().is_some());
         }
         probe.events.push((event, thread::current().id()));
@@ -195,7 +198,7 @@ mod tests {
     use super::*;
     use crate::app::{run, Application};
     use crate::mainloop::options::ParsedOptions;
-    use uqm_engine::{graphics::present, Game};
+    use uqm_engine::Game;
 
     const CHILD: &str = "UQM_U02_LAUNCH_PROBE_CHILD";
 
@@ -264,7 +267,7 @@ mod tests {
         };
         let mut application = Application::new(Game::new(), None);
         application.install_input(uqm_engine::input::InputControls::default());
-        assert!(!present::has_display());
+        assert!(!application.game.kernel.renderer.has_display());
         let scope = Scope::arm();
         let status = run(&mut application, &["uqm".into()], &options);
         // No fixture cleanup: observe the ordinary app return before child exit.
@@ -290,7 +293,7 @@ mod tests {
         ) {
             return;
         }
-        let (status, scope, _application) = launch();
+        let (status, scope, application) = launch();
         assert_eq!(status, 1);
         assert_eq!(
             scope.events(),
@@ -305,7 +308,7 @@ mod tests {
                 Event::ThreadRetirementReturned,
             ]
         );
-        assert!(!present::has_display());
+        assert!(!application.game.kernel.renderer.has_display());
         scope.assert_mounts_retired();
         assert_directories_survive();
     }
@@ -367,7 +370,7 @@ mod tests {
                 Event::ThreadRetirementReturned,
             ]);
             assert_eq!(release, expected, "{stage:?}");
-            assert!(!present::has_display());
+            assert!(!application.game.kernel.renderer.has_display());
             assert!(application.game.kernel.admitted_content().is_none());
             scope.assert_mounts_retired();
             assert_directories_survive();
@@ -379,7 +382,7 @@ mod tests {
                 "retry after {stage:?}"
             );
             assert!(retry.events().contains(&Event::KernelAcquired));
-            assert!(!present::has_display());
+            assert!(!application.game.kernel.renderer.has_display());
             retry.assert_mounts_retired();
             assert_directories_survive();
         }
@@ -428,7 +431,7 @@ mod tests {
                 Event::ThreadRetirementReturned,
             ]
         );
-        assert!(!present::has_display());
+        assert!(!application.game.kernel.renderer.has_display());
         assert!(application.game.kernel.admitted_content().is_none());
         scope.assert_mounts_retired();
         assert_directories_survive();

@@ -266,14 +266,14 @@ pub(crate) mod live {
     pub fn init_sphere_rotation(state: &mut SphereState, direction: i32, pulsing: bool) {
         state.reset_rotation(direction, pulsing);
         if state.rotation.throb {
-            let rect = state
+            let shield = state
                 .images()
                 .shield
                 .as_ref()
-                .unwrap_or_else(|| panic!("orbit image frame is not initialized"))
-                .lease()
-                .frame_rect(0);
+                .unwrap_or_else(|| panic!("orbit image frame is not initialized"));
+            let (renderer, rect) = (shield.renderer().clone(), shield.lease().frame_rect(0));
             state.images_mut().throb = Some(super::images::image(
+                &renderer,
                 2 | 8,
                 rect.extent.width as usize,
                 rect.extent.height as usize,

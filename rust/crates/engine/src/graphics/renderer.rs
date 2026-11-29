@@ -107,6 +107,11 @@ impl Renderer {
         })
     }
 
+    /// Lend the observing run's sink to this renderer.
+    pub fn install_trace(&self, trace: crate::collections::observation::Sink) {
+        self.with(|g| g.trace = trace);
+    }
+
     /// Screens without a display, for headless replay and tests. Panics
     /// when graphics are already initialized.
     pub fn init_headless(&self, mode: VideoMode) {
@@ -333,6 +338,17 @@ impl Renderer {
         self.with(|g| g.flush.rendered_frames += 1);
     }
 
+    /// Execute the committed draws without publishing a frame.
+    pub fn drain(&self) {
+        self.flush_ex(true);
+    }
+
+    /// Drain the committed draws, then publish the frame they composed.
+    pub fn commit(&self) {
+        self.drain();
+        self.swap_buffers(super::present::Redraw::No);
+    }
+
     fn compute_fps(&self) {
         let now = now();
         self.with(|g| {
@@ -409,9 +425,9 @@ mod tests {
 
         let first = Renderer::new();
         let second = Renderer::new();
-        let a = LoadedDrawable::create_in(&first, 0, 2, 2, 1)
-            .unwrap_or_else(|| panic!("first drawable"));
-        let b = LoadedDrawable::create_in(&second, 0, 3, 1, 1)
+        let a =
+            LoadedDrawable::create(&first, 0, 2, 2, 1).unwrap_or_else(|| panic!("first drawable"));
+        let b = LoadedDrawable::create(&second, 0, 3, 1, 1)
             .unwrap_or_else(|| panic!("second drawable"));
         assert_eq!(a.drawable(), b.drawable());
         assert_eq!((a.renderer(), b.renderer()), (&first, &second));

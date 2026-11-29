@@ -353,6 +353,7 @@ pub(crate) mod engine {
         cluster: Option<&std::ffi::CStr>,
     ) {
         let context = uqm_engine::graphics::context::ContextLease::retain(
+            &cx.kernel.renderer,
             cx.kernel
                 .space_context
                 .unwrap_or_else(|| panic!("encounter requires a space context")),
@@ -405,7 +406,9 @@ pub(crate) mod engine {
                 index += 1;
             }
             let resources = world.fleet_resources(frag.species_id);
-            if let Some(icon) = super::formation::encounter_icon(resources.icon()) {
+            if let Some(icon) =
+                super::formation::encounter_icon(context.renderer(), resources.icon())
+            {
                 context.draw_stamp(
                     &icon,
                     encounter_icon_origin(i, icon.rect().extent, dimensions),
@@ -416,7 +419,10 @@ pub(crate) mod engine {
     }
 
     fn prepare_encounter(cx: &mut uqm_engine::battle::Cx<'_>) {
-        let context = uqm_engine::graphics::context::ContextLease::require(cx.kernel.space_context);
+        let context = uqm_engine::graphics::context::ContextLease::require(
+            &cx.kernel.renderer,
+            cx.kernel.space_context,
+        );
         let font = cx
             .kernel
             .tiny_font_lease()
@@ -429,11 +435,12 @@ pub(crate) mod engine {
         .ok();
         crate::ui::settings::play_loaded_music(cx.world, music.as_ref(), 0, 1);
         let segue = uqm_engine::graphics::drawable::LoadedDrawable::load(
+            &cx.kernel.renderer,
             &cx.kernel.content(),
             c"graphics.segue",
         )
         .unwrap_or_else(|error| panic!("encounter requires the red alert backdrop: {error}"));
-        uqm_engine::sound::heart_ffi::wait_for_sound_end(u16::MAX);
+        uqm_engine::sound::heart_ffi::wait_for_sound_end(&cx.kernel.renderer, u16::MAX);
         crate::ui::settings::stop_loaded_music(music.as_ref());
         drop(music);
         let (width, height) = cx.screen_dimensions();
@@ -459,7 +466,10 @@ pub(crate) mod engine {
             draw_encounter_location(cx, cluster.as_deref());
             let message = crate::ui::sis::default_message_text(cx.kernel, cx.world);
             crate::ui::sis::draw_message(cx.kernel, width, &message, -1, -1, DSME_NONE as u16);
-            let planet = uqm_engine::graphics::drawable::ContextFrame::retain(cx.kernel.planet[0]);
+            let planet = uqm_engine::graphics::drawable::ContextFrame::retain(
+                &cx.kernel.renderer,
+                cx.kernel.planet[0],
+            );
             context.draw_stamp(
                 &planet,
                 Point {
@@ -574,7 +584,7 @@ pub(crate) mod engine {
         } else {
             IN_ENCOUNTER
         });
-        wait_for_sound_end(u16::MAX);
+        wait_for_sound_end(&cx.kernel.renderer, u16::MAX);
         let mut saved = None;
         if cx.world.data.game.glob_flags & CYBORG_ENABLED as u8 != 0 {
             cx.b.nth_frame = 1 | ((combat_speed(cx.world.data.game.glob_flags) as u16) << 8);

@@ -54,14 +54,28 @@ impl SessionCore {
             }
         }
     }
-    pub fn net_input_blocking(&self, timeout: u32, emit: &mut dyn FnMut(Event)) {
-        self.net_input_with(timeout.min(uqm_engine::host::async_wait_ms()), emit);
+    pub fn net_input_blocking(
+        &self,
+        renderer: &uqm_engine::graphics::renderer::Renderer,
+        timeout: u32,
+        emit: &mut dyn FnMut(Event),
+    ) {
+        self.net_input_with(
+            renderer,
+            timeout.min(uqm_engine::host::async_wait_ms()),
+            emit,
+        );
     }
-    pub fn net_input_with(&self, timeout: u32, emit: &mut dyn FnMut(Event)) {
+    pub fn net_input_with(
+        &self,
+        renderer: &uqm_engine::graphics::renderer::Renderer,
+        timeout: u32,
+        emit: &mut dyn FnMut(Event),
+    ) {
         let deadline = uqm_engine::host::Deadline::after_millis(timeout);
         let before = self.connection_progress();
         loop {
-            uqm_engine::host::process_async();
+            uqm_engine::host::process_async(renderer);
             for player in 0..2 {
                 if self
                     .connection(player)

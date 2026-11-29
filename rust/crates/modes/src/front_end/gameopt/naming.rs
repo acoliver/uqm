@@ -69,7 +69,7 @@ pub(super) fn draw_name_string(
     state: u16,
 ) -> bool {
     use uqm_engine::graphics::{context::ContextLease, font::FontLease};
-    let context = ContextLease::require(kernel.status_context);
+    let context = ContextLease::require(&kernel.renderer, kernel.status_context);
     if state & DDSHS_EDIT == 0 {
         if captain {
             crate::ui::sis::gauges::draw_captains_name(kernel, world);
@@ -84,6 +84,7 @@ pub(super) fn draw_name_string(
             .unwrap_or_else(|| panic!("captain naming font"))
     } else {
         FontLease::retain(
+            &kernel.renderer,
             kernel
                 .star_con_font
                 .unwrap_or_else(|| panic!("ship naming font")),
@@ -139,7 +140,7 @@ pub(super) fn draw_save_name_string(
     game_index: u16,
 ) -> bool {
     use uqm_engine::graphics::context::ContextLease;
-    let context = ContextLease::require(kernel.space_context);
+    let context = ContextLease::require(&kernel.renderer, kernel.space_context);
     let (month, day, year) = world.clock.date();
     let date = crate::ui::sis::format_date(
         kernel.game_text((MONTHS_STRING_BASE + i32::from(month) - 1) as usize),
@@ -238,8 +239,11 @@ mod tests {
         game.world.clock.phase.year_index = 2155;
         game.world.data.flagship.commander_name[..2].copy_from_slice(b"A\0");
         game.world.data.flagship.ship_name[..2].copy_from_slice(b"A\0");
-        let context = ContextLease::require(game.kernel.status_context);
-        context.set_frame(ContextFrame::retain(game.kernel.screen));
+        let context = ContextLease::require(&game.kernel.renderer, game.kernel.status_context);
+        context.set_frame(ContextFrame::retain(
+            &game.kernel.renderer,
+            game.kernel.screen,
+        ));
         for captain in [true, false] {
             assert!(draw_name_string(
                 &game.kernel,
@@ -294,6 +298,7 @@ mod tests {
         draw_name_string(&game.kernel, &game.world, true, c"A", 0, DDSHS_EDIT);
         context.flush();
         let pixel = uqm_engine::test_support::native_probe::frame_pixel(
+            &game.kernel.renderer,
             game.kernel.screen,
             Point { x: 3, y: 10 },
         );

@@ -262,14 +262,20 @@ impl RaceDescriptor {
 }
 
 impl Subject {
-    pub(super) fn decode(record: &ElementRecord) -> Self {
+    pub(super) fn decode(
+        renderer: &crate::graphics::renderer::Renderer,
+        record: &ElementRecord,
+    ) -> Self {
         Self {
             state: record.state.clone(),
             target: record.target,
             parent: record.parent,
             intersect: record.intersect_control,
             primitive: record.prim_index,
-            intersect_frame: FrameSelection::retain(record.intersect_control.intersect_stamp.frame),
+            intersect_frame: FrameSelection::retain(
+                renderer,
+                record.intersect_control.intersect_stamp.frame,
+            ),
         }
     }
 }
@@ -336,6 +342,7 @@ mod projection_tests {
     #[test]
     #[serial_test::serial]
     fn pointer_free_values_roundtrip_record_scalars_and_subject_metadata() {
+        let renderer = crate::graphics::renderer::Renderer::new();
         let mut raw = ElementRecord {
             prim_index: 17,
             ..ElementRecord::default()
@@ -351,7 +358,7 @@ mod projection_tests {
         raw.state.current.location = Point { x: 11, y: 12 };
         raw.state.next.location = Point { x: 21, y: 22 };
         raw.intersect_control.last_time_val = 31;
-        let mut subject = Subject::decode(&raw);
+        let mut subject = Subject::decode(&renderer, &raw);
         assert_eq!(subject.life_span(), 21);
         assert_eq!(subject.hit_points(), 7);
         assert_eq!(subject.mass_points(), 5);
@@ -366,7 +373,10 @@ mod projection_tests {
         let group = world.ip_groups().alloc().unwrap();
         subject.parent = Parent::IpGroup(group);
         let encoded = ElementRecord::from(subject);
-        assert_eq!(Subject::decode(&encoded).parent, Parent::IpGroup(group));
+        assert_eq!(
+            Subject::decode(&renderer, &encoded).parent,
+            Parent::IpGroup(group)
+        );
         assert_eq!(encoded.prim_index, 17);
         assert_eq!(encoded.intersect_control.last_time_val, 31);
         assert_eq!(encoded.state.current.location.x, 11);

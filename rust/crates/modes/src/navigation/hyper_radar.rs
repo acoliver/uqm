@@ -67,7 +67,7 @@ pub fn seed_universe(
         x: geometry.universe_x(cx.world.data.flagship.log_x),
         y: geometry.universe_y(cx.world.data.flagship.log_y),
     };
-    let stars = Frame::retain(cx.kernel.stars_in_space);
+    let stars = Frame::retain(&cx.kernel.renderer, cx.kernel.stars_in_space);
     let blip = cx.absolute_frame(stars.view(), 90);
     let context = resources::radar_context(cx.kernel);
     context.with_batch(|| {
@@ -116,6 +116,7 @@ pub fn seed_universe(
                     false,
                     cx.absolute_frame(
                         Frame::retain(
+                            &cx.kernel.renderer,
                             cx.kernel.hyperstars
                                 [1 + (get(cx.world, StoryKey::ARILOU_SPACE_SIDE) >> 1) as usize],
                         )
@@ -155,6 +156,7 @@ pub fn seed_universe(
                 false,
                 cx.absolute_frame(
                     Frame::retain(
+                        &cx.kernel.renderer,
                         cx.kernel.hyperstars
                             [1 + (get(cx.world, StoryKey::ARILOU_SPACE_SIDE) >> 1) as usize],
                     )
@@ -217,7 +219,10 @@ pub fn seed_universe(
 }
 
 fn draw(context: &ContextLease, frame: Frame, origin: Point) {
-    context.draw_stamp(&ContextFrame::retain(frame.raw()), origin);
+    context.draw_stamp(
+        &ContextFrame::retain(context.renderer(), frame.raw()),
+        origin,
+    );
 }
 
 #[cfg(test)]

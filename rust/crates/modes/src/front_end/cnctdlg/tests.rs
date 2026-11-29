@@ -190,24 +190,27 @@ struct Display {
 
 impl Display {
     fn new() -> Self {
+        let renderer = uqm_engine::graphics::renderer::Renderer::new();
         let files = uqm_engine::test_support::native_session::FixtureFiles::new();
         files.write_font(32..=127);
         files.write("fixture.rmp", "fixture.font = FONTRES:font\n");
-        let graphics = uqm_engine::test_support::native_session::Graphics::start();
+        let graphics = uqm_engine::test_support::native_session::Graphics::start(&renderer);
         let (content, player, button) = {
             let mount = uqm_engine::test_support::native_session::ContentMount::new(files.path());
             mount.load_index("fixture.rmp");
             (
                 mount.content(),
-                LoadedFont::load(&mount.content(), c"fixture.font")
+                LoadedFont::load(&renderer, &mount.content(), c"fixture.font")
                     .unwrap_or_else(|error| panic!("connection fixture font: {error}")),
-                LoadedFont::load(&mount.content(), c"fixture.font")
+                LoadedFont::load(&renderer, &mount.content(), c"fixture.font")
                     .unwrap_or_else(|error| panic!("connection fixture font: {error}")),
             )
         };
-        let context = uqm_engine::graphics::context::LoadedContext::create(c"connection fixture");
-        let screen = uqm_engine::graphics::drawable::LoadedDrawable::create(8, 320, 240, 1)
-            .unwrap_or_else(|| panic!("connection fixture screen allocation failed"));
+        let context =
+            uqm_engine::graphics::context::LoadedContext::create(&renderer, c"connection fixture");
+        let screen =
+            uqm_engine::graphics::drawable::LoadedDrawable::create(&renderer, 8, 320, 240, 1)
+                .unwrap_or_else(|| panic!("connection fixture screen allocation failed"));
         context.lease().set_frame(screen.lease().context_frame(0));
         Self {
             content,

@@ -172,7 +172,7 @@ struct DialogResources {
 impl DialogResources {
     fn new(kernel: &Kernel, player_font: &LoadedFont) -> Self {
         Self {
-            context: ContextLease::require(kernel.screen_context),
+            context: ContextLease::require(&kernel.renderer, kernel.screen_context),
             player_font: player_font.lease(),
             button_font: kernel
                 .battle_font()
@@ -515,7 +515,7 @@ pub fn melee_connect_dialog(
     session: &mut NetplaySession,
     side: usize,
 ) -> bool {
-    let player_font = LoadedFont::load(&cx.kernel.content(), c"font.player")
+    let player_font = LoadedFont::load(&cx.kernel.renderer, &cx.kernel.content(), c"font.player")
         .unwrap_or_else(|error| panic!("connection player font not loaded: {error}"));
     let mut state =
         ConnectDialogState::new(session, side, DialogResources::new(cx.kernel, &player_font));

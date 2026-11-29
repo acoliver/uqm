@@ -40,16 +40,17 @@ pub struct CargoDisplay {
 impl CargoDisplay {
     pub fn new(kernel: &Kernel) -> Self {
         Self {
-            context: ContextLease::require(kernel.status_context),
+            context: ContextLease::require(&kernel.renderer, kernel.status_context),
             tiny: kernel
                 .tiny_font_lease()
                 .unwrap_or_else(|| panic!("cargo tiny font is not loaded")),
             heading: FontLease::retain(
+                &kernel.renderer,
                 kernel
                     .star_con_font
                     .unwrap_or_else(|| panic!("cargo heading font is not loaded")),
             ),
-            icons: ContextFrame::retain(kernel.misc_data_frame),
+            icons: ContextFrame::retain(&kernel.renderer, kernel.misc_data_frame),
             title: kernel.game_text(CARGO_STRINGS).to_owned(),
             capacity_label: kernel.game_text(CARGO_STRINGS + 1).to_owned(),
         }

@@ -871,7 +871,7 @@ mod record_tests {
         let mut fleets = world.avail_races();
         let fleet = fleets.alloc().unwrap();
         fleets.put(fleet);
-        let icon = uqm_engine::graphics::drawable::FrameId::from_bits(0x200usize);
+        let icon = uqm_engine::graphics::drawable::FrameId::fixture(0x200usize);
         fleets.get_mut(fleet).melee_icon = icon;
         assert!(super::build_group(&mut world, 1).is_none());
         assert_eq!(world.ip_groups_ref().count(), 0);
@@ -950,7 +950,7 @@ mod record_tests {
         fragment.energy_level = 6;
         fragment.max_energy = 7;
         fragment.race_strings = Some(uqm_engine::strings::owned_table::EntryRef::new(0x100, 0));
-        fragment.icons = uqm_engine::graphics::drawable::FrameId::from_bits(0x200 << 16);
+        fragment.icons = uqm_engine::graphics::drawable::FrameId::fixture(0x200 << 16);
         let bytes = encode_fragment(fragment);
         assert_eq!(bytes, [0, 0, 3, 0, 0, 0, 4, 5, 44, 255, 6, 7, 0, 0, 0, 0]);
         decode_fragment(&bytes, fragment);

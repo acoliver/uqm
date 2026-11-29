@@ -17,12 +17,12 @@ impl OrbitPresentation {
         reports: crate::planets::report::typography::ReportResources,
         background: Option<ContextFrame>,
     ) -> Self {
-        let space = ContextLease::require(kernel.space_context);
+        let space = ContextLease::require(&kernel.renderer, kernel.space_context);
         let planet = {
             let mut clip = space.clip_rect();
-            let planet = LoadedContext::create(c"PlanetContext");
+            let planet = LoadedContext::create(&kernel.renderer, c"PlanetContext");
             let context = planet.lease();
-            context.set_frame(ContextFrame::retain(kernel.screen));
+            context.set_frame(ContextFrame::retain(&kernel.renderer, kernel.screen));
             clip.extent.height -= 75 + 5;
             context.set_clip(clip);
             planet
@@ -67,8 +67,11 @@ mod tests {
             uqm_engine::test_support::campaign_display::CampaignDisplay::install(&mut game)
                 .unwrap();
         game.kernel.space_context = game.kernel.off_screen_context;
-        let space = ContextLease::require(game.kernel.space_context);
-        space.set_frame(ContextFrame::retain(game.kernel.screen));
+        let space = ContextLease::require(&game.kernel.renderer, game.kernel.space_context);
+        space.set_frame(ContextFrame::retain(
+            &game.kernel.renderer,
+            game.kernel.screen,
+        ));
         space.set_clip(uqm_engine::graphics::geometry::Rect {
             corner: uqm_engine::graphics::geometry::Point { x: 7, y: 13 },
             extent: uqm_engine::graphics::geometry::Extent {
@@ -82,14 +85,14 @@ mod tests {
         assert!(Rc::ptr_eq(&first_sphere, &first.scan().sphere));
         {
             let mut sphere = first_sphere.borrow_mut();
-            sphere.images = Some(OrbitImages::new(242));
+            sphere.images = Some(OrbitImages::new(&game.kernel.renderer, 242));
             let images = sphere.images_mut();
-            images.topography = Some(image(2, 242, 75, 1));
+            images.topography = Some(image(&game.kernel.renderer, 2, 242, 75, 1));
             assert!(images.object().is_none());
-            images.shield = Some(image(2 | 8, 89, 89, 1));
+            images.shield = Some(image(&game.kernel.renderer, 2 | 8, 89, 89, 1));
             let shield = images.object().unwrap();
             assert!(shield.owns_frame(images.shield.as_ref().unwrap().lease().frame(0).unwrap()));
-            images.throb = Some(image(2 | 8, 89, 89, 2));
+            images.throb = Some(image(&game.kernel.renderer, 2 | 8, 89, 89, 2));
             assert!(images
                 .object()
                 .unwrap()

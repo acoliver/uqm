@@ -103,7 +103,7 @@ pub(crate) mod live {
                         .map_or(uqm_engine::graphics::drawable::FrameId::NULL, |ship| {
                             ship.icon.raw()
                         });
-                    context.draw_stamp(&ContextFrame::retain(source), origin);
+                    context.draw_stamp(&ContextFrame::retain(context.renderer(), source), origin);
                     origin.x += 17;
                 }
             }

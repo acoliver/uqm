@@ -30,6 +30,7 @@ pub(crate) mod engine {
         if flags & MODIFY_IMAGE as u8 != 0 {
             let silhouette = cx.absolute_frame(
                 uqm_engine::battle::views::FrameSelection::retain(
+                    &cx.kernel.renderer,
                     cx.desc(ship).stats.ship_info.icons,
                 )
                 .view(),
@@ -83,7 +84,7 @@ pub(crate) mod engine {
                 .wrapping_add(object.intersect_stamp.origin.y);
             cx.init_ship_status(ship, Some(object_rect));
         } else {
-            cx.draw_stamp(frame.view(), object.intersect_stamp.origin);
+            cx.draw_status_stamp(frame.view().raw(), object.intersect_stamp.origin);
         }
     }
 }

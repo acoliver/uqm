@@ -4,7 +4,10 @@ use uqm_engine::graphics::present::GraphicsOptions;
 use uqm_engine::strings::owned_table::LoadedTextTable;
 use uqm_engine::video::legacy::*;
 
-fn retained_playback_keeps_its_clip_after_descriptor_drop(content: &uqm_engine::resource::Content) {
+fn retained_playback_keeps_its_clip_after_descriptor_drop(
+    renderer: &uqm_engine::graphics::renderer::Renderer,
+    content: &uqm_engine::resource::Content,
+) {
     assert!(LoadedVideo::load(content, c"fixture.unknown").is_err());
     let absent = LoadedVideo::load(content, c"fixture.absent")
         .unwrap_or_else(|error| panic!("missing-file descriptor: {error}"));
@@ -18,7 +21,7 @@ fn retained_playback_keeps_its_clip_after_descriptor_drop(content: &uqm_engine::
         .unwrap_or_else(|error| panic!("logo playback: {error}"));
     drop(descriptor);
     assert!(playback.is_playing());
-    assert!(playback.process_frame());
+    assert!(playback.process_frame(renderer));
     assert!(u128::from(playback.position()) <= playback_started.elapsed().as_millis());
     drop(playback);
     let broken = LoadedVideo::load(content, c"fixture.broken")
@@ -53,6 +56,7 @@ fn retained_string_table_loads_owned_text(files: &uqm_engine::io::Dir) {
 
 #[test]
 fn file_resources_and_movie_playback_share_the_live_content_directory() {
+    let renderer = uqm_engine::graphics::renderer::Renderer::new();
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../tmp");
     std::fs::create_dir_all(&root).unwrap_or_else(|error| panic!("fixture root: {error}"));
     let directory =
@@ -89,19 +93,13 @@ fixture.broken = 3DOVID:broken.duk
         let dir = mount.content_directory();
         retained_string_table_loads_owned_text(dir);
         let options = GraphicsOptions::default();
-        uqm_engine::graphics::present::init_graphics(
-            uqm_engine::host::platform(),
-            1,
-            0,
-            options,
-            320,
-            240,
-        )
-        .unwrap();
+        renderer
+            .init_graphics(uqm_engine::host::platform(), 1, 0, options, 320, 240)
+            .unwrap();
         mount.load_index("video.rmp");
-        retained_playback_keeps_its_clip_after_descriptor_drop(&mount.content());
+        retained_playback_keeps_its_clip_after_descriptor_drop(&renderer, &mount.content());
         uqm_engine::sound::audio_device::shutdown().unwrap();
-        uqm_engine::graphics::present::uninit_graphics();
+        renderer.uninit_graphics();
         drop(mount);
     }
     replay_audio_exports_follow_sample_completion_and_transport();

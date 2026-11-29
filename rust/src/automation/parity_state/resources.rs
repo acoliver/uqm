@@ -54,7 +54,7 @@ mod tests {
         let directory = super::super::test_directory();
         let mut journal =
             Journal::create(directory.path()).unwrap_or_else(|error| panic!("journal: {error}"));
-        let frame = FrameId::from_bits(7 << 16 | 4);
+        let frame = FrameId::fixture(7 << 16 | 4);
         journal.register_resource(7 << 16 | 0xffff, "drawable");
         let views = [frame, FrameId::NULL];
         let mut fields = Fields::new();

@@ -48,12 +48,14 @@ fn pc_value(g: &Graphics, planet: &ContextLease, x: i16, y: i16, label: i32, val
 pub(super) fn coarse(cx: &mut Cx<'_>, solar: &SolarSystem, planet: &ContextLease, style: i32) {
     let g = Graphics::new(cx.kernel, cx.screen_dimensions(), planet);
     let micro = FontLease::retain(
+        &cx.kernel.renderer,
         cx.kernel
             .micro_font
             .unwrap_or_else(|| panic!("scan micro font is not loaded")),
     );
     if style == 2 {
         let tiny = FontLease::retain(
+            &cx.kernel.renderer,
             cx.kernel
                 .tiny_font
                 .unwrap_or_else(|| panic!("scan tiny font is not loaded")),

@@ -25,7 +25,7 @@ pub fn hyperspace_menu(
                 crate::ui::util::wait_for_no_input(cx, io, ONE_SECOND / 2, 0);
                 return;
             }
-            let space = ContextLease::require(cx.kernel.space_context);
+            let space = ContextLease::require(&cx.kernel.renderer, cx.kernel.space_context);
             match operation {
                 Display::Open => {
                     space.renderer().unbatch();

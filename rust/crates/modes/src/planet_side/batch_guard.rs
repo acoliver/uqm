@@ -67,7 +67,9 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn batch_observation_rejects_an_uninitialized_queue() {
-        let context = uqm_engine::graphics::context::LoadedContext::create(c"queue-admission");
+        let renderer = uqm_engine::graphics::renderer::Renderer::new();
+        let context =
+            uqm_engine::graphics::context::LoadedContext::create(&renderer, c"queue-admission");
         let context = context.lease();
         let result =
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| context.batch_depth()));
@@ -80,24 +82,23 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn production_boundary_rejects_drift_and_restores_the_queue() {
-        use uqm_engine::test_support::native_probe::batch_depth;
-        use uqm_engine::test_support::native_probe::batch_graphics;
-        use uqm_engine::test_support::native_probe::unbatch_graphics;
+        let renderer = uqm_engine::graphics::renderer::Renderer::new();
         use uqm_engine::test_support::native_probe::DrawQueue;
-        let context = uqm_engine::graphics::context::LoadedContext::create(c"queue-callback");
+        let context =
+            uqm_engine::graphics::context::LoadedContext::create(&renderer, c"queue-callback");
         let context = context.lease();
-        let _queue = DrawQueue::init();
+        let _queue = DrawQueue::init(&renderer);
         let error = calling_native_unbatched(&context, "pickup_drift", || {
-            batch_graphics();
+            renderer.batch();
         });
         assert_eq!(error.unwrap_err().batch_depth_corrections, 1);
-        assert_eq!(batch_depth(), 0);
+        assert_eq!(renderer.batch_depth(), 0);
         assert_eq!(calling_native_unbatched(&context, "balanced", || 7), Ok(7));
-        batch_graphics();
+        renderer.batch();
         assert!(
             calling_native_unbatched(&context, "held", || panic!("held callback ran")).is_err()
         );
-        unbatch_graphics();
+        renderer.unbatch();
     }
 
     #[test]

@@ -67,7 +67,7 @@ pub(super) fn run_pending(
         comm.set_talking_finished(ended);
 
         if ended {
-            talk_segue::fade_music_to_foreground_bridge();
+            talk_segue::fade_music_to_foreground_bridge(&cx.kernel.renderer);
         }
 
         return true;

@@ -95,12 +95,17 @@ pub(super) fn with_map(test: impl FnOnce(&mut StarMap, &mut Cx<'_>, &Rc<Driver>)
     let mut game = Game::new();
     let display =
         uqm_engine::test_support::campaign_display::CampaignDisplay::install(&mut game).unwrap();
-    let misc = uqm_engine::graphics::drawable::LoadedDrawable::create(8, 1, 1, 70).unwrap();
+    let misc =
+        uqm_engine::graphics::drawable::LoadedDrawable::create(&game.kernel.renderer, 8, 1, 1, 70)
+            .unwrap();
     game.kernel.misc_data_frame = misc.lease().frame(0).unwrap();
     game.kernel.space_context = game.kernel.off_screen_context;
     game.kernel.screen_context = game.kernel.off_screen_context;
-    let context = ContextLease::require(game.kernel.space_context);
-    context.set_frame(ContextFrame::retain(game.kernel.screen));
+    let context = ContextLease::require(&game.kernel.renderer, game.kernel.space_context);
+    context.set_frame(ContextFrame::retain(
+        &game.kernel.renderer,
+        game.kernel.screen,
+    ));
     context.set_clip(Rect {
         corner: Point { x: 7, y: 13 },
         extent: Extent {
@@ -132,7 +137,7 @@ pub(super) fn with_map(test: impl FnOnce(&mut StarMap, &mut Cx<'_>, &Rc<Driver>)
         test(&mut map, &mut cx, &driver);
     }
     game.kernel.sis_highlight.context.borrow_mut().take();
-    uqm_engine::test_support::native_probe::flush_graphics();
+    game.kernel.renderer.flush();
     drop(context);
     drop(misc);
     display.finish(game);

@@ -596,10 +596,10 @@ fn descriptor_assets(observer: &AutomationObserver, directory: &Path) {
     descriptor.resources.ship = [Some(c"test.ship"); 3];
     descriptor.resources.weapon = [Some(c"test.weapon"); 3];
     descriptor.resources.special = [Some(c"test.special"); 3];
-    let view = FrameSelection::retain(frame_pointer);
-    descriptor.ship_data.ship = FrameArray::retain([view.view(); 3]);
-    descriptor.ship_data.weapon = FrameArray::retain([view.view(); 3]);
-    descriptor.ship_data.special = FrameArray::retain([view.view(); 3]);
+    let view = FrameSelection::retain(native.renderer(), frame_pointer);
+    descriptor.ship_data.ship = FrameArray::retain(native.renderer(), [view.view(); 3]);
+    descriptor.ship_data.weapon = FrameArray::retain(native.renderer(), [view.view(); 3]);
+    descriptor.ship_data.special = FrameArray::retain(native.renderer(), [view.view(); 3]);
     descriptor.resources.captain = Some(c"test.captain");
     descriptor.ship_data.captain_control = CaptainRecord {
         background: frame_pointer,
@@ -740,8 +740,8 @@ fn frameset_and_media_identity(observer: &AutomationObserver, directory: &Path) 
     let native = battle::NativeFrameSet::new(3);
     let (first, second) = (native.frame(1), native.frame(2));
     let drawable = first.drawable().map_or(0, |drawable| drawable.bits());
-    let view = FrameSelection::retain(first);
-    descriptor.ship_data.ship = FrameArray::retain([view.view(); 3]);
+    let view = FrameSelection::retain(native.renderer(), first);
+    descriptor.ship_data.ship = FrameArray::retain(native.renderer(), [view.view(); 3]);
     let mut element = graph::ElementRecord::new();
     ship.record().species_id = SPECIES_ID_EARTHLING_ID;
     install_descriptor(&mut ship, descriptor);
@@ -767,7 +767,7 @@ fn frameset_and_media_identity(observer: &AutomationObserver, directory: &Path) 
     );
     crate::battle_context::with(|cx| cx.set_frames(element.id, false, frames));
     let (before, _) = snapshot(observer, directory);
-    let second_view = FrameSelection::retain(second);
+    let second_view = FrameSelection::retain(native.renderer(), second);
     ship_frames.replace_view(&fixture_trace(), 1, second_view.view());
     let (after, _) = snapshot(observer, directory);
     assert_eq!(before["elements.0.current.farray.0.index"], "1");
@@ -775,7 +775,7 @@ fn frameset_and_media_identity(observer: &AutomationObserver, directory: &Path) 
     assert_eq!(before["elements.0.current.farray.1.index"], "1");
     assert_eq!(after["elements.0.current.farray.1.index"], "2");
     let mut replacement = RaceDescriptor::EMPTY;
-    replacement.ship_data.ship = FrameArray::retain(ship_frames.views());
+    replacement.ship_data.ship = FrameArray::retain(native.renderer(), ship_frames.views());
     let _outgoing_descriptor = ship
         .record()
         .descriptor
@@ -842,7 +842,7 @@ fn retired_space_does_not_borrow_released_frames(observer: &AutomationObserver, 
     }
     let mut element = graph::ElementRecord::new();
     let native = battle::NativeFrameSet::new(24);
-    let frame = FrameSelection::retain(native.frame(23));
+    let frame = FrameSelection::retain(native.renderer(), native.frame(23));
     element.record().state.current.image.frame = frame.clone();
     element.record().state.next.image.frame = frame;
     drop(native);

@@ -260,6 +260,7 @@ fn get_armada_star_ship(
         return None;
     }
     let context = ContextLease::retain(
+        &cx.kernel.renderer,
         cx.kernel
             .space_context
             .unwrap_or_else(|| panic!("picker context")),
@@ -275,6 +276,7 @@ fn get_armada_star_ship(
             frame: (pick.corner.x, pick.corner.y),
             context: context.clone(),
             screen: ContextLease::retain(
+                &cx.kernel.renderer,
                 cx.kernel
                     .screen_context
                     .unwrap_or_else(|| panic!("picker screen")),
@@ -305,7 +307,7 @@ fn get_armada_star_ship(
             if Some(chosen) == links::last_ship(cx.kernel, RPG_PLAYER_NUM) {
                 cx.b.counters[RPG_PLAYER_NUM] = 1;
             }
-            WaitForSoundEnd(0);
+            WaitForSoundEnd(&cx.kernel.renderer, 0);
         }
         state.chosen
     }
@@ -396,20 +398,23 @@ pub(crate) fn draw_armada_pick_ship_in(
     let (context, font, status_frame) = {
         (
             ContextLease::retain(
+                &kernel.renderer,
                 kernel
                     .space_context
                     .unwrap_or_else(|| panic!("missing picker context")),
             ),
             FontLease::retain(
+                &kernel.renderer,
                 kernel
                     .star_con_font
                     .unwrap_or_else(|| panic!("missing picker font")),
             ),
-            uqm_engine::graphics::drawable::retain_frames(&[kernel.status_frame])[0]
-                .context_frame(3),
+            uqm_engine::graphics::drawable::retain_frames(&kernel.renderer, &[kernel.status_frame])
+                [0]
+            .context_frame(3),
         )
     };
-    let owner = LoadedDrawable::load(&kernel.content(), c"graphics.pickship")
+    let owner = LoadedDrawable::load(&kernel.renderer, &kernel.content(), c"graphics.pickship")
         .unwrap_or_else(|error| panic!("missing picker graphic: {error}"));
     let frames = owner.lease();
     let frame = frames.context_frame(0);
@@ -483,7 +488,7 @@ fn draw_escort_icon(
     }
     let (x, y) = icon_origin((pick.corner.x, pick.corner.y), ship.index);
     let icon = links::with_ship_resources(kernel, id, |resources| {
-        ContextFrame::retain(resources.icon().raw())
+        ContextFrame::retain(&kernel.renderer, resources.icon().raw())
     });
     context.fill_rectangle(
         color(Rgba::BLACK),

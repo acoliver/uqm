@@ -8,8 +8,8 @@ use uqm_engine::graphics::{
 use uqm_engine::Kernel;
 
 pub fn draw_title(kernel: &Kernel, screen_width: i32, text: &CStr) {
-    let context = ContextLease::require(kernel.off_screen_context);
-    let screen = ContextFrame::retain(kernel.screen);
+    let context = ContextLease::require(&kernel.renderer, kernel.off_screen_context);
+    let screen = ContextFrame::retain(&kernel.renderer, kernel.screen);
     let font = kernel
         .tiny_font_lease()
         .unwrap_or_else(|| panic!("SIS title requires its tiny font"));

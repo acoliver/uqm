@@ -14,7 +14,7 @@ impl PowerLines {
         let now = self.input.now().0;
         if now >= self.next_time || force {
             self.next_time = now.wrapping_add(ONE_SECOND / HANGAR_ANIM_RATE);
-            self.palette.apply();
+            self.palette.apply(self.context.renderer());
             self.context.draw_stamp(&self.frame, Point { x: 0, y: 0 });
             self.palette.advance();
         }

@@ -261,7 +261,7 @@ pub(crate) mod live {
         let runtime = cx.kernel.input_runtime();
         let input = runtime.input();
         let sound = cx.kernel.menu_sound_bank().map(|bank| bank.clip(0));
-        let width = ContextLease::require(cx.kernel.space_context)
+        let width = ContextLease::require(&cx.kernel.renderer, cx.kernel.space_context)
             .screen_dimensions()
             .0;
         let (context, owned) = match scan {
@@ -307,9 +307,10 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn retained_report_batch_releases_on_return_and_panic() {
+        let renderer = uqm_engine::graphics::renderer::Renderer::new();
         use uqm_engine::graphics::context::LoadedContext;
-        let _queue = uqm_engine::test_support::native_probe::DrawQueue::init();
-        let owner = LoadedContext::create(c"report-batch-test");
+        let _queue = uqm_engine::test_support::native_probe::DrawQueue::init(&renderer);
+        let owner = LoadedContext::create(&renderer, c"report-batch-test");
         let context = owner.lease();
         {
             let _batch = context.batch();

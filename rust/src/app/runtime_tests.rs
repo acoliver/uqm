@@ -13,13 +13,15 @@ use uqm_engine::{
 #[test]
 #[serial_test::serial]
 fn required_navigation_failure_returns_before_clock_events_or_dispatch_and_allows_retry() {
+    let renderer = uqm_engine::graphics::renderer::Renderer::new();
     let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../sc2/content");
     let content = ContentMount::new(&directory);
     content.load_index("uqm.rmp");
-    let screen = LoadedDrawable::create(8, 320, 240, 1).unwrap();
-    let status = LoadedContext::create(c"admission status");
-    let space = LoadedContext::create(c"admission space");
+    let screen = LoadedDrawable::create(&renderer, 8, 320, 240, 1).unwrap();
+    let status = LoadedContext::create(&renderer, c"admission status");
+    let space = LoadedContext::create(&renderer, c"admission space");
     let mut game = Game::new();
+    game.kernel.renderer = renderer.clone();
     game.kernel.admit_content(content.content());
     let mut battle = Battle::new();
     game.kernel.screen = screen.first_frame();

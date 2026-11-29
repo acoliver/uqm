@@ -130,7 +130,7 @@ pub(super) fn dms_hire_escort_ship_crew(cx: &mut Cx<'_>, id: LinkId<Fragment>) -
     cx.kernel.sis_highlight.pre_update_flash_rect();
     let slot = cx.world.built_ships().get(id).index;
     let r = escort_ship_rect(slot);
-    let space = ContextLease::require(cx.kernel.space_context);
+    let space = ContextLease::require(&cx.kernel.renderer, cx.kernel.space_context);
     show_ship_crew(&space, cx.world, id, &r);
     cx.kernel.sis_highlight.post_update_flash_rect();
     1
@@ -160,7 +160,7 @@ pub(super) fn dms_dismiss_escort_ship_crew(cx: &mut Cx<'_>, id: LinkId<Fragment>
     cx.kernel.sis_highlight.pre_update_flash_rect();
     let slot = cx.world.built_ships().get(id).index;
     let r = escort_ship_rect(slot);
-    let space = ContextLease::require(cx.kernel.space_context);
+    let space = ContextLease::require(&cx.kernel.renderer, cx.kernel.space_context);
     show_ship_crew(&space, cx.world, id, &r);
     cx.kernel.sis_highlight.post_update_flash_rect();
     delta
@@ -173,7 +173,10 @@ pub(super) fn dms_hire_flag_ship_crew(cx: &mut Cx<'_>, input: &InputSession) -> 
     ) else {
         return 0;
     };
-    let context = uqm_engine::graphics::context::ContextLease::require(cx.kernel.space_context);
+    let context = uqm_engine::graphics::context::ContextLease::require(
+        &cx.kernel.renderer,
+        cx.kernel.space_context,
+    );
     if cx.world.data.flagship.res_units < cx.world.data.game.crew_cost as u32 {
         context.set_foreground(cell.foreground);
         return 0;
@@ -208,7 +211,10 @@ pub(super) fn dms_dismiss_flag_ship_crew(cx: &mut Cx<'_>, input: &InputSession) 
         input.preferences().fonts == crate::ui::settings::OPT_PC,
     )
     .unwrap_or_else(|| panic!("dismissed flagship crew exceeds capacity"));
-    let context = uqm_engine::graphics::context::ContextLease::require(cx.kernel.space_context);
+    let context = uqm_engine::graphics::context::ContextLease::require(
+        &cx.kernel.renderer,
+        cx.kernel.space_context,
+    );
     context.set_foreground(cell.foreground);
     context.draw_point(BLACK, cell.point);
     -1

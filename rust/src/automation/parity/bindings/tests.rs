@@ -107,8 +107,8 @@ fn hyperspace_swaps_refresh_the_live_global_view_and_restore_its_owner() {
     let mut battle = Battle::new();
     let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     let id = cx.alloc_element().unwrap();
-    let mut stars = FrameId::from_bits(200 << 16);
-    let mut ambient = FrameId::from_bits(400 << 16);
+    let mut stars = FrameId::fixture(200 << 16);
+    let mut ambient = FrameId::fixture(400 << 16);
     drawable(&trace, 100, stars.bits(), 7);
     drawable(&trace, 300, ambient.bits(), 14);
     trace.observe_views(std::slice::from_ref(&stars), "engine-global:stars", |p| {
@@ -151,7 +151,7 @@ fn rebind_history(reuse: bool) -> Fields {
     let mut battle = Battle::new();
     let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     let id = cx.alloc_element().unwrap_or_else(|| panic!("element"));
-    let pointer = FrameId::from_bits(200 << 16);
+    let pointer = FrameId::fixture(200 << 16);
     let mut views = [pointer; 3];
     drawable(&trace, 100, pointer.bits(), 7);
     frame_set(&trace, &views, "old-set");
@@ -164,7 +164,7 @@ fn rebind_history(reuse: bool) -> Fields {
     let replacement = if reuse {
         pointer
     } else {
-        FrameId::from_bits(300 << 16)
+        FrameId::fixture(300 << 16)
     };
     drawable(&trace, 100, replacement.bits(), 99);
     views.fill(replacement);
@@ -210,7 +210,7 @@ fn unsampled_assignments_and_image_copies_survive_reuse() {
     let mut battle = Battle::new();
     let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     let id = cx.alloc_element().unwrap();
-    let pointer = FrameId::from_bits(200 << 16);
+    let pointer = FrameId::fixture(200 << 16);
     let views = [pointer; 3];
     drawable(&trace, 100, pointer.bits(), 7);
     frame_set(&trace, &views, "old-set");
@@ -246,7 +246,7 @@ fn array_edits_update_only_references_to_the_written_resource_generation() {
     let mut battle = Battle::new();
     let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     cx.alloc_element().unwrap();
-    let pointer = FrameId::from_bits(200 << 16);
+    let pointer = FrameId::fixture(200 << 16);
     let mut views = [pointer; 3];
     drawable(&trace, 100, pointer.bits(), 7);
     frame_set(&trace, &views, "old-set");
@@ -258,7 +258,7 @@ fn array_edits_update_only_references_to_the_written_resource_generation() {
         owner: 100,
         index: 8,
     });
-    edit_view(&trace, &mut views, FrameId::from_bits(201 << 16));
+    edit_view(&trace, &mut views, FrameId::fixture(201 << 16));
     cx.copy_current_to_next(id);
     journal.drain_events(&[]);
     let before = fields(&mut journal, cx.elements(), id);
@@ -274,7 +274,7 @@ fn array_edits_update_only_references_to_the_written_resource_generation() {
         owner: 100,
         index: 100,
     });
-    edit_view(&trace, &mut views, FrameId::from_bits(201 << 16));
+    edit_view(&trace, &mut views, FrameId::fixture(201 << 16));
     journal.drain_events(&[]);
     let after = fields(&mut journal, cx.elements(), id);
     assert_eq!(after["current.farray.0.index"], "100");
@@ -297,7 +297,7 @@ fn image_copies_between_poses_keep_the_source_identity() {
     let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     let id = cx.alloc_element().unwrap();
     let key = id.slot_key();
-    let pointer = FrameId::from_bits(200 << 16);
+    let pointer = FrameId::fixture(200 << 16);
     let views = [pointer; 3];
     drawable(&trace, 100, pointer.bits(), 7);
     frame_set(&trace, &views, "old-set");
@@ -335,7 +335,7 @@ fn element_field_assignment_is_not_an_array_edit() {
     let mut game = game(&trace);
     let mut battle = Battle::new();
     let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
-    let pointer = FrameId::from_bits(200 << 16);
+    let pointer = FrameId::fixture(200 << 16);
     let storage = [pointer];
     drawable(&trace, 100, pointer.bits(), 7);
     frame_set(&trace, &storage, "former-array-storage");
@@ -365,7 +365,7 @@ fn whole_element_copy(reuse: bool) -> Fields {
     let mut battle = Battle::new();
     let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     let source = cx.alloc_element().unwrap_or_else(|| panic!("element"));
-    let pointer = FrameId::from_bits(200 << 16);
+    let pointer = FrameId::fixture(200 << 16);
     let mut views = [pointer; 3];
     drawable(&trace, 100, pointer.bits(), 7);
     trace.observe_views(&views, "old-clone-set", |p| p.bits());
@@ -381,7 +381,7 @@ fn whole_element_copy(reuse: bool) -> Fields {
     let replacement = if reuse {
         pointer
     } else {
-        FrameId::from_bits(300 << 16)
+        FrameId::fixture(300 << 16)
     };
     drawable(&trace, 100, replacement.bits(), 99);
     views.fill(replacement);

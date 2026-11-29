@@ -74,6 +74,7 @@ fn transfer_crew(crew: &mut u16, maximum: u16, delta: i16) -> bool {
 }
 
 fn update_crew(
+    renderer: &uqm_engine::graphics::renderer::Renderer,
     world: &mut uqm_engine::World,
     point: (i16, i16),
     delta: i16,
@@ -85,7 +86,7 @@ fn update_crew(
     let frame = if delta == 0 {
         ship.icons
             .non_null()
-            .map(uqm_engine::graphics::drawable::ContextFrame::retain)
+            .map(|value| uqm_engine::graphics::drawable::ContextFrame::retain(renderer, value))
     } else {
         None
     };
@@ -143,12 +144,16 @@ pub(crate) mod live {
     }
 
     fn flash_crew(kernel: &uqm_engine::Kernel) {
-        let status = uqm_engine::graphics::context::ContextLease::require(kernel.status_context);
+        let status = uqm_engine::graphics::context::ContextLease::require(
+            &kernel.renderer,
+            kernel.status_context,
+        );
         crate::ui::sis::highlight_rect(kernel, &status, crate::ui::sis::status_message_rect());
     }
 
     fn delta_crew(cx: &mut Cx<'_>, menu: &mut Menu, delta: i16) -> bool {
-        let Some((frame, value)) = update_crew(cx.world, menu.point, delta) else {
+        let Some((frame, value)) = update_crew(&cx.kernel.renderer, cx.world, menu.point, delta)
+        else {
             return false;
         };
         if delta == 0 {
@@ -270,6 +275,7 @@ pub(crate) mod live {
                 point: (0, 0),
                 frame: None,
                 context: uqm_engine::graphics::context::ContextLease::require(
+                    &cx.kernel.renderer,
                     cx.kernel.status_context,
                 ),
                 modifying: false,
@@ -303,14 +309,30 @@ mod tests {
             }
             world
         }
+        let renderer = uqm_engine::graphics::renderer::Renderer::new();
         let mut first = world(1, 10);
         let mut second = world(5, 8);
-        assert!(update_crew(&mut first, SHIP_POS[0], -1).is_none());
-        assert_eq!(update_crew(&mut second, SHIP_POS[0], 1).unwrap().1, "6/8");
-        assert_eq!(update_crew(&mut first, SHIP_POS[0], 1).unwrap().1, "2/10");
-        assert_eq!(update_crew(&mut first, SHIP_POS[1], 0).unwrap().1, "3/10");
-        assert!(update_crew(&mut first, (0, 0), 1).is_none());
-        assert!(update_crew(&mut first, SHIP_POS[2], 1).is_none());
+        assert!(update_crew(&renderer, &mut first, SHIP_POS[0], -1).is_none());
+        assert_eq!(
+            update_crew(&renderer, &mut second, SHIP_POS[0], 1)
+                .unwrap()
+                .1,
+            "6/8"
+        );
+        assert_eq!(
+            update_crew(&renderer, &mut first, SHIP_POS[0], 1)
+                .unwrap()
+                .1,
+            "2/10"
+        );
+        assert_eq!(
+            update_crew(&renderer, &mut first, SHIP_POS[1], 0)
+                .unwrap()
+                .1,
+            "3/10"
+        );
+        assert!(update_crew(&renderer, &mut first, (0, 0), 1).is_none());
+        assert!(update_crew(&renderer, &mut first, SHIP_POS[2], 1).is_none());
     }
 
     #[test]

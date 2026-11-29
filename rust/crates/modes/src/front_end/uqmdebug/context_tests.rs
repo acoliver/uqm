@@ -90,9 +90,12 @@ fn contexts_draw_actual_pixels_and_restore_display_and_owned_resources() {
     }
     let mut game = Game::new();
     let display = CampaignDisplay::install(&mut game).unwrap();
-    let screen = ContextLease::require(game.kernel.status_context);
+    let screen = ContextLease::require(&game.kernel.renderer, game.kernel.status_context);
     game.kernel.screen_context = game.kernel.status_context;
-    screen.set_frame(ContextFrame::retain(game.kernel.screen));
+    screen.set_frame(ContextFrame::retain(
+        &game.kernel.renderer,
+        game.kernel.screen,
+    ));
     screen.set_clip(Rect {
         corner: Point { x: 0, y: 0 },
         extent: Extent {
@@ -113,7 +116,7 @@ fn contexts_draw_actual_pixels_and_restore_display_and_owned_resources() {
         rgba(original.pixel(Point { x: 10, y: 10 })),
         rgba(background)
     );
-    let other = LoadedContext::create(c"non-screen selection");
+    let other = LoadedContext::create(&game.kernel.renderer, c"non-screen selection");
     let other_context = other.lease();
     let contexts_before = screen.diagnostic_contexts().len();
     let driver = Rc::new(Driver {

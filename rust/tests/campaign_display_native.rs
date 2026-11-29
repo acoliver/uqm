@@ -11,6 +11,7 @@ use uqm_engine::Game;
 
 #[test]
 fn retained_campaign_panels_clear_only_their_boxes_and_keep_the_clip() {
+    let renderer = uqm_engine::graphics::renderer::Renderer::new();
     let fixture_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../tmp");
     std::fs::create_dir_all(&fixture_root).unwrap();
     let directory = tempfile::tempdir_in(fixture_root.canonicalize().unwrap()).unwrap();
@@ -26,32 +27,35 @@ fn retained_campaign_panels_clear_only_their_boxes_and_keep_the_clip() {
     std::env::set_var("SDL_VIDEODRIVER", "dummy");
     std::env::set_var("SDL_AUDIODRIVER", "dummy");
     {
-        uqm_engine::graphics::present::init_graphics(
-            uqm_engine::host::platform(),
-            1,
-            0,
-            GraphicsOptions::default(),
-            320,
-            240,
-        )
-        .unwrap();
+        renderer
+            .init_graphics(
+                uqm_engine::host::platform(),
+                1,
+                0,
+                GraphicsOptions::default(),
+                320,
+                240,
+            )
+            .unwrap();
         let content = uqm_engine::test_support::native_session::ContentMount::new(directory.path());
         let catalog = content.load_index("fixture.rmp");
-        let font = uqm_engine::graphics::font::LoadedFont::load(&catalog, c"fixture.tiny").unwrap();
+        let font =
+            uqm_engine::graphics::font::LoadedFont::load(&renderer, &catalog, c"fixture.tiny")
+                .unwrap();
         let glyph = font
             .lease()
             .measure(b"A", Point { x: 27, y: 6 }, TextAlign::Center, u16::MAX)
             .rect;
         drop(content);
-        let context_owner = LoadedContext::create(c"campaign title");
-        let previous_owner = LoadedContext::create(c"previous context");
+        let context_owner = LoadedContext::create(&renderer, c"campaign title");
+        let previous_owner = LoadedContext::create(&renderer, c"previous context");
         let (context, previous) = (
             Some(context_owner.context()),
             Some(previous_owner.context()),
         );
-        let drawable = LoadedDrawable::create(8, 320, 240, 1).unwrap();
+        let drawable = LoadedDrawable::create(&renderer, 8, 320, 240, 1).unwrap();
         let screen = drawable.first_frame();
-        let selected = ContextLease::require(context);
+        let selected = ContextLease::require(&renderer, context);
         selected.set_frame(drawable.lease().context_frame(0));
         selected.set_background(Color {
             r: 9,
@@ -61,21 +65,23 @@ fn retained_campaign_panels_clear_only_their_boxes_and_keep_the_clip() {
         });
         selected.clear();
         let mut game = Game::new();
+        game.kernel.renderer = renderer.clone();
         game.kernel.off_screen_context = context;
         game.kernel.screen = screen;
         game.kernel.install_tiny_font(font);
         uqm_modes::ui::sis::draw_title(&game.kernel, 320, c"A");
-        uqm_engine::graphics::state::flush();
+        game.kernel.renderer.flush();
         for (point, expected) in [
             (Point { x: 193, y: 2 }, (0, 0, 165)),
             (Point { x: 247, y: 8 }, (0, 0, 165)),
             (Point { x: 192, y: 2 }, (9, 17, 25)),
             (Point { x: 193, y: 9 }, (9, 17, 25)),
         ] {
-            let pixel = GetFramePixel(screen, point);
+            let pixel = GetFramePixel(&renderer, screen, point);
             assert_eq!((pixel.r, pixel.g, pixel.b), expected);
         }
         let text_pixel = GetFramePixel(
+            &renderer,
             screen,
             Point {
                 x: 193 + glyph.corner.x,
@@ -83,10 +89,10 @@ fn retained_campaign_panels_clear_only_their_boxes_and_keep_the_clip() {
             },
         );
         assert_eq!((text_pixel.r, text_pixel.g, text_pixel.b), (222, 0, 222));
-        let (mut clip, set) = context_clip(context_owner.context());
+        let (mut clip, set) = context_clip(&renderer, context_owner.context());
         assert!(!set);
         assert_eq!((clip.extent.width, clip.extent.height), (320, 240));
-        let status = ContextLease::require(previous);
+        let status = ContextLease::require(&game.kernel.renderer, previous);
         status.set_frame(drawable.lease().context_frame(0));
         status.set_clip(Rect {
             corner: Point { x: 10, y: 20 },
@@ -97,7 +103,7 @@ fn retained_campaign_panels_clear_only_their_boxes_and_keep_the_clip() {
         });
         game.kernel.status_context = previous;
         uqm_modes::ui::sis::draw_status_message(&game.kernel, &game.world, Some(c"A"));
-        uqm_engine::graphics::state::flush();
+        game.kernel.renderer.flush();
         for (point, expected) in [
             (Point { x: 12, y: 150 }, (0, 66, 0)),
             (Point { x: 71, y: 156 }, (0, 66, 0)),
@@ -110,11 +116,11 @@ fn retained_campaign_panels_clear_only_their_boxes_and_keep_the_clip() {
                 (0, 132, 0),
             ),
         ] {
-            let pixel = GetFramePixel(screen, point);
+            let pixel = GetFramePixel(&renderer, screen, point);
             assert_eq!((pixel.r, pixel.g, pixel.b), expected);
         }
         let set;
-        (clip, set) = context_clip(context_owner.context());
+        (clip, set) = context_clip(&renderer, context_owner.context());
         assert!(!set);
         assert_eq!((clip.extent.width, clip.extent.height), (320, 240));
         assert!(uqm_modes::ui::sis::draw_message(
@@ -125,8 +131,8 @@ fn retained_campaign_panels_clear_only_their_boxes_and_keep_the_clip() {
             -1,
             0
         ));
-        uqm_engine::graphics::state::flush();
-        let pixel = GetFramePixel(screen, Point { x: 8, y: 3 });
+        game.kernel.renderer.flush();
+        let pixel = GetFramePixel(&renderer, screen, Point { x: 8, y: 3 });
         assert_eq!((pixel.r, pixel.g, pixel.b), (0, 0, 165));
         let long_label = CString::new("A".repeat(100))
             .unwrap_or_else(|error| panic!("invalid fixture label: {error}"));
@@ -138,9 +144,15 @@ fn retained_campaign_panels_clear_only_their_boxes_and_keep_the_clip() {
             -1,
             0
         ));
-        assert!(!context_clip(context_owner.context()).1);
-        let icons = uqm_engine::graphics::drawable::LoadedDrawable::create(2, 1, 1, 8)
-            .unwrap_or_else(|| panic!("fixture icon allocation failed"));
+        assert!(!context_clip(&renderer, context_owner.context()).1);
+        let icons = uqm_engine::graphics::drawable::LoadedDrawable::create(
+            &game.kernel.renderer,
+            2,
+            1,
+            1,
+            8,
+        )
+        .unwrap_or_else(|| panic!("fixture icon allocation failed"));
         let retained = icons.lease();
         game.kernel.play_frame = retained
             .frame(0)
@@ -169,8 +181,8 @@ fn retained_campaign_panels_clear_only_their_boxes_and_keep_the_clip() {
             uqm_modes::ui::menu_state::PM_CONVERSE,
             0,
         );
-        uqm_engine::graphics::state::flush();
-        let pixel = GetFramePixel(screen, Point { x: 259, y: 173 });
+        game.kernel.renderer.flush();
+        let pixel = GetFramePixel(&renderer, screen, Point { x: 259, y: 173 });
         assert_eq!((pixel.r, pixel.g, pixel.b), (82, 82, 82));
         game.kernel
             .configuration
@@ -193,7 +205,7 @@ fn retained_campaign_panels_clear_only_their_boxes_and_keep_the_clip() {
         game.kernel.space_context = context;
         uqm_modes::ui::border::init_siscontexts(&game.kernel, (320, 240));
         let set;
-        (clip, set) = context_clip(context_owner.context());
+        (clip, set) = context_clip(&renderer, context_owner.context());
         assert!(set);
         assert_eq!((clip.corner.x, clip.corner.y), (7, 10));
         assert_eq!((clip.extent.width, clip.extent.height), (242, 227));
@@ -202,7 +214,7 @@ fn retained_campaign_panels_clear_only_their_boxes_and_keep_the_clip() {
         drop(selected);
         drop((context_owner, previous_owner));
         drop(drawable);
-        uqm_engine::graphics::present::uninit_graphics();
+        renderer.uninit_graphics();
     }
 }
 

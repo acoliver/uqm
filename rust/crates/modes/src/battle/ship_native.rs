@@ -213,6 +213,7 @@ pub(crate) mod engine {
     ) -> Option<uqm_engine::battle::RaceDesc> {
         let species = uqm_engine::species::Species::from_id(cx.ship(ship).species_id)?;
         uqm_content::ships::load_descriptor(
+            &cx.kernel.renderer,
             &cx.kernel.content(),
             cx.kernel.trace(),
             cx.world,

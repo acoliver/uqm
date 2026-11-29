@@ -162,7 +162,7 @@ impl<'a> SetupSession<'a> {
                     self.menu.binding_column as i32,
                     || {
                         runtime.yield_poll(cx);
-                        !uqm_engine::graphics::state::quit_posted()
+                        !cx.kernel.renderer.quit_posted()
                             && cx.world.activity() & 0x4000 == 0
                             && input.immediate().menu
                                 [uqm_engine::input::frames::KEY_MENU_CANCEL as usize]

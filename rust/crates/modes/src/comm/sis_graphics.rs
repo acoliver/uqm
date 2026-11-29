@@ -42,9 +42,9 @@ impl ConversationDisplay {
             .tiny_font
             .ok_or("conversation history font")?;
         Ok(Self {
-            space: ContextLease::require(comm.presentation.space_context),
+            space: ContextLease::require(&kernel.renderer, comm.presentation.space_context),
             player_font: assets.player.lease(),
-            history_font: FontLease::retain(history),
+            history_font: FontLease::retain(&kernel.renderer, history),
             game_strings: kernel.game_text_table(),
             subtitles: assets.subtitles(),
         })
@@ -287,7 +287,7 @@ fn scroll_indicator(context: &ContextLease, comm: &Comm, index: u16, origin_y: i
         .presentation
         .activity_frame
         .non_null()
-        .map(ContextFrame::retain)
+        .map(|value| ContextFrame::retain(context.renderer(), value))
     {
         let frame = frame.wrapped_frame(index);
         context.draw_stamp(&frame, scroll_indicator_origin(&frame, origin_y));
@@ -558,6 +558,7 @@ mod tests {
     fn history_pages_and_scroll_indicators_use_real_retained_resources() {
         super::super::sis_graphics_font_tests::with_display("comm::sis_graphics::tests::history_pages_and_scroll_indicators_use_real_retained_resources", |comm, context, _content| {
             use uqm_engine::sound::trackplayer;
+            let renderer = context.renderer().clone();
             trackplayer::stop_track().unwrap();
             for _ in 0..20 {
                 trackplayer::splice_track(Some("history"), Some("A"), None, None, vec![]).unwrap();
@@ -577,7 +578,7 @@ mod tests {
             assert!(!do_summary_page_frame(comm, &input, &mut state, CHECK_ABORT));
             state.print_next = false;
             assert!(do_summary_page_frame(comm, &input, &mut state, 0));
-            let frames = uqm_engine::graphics::drawable::LoadedDrawable::create(8, 13, 5, 8).unwrap();
+            let frames = uqm_engine::graphics::drawable::LoadedDrawable::create(&renderer, 8, 13, 5, 8).unwrap();
             let frame = frames.lease().context_frame(0);
             assert_eq!(scroll_indicator_origin(&frame, 124), Point { x: 228, y: 124 });
             comm.presentation.activity_frame = frame.frame();

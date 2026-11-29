@@ -247,10 +247,10 @@ impl<'a> Ship<'a> {
             .make_opaque();
     }
     pub fn set_frame_bounds(&mut self, role: usize, index: usize, bounds: [i16; 2]) {
-        self.raw_frame(role, index)
-            .set_bounds(uqm_engine::graphics::geometry::Extent::new(
-                bounds[0], bounds[1],
-            ));
+        self.raw_frame(role, index).set_bounds(
+            &crate::battle_context::renderer(),
+            uqm_engine::graphics::geometry::Extent::new(bounds[0], bounds[1]),
+        );
     }
     /// Spawn this ship's weapons from its own element without adopting them.
     pub fn weapon_handles(&mut self, expected: u16) -> Vec<Option<ElementId>> {
@@ -263,11 +263,13 @@ impl<'a> Ship<'a> {
         *get_mut(subject) = value.into();
     }
     pub fn set_hot_spot(&mut self, role: usize, index: usize, hot_spot: [i16; 2]) {
-        self.raw_frame(role, index)
-            .set_hot_spot(uqm_engine::graphics::geometry::Point {
+        self.raw_frame(role, index).set_hot_spot(
+            &crate::battle_context::renderer(),
+            uqm_engine::graphics::geometry::Point {
                 x: hot_spot[0],
                 y: hot_spot[1],
-            });
+            },
+        );
     }
     /// Spawn this ship's weapons from `source` without adopting them.
     pub fn initialize_from(&self, source: ElementId, expected: u16) -> Vec<Option<ElementId>> {
@@ -474,11 +476,10 @@ impl FrameSet {
     pub fn with_bounds(count: u16, bounds: [i16; 2]) -> Self {
         let native = NativeFrameSet::new(count);
         for index in 0..usize::from(count) {
-            native
-                .frame(index)
-                .set_bounds(uqm_engine::graphics::geometry::Extent::new(
-                    bounds[0], bounds[1],
-                ));
+            native.frame(index).set_bounds(
+                native.0.renderer(),
+                uqm_engine::graphics::geometry::Extent::new(bounds[0], bounds[1]),
+            );
         }
         Self(Rc::new(native))
     }
@@ -491,7 +492,10 @@ impl FrameSet {
     }
     pub fn make_opaque(&mut self) {
         for index in 0..self.0.count() {
-            uqm_engine::test_support::native_probe::make_opaque(self.0.frame(index));
+            uqm_engine::test_support::native_probe::make_opaque(
+                self.0 .0.renderer(),
+                self.0.frame(index),
+            );
         }
     }
     pub fn frame(&self, index: usize) -> FrameId {
@@ -595,23 +599,33 @@ pub struct NativeFrameSet(uqm_engine::graphics::drawable::LoadedDrawable);
 impl NativeFrameSet {
     pub fn new(count: u16) -> Self {
         Self(
-            uqm_engine::graphics::drawable::LoadedDrawable::create(0, 4, 4, count)
-                .unwrap_or_else(|| panic!("fixture drawable")),
+            uqm_engine::graphics::drawable::LoadedDrawable::create(
+                &crate::battle_context::renderer(),
+                0,
+                4,
+                4,
+                count,
+            )
+            .unwrap_or_else(|| panic!("fixture drawable")),
         )
     }
     pub fn count(&self) -> usize {
         usize::from(self.0.first_frame().count())
+    }
+    /// The renderer that owns the set.
+    pub fn renderer(&self) -> &uqm_engine::graphics::renderer::Renderer {
+        self.0.renderer()
     }
     pub fn frame(&self, index: usize) -> FrameId {
         assert!(index < self.count());
         self.0.first_frame().at(index as u16)
     }
     pub fn selection(&self, index: usize) -> uqm_engine::battle::frames::FrameSelection {
-        uqm_engine::battle::frames::FrameSelection::retain(self.frame(index))
+        uqm_engine::battle::frames::FrameSelection::retain(self.0.renderer(), self.frame(index))
     }
 
     pub fn array(&self) -> uqm_engine::battle::frames::FrameArray {
         let frame = self.frame(0);
-        uqm_engine::battle::frames::FrameArray::from_native([frame; 3])
+        uqm_engine::battle::frames::FrameArray::from_native(self.0.renderer(), [frame; 3])
     }
 }

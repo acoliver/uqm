@@ -97,13 +97,19 @@ pub(crate) fn initialize(
             &prepared.saves,
             &prepared.teams,
         );
-        if super::launch_probe::checkpoint(super::launch_probe::Event::DirectoriesPrepared) {
+        if super::launch_probe::checkpoint(
+            &services.game.kernel.renderer,
+            super::launch_probe::Event::DirectoriesPrepared,
+        ) {
             return Err(1);
         }
     }
     start_media(services, input, parsed, observer)?;
     #[cfg(test)]
-    if super::launch_probe::checkpoint(super::launch_probe::Event::InputAcquired) {
+    if super::launch_probe::checkpoint(
+        &services.game.kernel.renderer,
+        super::launch_probe::Event::InputAcquired,
+    ) {
         return Err(1);
     }
     Ok(())
@@ -200,21 +206,28 @@ fn start_media(
     observer: Option<std::sync::Arc<crate::automation::AutomationObserver>>,
 ) -> Result<(), i32> {
     let (driver, flags) = graphics_config(parsed);
-    uqm_engine::graphics::present::init_graphics(
-        services.platform,
-        driver,
-        flags,
-        graphics_options(observer),
-        parsed.resolution_width,
-        parsed.resolution_height,
-    )
-    .map_err(|error| {
-        log::error!("{error}");
-        1
-    })?;
+    services
+        .game
+        .kernel
+        .renderer
+        .init_graphics(
+            services.platform,
+            driver,
+            flags,
+            graphics_options(observer),
+            parsed.resolution_width,
+            parsed.resolution_height,
+        )
+        .map_err(|error| {
+            log::error!("{error}");
+            1
+        })?;
     services.display = true;
     #[cfg(test)]
-    if super::launch_probe::checkpoint(super::launch_probe::Event::DisplayAcquired) {
+    if super::launch_probe::checkpoint(
+        &services.game.kernel.renderer,
+        super::launch_probe::Event::DisplayAcquired,
+    ) {
         return Err(1);
     }
     let gamma = if globals::set_gamma_correction(parsed.gamma) {

@@ -2,7 +2,7 @@
 use super::drawable::FrameId;
 use super::geometry::{Extent, HotSpot, Point, Rect};
 use super::image::ImageRef;
-use super::state;
+use super::renderer::Renderer;
 
 /// A stamp: a frame at an origin (C: `STAMP`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -226,13 +226,15 @@ fn frame_intersect(
 
 /// C: `DrawablesIntersect`: the first tick (1-based) within `max_time` at
 /// which the two sweeping stamps' pixels overlap, or zero; on a hit both
-/// end points move to the last positions before it.
+/// end points move to the last positions before it. Both stamps are frames
+/// of `renderer`.
 pub fn drawables_intersect(
+    renderer: &Renderer,
     control0: &mut IntersectControl,
     control1: &mut IntersectControl,
     max_time: u16,
 ) -> u16 {
-    state::with(|g| {
+    renderer.with(|g| {
         let shape = |frame: FrameId| {
             (!frame.is_null()).then(|| {
                 let frame = g.frame(frame);
@@ -423,13 +425,15 @@ fn sweep(
 /// A collision sweep holding its frame while the sweep updates its end
 /// point.
 pub struct FrameIntersection {
+    renderer: Renderer,
     control: IntersectControl,
     frame: super::drawable::ContextFrame,
 }
 
 impl FrameIntersection {
-    pub fn new(frame: super::drawable::ContextFrame, origin: Point) -> Self {
+    pub fn new(renderer: &Renderer, frame: super::drawable::ContextFrame, origin: Point) -> Self {
         Self {
+            renderer: renderer.clone(),
             control: IntersectControl {
                 last_time_val: 0,
                 end_point: origin,
@@ -452,7 +456,16 @@ impl FrameIntersection {
     }
 
     pub fn intersect(&mut self, other: &mut Self, max_time: u16) -> u16 {
-        drawables_intersect(&mut self.control, &mut other.control, max_time)
+        assert_eq!(
+            self.renderer, other.renderer,
+            "collision sweeps of two renderers"
+        );
+        drawables_intersect(
+            &self.renderer,
+            &mut self.control,
+            &mut other.control,
+            max_time,
+        )
     }
 }
 

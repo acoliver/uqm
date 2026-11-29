@@ -155,7 +155,12 @@ fn utf8(glyphs: &[&Expected]) -> Vec<u8> {
 /// Measure and draw a line of glyphs; every fully opaque glyph pixel has
 /// the text colour and every transparent one keeps the background, at the
 /// pen position the glyph advances leave.
-fn check_line(name: &str, loaded: &LoadedFont, line: &[&Expected]) {
+fn check_line(
+    renderer: &uqm_engine::graphics::renderer::Renderer,
+    name: &str,
+    loaded: &LoadedFont,
+    line: &[&Expected],
+) {
     let text = utf8(line);
     let rise = line
         .iter()
@@ -192,9 +197,9 @@ fn check_line(name: &str, loaded: &LoadedFont, line: &[&Expected]) {
         "{name}"
     );
 
-    let owner = LoadedContext::create(c"shipped font line");
+    let owner = LoadedContext::create(renderer, c"shipped font line");
     let context = owner.lease();
-    let target = LoadedDrawable::create(0, width + 8, base.y + 8, 1)
+    let target = LoadedDrawable::create(renderer, 0, width + 8, base.y + 8, 1)
         .unwrap_or_else(|| panic!("{name}: line target allocation"));
     context.set_frame(target.lease().context_frame(0));
     let background = Color::rgb(0, 0, 0);
@@ -228,9 +233,10 @@ fn check_line(name: &str, loaded: &LoadedFont, line: &[&Expected]) {
 
 #[test]
 fn shipped_fonts_load_with_their_image_metrics_alpha_and_spacing() {
+    let renderer = uqm_engine::graphics::renderer::Renderer::new();
     let directory = fonts_directory();
     let mount = ContentMount::new(&directory);
-    let _graphics = native_probe::DrawQueue::init();
+    let _graphics = native_probe::DrawQueue::init(&renderer);
     let mut names: Vec<String> = std::fs::read_dir(&directory)
         .unwrap_or_else(|error| panic!("{directory:?}: {error}"))
         .filter_map(|entry| {
@@ -244,15 +250,17 @@ fn shipped_fonts_load_with_their_image_metrics_alpha_and_spacing() {
         let glyphs = expected_glyphs(&directory.join(name));
         let path =
             std::ffi::CString::new(name.as_str()).unwrap_or_else(|error| panic!("{name}: {error}"));
-        let loaded = LoadedFont::load_file(mount.content_directory(), &path)
+        let loaded = LoadedFont::load_file(&renderer, mount.content_directory(), &path)
             .unwrap_or_else(|error| panic!("{name}: {error}"));
-        native_probe::with_font(loaded.font(), |font| check_metrics(name, font, &glyphs));
+        native_probe::with_font(&renderer, loaded.font(), |font| {
+            check_metrics(name, font, &glyphs)
+        });
         let drawable: Vec<&Expected> = glyphs
             .iter()
             .filter(|glyph| char::from_u32(glyph.code).is_some_and(|ch| !ch.is_control()))
             .collect();
         for line in drawable.chunks(32) {
-            check_line(name, &loaded, line);
+            check_line(&renderer, name, &loaded, line);
         }
     }
     drop(mount);

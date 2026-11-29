@@ -133,7 +133,7 @@ fn show_slides(
     if ending {
         io.observer.checkpoint(&CheckpointView::PresentationStarted);
     }
-    let context = ContextLease::require(cx.kernel.screen_context);
+    let context = ContextLease::require(&cx.kernel.renderer, cx.kernel.screen_context);
     {
         let restore = DisplayRestore {
             font: context.font_lease(),
@@ -152,10 +152,10 @@ fn show_slides(
         cx.run_input(io, true, |cx, io| presentation_frame(cx, io, &mut state));
         cx.kernel.input_runtime().sleep_until(
             cx,
-            uqm_engine::sound::heart_ffi::fade_music(0, ONE_SECOND as i16),
+            uqm_engine::sound::heart_ffi::fade_music(&cx.kernel.renderer, 0, ONE_SECOND as i16),
         );
         music::stop_requested_music();
-        uqm_engine::sound::heart_ffi::fade_music(160, 0);
+        uqm_engine::sound::heart_ffi::fade_music(&cx.kernel.renderer, 160, 0);
         drop(state.music.take());
         drop(state.rotated.take());
         drop(state.frame.take());
@@ -212,7 +212,7 @@ fn video_input(cx: &mut Cx<'_>, video: &VideoPlayback) -> bool {
         };
         video.seek(position.max(0) as u32);
     } else {
-        if !video.process_frame() {
+        if !video.process_frame(&cx.kernel.renderer) {
             return false;
         }
         runtime.sleep(cx, ONE_SECOND / 40);
@@ -221,7 +221,7 @@ fn video_input(cx: &mut Cx<'_>, video: &VideoPlayback) -> bool {
 }
 
 fn fade_clear_screen(cx: &mut Cx<'_>) {
-    let context = ContextLease::require(cx.kernel.screen_context);
+    let context = ContextLease::require(&cx.kernel.renderer, cx.kernel.screen_context);
     let deadline = context.fade_screen(252, (ONE_SECOND / 2) as i16);
     cx.kernel.input_runtime().sleep_until(cx, deadline);
     context.set_background(BLACK_COLOR);

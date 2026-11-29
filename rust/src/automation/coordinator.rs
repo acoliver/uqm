@@ -66,6 +66,7 @@ use std::{
     },
     time::{Duration, Instant},
 };
+use uqm_engine::observe::Presented;
 use uqm_engine::{battle::Cx, graphics::presented_frame::PresentedFrame, StoryKey};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2280,16 +2281,15 @@ impl AutomationObserver {
 
     /// Process a committed present callback. Returns true if the game loop
     /// should stop.
-    pub fn process_present(&self, frame: Option<PresentedFrame>) -> bool {
-        let coord = self;
-        let committed_presentation = frame.as_ref().map(|frame| frame.count);
-        let stop = coord.process_present_inner(frame);
+    pub fn process_present(&self, presented: &mut Presented) -> bool {
+        let committed_presentation = presented.frame.as_ref().map(|frame| frame.count);
+        let stop = self.process_present_inner(presented.frame.take());
         let boundary = committed_presentation
-            .is_some_and(|presentation| coord.native_publication_boundary(presentation, stop));
+            .is_some_and(|presentation| self.native_publication_boundary(presentation, stop));
         let publication = if boundary || stop {
-            coord.flush_native_trace()
+            self.flush_native_trace()
         } else {
-            coord.stage_native_trace()
+            self.stage_native_trace()
         };
         if let Err(error) = publication {
             self.external_trace_failure(format!("native trace prefix publication failed: {error}"));
@@ -2299,6 +2299,7 @@ impl AutomationObserver {
         if let Some(committed_presentation) = committed_presentation {
             if let Err(error) = crate::automation::native_window::record_native_window_presentation(
                 self,
+                &presented.renderer,
                 committed_presentation,
                 boundary,
             ) {
@@ -2387,18 +2388,17 @@ impl AutomationObserver {
 
     /// Advance a script waiting for the initialized production restart menu.
     pub fn process_main_menu_ready(&self) -> bool {
-        let coord = self;
-        let mut inner = coord.inner.lock();
+        let mut inner = self.inner.lock();
         if inner.terminal_class.is_some() {
             return true;
         }
-        if coord.native_checkpoint_pending(&inner) {
+        if self.native_checkpoint_pending(&inner) {
             inner.pending_main_menu_ready = true;
             inner.ready = true;
             inner.last_progress = Instant::now();
             return false;
         }
-        coord.apply_main_menu_ready(&mut inner)
+        self.apply_main_menu_ready(&mut inner)
     }
 
     fn apply_main_menu_ready(&self, inner: &mut CoordInner) -> bool {
@@ -2944,6 +2944,14 @@ fn presentation_wait_trace_label(count: u64) -> String {
 mod tests {
     use super::*;
 
+    fn presented(frame: Option<PresentedFrame>) -> Presented {
+        Presented {
+            frame,
+            stop: false,
+            renderer: uqm_engine::graphics::renderer::Renderer::new(),
+        }
+    }
+
     pub(super) fn process_supplied(coord: &AutomationObserver) -> bool {
         crate::automation::input_admission::with_supplied(|setup| {
             coord.process_input_at_boundary(&mut campaign_state::empty_view, false, setup)
@@ -3386,7 +3394,10 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert!(!process_supplied(&coord));
-        assert!(!_app.observer().unwrap().process_present(Some(frame(1, 1))));
+        assert!(!_app
+            .observer()
+            .unwrap()
+            .process_present(&mut presented(Some(frame(1, 1)))));
         assert_eq!(
             coord.inner.lock().sched_state.step_index,
             1,
@@ -3397,10 +3408,16 @@ mod tests {
         assert_eq!(coord.inner.lock().sched_state.step_index, 2);
         assert!(!process_supplied(&coord));
         assert!(coord.inner.lock().armed_capture_label.is_none());
-        assert!(!_app.observer().unwrap().process_present(Some(frame(2, 1))));
+        assert!(!_app
+            .observer()
+            .unwrap()
+            .process_present(&mut presented(Some(frame(2, 1)))));
         assert_eq!(plan.committed(&records()).unwrap().len(), 2);
         assert!(!process_supplied(&coord));
-        assert!(!_app.observer().unwrap().process_present(Some(frame(3, 2))));
+        assert!(!_app
+            .observer()
+            .unwrap()
+            .process_present(&mut presented(Some(frame(3, 2)))));
         assert_eq!(plan.committed(&records()).unwrap().len(), 3);
         assert!(process_supplied(&coord));
         assert_eq!(_app.observer().unwrap().finalize(0).unwrap(), 0);
@@ -3468,13 +3485,13 @@ mod tests {
             assert!(!_app
                 .observer()
                 .unwrap()
-                .process_present(Some(PresentedFrame {
+                .process_present(&mut presented(Some(PresentedFrame {
                     count,
                     generation: 0,
                     width: 2,
                     height: 1,
                     rgba: vec![1, 2, 3, 255, 4, 5, 6, 255]
-                })));
+                }))));
             let records: Vec<_> = std::fs::read_to_string(temp.path().join("trace.jsonl"))
                 .unwrap()
                 .lines()
@@ -3529,14 +3546,17 @@ mod tests {
             rgba: vec![1, 2, 3, 255],
         };
         assert!(!process_supplied(&coord));
-        assert!(!_app.observer().unwrap().process_present(Some(frame(1, 0))));
+        assert!(!_app
+            .observer()
+            .unwrap()
+            .process_present(&mut presented(Some(frame(1, 0)))));
         let first = std::fs::read(temp.path().join("trace.jsonl")).unwrap();
         for count in 2..=8 {
             assert!(!process_supplied(&coord));
             assert!(!_app
                 .observer()
                 .unwrap()
-                .process_present(Some(frame(count, 0))));
+                .process_present(&mut presented(Some(frame(count, 0)))));
             assert_eq!(
                 std::fs::read(temp.path().join("trace.jsonl")).unwrap(),
                 first
@@ -3545,7 +3565,10 @@ mod tests {
         while coord.inner.lock().armed_capture_label.is_none() {
             assert!(!process_supplied(&coord));
         }
-        assert!(!_app.observer().unwrap().process_present(Some(frame(9, 1))));
+        assert!(!_app
+            .observer()
+            .unwrap()
+            .process_present(&mut presented(Some(frame(9, 1)))));
         let boundary = std::fs::read(temp.path().join("trace.jsonl")).unwrap();
         assert!(boundary.starts_with(&first));
         let records: Vec<_> = std::str::from_utf8(&boundary)
@@ -3694,7 +3717,10 @@ mod tests {
         };
         assert!(!_app.observer().unwrap().process_menu_transition(0, 1));
         assert!(!_app.observer().unwrap().process_menu_transition(1, 0));
-        assert!(!_app.observer().unwrap().process_present(Some(frame(1, 0))));
+        assert!(!_app
+            .observer()
+            .unwrap()
+            .process_present(&mut presented(Some(frame(1, 0)))));
         let live_trace = std::fs::read_to_string(temp.path().join("trace.jsonl")).unwrap();
         let live_records: Vec<_> = live_trace
             .lines()
@@ -3710,17 +3736,26 @@ mod tests {
         assert_eq!(coord.inner.lock().pending_transitions.len(), 1);
         assert!(!process_supplied(&coord));
         assert_eq!(coord.inner.lock().sched_state.step_index, 2);
-        assert!(!_app.observer().unwrap().process_present(Some(frame(2, 0))));
+        assert!(!_app
+            .observer()
+            .unwrap()
+            .process_present(&mut presented(Some(frame(2, 0)))));
         assert!(!process_supplied(&coord));
         assert_eq!(coord.inner.lock().sched_state.step_index, 3);
         assert!(coord.inner.lock().pending_transitions.is_empty());
-        assert!(!_app.observer().unwrap().process_present(Some(frame(3, 0))));
+        assert!(!_app
+            .observer()
+            .unwrap()
+            .process_present(&mut presented(Some(frame(3, 0)))));
         assert!(!process_supplied(&coord));
         assert_eq!(
             coord.inner.lock().armed_capture_label.as_deref(),
             Some("menu")
         );
-        assert!(!_app.observer().unwrap().process_present(Some(frame(4, 1))));
+        assert!(!_app
+            .observer()
+            .unwrap()
+            .process_present(&mut presented(Some(frame(4, 1)))));
         assert!(process_supplied(&coord));
         assert_eq!(
             coord.inner.lock().terminal_class,

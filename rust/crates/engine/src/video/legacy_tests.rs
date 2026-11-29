@@ -5,11 +5,15 @@ use std::sync::Arc;
 
 /// Run `test` in a child process: each owns the process platform, the
 /// content mount, the screen and the one movie slot.
-fn in_child(test: &str, body: impl FnOnce()) {
+fn in_child(test: &str, body: impl FnOnce(&crate::graphics::renderer::Renderer)) {
     in_child_with_graphics(test, false, body);
 }
 
-fn in_child_with_graphics(test: &str, display: bool, body: impl FnOnce()) {
+fn in_child_with_graphics(
+    test: &str,
+    display: bool,
+    body: impl FnOnce(&crate::graphics::renderer::Renderer),
+) {
     const CHILD: &str = "UQM_ENGINE_VIDEO_PLAYBACK_CHILD";
     if std::env::var_os(CHILD).is_none() {
         let status = std::process::Command::new(std::env::current_exe().unwrap())
@@ -21,26 +25,28 @@ fn in_child_with_graphics(test: &str, display: bool, body: impl FnOnce()) {
         return;
     }
     crate::host::install_test(true);
+    let renderer = crate::graphics::renderer::Renderer::new();
     if display {
-        crate::graphics::present::init_graphics(
-            crate::host::platform(),
-            1,
-            0,
-            crate::graphics::present::GraphicsOptions::default(),
-            320,
-            240,
-        )
-        .unwrap();
+        renderer
+            .init_graphics(
+                crate::host::platform(),
+                1,
+                0,
+                crate::graphics::present::GraphicsOptions::default(),
+                320,
+                240,
+            )
+            .unwrap();
     } else {
-        crate::graphics::state::init_headless(crate::graphics::state::VideoMode::default());
+        renderer.init_headless(crate::graphics::state::VideoMode::default());
     }
-    body();
+    body(&renderer);
     stop_player();
     crate::sound::audio_device::shutdown().unwrap();
     if display {
-        crate::graphics::present::uninit_graphics();
+        renderer.uninit_graphics();
     } else {
-        crate::graphics::state::uninit_headless();
+        renderer.uninit_headless();
     }
 }
 
@@ -85,7 +91,7 @@ fn active_audio() -> u32 {
 fn a_movie_plays_reports_and_stops_on_drop() {
     in_child(
         "video::legacy::tests::a_movie_plays_reports_and_stops_on_drop",
-        || {
+        |renderer| {
             let (_mount, content) = logo_content();
             assert!(LoadedVideo::load(&content, c"fixture.unknown").is_err());
             let descriptor =
@@ -96,7 +102,7 @@ fn a_movie_plays_reports_and_stops_on_drop() {
             assert!(playback.is_playing());
             assert_eq!(playback.position(), 0);
             playback.seek(100);
-            assert!(playback.process_frame());
+            assert!(playback.process_frame(renderer));
             drop(playback);
             assert!(!started());
             assert!(super::super::movie::active().is_none());
@@ -108,7 +114,7 @@ fn a_movie_plays_reports_and_stops_on_drop() {
 fn missing_unsupported_and_corrupt_movies_do_not_start() {
     in_child(
         "video::legacy::tests::missing_unsupported_and_corrupt_movies_do_not_start",
-        || {
+        |_| {
             let (_mount, content) = logo_content();
             for resource in [
                 c"fixture.absent",
@@ -128,7 +134,7 @@ fn missing_unsupported_and_corrupt_movies_do_not_start() {
 fn starting_a_movie_stops_the_one_playing_and_stopping_the_player_ends_it() {
     in_child(
         "video::legacy::tests::starting_a_movie_stops_the_one_playing_and_stopping_the_player_ends_it",
-        || {
+        |renderer| {
             let (_mount, content) = logo_content();
             let descriptor = LoadedVideo::load(&content, c"fixture.video").expect("logo descriptor");
             let first = descriptor.play().expect("first playback");
@@ -136,14 +142,14 @@ fn starting_a_movie_stops_the_one_playing_and_stopping_the_player_ends_it() {
             assert!(second.is_playing());
             drop(first);
             assert!(second.is_playing());
-            assert!(second.process_frame());
+            assert!(second.process_frame(renderer));
             drop(second);
             let third = descriptor.play().expect("third playback");
             let audio = active_audio();
             assert!(audio_device::is_playing(audio));
             stop_player();
             assert!(!audio_device::is_playing(audio));
-            assert!(!third.process_frame());
+            assert!(!third.process_frame(renderer));
             assert!(!third.is_playing());
             assert_eq!(third.position(), 0);
         },
@@ -154,7 +160,7 @@ fn starting_a_movie_stops_the_one_playing_and_stopping_the_player_ends_it() {
 fn dropping_a_replaced_movie_keeps_the_replacement_playing() {
     in_child(
         "video::legacy::tests::dropping_a_replaced_movie_keeps_the_replacement_playing",
-        || {
+        |renderer| {
             let (_mount, content) = logo_content();
             let descriptor =
                 LoadedVideo::load(&content, c"fixture.video").expect("logo descriptor");
@@ -180,7 +186,7 @@ fn dropping_a_replaced_movie_keeps_the_replacement_playing() {
                 "dropping A must not stop B's embedded audio"
             );
             assert_eq!(active_audio(), second_audio);
-            assert!(second.process_frame());
+            assert!(second.process_frame(renderer));
             assert!(!audio_device::is_playing(first_audio));
 
             drop(second);
@@ -197,12 +203,13 @@ fn reconfigure_screen_close_and_session_shutdown_stop_embedded_audio() {
     in_child_with_graphics(
         "video::legacy::tests::reconfigure_screen_close_and_session_shutdown_stop_embedded_audio",
         true,
-        || {
+        |renderer| {
             use crate::configuration::runtime::{DisplaySettings, RuntimeSettings};
             use crate::graphics::context::ContextLease;
 
             let mut audio = crate::sound::audio_init::init_audio(crate::host::platform()).unwrap();
             let mut kernel = crate::kernel::Kernel::new();
+            kernel.renderer = renderer.clone();
             assert!(kernel.open_screen());
             let (_mount, content) = logo_content();
             let descriptor = LoadedVideo::load(&content, c"fixture.video").unwrap();
@@ -213,7 +220,7 @@ fn reconfigure_screen_close_and_session_shutdown_stop_embedded_audio() {
                 assert!(audio_device::is_playing(embedded));
                 match boundary {
                     0 => RuntimeSettings::apply(
-                        &ContextLease::require(kernel.screen_context),
+                        &ContextLease::require(&kernel.renderer, kernel.screen_context),
                         Some(DisplaySettings {
                             driver: 1,
                             flags: 0,
@@ -226,12 +233,12 @@ fn reconfigure_screen_close_and_session_shutdown_stop_embedded_audio() {
                     _ => audio.finish().unwrap(),
                 }
                 assert!(!playback.is_playing(), "boundary={boundary}");
-                assert!(!playback.process_frame(), "boundary={boundary}");
+                assert!(!playback.process_frame(renderer), "boundary={boundary}");
                 assert!(!audio_device::is_playing(embedded), "boundary={boundary}");
                 assert!(super::super::movie::active().is_none());
                 drop(playback);
             }
-            let mode = crate::graphics::state::video_mode();
+            let mode = kernel.renderer.video_mode();
             assert_eq!((mode.width, mode.height), (640, 480));
         },
     );
@@ -241,7 +248,7 @@ fn reconfigure_screen_close_and_session_shutdown_stop_embedded_audio() {
 fn shipped_spin_retains_video_and_both_audio_tracks_after_descriptor_drop() {
     in_child(
         "video::legacy::tests::shipped_spin_retains_video_and_both_audio_tracks_after_descriptor_drop",
-        || {
+        |renderer| {
             let directory = TempMount::new();
             let ships = "addons/3dovideo/ships";
             std::fs::create_dir_all(directory.path_of(ships)).unwrap();
@@ -268,7 +275,7 @@ fn shipped_spin_retains_video_and_both_audio_tracks_after_descriptor_drop() {
             assert!(playback.is_playing());
             assert!(music.upgrade().is_some());
             assert!(speech.upgrade().is_some());
-            assert!(playback.process_frame());
+            assert!(playback.process_frame(renderer));
             drop(playback);
             assert!(music.upgrade().is_none());
             assert!(speech.upgrade().is_none());

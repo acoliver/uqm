@@ -99,6 +99,7 @@ pub(crate) mod live {
         fn retain(kernel: &uqm_engine::Kernel, hyperspace: bool) -> Self {
             Self {
                 space: ContextLease::retain(
+                    &kernel.renderer,
                     kernel
                         .space_context
                         .unwrap_or_else(|| panic!("missing space context")),
@@ -106,11 +107,12 @@ pub(crate) mod live {
                 viewport: (!hyperspace).then(|| {
                     (
                         ContextLease::retain(
+                            &kernel.renderer,
                             kernel
                                 .screen_context
                                 .unwrap_or_else(|| panic!("missing screen context")),
                         ),
-                        ContextFrame::retain(kernel.screen),
+                        ContextFrame::retain(&kernel.renderer, kernel.screen),
                     )
                 }),
             }

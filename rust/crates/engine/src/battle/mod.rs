@@ -16,7 +16,7 @@ pub mod race_services;
 pub use access::record;
 pub use access::table;
 pub use access::views;
-pub use context::{Battle, Cx, World};
+pub use context::{Battle, Cx, QueueContext, World};
 pub use hooks::{CollisionFn, CollisionHook, ElementFn, ElementHook};
 pub use race::{Callbacks, Selection};
 pub use race::{

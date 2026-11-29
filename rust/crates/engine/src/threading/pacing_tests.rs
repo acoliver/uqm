@@ -2,8 +2,10 @@ use super::*;
 
 #[test]
 fn linked_sleep_entry_points_use_rust_signatures_and_unsigned_ticks() {
-    let _: fn(&crate::input::InputSession, u32) = super::linked::sleep_thread;
-    let _: fn(&crate::input::InputSession, u32) = super::linked::sleep_thread_until;
+    let _: fn(&crate::graphics::renderer::Renderer, &crate::input::InputSession, u32) =
+        super::linked::sleep_thread;
+    let _: fn(&crate::graphics::renderer::Renderer, &crate::input::InputSession, u32) =
+        super::linked::sleep_thread_until;
 }
 
 /// Scripted clock. Flushes cost the scripted number of ticks (zero once
@@ -304,13 +306,14 @@ fn a_due_alarm_can_reenter_the_linked_pacer() {
     let (tx, rx) = std::sync::mpsc::channel();
     crate::host::dispatch().add_alarm_absolute_ms(
         crate::host::now_ms(),
-        move |()| {
-            INPUT.with(|input| super::linked::sleep_thread_until(input, 0));
+        move |renderer: &crate::graphics::renderer::Renderer, ()| {
+            INPUT.with(|input| super::linked::sleep_thread_until(renderer, input, 0));
             tx.send("nested returned").unwrap();
         },
         (),
     );
-    INPUT.with(|input| super::linked::sleep_thread_until(input, 0));
+    let renderer = crate::graphics::renderer::Renderer::new();
+    INPUT.with(|input| super::linked::sleep_thread_until(&renderer, input, 0));
     assert_eq!(rx.try_recv().unwrap(), "nested returned");
     done.send(()).unwrap();
     watcher.join().unwrap();

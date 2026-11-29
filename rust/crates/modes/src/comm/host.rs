@@ -157,7 +157,7 @@ impl<H> DialogueHost<H> for Host<'_, '_, H> {
         let comm = &mut **self.comm.borrow_mut();
 
         if let Some(palette) = &comm.assets().palette {
-            palette.transform(index, duration);
+            palette.transform(&comm.presentation.renderer, index, duration);
         }
     }
 }

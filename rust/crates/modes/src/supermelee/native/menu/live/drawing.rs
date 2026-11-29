@@ -60,7 +60,8 @@ pub(super) fn ship_box(state: &MeleeSession, side: u16, index: usize, ship: u32,
                 .map_or(uqm_engine::graphics::drawable::FrameId::NULL, |ship| {
                     ship.melee_icon.raw()
                 });
-            let icon = uqm_engine::graphics::drawable::ContextFrame::retain(frame);
+            let icon =
+                uqm_engine::graphics::drawable::ContextFrame::retain(context.renderer(), frame);
             context.draw_stamp(
                 &icon,
                 Point {
@@ -378,6 +379,7 @@ pub(super) fn connection_box(state: &MeleeSession, kernel: &uqm_engine::Kernel, 
         .rect()
         .extent;
     let font = uqm_engine::graphics::font::FontLease::retain(
+        &kernel.renderer,
         kernel
             .star_con_font
             .unwrap_or_else(|| panic!("connection dialog font not admitted")),
@@ -537,6 +539,7 @@ pub(super) fn init_screen(cx: &mut uqm_engine::battle::Cx<'_>, state: &MeleeSess
 /// must be valid for the call, and player, row, column and ship indices must be in range.
 pub fn draw_ship_strings(cx: &mut uqm_engine::battle::Cx<'_>, state: &MeleeSession, ship: u32) {
     let context = ContextLease::retain(
+        &cx.kernel.renderer,
         cx.kernel
             .status_context
             .unwrap_or_else(|| panic!("melee status context not admitted")),
@@ -587,8 +590,11 @@ pub fn draw_ship_strings(cx: &mut uqm_engine::battle::Cx<'_>, state: &MeleeSessi
                     let mut info = *descriptor.info();
                     let graphics =
                         crate::ui::shipstat::StatusGraphics::new(cx.kernel, font.clone());
-                    let portrait = uqm_engine::graphics::drawable::ContextFrame::retain(info.icons)
-                        .next_frame();
+                    let portrait = uqm_engine::graphics::drawable::ContextFrame::retain(
+                        &cx.kernel.renderer,
+                        info.icons,
+                    )
+                    .next_frame();
                     let (name, name_count) = descriptor.label(1);
                     let cost = std::ffi::CString::new(info.ship_cost.to_string())
                         .unwrap_or_else(|error| panic!("ship cost caption: {error}"));

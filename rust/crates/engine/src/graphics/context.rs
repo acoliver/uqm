@@ -97,11 +97,13 @@ pub struct LoadedContext {
 }
 
 impl LoadedContext {
-    pub fn create(name: &'static CStr) -> Self {
-        let renderer = state::thread_renderer();
+    pub fn create(renderer: &Renderer, name: &'static CStr) -> Self {
         let context = renderer.with(|g| g.create_context(name));
         Self {
-            context: Some(ContextLease { renderer, context }),
+            context: Some(ContextLease {
+                renderer: renderer.clone(),
+                context,
+            }),
         }
     }
 
@@ -132,11 +134,11 @@ impl LoadedContext {
         context
     }
 
-    /// Take back ownership handed out by [`Self::into_id`].
-    pub fn from_id(context: ContextId) -> Self {
+    /// Take back ownership handed out by [`Self::into_id`] in `renderer`.
+    pub fn from_id(renderer: &Renderer, context: ContextId) -> Self {
         Self {
             context: Some(ContextLease {
-                renderer: state::thread_renderer(),
+                renderer: renderer.clone(),
                 context,
             }),
         }
@@ -170,11 +172,13 @@ impl Drop for BatchPause {
 }
 
 impl ContextLease {
-    /// Hold a live context.
-    pub fn retain(context: ContextId) -> Self {
-        let renderer = state::thread_renderer();
+    /// Hold a live context of `renderer`.
+    pub fn retain(renderer: &Renderer, context: ContextId) -> Self {
         renderer.with(|g| g.retain_context(context));
-        Self { renderer, context }
+        Self {
+            renderer: renderer.clone(),
+            context,
+        }
     }
 
     pub fn context(&self) -> ContextId {
@@ -187,24 +191,17 @@ impl ContextLease {
     }
 
     /// Hold a context the game state names; panics when it is absent.
-    pub fn require(context: Option<ContextId>) -> Self {
-        Self::retain(context.unwrap_or_else(|| panic!("required context is absent")))
+    pub fn require(renderer: &Renderer, context: Option<ContextId>) -> Self {
+        Self::retain(
+            renderer,
+            context.unwrap_or_else(|| panic!("required context is absent")),
+        )
     }
 
     /// Run `step` on this context's renderer state.
     fn in_context<R>(&self, step: impl FnOnce(&mut Graphics, ContextId) -> R) -> R {
         let context = self.context;
         self.renderer.with(|g| step(g, context))
-    }
-
-    /// Hold another live context of this renderer.
-    #[cfg(feature = "debug-process")]
-    fn retain_sibling(&self, context: ContextId) -> Self {
-        self.renderer.with(|g| g.retain_context(context));
-        Self {
-            renderer: self.renderer.clone(),
-            context,
-        }
     }
 
     pub fn fade_screen(&self, kind: u32, interval: i16) -> u32 {
@@ -239,7 +236,7 @@ impl ContextLease {
     /// Hold this context's target frame.
     pub fn target(&self) -> ContextFrame {
         let frame = self.renderer.with(|g| g.context(self.context).fg_frame);
-        ContextFrame::retain_in(&self.renderer, frame)
+        ContextFrame::retain(&self.renderer, frame)
     }
 
     pub fn batch(&self) -> BatchGuard {
@@ -571,7 +568,7 @@ impl ContextLease {
 
     pub fn font_effect(&self) -> ContextFrame {
         let effect = self.renderer.with(|g| g.context(self.context).font_effect);
-        ContextFrame::retain_in(&self.renderer, effect)
+        ContextFrame::retain(&self.renderer, effect)
     }
 
     pub fn set_font_effect(&self, effect: ContextFrame) {
@@ -704,7 +701,7 @@ impl ContextLease {
         self.renderer
             .with(|g| g.contexts.order.clone())
             .into_iter()
-            .map(|context| self.retain_sibling(context))
+            .map(|context| Self::retain(&self.renderer, context))
             .collect()
     }
 
@@ -721,51 +718,70 @@ mod tests {
 
     #[test]
     fn context_owners_release_once_and_leases_keep_each_context_alive() {
-        let first = LoadedContext::create(c"first-owned-context");
-        let second = LoadedContext::create(c"second-owned-context");
+        let renderer = Renderer::new();
+        let first = LoadedContext::create(&renderer, c"first-owned-context");
+        let second = LoadedContext::create(&renderer, c"second-owned-context");
         let first_lease = first.lease();
         let first_ref = first.context();
         drop(first);
-        drop(ContextLease::retain(first_ref));
+        drop(ContextLease::retain(&renderer, first_ref));
         drop(first_lease);
-        assert!(std::panic::catch_unwind(|| ContextLease::retain(first_ref)).is_err());
+        assert!(
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| ContextLease::retain(
+                &renderer, first_ref
+            )))
+            .is_err()
+        );
         let second_ref = second.context();
         let second_lease = second.lease();
         drop(second);
         assert_eq!(second_lease.context(), second_ref);
         drop(second_lease);
-        assert!(std::panic::catch_unwind(|| ContextLease::retain(second_ref)).is_err());
+        assert!(
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| ContextLease::retain(
+                &renderer, second_ref
+            )))
+            .is_err()
+        );
     }
 
     /// #961: a lease outliving its context's owner keeps the context
     /// drawable, by the lease and by the id it names.
     #[test]
     fn a_retained_context_keeps_drawing_after_its_owner_releases_it() {
-        let owner = LoadedContext::create(c"retired-owner");
+        let renderer = Renderer::new();
+        let owner = LoadedContext::create(&renderer, c"retired-owner");
         let lease = owner.lease();
         let id = owner.context();
         drop(owner);
-        let frame = LoadedDrawable::create(0, 2, 2, 1)
+        let frame = LoadedDrawable::create(&renderer, 0, 2, 2, 1)
             .unwrap_or_else(|| panic!("drawable fixture allocation"));
         let target = frame.lease().context_frame(0);
         lease.set_frame(target.clone());
-        ContextLease::retain(id).fill_rectangle(Color::rgb(9, 8, 7), Rect::new(0, 0, 2, 2));
+        ContextLease::retain(&renderer, id)
+            .fill_rectangle(Color::rgb(9, 8, 7), Rect::new(0, 0, 2, 2));
         assert_eq!(target.pixel(Point::new(1, 1)), Color::rgb(9, 8, 7));
         drop(lease);
-        assert!(std::panic::catch_unwind(|| ContextLease::retain(id)).is_err());
+        assert!(
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| ContextLease::retain(
+                &renderer, id
+            )))
+            .is_err()
+        );
     }
 
     /// Each context draws with its own colour, mode and frame, whatever
     /// another context did in between.
     #[test]
     fn interleaved_contexts_draw_with_their_own_state() {
+        let renderer = Renderer::new();
         let owners = [
-            LoadedContext::create(c"first"),
-            LoadedContext::create(c"second"),
+            LoadedContext::create(&renderer, c"first"),
+            LoadedContext::create(&renderer, c"second"),
         ];
         let frames = [
-            LoadedDrawable::create(0, 2, 1, 1).unwrap_or_else(|| panic!("first frame")),
-            LoadedDrawable::create(0, 2, 1, 1).unwrap_or_else(|| panic!("second frame")),
+            LoadedDrawable::create(&renderer, 0, 2, 1, 1).unwrap_or_else(|| panic!("first frame")),
+            LoadedDrawable::create(&renderer, 0, 2, 1, 1).unwrap_or_else(|| panic!("second frame")),
         ];
         let [first, second] = owners.each_ref().map(LoadedContext::lease);
         first.set_frame(frames[0].lease().context_frame(0));
@@ -787,9 +803,10 @@ mod tests {
 
     #[test]
     fn a_clip_equal_to_the_whole_frame_is_no_clip() {
-        let owner = LoadedContext::create(c"clip");
+        let renderer = Renderer::new();
+        let owner = LoadedContext::create(&renderer, c"clip");
         let context = owner.lease();
-        let frame = LoadedDrawable::create(0, 8, 6, 1).unwrap();
+        let frame = LoadedDrawable::create(&renderer, 0, 8, 6, 1).unwrap();
         context.set_frame(frame.lease().context_frame(0));
         context.set_clip(Rect::new(0, 0, 8, 6));
         assert_eq!(context.clip_snapshot(), (Rect::new(0, 0, 8, 6), false));

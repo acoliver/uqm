@@ -120,8 +120,9 @@ pub fn do_confirm_exit(cx: &mut Cx<'_>, input: &InputSession) -> u32 {
         uqm_engine::sound::heart_ffi::pause_track();
     }
     highlight.pause_flash();
-    let context = ContextLease::require(cx.kernel.screen_context);
+    let context = ContextLease::require(&cx.kernel.renderer, cx.kernel.screen_context);
     let font = FontLease::retain(
+        &cx.kernel.renderer,
         cx.kernel
             .star_con_font
             .unwrap_or_else(|| panic!("confirmation font")),
@@ -221,8 +222,9 @@ pub fn do_popup_window(cx: &mut Cx<'_>, io: &mut Io<'_>, message: &CStr) {
     let highlight = cx.kernel.sis_highlight.clone();
     let runtime = cx.kernel.input_runtime();
     let input = runtime.input();
-    let context = ContextLease::require(cx.kernel.screen_context);
+    let context = ContextLease::require(&cx.kernel.renderer, cx.kernel.screen_context);
     let font = FontLease::retain(
+        &cx.kernel.renderer,
         cx.kernel
             .star_con_font
             .unwrap_or_else(|| panic!("popup font")),

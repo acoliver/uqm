@@ -26,17 +26,22 @@ pub struct SolarResources {
 
 impl SolarResources {
     pub fn load(
+        renderer: &crate::graphics::renderer::Renderer,
         content: &crate::resource::Content,
     ) -> Result<Self, crate::resource::AssetLoadError> {
         Self::load_with(
-            |key| LoadedDrawable::load(content, key),
+            |key| LoadedDrawable::load(renderer, content, key),
             |key| load_binary_entries(content, key),
             |key| LoadedMusic::load(content, key).ok(),
         )
     }
 
-    pub fn retain<'a>(content: &crate::resource::Content, slot: &'a mut Option<Self>) -> &'a Self {
-        Self::retain_with(slot, || Self::load(content))
+    pub fn retain<'a>(
+        renderer: &crate::graphics::renderer::Renderer,
+        content: &crate::resource::Content,
+        slot: &'a mut Option<Self>,
+    ) -> &'a Self {
+        Self::retain_with(slot, || Self::load(renderer, content))
     }
 
     fn retain_with<E: std::fmt::Display>(
@@ -78,15 +83,21 @@ impl SolarResources {
     }
 
     pub fn set_sun_palette(&self, index: usize) {
-        install_palette(&self.sun_palettes[index % self.sun_palettes.len()]);
+        install_palette(
+            self.orbital.renderer(),
+            &self.sun_palettes[index % self.sun_palettes.len()],
+        );
     }
 
     pub fn set_orbital_palette(&self, index: usize) {
-        install_palette(&self.orbital_palettes[index % self.orbital_palettes.len()]);
+        install_palette(
+            self.orbital.renderer(),
+            &self.orbital_palettes[index % self.orbital_palettes.len()],
+        );
     }
 }
 
-fn install_palette(bytes: &[u8]) {
+fn install_palette(renderer: &crate::graphics::renderer::Renderer, bytes: &[u8]) {
     let [start, end, ..] = *bytes else {
         panic!("interplanetary palette has no range")
     };
@@ -98,7 +109,7 @@ fn install_palette(bytes: &[u8]) {
         bytes.len() >= colors + 2,
         "interplanetary palette is truncated"
     );
-    crate::graphics::state::set_color_map(bytes);
+    renderer.set_color_map(bytes);
 }
 
 #[cfg(test)]
@@ -108,8 +119,10 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn missing_resources_fail_at_their_original_load_position() {
+        let renderer = crate::graphics::renderer::Renderer::new();
         assert!(matches!(
             SolarResources::load(
+                &renderer,
                 &crate::resource::CatalogBuilder::new(crate::io::fixture::TempMount::new().dir())
                     .finish()
             ),
@@ -125,7 +138,7 @@ mod tests {
             let result = SolarResources::load_with(
                 |_| {
                     next()
-                        .then(|| LoadedDrawable::create(2, 0, 0, 1))
+                        .then(|| LoadedDrawable::create(&renderer, 2, 0, 0, 1))
                         .flatten()
                         .ok_or("graphic")
                 },
@@ -140,8 +153,9 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn retained_cache_keeps_real_drawables_and_owned_palette_bytes() {
+        let renderer = crate::graphics::renderer::Renderer::new();
         let resources = SolarResources::load_with(
-            |_| LoadedDrawable::create(2, 0, 0, 2).ok_or("graphic"),
+            |_| LoadedDrawable::create(&renderer, 2, 0, 0, 2).ok_or("graphic"),
             |_| Ok(vec![vec![0, 0]]),
             |_| None,
         )
@@ -156,13 +170,20 @@ mod tests {
     #[test]
     fn palette_rejects_short_ranges_and_truncated_colors() {
         for bytes in [vec![], vec![0], vec![2, 1], vec![0, 0, 1, 2]] {
-            assert!(std::panic::catch_unwind(|| install_palette(&bytes)).is_err());
+            assert!(
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| install_palette(
+                    &crate::graphics::renderer::Renderer::new(),
+                    &bytes
+                )))
+                .is_err()
+            );
         }
     }
 
     #[test]
     #[serial_test::serial]
     fn sequential_visits_reuse_the_retained_drawables_and_music_selection() {
+        let renderer = crate::graphics::renderer::Renderer::new();
         let loads = std::cell::Cell::new(0);
         let mut slot = None;
         let mut frame = None;
@@ -170,7 +191,7 @@ mod tests {
             let resources = SolarResources::retain_with(&mut slot, || {
                 loads.set(loads.get() + 1);
                 SolarResources::load_with(
-                    |_| LoadedDrawable::create(2, 0, 0, 2).ok_or("graphic"),
+                    |_| LoadedDrawable::create(&renderer, 2, 0, 0, 2).ok_or("graphic"),
                     |_| Ok(vec![vec![0, 0]]),
                     |_| None,
                 )

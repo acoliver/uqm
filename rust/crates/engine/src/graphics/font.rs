@@ -2,7 +2,7 @@
 use super::canvas::Canvas;
 use super::geometry::{Extent, HotSpot, Point, Rect, TextAlign};
 use super::renderer::Renderer;
-use super::state::{self, Graphics};
+use super::state::Graphics;
 use crate::strings::unicode::{next_char, UniChar};
 use std::ffi::CStr;
 use std::num::NonZeroU64;
@@ -382,9 +382,8 @@ pub struct FontLease {
 }
 
 impl FontLease {
-    /// Hold a loaded font whose owner has not released it.
-    pub fn retain(font: FontId) -> Self {
-        let renderer = state::thread_renderer();
+    /// Hold a loaded font of `renderer` whose owner has not released it.
+    pub fn retain(renderer: &Renderer, font: FontId) -> Self {
         renderer.with(|g| {
             let entry = g
                 .fonts
@@ -394,7 +393,10 @@ impl FontLease {
                 .unwrap_or_else(|| panic!("font is unowned or retired: {font:?}"));
             entry.leases += 1;
         });
-        Self { renderer, font }
+        Self {
+            renderer: renderer.clone(),
+            font,
+        }
     }
 
     /// Hold a font another holder keeps alive (a context's selection),
@@ -499,7 +501,7 @@ pub struct LoadedFont {
 
 impl LoadedFont {
     /// Register a built font in `renderer`.
-    pub(crate) fn adopt_in(renderer: &Renderer, font: Font) -> Self {
+    pub(crate) fn adopt(renderer: &Renderer, font: Font) -> Self {
         let font = renderer.with(|g| g.add_font(font));
         Self {
             lease: FontLease {
@@ -511,21 +513,24 @@ impl LoadedFont {
 
     /// Load a font resource.
     pub fn load(
+        renderer: &Renderer,
         content: &crate::resource::Content,
         resource: &std::ffi::CStr,
     ) -> Result<Self, crate::resource::AssetLoadError> {
         let resolved = content.require(resource, crate::resource::AssetKind::Font)?;
         let path = std::ffi::CString::new(resolved.descriptor)
             .map_err(|error| resolved.load_error(resource, error))?;
-        Self::load_file(resolved.files, &path).map_err(|error| resolved.load_error(resource, error))
+        Self::load_file(renderer, resolved.files, &path)
+            .map_err(|error| resolved.load_error(resource, error))
     }
 
     /// Load a font directory or package.
     pub fn load_file(
+        renderer: &Renderer,
         files: &crate::io::Dir,
         path: &CStr,
     ) -> Result<Self, crate::resource::FileError> {
-        super::load::load_font_file(&state::thread_renderer(), files, path)
+        super::load::load_font_file(renderer, files, path)
     }
 
     pub fn lease(&self) -> FontLease {
@@ -607,13 +612,14 @@ mod tests {
     fn borrowed_text_draws_without_a_terminator_and_preserves_legacy_code_points() {
         use super::super::{context::LoadedContext, drawable::LoadedDrawable, geometry::Color};
 
-        state::init_headless(state::VideoMode::default());
-        let owner = LoadedContext::create(c"borrowed byte text");
+        let renderer = Renderer::new();
+        renderer.init_headless(super::super::state::VideoMode::default());
+        let owner = LoadedContext::create(&renderer, c"borrowed byte text");
         let context = owner.lease();
-        let target = LoadedDrawable::create(0, 4, 3, 1).unwrap();
+        let target = LoadedDrawable::create(&renderer, 0, 4, 3, 1).unwrap();
         context.set_frame(target.lease().context_frame(0));
-        let loaded = LoadedFont::adopt_in(
-            &state::thread_renderer(),
+        let loaded = LoadedFont::adopt(
+            &renderer,
             Font::build(vec![
                 (65, glyph_canvas(1, 1)),
                 (0xd800, glyph_canvas(1, 1)),
@@ -647,7 +653,7 @@ mod tests {
             context.target().pixel(Point::new(3, 1)),
             Color::rgb(0, 0, 0)
         );
-        state::uninit_headless();
+        renderer.uninit_headless();
     }
 
     #[test]
@@ -658,20 +664,18 @@ mod tests {
         use super::super::geometry::Color;
 
         for purge in [false, true] {
-            state::init_headless(state::VideoMode::default());
-            let display = LoadedDrawable::display(0);
-            let context_owner = LoadedContext::create(c"queued glyph lifetime");
+            let renderer = Renderer::new();
+            renderer.init_headless(super::super::state::VideoMode::default());
+            let display = LoadedDrawable::display(&renderer, 0);
+            let context_owner = LoadedContext::create(&renderer, c"queued glyph lifetime");
             let context = context_owner.lease();
             context.set_frame(display.lease().context_frame(0));
-            let font = LoadedFont::adopt_in(
-                &state::thread_renderer(),
-                Font::build(vec![(65, glyph_canvas(1, 1))]),
-            );
+            let font = LoadedFont::adopt(&renderer, Font::build(vec![(65, glyph_canvas(1, 1))]));
             let pixels =
-                state::with(|g| Arc::downgrade(&g.font(font.font()).glyph(65).unwrap().data));
+                renderer.with(|g| Arc::downgrade(&g.font(font.font()).glyph(65).unwrap().data));
             let color = Color::rgb(31, 67, 99);
 
-            state::batch();
+            renderer.batch();
             context.draw_text(
                 &font.lease(),
                 b"A",
@@ -685,22 +689,22 @@ mod tests {
             drop(display);
             assert!(pixels.upgrade().is_some());
             assert_eq!(
-                state::draw_on_screen(Screen::Main, |canvas| canvas.color_at(2, 2)),
+                renderer.draw_on_screen(Screen::Main, |canvas| canvas.color_at(2, 2)),
                 Color::rgb(0, 0, 0)
             );
 
             if purge {
-                state::purge();
+                renderer.purge();
             } else {
-                state::reset_batch();
-                state::flush_ex(true);
+                renderer.reset_batch();
+                renderer.flush_ex(true);
             }
             assert!(pixels.upgrade().is_none());
             assert_eq!(
-                state::draw_on_screen(Screen::Main, |canvas| canvas.color_at(2, 2)),
+                renderer.draw_on_screen(Screen::Main, |canvas| canvas.color_at(2, 2)),
                 if purge { Color::rgb(0, 0, 0) } else { color }
             );
-            state::uninit_headless();
+            renderer.uninit_headless();
         }
     }
 }

@@ -251,8 +251,8 @@ mod tests {
         state.total_element_mass = 51;
         state.fuel_on_board = 1001;
         let before = *state;
-        let context = ContextLease::require(game.kernel.status_context);
-        let frame = ContextFrame::retain(game.kernel.screen);
+        let context = ContextLease::require(&game.kernel.renderer, game.kernel.status_context);
+        let frame = ContextFrame::retain(&game.kernel.renderer, game.kernel.screen);
         context.set_frame(frame.clone());
         context.set_background(rgb15(0, 0, 0));
         context.clear();

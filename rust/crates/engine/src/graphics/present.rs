@@ -6,7 +6,7 @@ use super::geometry::Rect;
 use super::presentation_diagnostics::PresentationSample;
 use super::presented_frame::PresentedFrame;
 use super::renderer::Renderer;
-use super::state::{self, VideoMode, GFXFLAGS_FULLSCREEN};
+use super::state::{VideoMode, GFXFLAGS_FULLSCREEN};
 use crate::host::Display;
 #[cfg(test)]
 #[path = "present_tests.rs"]
@@ -19,8 +19,9 @@ pub trait PresentObserver {
     /// At the presentation boundary: the presentation count and the samples
     /// since the last one; a returned generation reads the frame back.
     fn capture(&mut self, count: u64, samples: &[PresentationSample]) -> Option<u64>;
-    /// After the frame is shown, with its readback if one was captured.
-    fn presented(&mut self, frame: Option<PresentedFrame>);
+    /// After `renderer` showed the frame, with its readback if one was
+    /// captured.
+    fn presented(&mut self, renderer: &Renderer, frame: Option<PresentedFrame>);
 }
 
 /// The display and the observer of what it shows.
@@ -68,7 +69,7 @@ impl Renderer {
                 g.display = Some(presentation);
             });
             if let Some(observer) = observer.as_mut() {
-                observer.presented(frame);
+                observer.presented(self, frame);
             }
         }
         self.restore_observer(observer);
@@ -226,52 +227,12 @@ impl Renderer {
     }
 }
 
-pub fn swap_buffers(redraw: Redraw) {
-    state::thread_renderer().swap_buffers(redraw);
-}
-
-pub(crate) fn record(sample: PresentationSample) {
-    state::thread_renderer().record(sample);
-}
-
-pub fn has_display() -> bool {
-    state::thread_renderer().has_display()
-}
-
-#[cfg(feature = "debug-process")]
-pub fn native_window(show: bool) -> Option<(u32, (i32, i32, u32, u32))> {
-    state::thread_renderer().native_window(show)
-}
-
-pub fn set_system_rect(rect: Option<Rect>) {
-    state::thread_renderer().set_system_rect(rect);
-}
-
 /// Options for opening the display.
 #[derive(Default)]
 pub struct GraphicsOptions {
     /// A borderless window at this desktop position (automation).
     pub native_position: Option<(i32, i32)>,
     pub observer: Option<Box<dyn PresentObserver>>,
-}
-
-pub fn init_graphics(
-    platform: &dyn crate::host::Platform,
-    driver: i32,
-    flags: i32,
-    options: GraphicsOptions,
-    width: i32,
-    height: i32,
-) -> Result<(), String> {
-    state::thread_renderer().init_graphics(platform, driver, flags, options, width, height)
-}
-
-pub fn uninit_graphics() {
-    state::thread_renderer().uninit_graphics();
-}
-
-pub fn toggle_fullscreen() {
-    state::thread_renderer().toggle_fullscreen();
 }
 
 /// C: `TFB_SetGamma`: the renderer has no gamma control.
@@ -344,21 +305,22 @@ mod tests {
     #[test]
     fn swaps_skip_unchanged_frames_and_compose_the_system_box() {
         let shown = Rc::new(RefCell::new(Shown::default()));
-        state::thread_renderer().init(
+        let renderer = Renderer::new();
+        renderer.init(
             VideoMode::default(),
             Some(Presentation {
                 display: Box::new(Recorder(shown.clone())),
                 observer: None,
             }),
         );
-        swap_buffers(Redraw::No);
+        renderer.swap_buffers(Redraw::No);
         assert!(shown.borrow().frames.is_empty());
-        swap_buffers(Redraw::Expose);
-        set_system_rect(Some(Rect::new(1, 2, 3, 4)));
-        swap_buffers(Redraw::Yes);
+        renderer.swap_buffers(Redraw::Expose);
+        renderer.set_system_rect(Some(Rect::new(1, 2, 3, 4)));
+        renderer.swap_buffers(Redraw::Yes);
         assert_eq!(shown.borrow().frames, [(2, 255, 255, 1), (3, 255, 255, 2)]);
-        set_system_rect(None);
-        drop(state::thread_renderer().uninit());
+        renderer.set_system_rect(None);
+        drop(renderer.uninit());
     }
 
     #[test]
@@ -372,76 +334,79 @@ mod tests {
             width: 640,
             height: 480,
         };
-        state::thread_renderer().init(
+        let renderer = Renderer::new();
+        renderer.init(
             previous,
             Some(Presentation {
                 display: Box::new(Recorder(shown.clone())),
                 observer: None,
             }),
         );
-        let display = LoadedDrawable::display(0);
-        let owner = LoadedContext::create(c"ordered reconfigure");
+        let display = LoadedDrawable::display(&renderer, 0);
+        let owner = LoadedContext::create(&renderer, c"ordered reconfigure");
         let context = owner.lease();
         context.set_frame(display.lease().context_frame(0));
         let first = Color::rgb(31, 67, 99);
         let second = Color::rgb(113, 151, 193);
         let pending = context.batch();
         context.draw_point(first, Point::new(3, 4));
-        state::reinit_video(VideoMode {
+        renderer.reinit_video(VideoMode {
             width: 800,
             height: 600,
             flags: GFXFLAGS_FULLSCREEN,
             ..previous
         });
         let appended = context.clone();
-        state::callback(move || appended.draw_point(second, Point::new(3, 4)));
+        renderer.callback(move || appended.draw_point(second, Point::new(3, 4)));
         drop(pending);
-        state::flush_ex(true);
-        assert_eq!(state::video_mode(), previous);
+        renderer.flush_ex(true);
+        assert_eq!(renderer.video_mode(), previous);
         assert_eq!(
             shown.borrow().reconfigurations,
             [(GFXFLAGS_FULLSCREEN, 800, 600), (0, 640, 480)]
         );
         assert_eq!(shown.borrow().pixels, [first]);
         assert_eq!(context.batch_depth(), 0);
-        swap_buffers(Redraw::No);
+        renderer.swap_buffers(Redraw::No);
         assert_eq!(shown.borrow().pixels, [first, second]);
-        drop(state::thread_renderer().uninit());
+        drop(renderer.uninit());
     }
 
     #[test]
     fn reconfiguration_keeps_the_screen_canvases_and_records_the_mode() {
         use super::super::dcq::Screen;
-        init_graphics(
-            crate::host::platform(),
-            1,
-            0,
-            GraphicsOptions::default(),
-            640,
-            480,
-        )
-        .unwrap();
-        state::draw_on_screen(Screen::Main, |canvas| canvas.set_pixel(3, 4, 0x1234_5600));
-        state::reinit_video(VideoMode {
+        let renderer = Renderer::new();
+        renderer
+            .init_graphics(
+                crate::host::platform(),
+                1,
+                0,
+                GraphicsOptions::default(),
+                640,
+                480,
+            )
+            .unwrap();
+        renderer.draw_on_screen(Screen::Main, |canvas| canvas.set_pixel(3, 4, 0x1234_5600));
+        renderer.reinit_video(VideoMode {
             driver: 1,
             flags: GFXFLAGS_FULLSCREEN,
             width: 640,
             height: 480,
         });
-        state::reinit_video(VideoMode {
+        renderer.reinit_video(VideoMode {
             driver: 1,
             flags: 0,
             width: 800,
             height: 600,
         });
-        state::flush();
-        let mode = state::video_mode();
+        renderer.flush();
+        let mode = renderer.video_mode();
         assert_eq!((mode.width, mode.height, mode.flags), (800, 600, 0));
         assert_eq!(
-            state::draw_on_screen(Screen::Main, |canvas| canvas.pixel(3, 4)),
+            renderer.draw_on_screen(Screen::Main, |canvas| canvas.pixel(3, 4)),
             0x1234_5600
         );
-        uninit_graphics();
-        assert!(!state::initialized());
+        renderer.uninit_graphics();
+        assert!(!renderer.initialized());
     }
 }

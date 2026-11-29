@@ -5,6 +5,7 @@ use super::super::Kernel as KernelOwner;
 use super::ShipId;
 use crate::graphics::drawable::FrameId;
 use crate::graphics::drawable::{retain_frames, DrawableLease};
+use crate::graphics::renderer::Renderer;
 use std::{cell::Cell, rc::Rc};
 
 struct Array {
@@ -20,17 +21,18 @@ pub struct FrameArray(Option<Rc<Array>>);
 impl FrameArray {
     pub const EMPTY: Self = Self(None);
 
-    pub fn retain(views: [FrameRef<'_>; 3]) -> Self {
-        Self::from_raw(views.map(FrameRef::raw), None)
+    pub fn retain(renderer: &Renderer, views: [FrameRef<'_>; 3]) -> Self {
+        Self::from_raw(renderer, views.map(FrameRef::raw), None)
     }
 
-    /// Retain registered frames, rejecting unknown or retired addresses.
-    pub fn from_native(views: [FrameId; 3]) -> Self {
-        Self::from_raw(views, None)
+    /// Retain registered frames of `renderer`, rejecting unknown or retired
+    /// addresses.
+    pub fn from_native(renderer: &Renderer, views: [FrameId; 3]) -> Self {
+        Self::from_raw(renderer, views, None)
     }
 
-    fn from_raw(views: [FrameId; 3], source: Option<usize>) -> Self {
-        let leases = retain_frames(&views);
+    fn from_raw(renderer: &Renderer, views: [FrameId; 3], source: Option<usize>) -> Self {
+        let leases = retain_frames(renderer, &views);
         Self(Some(Rc::new(Array {
             views: views.map(|frame| {
                 Cell::new(if frame.is_null() {
@@ -311,7 +313,7 @@ impl Frames {
             .map_or(std::ptr::null_mut(), FrameSetRef::raw)
     }
 
-    pub fn retain_shared(role: SharedFrames, source: &[FrameId]) -> Self {
+    pub fn retain_shared(renderer: &Renderer, role: SharedFrames, source: &[FrameId]) -> Self {
         let count = source.len();
         assert!(
             count == 1 || count == 3,
@@ -320,7 +322,7 @@ impl Frames {
         let raw = std::array::from_fn(|index| source[index.min(count - 1)]);
         Self::shared(
             role,
-            FrameArray::from_raw(raw, Some(source.as_ptr() as usize)),
+            FrameArray::from_raw(renderer, raw, Some(source.as_ptr() as usize)),
         )
     }
 }
@@ -409,10 +411,12 @@ impl FrameSelection {
             index: set.frames.frame_index(self.resolution, raw),
         }
     }
-    /// Retain the registered allocation without dereferencing the supplied address.
-    /// Unknown or expired addresses are rejected.
-    pub fn retain(raw: FrameId) -> Self {
-        FrameArray::from_raw([raw; 3], None).view(0).to_owned()
+    /// Retain the allocation registered in `renderer` without dereferencing
+    /// the supplied address. Unknown or expired addresses are rejected.
+    pub fn retain(renderer: &Renderer, raw: FrameId) -> Self {
+        FrameArray::from_raw(renderer, [raw; 3], None)
+            .view(0)
+            .to_owned()
     }
 }
 impl PartialEq for FrameSelection {
@@ -429,15 +433,16 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn bounded_shared_sources_preserve_identity_and_snapshot_slots() {
+        let renderer = crate::graphics::renderer::Renderer::new();
         let mut source = [FrameId::NULL; 3];
         let address = source.as_mut_ptr();
-        let frames = Frames::retain_shared(SharedFrames::Blast, &source);
+        let frames = Frames::retain_shared(&renderer, SharedFrames::Blast, &source);
         assert_eq!(frames.raw(), address);
         for index in 0..3 {
             assert!(frames.view(index).is_absent());
         }
         let single = [FrameId::NULL];
-        let frames = Frames::retain_shared(SharedFrames::Stars, &single);
+        let frames = Frames::retain_shared(&renderer, SharedFrames::Stars, &single);
         assert_eq!(frames.raw(), single.as_ptr().cast_mut());
         assert!(frames.view(2).is_absent());
     }
@@ -445,7 +450,8 @@ mod tests {
     #[test]
     #[should_panic(expected = "invalid native frame array length 2")]
     fn bounded_shared_sources_reject_invalid_lengths() {
-        Frames::retain_shared(SharedFrames::Blast, &[FrameId::NULL; 2]);
+        let renderer = crate::graphics::renderer::Renderer::new();
+        Frames::retain_shared(&renderer, SharedFrames::Blast, &[FrameId::NULL; 2]);
     }
 
     #[test]
@@ -472,10 +478,11 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn native_sources_snapshot_views_without_borrowing_source_storage() {
+        let renderer = crate::graphics::renderer::Renderer::new();
         let frames = {
             let mut source = [FrameId::NULL; 3];
             let address = source.as_mut_ptr();
-            let frames = Frames::retain_shared(SharedFrames::Blast, &source);
+            let frames = Frames::retain_shared(&renderer, SharedFrames::Blast, &source);
             assert_eq!(frames.raw(), address);
             frames
         };
@@ -527,15 +534,16 @@ mod replacement_tests {
     #[test]
     #[serial_test::serial]
     fn replacement_rejects_a_foreign_drawable_but_accepts_a_sibling_frame() {
-        let a = LoadedDrawable::create(0, 1, 1, 2).unwrap();
-        let b = LoadedDrawable::create(0, 1, 1, 1).unwrap();
-        let owner = FrameArray::from_native([a.first_frame(); 3]);
+        let renderer = crate::graphics::renderer::Renderer::new();
+        let a = LoadedDrawable::create(&renderer, 0, 1, 1, 2).unwrap();
+        let b = LoadedDrawable::create(&renderer, 0, 1, 1, 1).unwrap();
+        let owner = FrameArray::from_native(&renderer, [a.first_frame(); 3]);
         let first = owner.view(0);
-        let siblings = FrameArray::from_native([a.first_frame().at(1); 3]);
+        let siblings = FrameArray::from_native(&renderer, [a.first_frame().at(1); 3]);
         let sibling = siblings.view(0);
-        let other = FrameArray::from_native([b.first_frame(); 3]);
+        let other = FrameArray::from_native(&renderer, [b.first_frame(); 3]);
         let foreign = other.view(0);
-        let array = FrameArray::retain([first; 3]);
+        let array = FrameArray::retain(&renderer, [first; 3]);
         assert!(
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| array.replace_view(
                 &Sink::default(),
@@ -588,13 +596,15 @@ fn release_images<const N: usize>(
 
 /// Load a graphic resource and hand its ownership to the returned frame.
 pub fn load_graphic(
+    renderer: &Renderer,
     content: &crate::resource::Content,
     key: &std::ffi::CStr,
 ) -> Result<FrameId, crate::resource::AssetLoadError> {
-    LoadedDrawable::load(content, key).map(LoadedDrawable::into_frame)
+    LoadedDrawable::load(renderer, content, key).map(LoadedDrawable::into_frame)
 }
 
 pub fn load_animation(
+    renderer: &Renderer,
     content: &crate::resource::Content,
     trace: &Sink,
     frames: &mut [FrameId; 3],
@@ -602,11 +612,11 @@ pub fn load_animation(
     role: &str,
 ) -> Result<bool, crate::resource::AssetLoadError> {
     let Some(big) = keys[0] else { return Ok(false) };
-    let mut frame = load_graphic(content, big)?;
+    let mut frame = load_graphic(renderer, content, big)?;
     frames[0] = frame;
     for (index, key) in keys[1..].iter().enumerate() {
         if let Some(key) = key {
-            frame = load_graphic(content, key)?;
+            frame = load_graphic(renderer, content, key)?;
         }
         frames[index + 1] = frame;
     }
@@ -615,10 +625,15 @@ pub fn load_animation(
 }
 
 /// Release frames loaded by [`load_animation`] or [`load_graphic`].
-pub fn free_image<const N: usize>(trace: &Sink, frames: &mut [FrameId; N], role: &str) -> u32 {
-    let _held = retain_frames(frames);
+pub fn free_image<const N: usize>(
+    renderer: &Renderer,
+    trace: &Sink,
+    frames: &mut [FrameId; N],
+    role: &str,
+) -> u32 {
+    let _held = retain_frames(renderer, frames);
     let freed = release_images(frames, |frame| {
-        drop(LoadedDrawable::from_frame(frame));
+        drop(LoadedDrawable::from_frame(renderer, frame));
         true
     });
     trace.observe_views(frames, role, |frame| frame.bits());
@@ -630,7 +645,9 @@ mod animation_release_tests {
     use super::*;
     #[test]
     fn one_frame_and_empty_sets_use_the_same_release_contract() {
-        let frame = FrameId::from_bits(1 << 16);
+        let renderer = crate::graphics::renderer::Renderer::new();
+        let owner = LoadedDrawable::create(&renderer, 0, 1, 1, 1).unwrap();
+        let frame = owner.first_frame();
         let mut frames = [frame];
         let mut destroyed = vec![];
         assert!(release_images(&mut frames, |frame| {
@@ -644,8 +661,10 @@ mod animation_release_tests {
     }
     #[test]
     fn aliases_are_destroyed_once_and_all_slots_are_cleared() {
-        let a = FrameId::from_bits(1 << 16);
-        let b = FrameId::from_bits(1 << 16 | 1);
+        let renderer = crate::graphics::renderer::Renderer::new();
+        let owner = LoadedDrawable::create(&renderer, 0, 1, 1, 2).unwrap();
+        let a = owner.first_frame();
+        let b = a.at(1);
         let mut frames = [a, b, a];
         let mut destroyed = vec![];
         assert!(!release_images(&mut frames, |frame| {

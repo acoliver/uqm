@@ -7,34 +7,36 @@ type Events = Rc<RefCell<Vec<&'static str>>>;
 const ORIGINAL: Color = Color::rgb(31, 67, 99);
 const NEXT: Color = Color::rgb(113, 151, 193);
 
-struct ReentrantObserver(Events);
+/// Draws through the renderer whose presentation it observes.
+struct ReentrantObserver(Events, Renderer);
 
 impl PresentObserver for ReentrantObserver {
     fn suppress_present(&mut self) -> bool {
-        assert!(state::initialized());
+        assert!(self.1.initialized());
         self.0.borrow_mut().push("suppress");
         false
     }
 
     fn capture(&mut self, count: u64, _: &[PresentationSample]) -> Option<u64> {
         assert_eq!(count, 1);
-        state::draw_on_screen(Screen::Main, |canvas| {
+        self.1.draw_on_screen(Screen::Main, |canvas| {
             assert_eq!(canvas.color_at(3, 4), ORIGINAL);
             canvas.set_pixel(3, 4, canvas.map_rgba(NEXT.r, NEXT.g, NEXT.b, NEXT.a));
         });
         let events = self.0.clone();
-        state::callback(move || events.borrow_mut().push("queued"));
+        self.1.callback(move || events.borrow_mut().push("queued"));
         self.0.borrow_mut().push("capture");
         Some(9)
     }
 
-    fn presented(&mut self, frame: Option<PresentedFrame>) {
-        assert!(has_display());
+    fn presented(&mut self, renderer: &Renderer, frame: Option<PresentedFrame>) {
+        assert_eq!(renderer, &self.1);
+        assert!(self.1.has_display());
         let frame = frame.unwrap_or_else(|| panic!("device readback"));
         assert_eq!((frame.count, frame.generation), (1, 9));
         assert_eq!(frame.rgba, [ORIGINAL.r, ORIGINAL.g, ORIGINAL.b, 255]);
         self.0.borrow_mut().push("presented");
-        state::flush_ex(true);
+        self.1.flush_ex(true);
     }
 }
 
@@ -77,34 +79,33 @@ impl Display for ReentrantDisplay {
 #[test]
 fn publication_callbacks_can_draw_and_append_work_without_changing_the_committed_pixels() {
     let events = Events::default();
-    state::thread_renderer().init(
+    let renderer = Renderer::new();
+    renderer.init(
         VideoMode::default(),
         Some(Presentation {
             display: Box::new(ReentrantDisplay(events.clone())),
-            observer: Some(Box::new(ReentrantObserver(events.clone()))),
+            observer: Some(Box::new(ReentrantObserver(
+                events.clone(),
+                renderer.clone(),
+            ))),
         }),
     );
-    state::draw_on_screen(Screen::Main, |canvas| {
+    renderer.draw_on_screen(Screen::Main, |canvas| {
         canvas.set_pixel(
             3,
             4,
             canvas.map_rgba(ORIGINAL.r, ORIGINAL.g, ORIGINAL.b, 255),
         );
     });
-    swap_buffers(Redraw::Yes);
+    renderer.swap_buffers(Redraw::Yes);
     assert_eq!(
         *events.borrow(),
         ["suppress", "capture", "device", "presented", "queued"]
     );
     assert_eq!(
-        state::draw_on_screen(Screen::Main, |canvas| canvas.color_at(3, 4)),
+        renderer.draw_on_screen(Screen::Main, |canvas| canvas.color_at(3, 4)),
         NEXT
     );
-    assert!(state::with(|g| g
-        .display
-        .as_ref()
-        .unwrap()
-        .observer
-        .is_some()));
-    drop(state::thread_renderer().uninit());
+    assert!(renderer.with(|g| g.display.as_ref().unwrap().observer.is_some()));
+    drop(renderer.uninit());
 }

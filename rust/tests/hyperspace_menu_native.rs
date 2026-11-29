@@ -78,28 +78,30 @@ impl InputRuntime for MenuDriver {
 #[test]
 #[serial_test::serial]
 fn native_menu_navigates_empty_devices_and_restores_the_retained_display() {
+    let renderer = uqm_engine::graphics::renderer::Renderer::new();
     std::env::set_var("SDL_VIDEODRIVER", "dummy");
     std::env::set_var("SDL_AUDIODRIVER", "dummy");
     {
-        uqm_engine::graphics::present::init_graphics(
-            uqm_engine::host::platform(),
-            1,
-            0,
-            GraphicsOptions::default(),
-            320,
-            240,
-        )
-        .unwrap();
+        renderer
+            .init_graphics(
+                uqm_engine::host::platform(),
+                1,
+                0,
+                GraphicsOptions::default(),
+                320,
+                240,
+            )
+            .unwrap();
         let contexts: [_; 3] = std::array::from_fn(|_| {
-            Some(LoadedContext::create(c"hyperspace menu fixture").into_id())
+            Some(LoadedContext::create(&renderer, c"hyperspace menu fixture").into_id())
         });
         let [space, status, screen_context] = contexts;
-        let drawable = LoadedDrawable::create(8, 320, 240, 1).unwrap();
+        let drawable = LoadedDrawable::create(&renderer, 8, 320, 240, 1).unwrap();
         let screen = drawable.lease().frame(0).unwrap();
         for context in contexts {
-            ContextLease::require(context).set_frame(drawable.lease().context_frame(0));
+            ContextLease::require(&renderer, context).set_frame(drawable.lease().context_frame(0));
         }
-        ContextLease::require(status).set_clip(Rect {
+        ContextLease::require(&renderer, status).set_clip(Rect {
             corner: Point { x: 256, y: 0 },
             extent: Extent {
                 width: 64,
@@ -112,8 +114,9 @@ fn native_menu_navigates_empty_devices_and_restores_the_retained_display() {
             b: 25,
             a: 255,
         };
-        ContextLease::require(space).set_background(background);
+        ContextLease::require(&renderer, space).set_background(background);
         let mut game = Game::new();
+        game.kernel.renderer = renderer.clone();
         uqm_modes::battle::services::install(&mut game.kernel);
         game.world.story = Some(uqm_engine::world::story::StoryState::new());
         game.world.set_activity(IN_BATTLE);
@@ -134,18 +137,18 @@ fn native_menu_navigates_empty_devices_and_restores_the_retained_display() {
         let rng_before = cx.world.random.seed();
         cx.hyperspace_menu();
         assert_eq!(runtime.frames.get(), 7);
-        let restored = ContextLease::require(space).background(background);
+        let restored = ContextLease::require(&renderer, space).background(background);
         assert_eq!((restored.r, restored.g, restored.b), (9, 17, 25));
-        uqm_engine::graphics::state::flush();
-        let radar = GetFramePixel(screen, Point { x: 259, y: 173 });
+        renderer.flush();
+        let radar = GetFramePixel(&renderer, screen, Point { x: 259, y: 173 });
         assert_eq!((radar.r, radar.g, radar.b), (82, 82, 82));
         assert_eq!(cx.world.activity(), IN_BATTLE);
         assert_eq!(cx.world.random.seed(), rng_before, "unexpected menu RNG");
         for context in contexts {
-            drop(context.map(LoadedContext::from_id));
+            drop(context.map(|value| LoadedContext::from_id(&renderer, value)));
         }
         drop(drawable);
-        uqm_engine::graphics::present::uninit_graphics();
+        game.kernel.renderer.uninit_graphics();
     }
     uqm_engine::host::dispatch().clear();
 }

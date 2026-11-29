@@ -24,18 +24,21 @@ pub(crate) struct Assets {
 
 impl Assets {
     pub fn load(
+        renderer: &uqm_engine::graphics::renderer::Renderer,
         content: &uqm_engine::resource::Content,
         descriptor: &CommDescriptor,
         dimensions: (i32, i32),
     ) -> Result<Self, uqm_engine::resource::Cause> {
-        let player = LoadedFont::load(content, c"font.player")?;
+        let player = LoadedFont::load(renderer, content, c"font.player")?;
         let frame = LoadedDrawable::load(
+            renderer,
             content,
             descriptor
                 .alien_frame_res
                 .ok_or_else(|| uqm_engine::resource::Cause::from("alien graphics not defined"))?,
         )?;
         let font = LoadedFont::load(
+            renderer,
             content,
             descriptor
                 .alien_font_res
@@ -56,8 +59,9 @@ impl Assets {
                 .alien_song_res
                 .and_then(|key| LoadedMusic::load(content, key).ok())
         });
-        let cache_context = LoadedContext::create(c"TextCacheContext");
+        let cache_context = LoadedContext::create(renderer, c"TextCacheContext");
         let cache_frame = LoadedDrawable::create(
+            renderer,
             2,
             (dimensions.0 - 78) as i16,
             (dimensions.1 - 13 - 107 - 15 + 2) as i16,
@@ -84,7 +88,7 @@ impl Assets {
             song,
             cache_context,
             cache_frame,
-            animation: Some(LoadedContext::create(c"AnimContext")),
+            animation: Some(LoadedContext::create(renderer, c"AnimContext")),
             old_font: None,
             intro_batch: None,
         })

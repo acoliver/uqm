@@ -30,13 +30,15 @@ pub(super) struct PickerDisplay {
 impl PickerDisplay {
     pub fn new(kernel: &Kernel) -> Self {
         Self {
-            context: ContextLease::require(kernel.space_context),
-            summary_frame: ContextFrame::retain(kernel.play_frame).wrapped_frame(39),
-            misc: ContextFrame::retain(kernel.misc_data_frame),
+            context: ContextLease::require(&kernel.renderer, kernel.space_context),
+            summary_frame: ContextFrame::retain(&kernel.renderer, kernel.play_frame)
+                .wrapped_frame(39),
+            misc: ContextFrame::retain(&kernel.renderer, kernel.misc_data_frame),
             tiny: kernel
                 .tiny_font_lease()
                 .unwrap_or_else(|| panic!("picker tiny font absent")),
             star: FontLease::retain(
+                &kernel.renderer,
                 kernel
                     .star_con_font
                     .unwrap_or_else(|| panic!("picker star font absent")),
@@ -159,7 +161,7 @@ impl PickerDisplay {
                 );
                 return;
             };
-            let status = ContextLease::require(kernel.status_context);
+            let status = ContextLease::require(&kernel.renderer, kernel.status_context);
             {
                 let rect = Rect {
                     corner: Point {
@@ -215,7 +217,7 @@ impl PickerDisplay {
             );
         } else {
             self.cargo(&(&summary.sis).into());
-            let radar = ContextLease::require(kernel.radar_context);
+            let radar = ContextLease::require(&kernel.renderer, kernel.radar_context);
             {
                 let rect = Rect {
                     corner: Point {

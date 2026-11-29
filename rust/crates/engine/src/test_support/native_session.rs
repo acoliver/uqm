@@ -4,7 +4,7 @@
 //! after the display resources they back, so the resources drop first.
 
 use crate::{
-    graphics::present::{init_graphics, uninit_graphics, GraphicsOptions},
+    graphics::{present::GraphicsOptions, renderer::Renderer},
     input::InputSession,
     input_port::sdl_input,
     io::{Dir, Placement, Vfs},
@@ -52,29 +52,31 @@ impl Default for FixtureFiles {
     }
 }
 
-/// The SDL dummy video and audio drivers with a 320x240 software display.
-pub struct Graphics(());
+/// The SDL dummy video and audio drivers with a 320x240 software display
+/// for a renderer.
+pub struct Graphics(Renderer);
 
 impl Graphics {
-    pub fn start() -> Self {
+    pub fn start(renderer: &Renderer) -> Self {
         std::env::set_var("SDL_VIDEODRIVER", "dummy");
         std::env::set_var("SDL_AUDIODRIVER", "dummy");
-        init_graphics(
-            crate::host::platform(),
-            1,
-            0,
-            GraphicsOptions::default(),
-            320,
-            240,
-        )
-        .unwrap_or_else(|error| panic!("fixture display: {error}"));
-        Self(())
+        renderer
+            .init_graphics(
+                crate::host::platform(),
+                1,
+                0,
+                GraphicsOptions::default(),
+                320,
+                240,
+            )
+            .unwrap_or_else(|error| panic!("fixture display: {error}"));
+        Self(renderer.clone())
     }
 }
 
 impl Drop for Graphics {
     fn drop(&mut self) {
-        uninit_graphics();
+        self.0.uninit_graphics();
     }
 }
 

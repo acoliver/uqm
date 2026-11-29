@@ -121,21 +121,22 @@ mod tests {
     }
 
     fn fixture(mut game: Game) -> Fixture {
+        let renderer = game.kernel.renderer.clone();
         let mut heading = None;
         let display =
             uqm_engine::test_support::campaign_display::CampaignDisplay::install_with_resources(
                 &mut game,
                 |content| {
-                    heading = LoadedFont::load(content, c"fixture.tiny").ok();
+                    heading = LoadedFont::load(&renderer, content, c"fixture.tiny").ok();
                 },
             )
             .unwrap();
         let heading = heading.unwrap();
         game.kernel.star_con_font = Some(heading.font());
-        let icons = LoadedDrawable::create(2, 1, 1, 74).unwrap();
+        let icons = LoadedDrawable::create(&renderer, 2, 1, 1, 74).unwrap();
         game.kernel.misc_data_frame = icons.lease().frame(0).unwrap();
-        let context = ContextLease::require(game.kernel.status_context);
-        let canvas = LoadedDrawable::create(2, 64, 160, 1).unwrap();
+        let context = ContextLease::require(&renderer, game.kernel.status_context);
+        let canvas = LoadedDrawable::create(&renderer, 2, 64, 160, 1).unwrap();
         context.set_frame(canvas.lease().context_frame(0));
         Fixture {
             game,
@@ -158,9 +159,11 @@ mod tests {
             canvas,
             context,
         } = fixture(crate::test_support::native_game());
+        let renderer = game.kernel.renderer.clone();
         let cargo = super::display::CargoDisplay::new(&game.kernel);
         drop((icons, heading));
         let mut other = uqm_engine::Game::new();
+        other.kernel.renderer = renderer.clone();
         game.world.data.flagship.module_slots[0] =
             crate::starbase::sis_modules::ModuleType::StorageBay as u8;
         game.world.data.flagship.total_element_mass = 1;
@@ -175,6 +178,7 @@ mod tests {
         let pixel = || {
             context.flush();
             let pixels = uqm_engine::test_support::native_probe::read_pixels(
+                &renderer,
                 canvas.lease().frame(0).unwrap(),
                 64,
                 160,
@@ -261,6 +265,7 @@ mod tests {
             canvas,
             context,
         } = fixture(Game::new());
+        let renderer = game.kernel.renderer.clone();
         let flagship = &mut game.world.data.flagship;
         for slots in [
             &mut flagship.drive_slots[..],
@@ -269,7 +274,7 @@ mod tests {
         ] {
             slots.fill(u8::MAX);
         }
-        let panel = LoadedDrawable::create(8, 64, 140, 100).unwrap();
+        let panel = LoadedDrawable::create(&renderer, 8, 64, 140, 100).unwrap();
         game.kernel.flag_stat_frame = panel.lease().frame(0).unwrap();
         game.world.data.flagship.total_element_mass = 3;
         game.world.data.flagship.element_amounts[0] = 2;

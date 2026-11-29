@@ -86,8 +86,8 @@ pub fn draw_message(
     extra: i16,
     flags: u16,
 ) -> bool {
-    let context = ContextLease::require(kernel.off_screen_context);
-    let frame = ContextFrame::retain(kernel.screen);
+    let context = ContextLease::require(&kernel.renderer, kernel.off_screen_context);
+    let frame = ContextFrame::retain(&kernel.renderer, kernel.screen);
     let font = kernel
         .tiny_font_lease()
         .unwrap_or_else(|| panic!("SIS message requires its font"));
@@ -132,7 +132,7 @@ pub fn draw_message(
                 }
             }
             if flags & DSME_SETFR != 0 {
-                let screen = ContextLease::require(kernel.screen_context);
+                let screen = ContextLease::require(&kernel.renderer, kernel.screen_context);
                 set_flash_rect(
                     &kernel.sis_highlight,
                     &screen,
@@ -154,8 +154,8 @@ pub fn set_menu_flash(kernel: &Kernel, dimensions: (i32, i32), any: bool) {
     if !any && kernel.configuration.preferences().menu == OPT_PC {
         *kernel.sis_highlight.context.borrow_mut() = None;
     } else {
-        let status = ContextLease::require(kernel.status_context);
-        let screen = ContextLease::require(kernel.screen_context);
+        let status = ContextLease::require(&kernel.renderer, kernel.status_context);
+        let screen = ContextLease::require(&kernel.renderer, kernel.screen_context);
         {
             let clip = status.clip_rect();
             set_flash_rect(
@@ -214,8 +214,11 @@ mod tests {
         let display = campaign_display::CampaignDisplay::install(&mut game)
             .unwrap_or_else(|error| panic!("campaign panel fixture failed: {error}"));
         game.kernel.screen_context = game.kernel.off_screen_context;
-        let context = ContextLease::require(game.kernel.off_screen_context);
-        context.set_frame(ContextFrame::retain(game.kernel.screen));
+        let context = ContextLease::require(&game.kernel.renderer, game.kernel.off_screen_context);
+        context.set_frame(ContextFrame::retain(
+            &game.kernel.renderer,
+            game.kernel.screen,
+        ));
         let font = game
             .kernel
             .tiny_font_lease()
@@ -241,7 +244,7 @@ mod tests {
                 flags
             ));
             assert_eq!(context.clip_rect().extent.width, 320);
-            uqm_engine::test_support::native_probe::flush_graphics();
+            game.kernel.renderer.flush();
             {
                 for (offset, color) in [
                     (
@@ -262,6 +265,7 @@ mod tests {
                     ),
                 ] {
                     let pixel = uqm_engine::test_support::native_probe::frame_pixel(
+                        &game.kernel.renderer,
                         game.kernel.screen,
                         Point {
                             x: 8 + glyph.x + offset,
@@ -279,6 +283,7 @@ mod tests {
                             .sum::<i16>()
                         - i16::from(cursor < 2);
                     let pixel = uqm_engine::test_support::native_probe::frame_pixel(
+                        &game.kernel.renderer,
                         game.kernel.screen,
                         Point { x, y: 2 },
                     );
@@ -352,7 +357,7 @@ mod tests {
         game.kernel.screen = uqm_engine::graphics::drawable::FrameId::NULL;
         assert!(ui::sis::draw_message(&game.kernel, 320, c"A", -1, -1, 0));
         game.kernel.screen = screen;
-        context.set_frame(ContextFrame::retain(screen));
+        context.set_frame(ContextFrame::retain(&game.kernel.renderer, screen));
         drop(font);
         game.kernel.release_tiny_font();
         let Err(error) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

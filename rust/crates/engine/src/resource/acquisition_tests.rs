@@ -22,12 +22,13 @@ fn failure<T>(result: Result<T, AssetLoadError>) -> AssetLoadError {
 #[test]
 #[serial_test::serial]
 fn all_descriptor_families_retain_real_acquisition_causes_and_catalog_context() {
+    let renderer = crate::graphics::renderer::Renderer::new();
     let mount = TempMount::new();
     mount.write("assets.rmp", b"graphic = GFXRES:missing.ani\nfont = FONTRES:missing.font\ntext = STRTAB:missing.txt\nbinary = BINTAB:missing.bin\nconversation = CONVERSATION:missing.phrases:voice/\nsound = SNDRES:missing.snd\nmusic = MUSICRES:missing.ogg\nvideo = 3DOVID:missing.duk\n");
     let content = mount.content(c"assets.rmp");
     let errors = [
-        failure(LoadedDrawable::load(&content, c"graphic")),
-        failure(LoadedFont::load(&content, c"font")),
+        failure(LoadedDrawable::load(&renderer, &content, c"graphic")),
+        failure(LoadedFont::load(&renderer, &content, c"font")),
         failure(LoadedTextTable::load(&content, c"text")),
         failure(LoadedBinaryTable::load(&content, c"binary")),
         failure(ConversationTable::load(&content, c"conversation")),
@@ -119,6 +120,7 @@ fn pixel() -> Vec<u8> {
 #[test]
 #[serial_test::serial]
 fn corrupt_shadow_keeps_decoder_cause_and_never_retries_lower_image() {
+    let renderer = crate::graphics::renderer::Renderer::new();
     let lower = TempMount::new();
     lower.write(
         "assets.rmp",
@@ -132,7 +134,7 @@ fn corrupt_shadow_keeps_decoder_cause_and_never_retries_lower_image() {
         .vfs()
         .mount_dir("/", &upper.path_of(""), Placement::Top, true);
     let content = lower.content(c"assets.rmp");
-    let graphic = failure(LoadedDrawable::load(&content, c"graphic"));
+    let graphic = failure(LoadedDrawable::load(&renderer, &content, c"graphic"));
     let file = graphic.source.downcast_ref::<FileError>().unwrap();
     assert_eq!(file.path, Path::new("pixel.png"));
     assert!(file.source.downcast_ref::<png::DecodingError>().is_some());
@@ -167,6 +169,7 @@ fn missing_definition_has_revision_and_wrong_kind_remains_an_invariant() {
 #[test]
 #[serial_test::serial]
 fn malformed_package_and_movie_keep_their_decoder_types() {
+    let renderer = crate::graphics::renderer::Renderer::new();
     let mount = TempMount::new();
     mount.write(
         "assets.rmp",
@@ -178,7 +181,7 @@ fn malformed_package_and_movie_keep_their_decoder_types() {
     }
     mount.write("sounds/bank.snd", b"missing.wav\n");
     let content = mount.content(c"assets.rmp");
-    let font = failure(LoadedFont::load(&content, c"font"));
+    let font = failure(LoadedFont::load(&renderer, &content, c"font"));
     let file = font.source.downcast_ref::<FileError>().unwrap();
     let io = file.source.downcast_ref::<io::Error>().unwrap();
     let archive = io

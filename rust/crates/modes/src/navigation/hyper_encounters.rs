@@ -47,10 +47,11 @@ pub(super) fn allocate(cx: &mut Cx<'_>, point: Point) -> Option<ElementId> {
     let side = get(cx.world, StoryKey::ARILOU_SPACE_SIDE) >> 1;
     let source = &cx.kernel.hyperstars[1 + usize::from(side)];
     let frames = Frames::retain_shared(
+        &cx.kernel.renderer,
         uqm_engine::battle::views::SharedFrames::Hyperspace(side),
         std::slice::from_ref(source),
     );
-    let frame = Frame::retain(*source);
+    let frame = Frame::retain(&cx.kernel.renderer, *source);
     cx.set_single_frames(element, frames, frame);
     Some(element)
 }
@@ -82,19 +83,20 @@ pub(super) fn ambient(cx: &mut Cx<'_>) {
     };
     let stars = cx.kernel.stars_in_space;
     let frames = Frames::retain_shared(
+        &cx.kernel.renderer,
         uqm_engine::battle::views::SharedFrames::Stars,
         std::slice::from_ref(&cx.kernel.stars_in_space),
     );
-    cx.set_single_frames(element, frames, Frame::retain(stars));
+    cx.set_single_frames(element, frames, Frame::retain(&cx.kernel.renderer, stars));
     if (random >> 16) & 7 != 0 {
         cx.element_mut(element).life = 14;
-        cx.set_frame(element, false, Frame::retain(stars));
+        cx.set_frame(element, false, Frame::retain(&cx.kernel.renderer, stars));
     } else {
         cx.element_mut(element).life = 12;
         cx.set_frame(
             element,
             false,
-            cx.absolute_frame(Frame::retain(stars).view(), 14),
+            cx.absolute_frame(Frame::retain(&cx.kernel.renderer, stars).view(), 14),
         );
     }
     let head = cx.elements().head();
@@ -243,7 +245,7 @@ fn add(cx: &mut Cx<'_>, encounter: &mut EncounterRecord, universe: Point) -> Opt
         cx.setup_element(element);
         cx.set_intersect_frame(
             element,
-            cx.retreat_frame(Frame::retain(cx.kernel.stars_in_space).view()),
+            cx.retreat_frame(Frame::retain(&cx.kernel.renderer, cx.kernel.stars_in_space).view()),
         );
         cx.primitive_style_mut(element).kind = EMPTY_PRIMITIVE;
         cx.element_mut(element).flags |= NONSOLID | IGNORE_VELOCITY;
@@ -385,7 +387,10 @@ fn process(
     true
 }
 pub(super) fn process_all(cx: &mut Cx<'_>, universe: Point, ox: i16, oy: i16) {
-    let frame = cx.absolute_frame(Frame::retain(cx.kernel.stars_in_space).view(), 91);
+    let frame = cx.absolute_frame(
+        Frame::retain(&cx.kernel.renderer, cx.kernel.stars_in_space).view(),
+        91,
+    );
     let radar = uqm_engine::battle::hyperspace::radar_context(cx.kernel);
     let mut stamp = Point { x: 0, y: 0 };
     let mut next = cx.world.encounters_ref().head();
@@ -395,7 +400,10 @@ pub(super) fn process_all(cx: &mut Cx<'_>, universe: Point, ox: i16, oy: i16) {
         next = encounters.succ(id);
         if process(cx, &mut encounter, universe, ox, oy, &mut stamp) {
             radar.draw_stamp(
-                &uqm_engine::graphics::drawable::ContextFrame::retain(frame.raw()),
+                &uqm_engine::graphics::drawable::ContextFrame::retain(
+                    &cx.kernel.renderer,
+                    frame.raw(),
+                ),
                 stamp,
             );
             *cx.world.encounters().get_mut(id) = encounter;

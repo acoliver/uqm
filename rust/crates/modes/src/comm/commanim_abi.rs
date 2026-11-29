@@ -284,13 +284,13 @@ pub(crate) mod runtime {
         random: &mut uqm_engine::math::RandomContext,
     ) -> i32 {
         if paused != 0 {
-            PaletteCycle::step_transforms();
+            PaletteCycle::step_transforms(&comm.presentation.renderer);
             return 0;
         }
         let next_mask = advance_at(comm, now, &mut || random.next_random());
         let context = comm.animation_context();
         context.with_batch(|| {
-            if PaletteCycle::step_transforms() {
+            if PaletteCycle::step_transforms(&comm.presentation.renderer) {
                 full = 1;
             }
             for i in 0..usize::from(comm.data.definition.num_animations) {
@@ -310,6 +310,7 @@ pub(crate) mod runtime {
                     .palette
                 {
                     palette.transform(
+                        &comm.presentation.renderer,
                         descriptor.start_index.wrapping_add(sequence.current),
                         sequence.alarm.wrapping_sub(1) as i16,
                     );

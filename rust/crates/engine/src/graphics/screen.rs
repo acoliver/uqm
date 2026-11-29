@@ -2,7 +2,7 @@
 //! gfx_common.c (GPL-2.0-or-later).
 use super::geometry::Rect;
 use super::renderer::Renderer;
-use super::state::{self, SCREEN_HEIGHT, SCREEN_WIDTH};
+use super::state::{SCREEN_HEIGHT, SCREEN_WIDTH};
 use crate::time::counter_abi::get_time_counter;
 
 /// Grow `rect` by `expansion` on every side, within the screen.
@@ -42,10 +42,6 @@ pub(crate) fn transition_area(mut rect: Rect) -> Rect {
     rect
 }
 
-pub fn screen_transition(input: &crate::input::InputSession, rect: Option<Rect>) {
-    state::thread_renderer().screen_transition(input, rect);
-}
-
 impl Renderer {
     /// C: `ScreenTransition`: cross-fade from the transition screen over
     /// half a second, presenting as it goes.
@@ -60,7 +56,7 @@ impl Renderer {
         let start = get_time_counter();
         while self.with(|g| g.transition_amount) < 255 {
             // SAFETY: transitions run on the game thread with graphics and input up.
-            crate::threading::pacing::linked::sleep_thread(input, 840 / 100);
+            crate::threading::pacing::linked::sleep_thread(self, input, 840 / 100);
             let delta = get_time_counter().wrapping_sub(start);
             let amount = ((delta.wrapping_mul(255) / DURATION) as i32).min(255);
             self.with(|g| g.transition_amount = amount);

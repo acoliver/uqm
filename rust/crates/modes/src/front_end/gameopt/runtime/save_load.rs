@@ -116,7 +116,7 @@ pub(super) fn pick_game(
         cx.world.activity()
     );
     let display = PickerDisplay::new(cx.kernel);
-    let time_out = fade_music(0, (ONE_SECOND / 2) as i16);
+    let time_out = fade_music(&cx.kernel.renderer, 0, (ONE_SECOND / 2) as i16);
     let restore = RestoreInput {
         _scope: input.scoped_callback(None),
     };
@@ -128,7 +128,7 @@ pub(super) fn pick_game(
         runtime.sleep_until(cx, time_out);
         pause_music();
         stop_sound();
-        fade_music(160, 0);
+        fade_music(&cx.kernel.renderer, 160, 0);
         display.context.transition_source(None);
         display.context.with_batch(|| {
             display.context.set_background(BLACK_COLOR);
@@ -214,8 +214,8 @@ fn name_save_game(
         .unwrap_or_else(|error| panic!("invalid save name: {error}"));
     let cursor = text.to_bytes().len();
     draw_save_name_string(cx.kernel, cx.world, text, cursor, DDSHS_EDIT, game_index);
-    let context = ContextLease::require(cx.kernel.space_context);
-    let screen = ContextLease::require(cx.kernel.screen_context);
+    let context = ContextLease::require(&cx.kernel.renderer, cx.kernel.space_context);
+    let screen = ContextLease::require(&cx.kernel.renderer, cx.kernel.screen_context);
     let rect = Rect {
         corner: Point {
             x: 30 + SAFE_X,

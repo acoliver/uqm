@@ -1,6 +1,6 @@
 //! A held frame: the frame of a drawable and the lease that keeps it
 //! alive in its renderer.
-use super::{state, DrawableLease, FrameId, FrameKind, Graphics, Renderer};
+use super::{DrawableLease, FrameId, FrameKind, Graphics, Renderer};
 use crate::graphics::geometry::{Color, HotSpot, Point, Rect};
 
 /// A held frame (or the null frame) for drawing.
@@ -17,18 +17,13 @@ impl PartialEq for ContextFrame {
 }
 
 impl ContextFrame {
-    /// Hold `frame`'s drawable; panics if it was released.
-    pub fn retain(frame: FrameId) -> Self {
-        Self::retain_in(&state::thread_renderer(), frame)
-    }
-
     /// Hold `frame`'s drawable in `renderer`; panics if it was released.
-    pub(crate) fn retain_in(renderer: &Renderer, frame: FrameId) -> Self {
+    pub fn retain(renderer: &Renderer, frame: FrameId) -> Self {
         Self {
             frame,
             _lease: frame
                 .drawable()
-                .map(|drawable| DrawableLease::retain_in(renderer, drawable)),
+                .map(|drawable| DrawableLease::retain(renderer, drawable)),
         }
     }
 

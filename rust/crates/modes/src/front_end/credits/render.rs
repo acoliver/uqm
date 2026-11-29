@@ -26,16 +26,19 @@ pub(super) struct Resources {
     pub fonts: [Option<LoadedFont>; 3],
 }
 impl Resources {
-    pub fn load(content: &uqm_engine::resource::Content) -> Option<Self> {
+    pub fn load(
+        renderer: &uqm_engine::graphics::renderer::Renderer,
+        content: &uqm_engine::resource::Content,
+    ) -> Option<Self> {
         Some(Self {
             table: LoadedTextTable::load(content, c"credits.credits").ok()?,
-            background: LoadedDrawable::load(content, c"credits.background").ok(),
+            background: LoadedDrawable::load(renderer, content, c"credits.background").ok(),
             fonts: [
                 c"credits.font.pt13",
                 c"credits.font.pt17",
                 c"credits.font.pt45",
             ]
-            .map(|key| LoadedFont::load(content, key).ok()),
+            .map(|key| LoadedFont::load(renderer, content, key).ok()),
         })
     }
     pub fn background_frame(&self) -> ContextFrame {
@@ -81,7 +84,7 @@ fn transparent_frame(
     height: i32,
     color: Color,
 ) -> LoadedDrawable {
-    let image = LoadedDrawable::create(2, width as i16, height as i16, 1)
+    let image = LoadedDrawable::create(context.renderer(), 2, width as i16, height as i16, 1)
         .unwrap_or_else(|| panic!("credits pixmap allocation failed"));
     let frame = image.lease().context_frame(0);
     frame.transparent_color(color);
@@ -201,8 +204,8 @@ impl Session {
         victory: bool,
         window: CRect,
     ) -> Self {
-        let local = LoadedContext::create(c"Credits.LocalContext");
-        let draw = LoadedContext::create(c"Credits.DrawContext");
+        let local = LoadedContext::create(context.renderer(), c"Credits.LocalContext");
+        let draw = LoadedContext::create(context.renderer(), c"Credits.DrawContext");
         let extent = context.clip_rect().extent;
         let local_context = local.lease();
         let frame = transparent_frame(

@@ -22,29 +22,32 @@ use uqm_modes::planet_side::visual_adapter::CffiSurfaceVisuals;
 #[test]
 #[serial_test::serial]
 fn every_category_and_gross_size_draws_native_content_pixels_and_hotspot() {
+    let renderer = uqm_engine::graphics::renderer::Renderer::new();
     let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../sc2/content/base");
     let animation = std::fs::read_to_string(base.join("ui/miscdata.ani")).unwrap();
     let rows: Vec<Vec<&str>> = animation
         .lines()
         .map(|row| row.split_whitespace().collect())
         .collect();
-    let _graphics = DrawQueue::init();
+    let _graphics = DrawQueue::init(&renderer);
     {
         let content = uqm_engine::test_support::native_session::ContentMount::new(&base);
         let drawable =
-            LoadedDrawable::load_file(content.content_directory(), c"ui/miscdata.ani").unwrap();
+            LoadedDrawable::load_file(&renderer, content.content_directory(), c"ui/miscdata.ani")
+                .unwrap();
         let frames = drawable.first_frame();
         let mut visuals = CffiSurfaceVisuals::new(
+            &renderer,
             uqm_engine::resource::CatalogBuilder::new(content.content_directory().clone()).finish(),
-            ContextFrame::retain(frames),
+            ContextFrame::retain(&renderer, frames),
             None,
             std::array::from_fn(|_| None),
         )
         .unwrap();
-        let context_owner = LoadedContext::create(c"mineral surface parity");
+        let context_owner = LoadedContext::create(&renderer, c"mineral surface parity");
         let context = Some(context_owner.context());
         let lease = context_owner.lease();
-        let destination = LoadedDrawable::create(0, 320, 200, 1).unwrap();
+        let destination = LoadedDrawable::create(&renderer, 0, 320, 200, 1).unwrap();
         let destination_frame = destination.first_frame();
         lease.set_frame(destination.lease().context_frame(0));
         let clip = Rect {
@@ -62,7 +65,7 @@ fn every_category_and_gross_size_draws_native_content_pixels_and_hotspot() {
             a: 255,
         };
         lease.set_background(background);
-        let empty_mask = extract_frame_mask(&ContextFrame::retain(frames)).unwrap();
+        let empty_mask = extract_frame_mask(&ContextFrame::retain(&renderer, frames)).unwrap();
         for category in 0..8 {
             for gross in 0..3 {
                 // GeneratePlanetSide: 2*NUM_SCANDOT_TRANSITIONS +
@@ -83,7 +86,7 @@ fn every_category_and_gross_size_draws_native_content_pixels_and_hotspot() {
                 let mut colormap = vec![0, 0];
                 colormap.extend_from_slice(&palette);
                 colormap.resize(2 + 256 * 3, 0);
-                set_color_map(&colormap);
+                set_color_map(&renderer, &colormap);
                 let hotspot_x: i32 = row[3].parse().unwrap();
                 let hotspot_y: i32 = row[4].parse().unwrap();
                 // MAG_SHIFT=2 scales node coordinates, not the sprite extent.
@@ -138,7 +141,11 @@ fn every_category_and_gross_size_draws_native_content_pixels_and_hotspot() {
                     );
                     surface.frames.insert(id, visual.frame);
                     lease.clear();
-                    draw_surface_entities(&ContextLease::require(context), &surface, camera);
+                    draw_surface_entities(
+                        &ContextLease::require(&renderer, context),
+                        &surface,
+                        camera,
+                    );
                     let mut pixels = vec![
                         Color {
                             r: 0,
@@ -148,7 +155,11 @@ fn every_category_and_gross_size_draws_native_content_pixels_and_hotspot() {
                         };
                         320 * 200
                     ];
-                    ContextFrame::retain(destination_frame).read_colors(&mut pixels, 320, 200);
+                    ContextFrame::retain(&renderer, destination_frame).read_colors(
+                        &mut pixels,
+                        320,
+                        200,
+                    );
                     let left = 8 + 242 / 2 - (6 << 2) - hotspot_x;
                     let top = 16 + 162 / 2 + (3 << 2) - hotspot_y;
                     let mut bounds = (320, 200, -1, -1);

@@ -1,10 +1,9 @@
 //! Movie frames must survive the same input, pacing and expose boundaries as slides.
 #![forbid(unsafe_code)]
 use std::{cell::RefCell, path::Path, rc::Rc, time::Duration};
-use uqm_engine::graphics::present::{swap_buffers, PresentObserver, Redraw};
+use uqm_engine::graphics::present::{PresentObserver, Redraw};
 use uqm_engine::graphics::presentation_diagnostics::PresentationSample;
 use uqm_engine::graphics::presented_frame::PresentedFrame;
-use uqm_engine::graphics::state::{draw_on_screen, fade_screen};
 use uqm_engine::graphics::{dcq::Screen, geometry::Extent, geometry::Point, geometry::Rect};
 use uqm_engine::test_support::native_probe::register_rect;
 use uqm_engine::video::{decoder::DukVideoDecoder, legacy::LoadedVideo, DUCK_FPS};
@@ -21,7 +20,11 @@ impl PresentObserver for Window {
     fn capture(&mut self, count: u64, _: &[PresentationSample]) -> Option<u64> {
         Some(count)
     }
-    fn presented(&mut self, frame: Option<PresentedFrame>) {
+    fn presented(
+        &mut self,
+        _: &uqm_engine::graphics::renderer::Renderer,
+        frame: Option<PresentedFrame>,
+    ) {
         *self.0.borrow_mut() = Some(
             frame
                 .unwrap_or_else(|| panic!("the display reads every frame back"))
@@ -41,6 +44,7 @@ impl Window {
 
 #[test]
 fn movie_frames_never_alternate_with_the_cleared_game_screen() {
+    let renderer = uqm_engine::graphics::renderer::Renderer::new();
     // Start on a visible part of the shipped movie rather than its intentional black lead-in.
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let source = root.join("sc2/content/addons/3dovideo/logo");
@@ -73,17 +77,11 @@ fn movie_frames_never_alternate_with_the_cleared_game_screen() {
         ..Default::default()
     };
     {
-        uqm_engine::graphics::present::init_graphics(
-            uqm_engine::host::platform(),
-            0,
-            0,
-            options,
-            320,
-            240,
-        )
-        .unwrap();
-        fade_screen(253, 0);
-        draw_on_screen(Screen::Main, |canvas| canvas.words_mut().fill(0));
+        renderer
+            .init_graphics(uqm_engine::host::platform(), 0, 0, options, 320, 240)
+            .unwrap();
+        renderer.fade_screen(253, 0);
+        renderer.draw_on_screen(Screen::Main, |canvas| canvas.words_mut().fill(0));
         let bounds = Rect {
             corner: Point { x: 0, y: 0 },
             extent: Extent {
@@ -91,7 +89,7 @@ fn movie_frames_never_alternate_with_the_cleared_game_screen() {
                 height: 240,
             },
         };
-        register_rect(bounds);
+        register_rect(&renderer, bounds);
 
         let mount = uqm_engine::test_support::native_session::ContentMount::new(fixture.path());
         mount.load_index("video.rmp");
@@ -100,39 +98,39 @@ fn movie_frames_never_alternate_with_the_cleared_game_screen() {
             .expect("logo playback");
 
         for _ in 0..3 {
-            assert!(playback.process_frame());
+            assert!(playback.process_frame(&renderer));
             let movie = window.shown();
             assert!(movie.as_chunks::<4>().0.iter().any(|p| p[..3] != [0, 0, 0]));
             for _ in 0..3 {
-                notify_present(PresentationBoundary::CallbackComplete);
+                notify_present(&renderer, PresentationBoundary::CallbackComplete);
                 assert!(window.shown() == movie, "input boundary erased the movie");
-                uqm_engine::graphics::state::flush();
+                renderer.flush();
                 assert!(window.shown() == movie, "pacing flush erased the movie");
-                swap_buffers(Redraw::Expose);
+                renderer.swap_buffers(Redraw::Expose);
                 assert!(window.shown() == movie, "expose erased the movie");
             }
             // Advance to the next scheduled movie frame, not a redraw of the current one.
             std::thread::sleep(Duration::from_secs_f64(1.0 / f64::from(DUCK_FPS)));
         }
         let movie = window.shown();
-        fade_screen(252, 0);
-        swap_buffers(Redraw::Fading);
+        renderer.fade_screen(252, 0);
+        renderer.swap_buffers(Redraw::Fading);
         assert!(window
             .shown()
             .as_chunks::<4>()
             .0
             .iter()
             .all(|p| p[..3] == [0, 0, 0]));
-        fade_screen(253, 0);
-        swap_buffers(Redraw::Fading);
+        renderer.fade_screen(253, 0);
+        renderer.swap_buffers(Redraw::Fading);
         assert!(
             window.shown() == movie,
             "fade restores the retained movie frame"
         );
 
         drop(playback);
-        draw_on_screen(Screen::Main, |canvas| canvas.words_mut().fill(0));
-        swap_buffers(Redraw::Fading);
+        renderer.draw_on_screen(Screen::Main, |canvas| canvas.words_mut().fill(0));
+        renderer.swap_buffers(Redraw::Fading);
         assert!(window
             .shown()
             .as_chunks::<4>()
@@ -140,6 +138,6 @@ fn movie_frames_never_alternate_with_the_cleared_game_screen() {
             .iter()
             .all(|p| p[..3] == [0, 0, 0]));
         drop(mount);
-        uqm_engine::graphics::present::uninit_graphics();
+        renderer.uninit_graphics();
     }
 }

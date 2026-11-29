@@ -344,9 +344,9 @@ mod tests {
     fn with_context(
         run: impl FnOnce(&mut Cx<'_>, &mut Io<'_>, crate::planets::report::typography::ReportContext),
     ) {
-        let _queue = uqm_engine::test_support::native_probe::DrawQueue::init();
-
         let mut owners = uqm_engine::Game::new();
+        let _queue =
+            uqm_engine::test_support::native_probe::DrawQueue::init(&owners.kernel.renderer);
         owners.world.set_catalog(std::borrow::Cow::Borrowed(
             &crate::planets::tables::STARMAP_ARRAY,
         ));
@@ -356,7 +356,10 @@ mod tests {
         let mut io = Io {
             observer: &mut observer,
         };
-        let scan = uqm_engine::graphics::context::LoadedContext::create(c"generation-test-scan");
+        let scan = uqm_engine::graphics::context::LoadedContext::create(
+            &game.kernel.renderer,
+            c"generation-test-scan",
+        );
         run(
             &mut game,
             &mut io,
@@ -497,14 +500,15 @@ mod tests {
             solar.sys.sun.num_planets = 1;
             solar.enter_inner(0);
             solar.enter_orbit(Body::Planet(0));
+            let renderer = game.kernel.renderer.clone();
             let mut generator = CffiSurfaceGenerator::for_planet_side(&mut solar, report);
             let mut generator = generator.lend(game, io);
-            uqm_engine::test_support::native_probe::batch_graphics();
+            renderer.batch();
             let result =
                 generator.pickup_with(ScanType::Energy, ScanNodeId::new(0).unwrap(), |_| {
                     panic!("held pickup callback ran")
                 });
-            uqm_engine::test_support::native_probe::unbatch_graphics();
+            renderer.unbatch();
             assert_eq!(
                 result,
                 Err(AdapterError::new("surface_generator_pickup_batch"))

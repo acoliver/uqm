@@ -63,7 +63,7 @@ fn draw_race_strings(
     menu: &mut ShipyardSession,
     mut race: u8,
 ) {
-    let status = ContextLease::require(cx.kernel.status_context);
+    let status = ContextLease::require(&cx.kernel.renderer, cx.kernel.status_context);
     let mut r = status.clip_rect();
     let mut stamp = Stamp {
         origin: Point {
@@ -151,7 +151,7 @@ fn show_combat_ship(
                 }
                 all_finished = true;
             }
-            let space = ContextLease::require(cx.kernel.space_context);
+            let space = ContextLease::require(&cx.kernel.renderer, cx.kernel.space_context);
             let old_clip = space.clip_rect();
             space.set_background(BLACK);
             let batch = space.batch();
@@ -225,7 +225,7 @@ fn dms_spin_ship(
     clear_flash(cx.kernel);
     let index = uqm_engine::species::Species::from_id(spin_ship.species_id)
         .and_then(|species| uqm_content::ships::catalog::find(&cx.kernel.master_queue, species));
-    let screen = ContextLease::require(cx.kernel.screen_context);
+    let screen = ContextLease::require(&cx.kernel.renderer, cx.kernel.screen_context);
     let old_clip = screen.clip_rect();
     if let Some(index) =
         index.filter(|index| usize::from(index.get()) < crate::supermelee::types::NUM_MELEE_SHIPS)
@@ -560,8 +560,12 @@ fn draw_blue_print(
     flagship: &uqm_engine::world::SisState,
     context: &uqm_engine::graphics::context::ContextLease,
 ) {
-    let blueprints = LoadedDrawable::load(&cx.kernel.content(), c"graphics.blueprints")
-        .unwrap_or_else(|error| panic!("blueprints missing: {error}"));
+    let blueprints = LoadedDrawable::load(
+        &cx.kernel.renderer,
+        &cx.kernel.content(),
+        c"graphics.blueprints",
+    )
+    .unwrap_or_else(|error| panic!("blueprints missing: {error}"));
     let frame = blueprints
         .lease()
         .frame(0)
@@ -571,7 +575,7 @@ fn draw_blue_print(
         frame: frame.relative(-1),
     };
     context.draw_filled_stamp(
-        &ContextFrame::retain(stamp.frame),
+        &ContextFrame::retain(&cx.kernel.renderer, stamp.frame),
         stamp.origin,
         rgb15(0, 0, 0x16),
     );
@@ -631,14 +635,15 @@ fn do_shipyard(
     input.set_menu_sounds(SOUND_ARROWS, SOUND_SELECT);
     if !menu.initialized {
         let flagship = cx.world.data.flagship;
-        let context = uqm_engine::graphics::context::ContextLease::require(cx.kernel.space_context);
+        let renderer = &cx.kernel.renderer;
+        let context = ContextLease::require(renderer, cx.kernel.space_context);
         {
             menu.page = ShipyardPage::Main;
             menu.assets.modules =
-                LoadedDrawable::load(&cx.kernel.content(), c"graphics.shipyard").ok();
+                LoadedDrawable::load(renderer, &cx.kernel.content(), c"graphics.shipyard").ok();
             menu.power = Some(Rc::new(RefCell::new(PowerLines {
                 context: context.clone(),
-                frame: ContextFrame::retain(menu.assets.modules().at(24)),
+                frame: ContextFrame::retain(renderer, menu.assets.modules().at(24)),
                 palette: PaletteCycle::load(&cx.kernel.content(), c"colortable.hangar")
                     .unwrap_or_else(|error| panic!("hangar palette missing: {error}")),
                 next_time: 0,
@@ -650,7 +655,7 @@ fn do_shipyard(
             )
             .ok();
             // Entered from the starbase menu, which draws through the screen context.
-            let screen = ContextLease::require(cx.kernel.screen_context);
+            let screen = ContextLease::require(renderer, cx.kernel.screen_context);
             screen.transition_source(None);
             let batch = screen.batch();
             crate::ui::border::draw_sis_frame(cx.kernel, cx.world, size);

@@ -59,7 +59,7 @@ impl Cx<'_> {
         b: &mut crate::graphics::intersection::IntersectControl,
         time: u16,
     ) -> u16 {
-        crate::graphics::intersection::drawables_intersect(a, b, time)
+        crate::graphics::intersection::drawables_intersect(&self.kernel.renderer, a, b, time)
     }
 
     pub fn spawn_weapons(

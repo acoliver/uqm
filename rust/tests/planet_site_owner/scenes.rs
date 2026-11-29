@@ -54,6 +54,7 @@ fn check_scene(
     first: Option<u16>,
     load: impl FnOnce(&mut Site<'_, '_, '_>, &mut SolarSys<'_>),
 ) {
+    let renderer = game.kernel.renderer.clone();
     with_site(game, index, |host, system| {
         load(host, system);
         let typography = host
@@ -72,7 +73,7 @@ fn check_scene(
                     panic!("mask {mask} has no first frame");
                 };
                 // SAFETY: the fixture owns this loaded mask until cleanup below.
-                let pixel = GetFramePixel(frame, Point { x: 0, y: 0 });
+                let pixel = GetFramePixel(&renderer, frame, Point { x: 0, y: 0 });
                 let palette_index = GRAPHICS
                     .iter()
                     .position(|key| *key == mask)
@@ -114,6 +115,7 @@ fn check_scene(
 #[test]
 #[serial_test::serial]
 fn scene_capabilities_load_their_masks_report_indices_and_caller_names() {
+    let renderer = uqm_engine::graphics::renderer::Renderer::new();
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../tmp");
     std::fs::create_dir_all(&root).unwrap();
     let directory = tempfile::tempdir_in(root.canonicalize().unwrap()).unwrap();
@@ -148,18 +150,20 @@ fn scene_capabilities_load_their_masks_report_indices_and_caller_names() {
     std::fs::write(directory.path().join("fixture.rmp"), rmp).unwrap();
     std::env::set_var("SDL_VIDEODRIVER", "dummy");
     std::env::set_var("SDL_AUDIODRIVER", "dummy");
-    uqm_engine::graphics::present::init_graphics(
-        uqm_engine::host::platform(),
-        1,
-        0,
-        GraphicsOptions::default(),
-        320,
-        240,
-    )
-    .unwrap();
+    renderer
+        .init_graphics(
+            uqm_engine::host::platform(),
+            1,
+            0,
+            GraphicsOptions::default(),
+            320,
+            240,
+        )
+        .unwrap();
     let content = uqm_engine::test_support::native_session::ContentMount::new(directory.path());
     content.load_index("fixture.rmp");
     let mut game = campaign();
+    game.kernel.renderer = renderer.clone();
     game.kernel.admit_content(content.content());
     check_scene(
         &mut game,
@@ -349,8 +353,8 @@ fn scene_capabilities_load_their_masks_report_indices_and_caller_names() {
         });
     }
     assert_eq!(game.world.activity(), 0);
-    uqm_engine::graphics::state::flush();
+    renderer.flush();
     drop(game);
     drop(content);
-    uqm_engine::graphics::present::uninit_graphics();
+    renderer.uninit_graphics();
 }

@@ -120,7 +120,7 @@ fn push_group(game: &mut LiveGame, entry: &IpGroup, icon: usize) {
         orbit_pos: entry.orbit_pos,
         group_id: entry.group_id,
         loc: cp(entry.loc.x, entry.loc.y),
-        melee_icon: uqm_engine::graphics::drawable::FrameId::from_bits(icon << 16),
+        melee_icon: uqm_engine::graphics::drawable::FrameId::fixture(icon << 16),
     };
     queue.put(id);
 }

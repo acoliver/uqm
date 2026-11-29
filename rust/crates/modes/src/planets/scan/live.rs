@@ -79,7 +79,7 @@ fn draw(context: &ContextLease, frame: FrameSelection, point: CPoint, filled: bo
     };
     if filled {
         context.draw_filled_stamp(
-            &ContextFrame::retain(frame.raw()),
+            &ContextFrame::retain(context.renderer(), frame.raw()),
             point,
             context.foreground(),
         );
@@ -235,7 +235,7 @@ fn dispatch_lander(
     services: &OrbitServices,
 ) -> bool {
     let runtime = cx.kernel.input_runtime();
-    let misc_data = ContextFrame::retain(cx.kernel.misc_data_frame);
+    let misc_data = ContextFrame::retain(&cx.kernel.renderer, cx.kernel.misc_data_frame);
     let (landing_fuel, old_callback) = {
         let landing_fuel = fuel(solar) as i16;
         erase_coarse(planet, scan);
@@ -249,7 +249,7 @@ fn dispatch_lander(
             planet: planet.clone(),
             scan,
             refresh: refresh_lander_scan,
-            radar: ContextLease::require(cx.kernel.radar_context),
+            radar: ContextLease::require(&cx.kernel.renderer, cx.kernel.radar_context),
         },
         runtime.input(),
         cx,
@@ -393,7 +393,7 @@ fn pick_side(
             .unwrap_or_else(|| panic!("lander resources not loaded")),
     );
     let status = LanderStatus::campaign(cx.world);
-    let radar = ContextLease::require(cx.kernel.radar_context);
+    let radar = ContextLease::require(&cx.kernel.renderer, cx.kernel.radar_context);
     prepare_pick_side(solar, cx, scan, &radar, &assets, status);
     io.observer.checkpoint(&CheckpointView::PlanetMenu(4));
     solar.run_input(cx, io, true, |cx, _, _| {
@@ -508,9 +508,13 @@ fn scanned_stuff(
                 let frame = g.rel_frame((cx.element(element).current.image.frame.raw()).bits(), dy);
                 draw(
                     context,
-                    FrameSelection::retain(uqm_engine::graphics::drawable::FrameId::from_bits(
-                        frame,
-                    )),
+                    FrameSelection::retain(
+                        &cx.kernel.renderer,
+                        uqm_engine::graphics::drawable::FrameId::from_bits(
+                            &cx.kernel.renderer,
+                            frame,
+                        ),
+                    ),
                     point,
                     true,
                 );
@@ -539,6 +543,7 @@ fn scan_planet(
     };
     let mut repair = CRect::default();
     let micro = FontLease::retain(
+        &cx.kernel.renderer,
         cx.kernel
             .micro_font
             .unwrap_or_else(|| panic!("scan micro font is not loaded")),

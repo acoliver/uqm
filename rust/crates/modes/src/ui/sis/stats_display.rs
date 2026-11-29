@@ -75,11 +75,11 @@ fn column(
 pub fn draw_flagship_stats(kernel: &Kernel, world: &World, dimensions: (i32, i32)) {
     let state = &world.data.flagship;
     let stats = crate::ui::flagship_stats::calculate(state);
-    let context = ContextLease::require(kernel.space_context);
+    let context = ContextLease::require(&kernel.renderer, kernel.space_context);
     let font = kernel
         .battle_font()
         .unwrap_or_else(|| panic!("equipment display requires its font"));
-    let gradient = ContextFrame::retain(kernel.font_grad_frame);
+    let gradient = ContextFrame::retain(&kernel.renderer, kernel.font_grad_frame);
     let leading = font.leading();
     let rect = Rect {
         corner: Point {

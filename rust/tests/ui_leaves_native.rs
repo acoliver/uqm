@@ -95,8 +95,11 @@ fn cancellation_restores_confirmation_popup_pixels_and_input_policy() {
     let display = campaign_display::CampaignDisplay::install(&mut game).unwrap();
     game.kernel.screen_context = game.kernel.status_context;
     game.kernel.star_con_font = game.kernel.tiny_font;
-    let context = ContextLease::require(game.kernel.screen_context);
-    context.set_frame(ContextFrame::retain(game.kernel.screen));
+    let context = ContextLease::require(&game.kernel.renderer, game.kernel.screen_context);
+    context.set_frame(ContextFrame::retain(
+        &game.kernel.renderer,
+        game.kernel.screen,
+    ));
     context.set_background(Color {
         r: 9,
         g: 17,
@@ -191,7 +194,7 @@ fn wait_samples_initial_state_then_admits_each_nested_sample_and_flushes_once() 
         updates: Cell::new(0),
         sleeps: Cell::new(0),
         flushes: Cell::new(0),
-        context: ContextLease::require(game.kernel.status_context),
+        context: ContextLease::require(&game.kernel.renderer, game.kernel.status_context),
     });
     game.kernel.install_input_runtime(runtime.clone());
     let mut battle = Battle::new();

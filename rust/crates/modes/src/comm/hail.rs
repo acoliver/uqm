@@ -36,8 +36,13 @@ pub fn prepare(
     let mut retained = ConversationResources::new(world)?;
     comm.reset_for_encounter();
     comm.set_talking_finished(false);
-    let space = ContextLease::require(comm.presentation.space_context);
-    let mut assets = Assets::load(&kernel.content(), &comm.data.definition, dimensions)?;
+    let space = ContextLease::require(&kernel.renderer, comm.presentation.space_context);
+    let mut assets = Assets::load(
+        &kernel.renderer,
+        &kernel.content(),
+        &comm.data.definition,
+        dimensions,
+    )?;
     let display = ConversationDisplay::new(comm, &assets, kernel)?;
     load_conversation_text(&kernel.content(), comm);
     comm.set_comm_data(super::locdata::session_view(&comm.data));
@@ -49,7 +54,10 @@ pub fn prepare(
         .as_ref()
         .unwrap_or_else(|| panic!("animation context not loaded"))
         .lease();
-    animation.set_frame(ContextFrame::retain(comm.presentation.screen));
+    animation.set_frame(ContextFrame::retain(
+        &kernel.renderer,
+        comm.presentation.screen,
+    ));
     comm.display.window.width = (dimensions.0 - 78) as i16;
     comm.display.window.height = assets.frame.lease().context_frame(0).rect().extent.height;
     if let Some(window) = &comm.options.window {
@@ -105,7 +113,7 @@ pub fn finish(comm: &mut Comm, cx: &mut Cx<'_>) {
     crate::ui::settings::stop_music();
     uqm_engine::sound::heart_ffi::stop_sound();
     uqm_engine::sound::heart_ffi::stop_track();
-    let fade_end = uqm_engine::sound::heart_ffi::fade_music(128, 0);
+    let fade_end = uqm_engine::sound::heart_ffi::fade_music(&cx.kernel.renderer, 128, 0);
     uqm_engine::threading::pacing::GameThreadPacer::new(
         space.clone(),
         cx.kernel.input_runtime().input().clone(),

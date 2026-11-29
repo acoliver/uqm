@@ -2,9 +2,11 @@ name: U04 compile sweep (temporary)
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [ir/redesign-u04-sweep]
 jobs:
   sweep:
-    if: github.head_ref == 'ir/redesign-u04'
+    if: github.head_ref == 'ir/redesign-u04' || github.ref == 'refs/heads/ir/redesign-u04-sweep'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -27,3 +29,8 @@ jobs:
       - name: Format
         if: always()
         run: cargo fmt --all --check
+      - name: Release configuration without warnings
+        if: always()
+        run: cargo check --release --locked --bin uqm --message-format=short
+        env:
+          RUSTFLAGS: -Dwarnings

@@ -50,7 +50,7 @@ pub(super) fn handle(race: usize, which: usize) -> *mut std::ffi::c_void {
 
 /// A distinct frame identity for fixture icons; only identity is compared.
 pub(super) fn frame_handle(race: usize, which: usize) -> uqm_engine::graphics::drawable::FrameId {
-    uqm_engine::graphics::drawable::FrameId::from_bits((0x100 + race * 0x10 + which) << 16)
+    uqm_engine::graphics::drawable::FrameId::fixture((0x100 + race * 0x10 + which) << 16)
 }
 impl LiveGame {
     pub(super) fn new() -> Self {

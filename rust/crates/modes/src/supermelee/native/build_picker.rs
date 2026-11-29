@@ -82,7 +82,7 @@ pub(crate) mod live {
             let ship = catalog
                 .get(ship as usize)
                 .unwrap_or_else(|| panic!("popup ship {ship}"));
-            let icon = ContextFrame::retain(ship.icon.raw());
+            let icon = ContextFrame::retain(context.renderer(), ship.icon.raw());
             if draw {
                 context.draw_stamp(&icon, origin);
             } else {
@@ -124,8 +124,14 @@ pub(crate) mod live {
         catalog: &[ShipChoice],
     ) -> BuildPicker {
         let rect = source.rect();
-        let drawable = LoadedDrawable::create(2, rect.extent.width, rect.extent.height, 1)
-            .unwrap_or_else(|| panic!("popup drawable allocation"));
+        let drawable = LoadedDrawable::create(
+            context.renderer(),
+            2,
+            rect.extent.width,
+            rect.extent.height,
+            1,
+        )
+        .unwrap_or_else(|| panic!("popup drawable allocation"));
         let frame = drawable.lease();
         context.with_batch(|| {
             context.set_frame(frame.context_frame(0));

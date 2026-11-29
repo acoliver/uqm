@@ -39,6 +39,9 @@ impl ProtocolDriver for Driver<'_, '_, '_> {
         });
     }
 
+    fn renderer(&self) -> &uqm_engine::graphics::renderer::Renderer {
+        &self.cx.kernel.renderer
+    }
     fn reseed(&mut self, seed: u32) {
         self.cx.world.random.reseed(seed);
     }

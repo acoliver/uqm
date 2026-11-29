@@ -51,6 +51,7 @@ pub fn run(
         );
         #[cfg(test)]
         if crate::mainloop::launch_probe::checkpoint(
+            &services.game.kernel.renderer,
             crate::mainloop::launch_probe::Event::AudioAcquired,
         ) {
             return Err(1);
@@ -72,6 +73,7 @@ pub fn run(
         #[cfg(test)]
         {
             if crate::mainloop::launch_probe::checkpoint(
+                &services.game.kernel.renderer,
                 crate::mainloop::launch_probe::Event::KernelAcquired,
             ) {
                 return Err(1);
@@ -210,6 +212,7 @@ fn activate_start_scene(
     crate::automation::scenario::enter_scene(
         &plan,
         &mut crate::automation::scenario::LinkedSceneEntry {
+            renderer: &cx.kernel.renderer,
             world: cx.world,
             screen_context,
         },

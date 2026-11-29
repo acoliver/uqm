@@ -159,9 +159,12 @@ fn retained_production_menu_draws_centered_pixels_after_campaign_resources_are_d
         &mut game,
         |_| {},
         |game| {
-            let context = ContextLease::require(game.kernel.status_context);
+            let context = ContextLease::require(&game.kernel.renderer, game.kernel.status_context);
             game.kernel.screen_context = game.kernel.status_context;
-            context.set_frame(ContextFrame::retain(game.kernel.screen));
+            context.set_frame(ContextFrame::retain(
+                &game.kernel.renderer,
+                game.kernel.screen,
+            ));
             context.set_clip(Rect {
                 corner: Point { x: 0, y: 0 },
                 extent: Extent {

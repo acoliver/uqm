@@ -427,6 +427,7 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn presentation_requires_initialized_display() {
+        let renderer = uqm_engine::graphics::renderer::Renderer::new();
         if !uqm_engine::test_support::native_process::own_graphics_process(concat!(
             module_path!(),
             "::presentation_requires_initialized_display"
@@ -434,8 +435,10 @@ mod tests {
             return;
         }
         {
-            let owner =
-                uqm_engine::graphics::context::LoadedContext::create(c"uninitialized display");
+            let owner = uqm_engine::graphics::context::LoadedContext::create(
+                &renderer,
+                c"uninitialized display",
+            );
             assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 owner.lease().present_retained();
             }))
@@ -445,8 +448,11 @@ mod tests {
         let display =
             uqm_engine::test_support::campaign_display::CampaignDisplay::install(&mut game)
                 .unwrap();
-        uqm_engine::graphics::context::ContextLease::require(game.kernel.status_context)
-            .present_retained();
+        uqm_engine::graphics::context::ContextLease::require(
+            &game.kernel.renderer,
+            game.kernel.status_context,
+        )
+        .present_retained();
         display.finish(game);
     }
 

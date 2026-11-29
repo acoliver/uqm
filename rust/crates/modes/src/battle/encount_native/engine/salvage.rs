@@ -17,6 +17,7 @@ fn draw_salvage_line(
     style: SalvageText,
 ) {
     let context = uqm_engine::graphics::context::ContextLease::retain(
+        &kernel.renderer,
         kernel
             .space_context
             .unwrap_or_else(|| panic!("salvage requires a space context")),
@@ -63,6 +64,7 @@ fn draw_fade_text(
     rect: &Rect,
 ) {
     let context = uqm_engine::graphics::context::ContextLease::retain(
+        &cx.kernel.renderer,
         cx.kernel
             .space_context
             .unwrap_or_else(|| panic!("salvage requires a space context")),
@@ -144,7 +146,7 @@ impl Salvage {
             },
         };
         Self {
-            context: ContextLease::require(kernel.space_context),
+            context: ContextLease::require(&kernel.renderer, kernel.space_context),
             rect,
             salvage_rect: rect,
             stamp_origin: Point { x: 0, y: 0 },
@@ -209,8 +211,10 @@ impl Salvage {
         self.stamp_origin.x = self.salvage_rect.corner.x.wrapping_add(32);
         self.stamp_origin.y = self.salvage_rect.corner.y.wrapping_add(56);
         let resources = cx.world.fleet_resources(frag.species_id);
-        self.stamp_frame =
-            uqm_engine::graphics::drawable::ContextFrame::retain(resources.icon().raw());
+        self.stamp_frame = uqm_engine::graphics::drawable::ContextFrame::retain(
+            &cx.kernel.renderer,
+            resources.icon().raw(),
+        );
         self.context
             .draw_stamp(&self.stamp_frame.next_frame(), self.stamp_origin);
         let (name, _) = resources.label(0);
@@ -428,8 +432,8 @@ mod tests {
         game.world.data.flagship.jet_slots.fill(NUM_MODULES as u8);
         game.kernel
             .set_status_message_mode(crate::comm::dispatch::smm::RES_UNITS);
-        let frames =
-            LoadedDrawable::create(8, 64, 140, 100).unwrap_or_else(|| panic!("salvage frames"));
+        let frames = LoadedDrawable::create(&game.kernel.renderer, 8, 64, 140, 100)
+            .unwrap_or_else(|| panic!("salvage frames"));
         let frame = frames
             .lease()
             .frame(0)
@@ -439,7 +443,10 @@ mod tests {
         let names = LoadedTextTable::fixture(vec![b"vux\0".to_vec()]);
         game.world.retain_fleet_resources(
             1,
-            ShipPickerResources::new(names.entry(0), FrameSelection::retain(frame)),
+            ShipPickerResources::new(
+                names.entry(0),
+                FrameSelection::retain(&game.kernel.renderer, frame),
+            ),
         );
         let fragment = {
             let mut fleet = game.world.npc_built_ships();

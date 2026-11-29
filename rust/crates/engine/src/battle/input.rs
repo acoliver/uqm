@@ -156,8 +156,11 @@ mod tests {
         game.kernel.install_player_input(0);
     }
 
-    struct NoProtocol;
+    struct NoProtocol(crate::graphics::renderer::Renderer);
     impl ProtocolDriver for NoProtocol {
+        fn renderer(&self) -> &crate::graphics::renderer::Renderer {
+            &self.0
+        }
         fn notice(&mut self, notice: super::super::net::ProtocolNotice) {
             panic!("unexpected protocol notice: {notice:?}");
         }
@@ -301,13 +304,17 @@ mod tests {
         });
         let mut context = InputContext::new(1, 8);
         context.connect(net.clone());
-        assert!(!context.battle_end_ready(&mut NoProtocol));
+        assert!(
+            !context.battle_end_ready(&mut NoProtocol(crate::graphics::renderer::Renderer::new()))
+        );
         assert_eq!(net.player.get(), Some(1));
         net.ready.set(true);
-        assert!(context.battle_end_ready(&mut NoProtocol));
+        assert!(
+            context.battle_end_ready(&mut NoProtocol(crate::graphics::renderer::Renderer::new()))
+        );
         let copy = context.clone();
         net.ready.set(false);
-        assert!(!copy.battle_end_ready(&mut NoProtocol));
+        assert!(!copy.battle_end_ready(&mut NoProtocol(crate::graphics::renderer::Renderer::new())));
     }
 
     #[test]
@@ -335,7 +342,8 @@ mod tests {
             for control in [1, 2, 6, 1 | 16, 2 | 64] {
                 let context = InputContext::new(player, control);
                 assert_eq!(context.player(), player);
-                assert!(context.battle_end_ready(&mut NoProtocol));
+                assert!(context
+                    .battle_end_ready(&mut NoProtocol(crate::graphics::renderer::Renderer::new())));
                 assert_eq!(
                     matches!(context.source(), InputSource::Human),
                     control & 15 == 1
@@ -359,7 +367,8 @@ mod tests {
     #[test]
     #[should_panic(expected = "network input has no session")]
     fn network_dispatch_requires_its_session() {
-        InputContext::new(1, 8).battle_end_ready(&mut NoProtocol);
+        InputContext::new(1, 8)
+            .battle_end_ready(&mut NoProtocol(crate::graphics::renderer::Renderer::new()));
     }
 
     #[test]

@@ -2,6 +2,18 @@
 
 use super::table::ElementTable;
 
+/// The context battle status drawing goes into. C drew ship statistics,
+/// captain controls, the energy label and the death flash into its current
+/// context, which `RedrawQueue` sets to the status context while it
+/// processes the queue and to the space context while it draws, so work
+/// done between queue passes draws into the space context.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum QueueContext {
+    #[default]
+    Status,
+    Space,
+}
+
 pub struct Battle {
     pub(super) terminal_outcome: Option<super::RaceState>,
     pub zoom_out: i16,
@@ -10,6 +22,7 @@ pub struct Battle {
     pub counters: [u8; 2],
     pub net: Option<std::rc::Rc<dyn super::net::BattleNet>>,
     pub selection_frames: Option<[crate::graphics::drawable::ContextFrame; 2]>,
+    pub queue_context: QueueContext,
 }
 
 impl Battle {
@@ -37,6 +50,7 @@ impl Battle {
             counters: [0; 2],
             net: None,
             selection_frames: None,
+            queue_context: QueueContext::Status,
         }
     }
 }
@@ -144,5 +158,29 @@ impl Cx<'_> {
 impl Default for Battle {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::graphics::context::LoadedContext;
+
+    #[test]
+    fn status_drawing_follows_the_queue_context() {
+        let mut game = crate::Game::new();
+        let status = LoadedContext::create(&game.kernel.renderer, c"queue status");
+        let space = LoadedContext::create(&game.kernel.renderer, c"queue space");
+        game.kernel.status_context = Some(status.context());
+        game.kernel.space_context = Some(space.context());
+        game.with_context(|cx| {
+            assert_eq!(cx.b.queue_context, QueueContext::Status);
+            let current = |cx: &Cx<'_>| cx.queue_drawing_context().map(|lease| lease.context());
+            assert_eq!(current(cx), Some(status.context()));
+            cx.b.queue_context = QueueContext::Space;
+            assert_eq!(current(cx), Some(space.context()));
+            cx.kernel.space_context = None;
+            assert!(current(cx).is_none());
+        });
     }
 }

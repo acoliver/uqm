@@ -224,7 +224,7 @@ pub(crate) fn load_cel(
         }
         drawable
     });
-    Ok(LoadedDrawable::adopt_in(renderer, drawable))
+    Ok(LoadedDrawable::adopt(renderer, drawable))
 }
 
 /// C: `get_font_data`: load the font directory or package `path`.
@@ -282,7 +282,7 @@ pub(crate) fn load_font(
         }
         chars.push((index, canvas.clone()));
     }
-    Ok(LoadedFont::adopt_in(renderer, Font::build(chars)))
+    Ok(LoadedFont::adopt(renderer, Font::build(chars)))
 }
 
 /// C: `LoadGraphicFile`: an animation or image file outside the resource

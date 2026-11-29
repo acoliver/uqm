@@ -64,9 +64,9 @@ pub(crate) mod tests {
             0,
         )
         .unwrap();
-        uqm_engine::test_support::native_probe::set_color_map(&palette);
+        uqm_engine::test_support::native_probe::set_color_map(&game.kernel.renderer, &palette);
         test(&mut game);
-        uqm_engine::test_support::native_probe::flush_graphics();
+        game.kernel.renderer.flush();
         drop(mount);
         display.finish(game);
     }
@@ -88,19 +88,19 @@ pub(crate) mod tests {
                 "sounds.lander",
             ];
             let trace = Sink::recording();
-            uqm_engine::graphics::state::install_trace(trace.clone());
+            game.kernel.renderer.install_trace(trace.clone());
             for (successful, key) in keys.into_iter().enumerate() {
                 uqm_engine::test_support::native_session::reload_content_index(
                     &mut game.kernel,
                     "uqm.rmp",
                 );
-                uqm_engine::test_support::native_probe::flush_graphics();
+                game.kernel.renderer.flush();
                 trace.drain();
                 uqm_engine::test_support::native_session::remove_resource(&mut game.kernel, key);
                 assert!(
-                    matches!(LanderResources::load(&game.kernel.content()), Err(failed) if failed.key == key)
+                    matches!(LanderResources::load(&game.kernel.renderer, &game.kernel.content()), Err(failed) if failed.key == key)
                 );
-                uqm_engine::test_support::native_probe::flush_graphics();
+                game.kernel.renderer.flush();
                 let events = trace.drain();
                 let acquired: Vec<_> = events
                     .iter()
@@ -130,8 +130,10 @@ pub(crate) mod tests {
     #[serial_test::serial]
     fn packaged_assets_retain_frames_sounds_and_music_after_independent_owner_release() {
         with_packaged_resources(|game| {
-            let first = LanderResources::load(&game.kernel.content()).unwrap();
-            let second = LanderResources::load(&game.kernel.content()).unwrap();
+            let first =
+                LanderResources::load(&game.kernel.renderer, &game.kernel.content()).unwrap();
+            let second =
+                LanderResources::load(&game.kernel.renderer, &game.kernel.content()).unwrap();
             let assets = PlanetSideAssets::retain(&first);
             let first_sound = first.sounds().clip(0);
             let second_sound = second.sounds().clip(0);
@@ -148,6 +150,7 @@ pub(crate) mod tests {
             drop(first);
             assert_eq!(frame.alpha_occupancy().unwrap(), expected);
             let mut visuals = crate::planet_side::visual_adapter::CffiSurfaceVisuals::new(
+                &game.kernel.renderer,
                 game.kernel.content(),
                 frame.clone(),
                 None,
@@ -172,8 +175,9 @@ pub(crate) mod tests {
                     );
                 }
             }
-            let radar = ContextLease::require(game.kernel.status_context);
+            let radar = ContextLease::require(&game.kernel.renderer, game.kernel.status_context);
             radar.set_frame(uqm_engine::graphics::drawable::ContextFrame::retain(
+                &game.kernel.renderer,
                 game.kernel.screen,
             ));
             radar.set_clip(Rect {
@@ -189,9 +193,13 @@ pub(crate) mod tests {
                 crate::planet_side::init_lander::LanderStatus::campaign(&game.world),
             );
             radar.flush();
-            let pixels =
-                uqm_engine::test_support::native_probe::read_pixels(game.kernel.screen, 320, 240)
-                    .unwrap();
+            let pixels = uqm_engine::test_support::native_probe::read_pixels(
+                &game.kernel.renderer,
+                game.kernel.screen,
+                320,
+                240,
+            )
+            .unwrap();
             assert_eq!(
                 (pixels[0].r, pixels[0].g, pixels[0].b, pixels[0].a),
                 (0, 0, 0, 255)

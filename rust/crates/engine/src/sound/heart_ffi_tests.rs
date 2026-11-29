@@ -314,10 +314,10 @@ fn fading_music_with_no_time_sets_the_volume_straight_away() {
     let _engine = Engine::start();
 
     let now = crate::sound::types::get_time_counter();
-    let until = fade_music(40, 0);
+    let until = fade_music(&crate::graphics::renderer::Renderer::new(), 40, 0);
     assert!(until >= now);
     assert_eq!(crate::sound::music::current_music_volume(), 40);
-    let until = fade_music(60, -5);
+    let until = fade_music(&crate::graphics::renderer::Renderer::new(), 60, -5);
     assert!(until >= now, "a negative duration is an immediate change");
     assert_eq!(crate::sound::music::current_music_volume(), 60);
     set_music_volume(25);

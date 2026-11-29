@@ -271,18 +271,19 @@ mod owner_tests {
             use uqm_engine::graphics::context::LoadedContext;
 use uqm_engine::graphics::{drawable::LoadedDrawable, geometry::Color, geometry::Point};
             use uqm_engine::sound::trackplayer;
+            let renderer = context.renderer().clone();
             trackplayer::stop_track().unwrap();
             trackplayer::splice_track(Some("subtitle"), Some("A A"), None, None, vec![]).unwrap();
             let snapshot = trackplayer::subtitle_history().remove(0);
             trackplayer::stop_track().unwrap();
-            let cache = LoadedContext::create(c"conversation subtitle fixture");
-            let drawable = LoadedDrawable::create(8, 242, 122, 1).unwrap();
+            let cache = LoadedContext::create(&renderer, c"conversation subtitle fixture");
+            let drawable = LoadedDrawable::create(&renderer, 8, 242, 122, 1).unwrap();
             let cache_context = cache.lease();
             cache_context.set_frame(drawable.lease().context_frame(0));
             comm.display.resources.as_mut().unwrap().display.as_mut().unwrap().subtitles = super::super::sis_graphics::SubtitleCache {
                 target: context.clone(), context: cache_context.clone(),
                 frame: drawable.lease().context_frame(0),
-                font: FontLease::retain(comm.presentation.tiny_font.unwrap()),
+                font: FontLease::retain(&renderer, comm.presentation.tiny_font.unwrap()),
             };
             comm.data.definition.alien_text_width = 100;
             comm.data.definition.alien_text_fcolor = Color { r: 255, g: 255, b: 255, a: 255 };
@@ -302,7 +303,7 @@ use uqm_engine::graphics::{drawable::LoadedDrawable, geometry::Color, geometry::
             clear_subtitles(comm);
             assert!(comm.display.subtitle.current.is_none());
             assert_eq!(comm.display.last_subtitle, None);
-            let leading = FontLease::retain(comm.presentation.tiny_font.unwrap()).leading();
+            let leading = FontLease::retain(&renderer, comm.presentation.tiny_font.unwrap()).leading();
             for (valign, expected) in [(0, 20 + leading), (1, 20 - leading / 2 + leading), (2, 20), (3, 20 + leading)] {
                 clear_subtitles(comm);
                 comm.data.definition.alien_text_valign = valign;

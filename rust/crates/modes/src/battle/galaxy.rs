@@ -186,7 +186,10 @@ pub(crate) mod engine {
 
     pub fn init_galaxy(cx: &mut Cx<'_>) {
         let (screen_width, screen_height) = cx.screen_dimensions();
-        let stars = uqm_engine::battle::frames::FrameSelection::retain(cx.kernel.stars_in_space);
+        let stars = uqm_engine::battle::frames::FrameSelection::retain(
+            &cx.kernel.renderer,
+            cx.kernel.stars_in_space,
+        );
         let mut factor = ONE_SHIFT + MAX_REDUCTION + (BACKGROUND_SHIFT - 3);
         let mut p = 0;
         for (plane, count) in COUNTS.into_iter().enumerate() {
@@ -235,8 +238,10 @@ pub(crate) mod engine {
     /// # Safety
     /// InitGalaxy must have completed; all display primitives and frames remain live.
     fn change_star_frames(cx: &mut Cx<'_>, step: bool, reduction: u16) {
-        let star_frame =
-            uqm_engine::battle::frames::FrameSelection::retain(cx.kernel.stars_in_space);
+        let star_frame = uqm_engine::battle::frames::FrameSelection::retain(
+            &cx.kernel.renderer,
+            cx.kernel.stars_in_space,
+        );
         if cx.world.activity() as u8 == 3 {
             let mut p = 0;
             for (plane, offset) in [58, 26].into_iter().enumerate() {

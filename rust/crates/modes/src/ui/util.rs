@@ -3,7 +3,6 @@ use uqm_engine::graphics::{
     context::ContextLease, drawable::ContextFrame, drawable::LoadedDrawable, geometry::Color,
     geometry::Point, geometry::Rect,
 };
-use uqm_engine::graphics::{state::game_active, state::quit_posted};
 use uqm_engine::sound::heart_ffi::{pause_track, playing_track, resume_track};
 use uqm_engine::time::counter_abi::ONE_SECOND;
 use uqm_engine::{
@@ -124,8 +123,8 @@ pub fn pause_game(cx: &mut Cx<'_>, input: &InputSession) -> u32 {
     if playing_track() != 0 {
         pause_track();
     }
-    let context = ContextLease::require(cx.kernel.screen_context);
-    let activity = ContextFrame::retain(cx.kernel.activity_frame);
+    let context = ContextLease::require(&cx.kernel.renderer, cx.kernel.screen_context);
+    let activity = ContextFrame::retain(&cx.kernel.renderer, cx.kernel.activity_frame);
     let runtime = cx.kernel.input_runtime();
     context.with_origin(Point { x: 0, y: 0 }, || {
         context.with_unclipped(|| {
@@ -173,7 +172,7 @@ fn wait_until(cx: &mut Cx<'_>, io: &mut Io<'_>, released: bool, timeout: u32, re
                 .remaining(input.now())
                 .is_some())
         && cx.world.activity() & 0x4000 == 0
-        && !quit_posted()
+        && !cx.kernel.renderer.quit_posted()
     {
         let Some(sampled) = cx.nested_input(io, |cx| {
             runtime.sleep(cx, ONE_SECOND / 40);
@@ -232,7 +231,7 @@ pub fn wait_for_no_input(cx: &mut Cx<'_>, io: &mut Io<'_>, duration: u32, reset:
 }
 
 pub fn sleep_game(cx: &mut Cx<'_>) {
-    if quit_posted() {
+    if cx.kernel.renderer.quit_posted() {
         return;
     }
     log::debug!("Game is going to sleep");
@@ -241,7 +240,7 @@ pub fn sleep_game(cx: &mut Cx<'_>) {
     }
     crate::ui::settings::pause_music();
     let runtime = cx.kernel.input_runtime();
-    while !game_active() && !quit_posted() {
+    while !cx.kernel.renderer.game_active() && !cx.kernel.renderer.quit_posted() {
         runtime.sleep(cx, ONE_SECOND / 2);
     }
     log::debug!("Game is waking up");

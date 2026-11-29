@@ -203,7 +203,7 @@ pub(super) fn draw_outer_system(cx: &mut Cx<'_>, solar: &mut SolarSystem) {
 }
 
 pub(super) fn draw_system_transition(cx: &mut Cx<'_>, solar: &mut SolarSystem, inner: bool) {
-    let space = ContextLease::require(cx.kernel.space_context);
+    let space = ContextLease::require(&cx.kernel.renderer, cx.kernel.space_context);
     space.transition_source(None);
     let batch = space.batch();
     if inner {
@@ -222,15 +222,21 @@ pub(super) fn draw_system_transition(cx: &mut Cx<'_>, solar: &mut SolarSystem, i
 fn draw_system(world: &World, kernel: &Kernel, solar: &mut SolarSystem, radius: i16) {
     let assets = resources::retained(kernel);
     let coordinates = solar.coordinates();
-    let space = ContextLease::require(kernel.space_context);
+    let space = ContextLease::require(&kernel.renderer, kernel.space_context);
     let image = solar.system_image.get_or_insert_with(|| {
         let clip = space.clip_rect();
-        LoadedDrawable::create(2, clip.extent.width, clip.extent.height, 1)
-            .unwrap_or_else(|| panic!("solar-system drawable allocation failed"))
+        LoadedDrawable::create(
+            &kernel.renderer,
+            2,
+            clip.extent.width,
+            clip.extent.height,
+            1,
+        )
+        .unwrap_or_else(|| panic!("solar-system drawable allocation failed"))
     });
     let image = resources::frame(image, 0);
-    let context = ContextLease::require(kernel.off_screen_context);
-    context.set_frame(ContextFrame::retain(image));
+    let context = ContextLease::require(&kernel.renderer, kernel.off_screen_context);
+    context.set_frame(ContextFrame::retain(&kernel.renderer, image));
     context.clear_clip();
     let background = solar
         .stars
@@ -296,10 +302,16 @@ pub(super) fn create_star_background(
 ) -> LoadedDrawable {
     let coordinates = solar.coordinates();
     let assets = resources::retained(kernel);
-    let clip = ContextLease::require(kernel.space_context).clip_rect();
-    let frame = LoadedDrawable::create(2, clip.extent.width, clip.extent.height, 1)
-        .unwrap_or_else(|| panic!("star-background drawable allocation failed"));
-    let context = ContextLease::require(kernel.off_screen_context);
+    let clip = ContextLease::require(&kernel.renderer, kernel.space_context).clip_rect();
+    let frame = LoadedDrawable::create(
+        &kernel.renderer,
+        2,
+        clip.extent.width,
+        clip.extent.height,
+        1,
+    )
+    .unwrap_or_else(|| panic!("star-background drawable allocation failed"));
+    let context = ContextLease::require(&kernel.renderer, kernel.off_screen_context);
     context.set_frame(frame.lease().context_frame(0));
     context.clear_clip();
     context.set_background(uqm_engine::graphics::geometry::Color {

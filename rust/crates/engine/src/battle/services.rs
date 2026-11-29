@@ -94,6 +94,7 @@ impl Cx<'_> {
     pub fn set_star_image(&mut self, id: ElementId) {
         use crate::battle::views::{Frames, SharedFrames};
         let frames = Frames::retain_shared(
+            &self.kernel.renderer,
             SharedFrames::Stars,
             std::slice::from_ref(&self.kernel.stars_in_space),
         );
@@ -103,11 +104,16 @@ impl Cx<'_> {
     }
     pub fn set_blast_frames(&mut self, id: ElementId) {
         use crate::battle::views::{Frames, SharedFrames};
-        let frames = Frames::retain_shared(SharedFrames::Blast, &self.kernel.blast);
+        let frames = Frames::retain_shared(
+            &self.kernel.renderer,
+            SharedFrames::Blast,
+            &self.kernel.blast,
+        );
         self.set_frames(id, false, frames);
     }
     pub fn planet_frames(&self) -> crate::battle::views::Frames {
         crate::battle::views::Frames::retain_shared(
+            &self.kernel.renderer,
             crate::battle::views::SharedFrames::Planet,
             &self.kernel.planet,
         )

@@ -116,10 +116,10 @@ pub(super) fn start(
     cx: &mut uqm_engine::battle::Cx<'_>,
     io: &mut uqm_engine::observe::Io<'_>,
 ) {
-    FadeMusic(0, 840 / 2);
+    FadeMusic(&cx.kernel.renderer, 0, 840 / 2);
     fade(cx, FADE_ALL_TO_BLACK);
     crate::ui::settings::stop_loaded_music(state.h_music.as_ref());
-    FadeMusic(NORMAL_VOLUME as u8, 0);
+    FadeMusic(&cx.kernel.renderer, NORMAL_VOLUME as u8, 0);
     drop(state.h_music.take());
     cx.kernel.install_player_inputs();
     {
@@ -138,7 +138,7 @@ pub(super) fn start(
             cx,
             &state.melee_setup,
         );
-        WaitForSoundEnd(u16::MAX);
+        WaitForSoundEnd(&cx.kernel.renderer, u16::MAX);
         let selector = (cx.random() as u16 % NUMBER_OF_PLANET_TYPES as u16) as u8;
         cx.kernel.load_gravity_well(selector);
         assert!(cx.b.net.is_none(), "melee battle already owns a session");

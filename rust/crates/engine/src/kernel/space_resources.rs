@@ -40,7 +40,7 @@ impl Kernel {
         if old == 0 && loads_space_graphics(activity) {
             let content = self.content();
             let stars = &mut self.stars_in_space;
-            *stars = match load_graphic(&content, c"graphics.stars") {
+            *stars = match load_graphic(&self.renderer, &content, c"graphics.stars") {
                 Ok(frame) => frame,
                 Err(error) => {
                     log::error!("InitSpace: {error}");
@@ -61,6 +61,7 @@ impl Kernel {
                 ])
                 .any(|((frames, [big, medium, small]), role)| {
                     load_animation(
+                        &self.renderer,
                         &content,
                         &self.trace,
                         frames,
@@ -93,14 +94,26 @@ impl Kernel {
             return;
         }
         self.trace.record(|| Event::SpaceActive(false));
-        free_image(&self.trace, &mut self.blast, "engine-global:blast");
-        free_image(&self.trace, &mut self.explosion, "engine-global:explosion");
-        free_image(&self.trace, &mut self.asteroid, "engine-global:asteroid");
+        let (renderer, trace) = (&self.renderer, &self.trace);
+        free_image(renderer, trace, &mut self.blast, "engine-global:blast");
+        free_image(
+            renderer,
+            trace,
+            &mut self.explosion,
+            "engine-global:explosion",
+        );
+        free_image(
+            renderer,
+            trace,
+            &mut self.asteroid,
+            "engine-global:asteroid",
+        );
         for plane in self.star_planes.iter_mut() {
             plane.frames.fill(FrameSelection::ABSENT);
         }
         free_image(
-            &self.trace,
+            renderer,
+            trace,
             std::array::from_mut(&mut self.stars_in_space),
             "engine-global:stars",
         );

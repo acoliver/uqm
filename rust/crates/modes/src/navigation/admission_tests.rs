@@ -19,10 +19,10 @@ fn with_content(test: impl FnOnce(&ContentMount)) {
 
 fn with_campaign(test: impl FnOnce(&mut Cx<'_>, &ContentMount)) {
     with_content(|content| {
-        let screen = LoadedDrawable::create(8, 320, 240, 1).unwrap();
-        let status = LoadedContext::create(c"admission status");
-        let space = LoadedContext::create(c"admission space");
         let mut game = Game::new();
+        let screen = LoadedDrawable::create(&game.kernel.renderer, 8, 320, 240, 1).unwrap();
+        let status = LoadedContext::create(&game.kernel.renderer, c"admission status");
+        let space = LoadedContext::create(&game.kernel.renderer, c"admission space");
         game.kernel.admit_content(content.content());
         let mut battle = Battle::new();
         game.kernel.screen = screen.first_frame();
@@ -51,9 +51,13 @@ fn with_campaign(test: impl FnOnce(&mut Cx<'_>, &ContentMount)) {
 #[test]
 #[serial_test::serial]
 fn missing_misc_never_becomes_ready_on_kernel_retry() {
+    let renderer = uqm_engine::graphics::renderer::Renderer::new();
     with_content(|content| {
-        assert!(LoadedDrawable::load(&content.content(), c"graphics.flagshipstatus").is_ok());
+        assert!(
+            LoadedDrawable::load(&renderer, &content.content(), c"graphics.flagshipstatus").is_ok()
+        );
         let mut kernel = uqm_engine::Kernel::new();
+        kernel.renderer = renderer.clone();
         kernel.admit_content(content.content());
         remove_resource(&mut kernel, "graphics.miscdata");
         assert_eq!(

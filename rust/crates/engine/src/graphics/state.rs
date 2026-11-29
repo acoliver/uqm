@@ -4,8 +4,7 @@
 //!
 //! One value replaces the C globals of dcqueue.c, cmap.c, context.c,
 //! drawable.c, gfx_common.c, sdl_common.c and bbox.c. A
-//! [`Renderer`](super::renderer::Renderer) owns it; the functions here reach
-//! the renderer of the calling thread.
+//! [`Renderer`](super::renderer::Renderer) owns it.
 use super::arena::Arena;
 use super::bbox::BoundingBox;
 use super::canvas::Canvas;
@@ -17,7 +16,6 @@ use super::font::{Fonts, Glyph};
 use super::geometry::{DrawMode, Point, Rect};
 use super::image::{self, Image, ImageRef};
 use super::present::Presentation;
-use super::renderer::Renderer;
 use std::sync::Arc;
 
 /// `GSCALE_IDENTITY`.
@@ -172,156 +170,9 @@ impl Graphics {
     }
 }
 
-thread_local! {
-    // Transitional: the renderer of the thread that draws, until callers
-    // hold their renderer explicitly.
-    static GRAPHICS: Renderer = Renderer::new();
-}
-
-/// The renderer of this thread.
-pub(crate) fn thread_renderer() -> Renderer {
-    GRAPHICS.with(Renderer::clone)
-}
-
-/// Run `step` on this thread's graphics state.
-pub(crate) fn with<R>(step: impl FnOnce(&mut Graphics) -> R) -> R {
-    thread_renderer().with(step)
-}
-
-// ----- lifecycle -----------------------------------------------------------
-
-/// Lend the observing run's sink to this thread's graphics session.
-pub fn install_trace(trace: crate::collections::observation::Sink) {
-    with(|g| g.trace = trace);
-}
-
-pub fn init_headless(mode: VideoMode) {
-    thread_renderer().init_headless(mode);
-}
-
-pub fn uninit_headless() {
-    thread_renderer().uninit_headless();
-}
-
-pub fn initialized() -> bool {
-    thread_renderer().initialized()
-}
-
-pub fn require_initialized(what: &str) {
-    thread_renderer().require_initialized(what);
-}
-
-pub fn video_mode() -> VideoMode {
-    thread_renderer().video_mode()
-}
-
-pub fn quit_posted() -> bool {
-    thread_renderer().quit_posted()
-}
-
-pub fn game_active() -> bool {
-    thread_renderer().game_active()
-}
-
 /// The logical screen size (C: `ScreenWidth`, `ScreenHeight`).
 pub fn screen_dimensions() -> (i32, i32) {
     (SCREEN_WIDTH, SCREEN_HEIGHT)
-}
-
-pub fn reinit_video(mode: VideoMode) {
-    thread_renderer().reinit_video(mode);
-}
-
-pub fn draw_on_screen<R>(screen: Screen, draw: impl FnOnce(&mut Canvas) -> R) -> R {
-    thread_renderer().draw_on_screen(screen, draw)
-}
-
-pub fn set_graphic_scale(scale: i32) -> i32 {
-    thread_renderer().set_graphic_scale(scale)
-}
-
-pub fn graphic_scale() -> i32 {
-    thread_renderer().graphic_scale()
-}
-
-pub fn set_graphic_scale_mode(mode: i32) -> i32 {
-    thread_renderer().set_graphic_scale_mode(mode)
-}
-
-pub fn graphic_scale_mode() -> i32 {
-    thread_renderer().graphic_scale_mode()
-}
-
-pub fn init_color_maps() {
-    thread_renderer().init_color_maps();
-}
-
-pub fn uninit_color_maps() {
-    thread_renderer().uninit_color_maps();
-}
-
-pub fn set_color_map(bytes: &[u8]) {
-    thread_renderer().set_color_map(bytes);
-}
-
-pub fn fade_amount() -> i32 {
-    thread_renderer().fade_amount()
-}
-
-pub fn fade_screen(kind: u32, interval: i16) -> u32 {
-    thread_renderer().fade_screen(kind, interval)
-}
-
-pub fn xform_color_map(bytes: &[u8], interval: i16) -> u32 {
-    thread_renderer().xform_color_map(bytes, interval)
-}
-
-pub fn step_color_map_xforms() -> bool {
-    thread_renderer().step_color_map_xforms()
-}
-
-pub fn flush_color_xforms() {
-    thread_renderer().flush_color_xforms();
-}
-
-pub fn batch() {
-    thread_renderer().batch();
-}
-
-pub fn unbatch() {
-    thread_renderer().unbatch();
-}
-
-pub fn batch_depth() -> i32 {
-    thread_renderer().batch_depth()
-}
-
-pub fn correct_batch_by(levels: i32) {
-    thread_renderer().correct_batch_by(levels);
-}
-
-pub fn callback(callback: impl FnOnce() + 'static) {
-    thread_renderer().callback(callback);
-}
-
-pub fn reset_batch() {
-    thread_renderer().reset_batch();
-}
-
-pub fn flush() {
-    thread_renderer().flush();
-}
-
-pub fn wait_for_signal() {
-    thread_renderer().wait_for_signal();
-}
-
-pub fn flush_ex(skip_swap: bool) {
-    thread_renderer().flush_ex(skip_swap);
-}
-
-pub fn purge() {
-    thread_renderer().purge();
 }
 
 fn register_image(
@@ -550,18 +401,19 @@ pub(crate) fn pixel_rect(rect: Rect) -> super::canvas::PixelRect {
 
 #[cfg(test)]
 mod thread_tests {
-    use super::super::{context::LoadedContext, drawable::LoadedDrawable};
+    use super::super::{context::LoadedContext, drawable::LoadedDrawable, renderer::Renderer};
 
     #[test]
     fn command_owns_live_image_pixels_until_drain_or_hidden_purge() {
         use super::*;
         for discard in [false, true] {
-            init_headless(VideoMode::default());
-            let before = with(|g| g.images.len());
-            let image = with(|g| g.images.insert(Image::true_color(1, 1, false)));
+            let renderer = Renderer::new();
+            renderer.init_headless(VideoMode::default());
+            let before = renderer.with(|g| g.images.len());
+            let image = renderer.with(|g| g.images.insert(Image::true_color(1, 1, false)));
             let weak = image.downgrade();
-            batch();
-            with(|g| {
+            renderer.batch();
+            renderer.with(|g| {
                 g.enqueue(DrawCommand::Image {
                     image: image.clone(),
                     x: 2,
@@ -573,7 +425,7 @@ mod thread_tests {
                     dest: Screen::Main,
                 })
             });
-            with(|g| {
+            renderer.with(|g| {
                 g.images
                     .get_mut(&image)
                     .canvas_mut()
@@ -582,18 +434,18 @@ mod thread_tests {
             drop(image);
             assert!(weak.upgrade().is_some());
             if discard {
-                purge();
+                renderer.purge();
             } else {
-                reset_batch();
-                flush_ex(true);
+                renderer.reset_batch();
+                renderer.flush_ex(true);
             }
             assert!(weak.upgrade().is_none());
-            assert_eq!(with(|g| g.images.len()), before);
+            assert_eq!(renderer.with(|g| g.images.len()), before);
             assert_eq!(
-                draw_on_screen(Screen::Main, |canvas| canvas.pixel(2, 3)),
+                renderer.draw_on_screen(Screen::Main, |canvas| canvas.pixel(2, 3)),
                 if discard { 0 } else { 0x1f43_6300 }
             );
-            uninit_headless();
+            renderer.uninit_headless();
         }
     }
 
@@ -602,24 +454,28 @@ mod thread_tests {
         use super::*;
         use crate::graphics::context::ContextLease;
 
-        init_headless(VideoMode::default());
-        let before = with(|g| g.images.len());
-        let owner = LoadedContext::create(c"purged callback");
+        let renderer = Renderer::new();
+        renderer.init_headless(VideoMode::default());
+        let before = renderer.with(|g| g.images.len());
+        let owner = LoadedContext::create(&renderer, c"purged callback");
         let context = owner.context();
         let lease = owner.lease();
-        let drawable = LoadedDrawable::create(0, 2, 2, 1)
+        let drawable = LoadedDrawable::create(&renderer, 0, 2, 2, 1)
             .unwrap_or_else(|| panic!("drawable fixture allocation"));
         lease.set_frame(drawable.lease().context_frame(0));
-        batch();
-        callback(move || drop(lease));
+        renderer.batch();
+        renderer.callback(move || drop(lease));
         drop(owner);
         drop(drawable);
-        assert_eq!(with(|g| g.images.len()), before + 1);
-        purge();
-        assert_eq!(with(|g| g.images.len()), before);
-        assert!(std::panic::catch_unwind(|| ContextLease::retain(context)).is_err());
-        reset_batch();
-        uninit_headless();
+        assert_eq!(renderer.with(|g| g.images.len()), before + 1);
+        renderer.purge();
+        assert_eq!(renderer.with(|g| g.images.len()), before);
+        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            ContextLease::retain(&renderer, context)
+        }))
+        .is_err());
+        renderer.reset_batch();
+        renderer.uninit_headless();
     }
 
     #[test]
@@ -627,36 +483,38 @@ mod thread_tests {
         use super::*;
         use std::{cell::Cell, rc::Rc};
 
-        init_headless(VideoMode::default());
+        let renderer = Renderer::new();
+        renderer.init_headless(VideoMode::default());
         let called = Rc::new(Cell::new(false));
         let retained = Rc::new(());
         let storage = Rc::downgrade(&retained);
         let call = called.clone();
-        batch();
-        callback(move || {
+        renderer.batch();
+        renderer.callback(move || {
             call.set(true);
             drop(retained);
         });
         assert!(storage.upgrade().is_some());
-        uninit_headless();
+        renderer.uninit_headless();
         assert!(storage.upgrade().is_none());
         assert!(!called.get());
-        init_headless(VideoMode::default());
-        flush_ex(true);
+        renderer.init_headless(VideoMode::default());
+        renderer.flush_ex(true);
         assert!(!called.get());
-        uninit_headless();
+        renderer.uninit_headless();
     }
 
-    /// #891: graphics state belongs to the thread that uses it, so threads
-    /// allocate and release without racing each other's registries.
+    /// #891: each thread draws with its own renderer, so threads allocate
+    /// and release without racing each other's registries.
     #[test]
     fn parallel_threads_allocate_and_release_independently() {
         let workers: Vec<_> = (0..4)
             .map(|worker| {
                 std::thread::spawn(move || {
+                    let renderer = Renderer::new();
                     for _ in 0..50 {
-                        let context = LoadedContext::create(c"parallel fixture");
-                        let drawable = LoadedDrawable::create(0, 4, 4, 2)
+                        let context = LoadedContext::create(&renderer, c"parallel fixture");
+                        let drawable = LoadedDrawable::create(&renderer, 0, 4, 4, 2)
                             .unwrap_or_else(|| panic!("worker {worker} drawable"));
                         let lease = drawable.lease();
                         drop(drawable);

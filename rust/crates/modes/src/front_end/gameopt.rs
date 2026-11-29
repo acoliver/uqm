@@ -112,8 +112,8 @@ pub(crate) mod runtime {
     }
 
     fn name_captain_or_ship(cx: &mut Cx<'_>, io: &mut Io<'_>, input: &InputSession, captain: bool) {
-        let status = ContextLease::require(cx.kernel.status_context);
-        let screen = ContextLease::require(cx.kernel.screen_context);
+        let status = ContextLease::require(&cx.kernel.renderer, cx.kernel.status_context);
+        let screen = ContextLease::require(&cx.kernel.renderer, cx.kernel.screen_context);
         set_flash_rect(
             &cx.kernel.sis_highlight,
             &screen,

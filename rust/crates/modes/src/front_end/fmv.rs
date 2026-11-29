@@ -18,7 +18,7 @@ fn fade(cx: &mut Cx<'_>, context: &ContextLease, kind: u32, interval: u32) {
 }
 
 pub fn do_ship_spin(cx: &mut Cx<'_>, io: &mut Io<'_>, index: u16, music: Option<&LoadedMusic>) {
-    let context = ContextLease::require(cx.kernel.screen_context);
+    let context = ContextLease::require(&cx.kernel.renderer, cx.kernel.screen_context);
     let (width, height) = context.screen_dimensions();
     let screen = uqm_engine::graphics::geometry::Rect {
         corner: Point { x: 0, y: 0 },
@@ -54,9 +54,11 @@ pub fn do_ship_spin(cx: &mut Cx<'_>, io: &mut Io<'_>, index: u16, music: Option<
 }
 
 pub fn splash_screen(cx: &mut Cx<'_>, io: &mut Io<'_>, process: impl FnOnce(&mut Cx<'_>, u32)) {
-    let context = ContextLease::require(cx.kernel.screen_context);
+    let context = ContextLease::require(&cx.kernel.renderer, cx.kernel.screen_context);
     fade(cx, &context, 252, ONE_SECOND / 120);
-    if let Ok(title) = LoadedDrawable::load(&cx.kernel.content(), c"graphics.title") {
+    if let Ok(title) =
+        LoadedDrawable::load(&cx.kernel.renderer, &cx.kernel.content(), c"graphics.title")
+    {
         context.draw_stamp(&title.lease().context_frame(0), Point { x: 0, y: 0 });
     }
     let timeout = context.fade_screen(253, (ONE_SECOND / 2) as i16);
@@ -74,12 +76,12 @@ pub fn splash_screen(cx: &mut Cx<'_>, io: &mut Io<'_>, process: impl FnOnce(&mut
 
 pub fn introduction(cx: &mut Cx<'_>, io: &mut Io<'_>) {
     show_presentation(cx, io, c"slides.intro");
-    let context = ContextLease::require(cx.kernel.screen_context);
+    let context = ContextLease::require(&cx.kernel.renderer, cx.kernel.screen_context);
     fade(cx, &context, 252, ONE_SECOND / 2);
 }
 
 pub fn victory(cx: &mut Cx<'_>, io: &mut Io<'_>) {
-    let context = ContextLease::require(cx.kernel.screen_context);
+    let context = ContextLease::require(&cx.kernel.renderer, cx.kernel.screen_context);
     fade(cx, &context, 252, ONE_SECOND / 2);
     show_presentation(cx, io, c"slides.ending");
     context.fade_screen(252, 0);

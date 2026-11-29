@@ -9,7 +9,7 @@ use super::drawable::{ContextFrame, FrameId, LoadedDrawable, WANT_PIXMAP};
 use super::flash_math;
 use super::geometry::{Color, DrawMode, Point, Rect};
 use super::renderer::Renderer;
-use super::state::{self, Graphics};
+use super::state::Graphics;
 use crate::callback::AlarmId;
 use crate::time::counter_abi::{get_time_counter, ONE_SECOND};
 use std::cell::RefCell;
@@ -126,7 +126,7 @@ impl Flash {
         let renderer = self.renderer().clone();
         self.original = renderer
             .with(|g| g.copy_context_rect(context, Some(rect)))
-            .map(|drawable| LoadedDrawable::adopt_in(&renderer, drawable));
+            .map(|drawable| LoadedDrawable::adopt(&renderer, drawable));
         renderer.wait_for_signal();
     }
 
@@ -175,7 +175,7 @@ impl Flash {
         if self.cache[i].is_some() {
             return;
         }
-        let drawable = LoadedDrawable::create_in(
+        let drawable = LoadedDrawable::create(
             self.renderer(),
             WANT_PIXMAP,
             self.rect.extent.width,
@@ -532,9 +532,11 @@ fn cancel_alarm(alarm: Option<AlarmId>) {
     }
 }
 
-/// An alarm for a scheduled highlight: process it and schedule the next.
-fn tick(id: u64) {
-    let state = state::with(|g| g.highlights.live.get(&id).and_then(Weak::upgrade))
+/// An alarm for a scheduled highlight of `renderer`: process it and
+/// schedule the next.
+fn tick(renderer: &Renderer, id: u64) {
+    let state = renderer
+        .with(|g| g.highlights.live.get(&id).and_then(Weak::upgrade))
         .unwrap_or_else(|| panic!("alarm fired for an unregistered highlight"));
     let mut state = state.borrow_mut();
     state.alarm = None;

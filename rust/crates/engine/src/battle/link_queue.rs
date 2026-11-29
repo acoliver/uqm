@@ -483,9 +483,11 @@ mod picker_owner_tests {
     #[test]
     #[serial_test::serial]
     fn picker_labels_and_icons_remain_owned_after_the_admitting_view_drops() {
+        let renderer = crate::graphics::renderer::Renderer::new();
         use crate::battle::frames::FrameSelection;
         use crate::graphics::drawable::ContextFrame;
-        let drawable = crate::graphics::drawable::LoadedDrawable::create(0, 2, 3, 1).unwrap();
+        let drawable =
+            crate::graphics::drawable::LoadedDrawable::create(&renderer, 0, 2, 3, 1).unwrap();
         let icon = drawable.first_frame();
         let resources = ShipPickerResources::new(
             crate::strings::owned_table::LoadedTextTable::fixture(vec![
@@ -493,13 +495,13 @@ mod picker_owner_tests {
                 Vec::new(),
             ])
             .entry(0),
-            FrameSelection::retain(icon),
+            FrameSelection::retain(&renderer, icon),
         );
         let mut world = crate::World::default();
         world.retain_fleet_resources(1, resources);
         let fragment = world.npc_built_ships().alloc().unwrap();
         world.npc_built_ships().get_mut(fragment).icons =
-            crate::graphics::drawable::FrameId::from_bits(1 << 16);
+            crate::graphics::drawable::FrameId::fixture(1 << 16);
         world.npc_built_ships().get_mut(fragment).race_strings =
             Some(crate::strings::owned_table::EntryRef::new(1, 0));
         let mut pool = RacePool::with_capacity(0, 1);
@@ -511,13 +513,18 @@ mod picker_owner_tests {
         assert_eq!(ships.resources(id).label(2), (c"captain", 7));
         assert_eq!(ships.resources(id).label(1), (c"", 0));
         assert_eq!(ships.resources(id).icon().raw(), icon);
-        let frame = ContextFrame::retain(icon);
+        let frame = ContextFrame::retain(&renderer, icon);
         assert_eq!(frame.rect().extent.width, 2);
         assert_eq!(frame.rect().extent.height, 3);
         drop(frame);
         ships.remove(id);
         ships.free(id);
-        assert!(std::panic::catch_unwind(|| FrameSelection::retain(icon)).is_err());
+        assert!(
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| FrameSelection::retain(
+                &renderer, icon
+            )))
+            .is_err()
+        );
     }
 }
 

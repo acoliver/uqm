@@ -188,6 +188,7 @@ fn content_base() -> PathBuf {
 /// Load every shipped animation and visit each frame with its `.ani` line
 /// and independent decode.
 fn visit_shipped_frames(
+    renderer: &uqm_engine::graphics::renderer::Renderer,
     base: &Path,
     mount: &ContentMount,
     mut visit: impl FnMut(&str, &Line, &ContextFrame, &Decoded),
@@ -203,7 +204,7 @@ fn visit_shipped_frames(
             .unwrap_or_else(|error| panic!("{ani:?}: {error}"));
         let path = std::ffi::CString::new(relative.to_string_lossy().as_bytes())
             .unwrap_or_else(|error| panic!("{ani:?}: {error}"));
-        let loaded = LoadedDrawable::load_file(mount.content_directory(), &path)
+        let loaded = LoadedDrawable::load_file(renderer, mount.content_directory(), &path)
             .unwrap_or_else(|error| panic!("{ani:?}: {error}"));
         let lease = loaded.lease();
         assert_eq!(usize::from(lease.frame_count()), lines.len(), "{ani:?}");
@@ -218,13 +219,14 @@ fn visit_shipped_frames(
 
 #[test]
 fn shipped_animations_keep_their_frames_indexes_keys_and_masks() {
+    let renderer = uqm_engine::graphics::renderer::Renderer::new();
     let base = content_base();
     let mount = ContentMount::new(&base);
-    let _graphics = native_probe::DrawQueue::init();
+    let _graphics = native_probe::DrawQueue::init(&renderer);
     let (mut frames, mut indexed_frames) = (0, 0);
-    visit_shipped_frames(&base, &mount, |name, line, frame, image| {
+    visit_shipped_frames(&renderer, &base, &mount, |name, line, frame, image| {
         frames += 1;
-        let probe = native_probe::probe_frame(frame.frame());
+        let probe = native_probe::probe_frame(&renderer, frame.frame());
         assert_eq!(probe.kind, Some(FrameKind::Rom), "{name}");
         assert_eq!(
             probe.hot_spot,
@@ -253,7 +255,7 @@ fn shipped_animations_keep_their_frames_indexes_keys_and_masks() {
         );
         for (y, row) in indexes.chunks(image.width as usize).enumerate() {
             assert_eq!(
-                native_probe::frame_index_row(frame.frame(), y as i32, image.width),
+                native_probe::frame_index_row(&renderer, frame.frame(), y as i32, image.width),
                 row,
                 "{name} row {y}"
             );
@@ -301,7 +303,14 @@ fn nearest_sources(source: i32, target: i32) -> Vec<i32> {
 /// same way. Its key comes from the engine's `GetTransparentIndex`: a keyed
 /// source scales to an unkeyed image that draws its key pixels, an unkeyed
 /// one to an image keyed at index 0.
-fn check_nearest(name: &str, line: &Line, frame: &ContextFrame, image: &Decoded, scale: i32) {
+fn check_nearest(
+    renderer: &uqm_engine::graphics::renderer::Renderer,
+    name: &str,
+    line: &Line,
+    frame: &ContextFrame,
+    image: &Decoded,
+    scale: i32,
+) {
     let Some(indexes) = &image.indexes else {
         return;
     };
@@ -311,9 +320,9 @@ fn check_nearest(name: &str, line: &Line, frame: &ContextFrame, image: &Decoded,
         (i32::from(line.hot.0) * scale / 256) as i16,
         (i32::from(line.hot.1) * scale / 256) as i16,
     );
-    let owner = LoadedContext::create(c"shipped nearest scale");
+    let owner = LoadedContext::create(renderer, c"shipped nearest scale");
     let context = owner.lease();
-    let target = LoadedDrawable::create(0, width as i16, height as i16, 1)
+    let target = LoadedDrawable::create(renderer, 0, width as i16, height as i16, 1)
         .unwrap_or_else(|| panic!("{name}: scale target allocation"));
     context.set_frame(target.lease().context_frame(0));
     let background = Color::rgb(1, 2, 3);
@@ -346,9 +355,10 @@ fn check_nearest(name: &str, line: &Line, frame: &ContextFrame, image: &Decoded,
 
 #[test]
 fn shipped_indexed_frames_scale_through_the_nearest_scaler() {
+    let renderer = uqm_engine::graphics::renderer::Renderer::new();
     let base = content_base();
     let mount = ContentMount::new(&base);
-    let _graphics = native_probe::DrawQueue::init();
+    let _graphics = native_probe::DrawQueue::init(&renderer);
     const MAPS: usize = 250;
     let mut table = vec![0, (MAPS - 1) as u8];
     for map in 0..MAPS {
@@ -357,14 +367,14 @@ fn shipped_indexed_frames_scale_through_the_nearest_scaler() {
             table.extend_from_slice(&[color.r, color.g, color.b]);
         }
     }
-    native_probe::set_color_map(&table);
+    native_probe::set_color_map(&renderer, &table);
     let mut scaled = 0;
-    visit_shipped_frames(&base, &mount, |name, line, frame, image| {
+    visit_shipped_frames(&renderer, &base, &mount, |name, line, frame, image| {
         if image.indexes.is_some() {
             scaled += 1;
         }
         for scale in [128, 200] {
-            check_nearest(name, line, frame, image, scale);
+            check_nearest(&renderer, name, line, frame, image, scale);
         }
     });
     assert!(scaled > 6000, "nearest-scaled shipped frames {scaled}");

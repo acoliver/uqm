@@ -88,7 +88,10 @@ pub(crate) mod live {
                     frame: (state.next.image.frame.raw()).bits(),
                 };
                 context.stamp_frame(
-                    uqm_engine::graphics::drawable::FrameId::from_bits(stamp.frame),
+                    uqm_engine::graphics::drawable::FrameId::from_bits(
+                        &cx.kernel.renderer,
+                        stamp.frame,
+                    ),
                     uqm_engine::graphics::geometry::Point {
                         x: stamp.origin.x,
                         y: stamp.origin.y,
@@ -144,7 +147,7 @@ pub(crate) mod live {
     const UPDATE: u8 = 2;
 
     fn draw_display(cx: &mut Cx<'_>, planet: &ContextLease, scan: &ScanState, mode: u8) {
-        let space = ContextLease::require(cx.kernel.space_context);
+        let space = ContextLease::require(&cx.kernel.renderer, cx.kernel.space_context);
         let g = Graphics::new(cx.kernel, cx.screen_dimensions(), &space);
         let r = {
             g.set_context(ContextId::Space);
@@ -181,6 +184,7 @@ pub(crate) mod live {
         {
             if mode == WAIT {
                 let frame = uqm_engine::graphics::drawable::LoadedDrawable::load(
+                    &cx.kernel.renderer,
                     &cx.kernel.content(),
                     c"graphics.orbitenter",
                 )
@@ -270,6 +274,7 @@ pub(crate) mod live {
                     &animation,
                     pulsing_shield,
                     crate::planets::plangen::live::SurfaceInputs {
+                        renderer: &game.kernel.renderer,
                         content: &game.kernel.content(),
                         rng: data.rng,
                         planet: data.world,

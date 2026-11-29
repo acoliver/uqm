@@ -106,7 +106,7 @@ fn installer_retains_observation_through_admission_abort_and_retirement() {
     uqm_engine::input_port::sdl_input::uninit_input(runtime.input(), uqm_engine::host::platform());
     assert_eq!(controls.immediate(), Default::default());
     let retired = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        runtime.process_async();
+        runtime.process_async(&game.kernel.renderer);
     }));
     assert!(retired.is_err(), "retired runtime dispatched async work");
     drop(game);
@@ -144,8 +144,11 @@ fn exit_confirmation_restores_repeat_and_clears_utility_flags() {
     game.kernel.star_con_font = game.kernel.tiny_font;
     // The confirmation saves the screen area under its box, so the screen
     // context draws into the display's screen frame as it does in a session.
-    let screen = ContextLease::require(game.kernel.screen_context);
-    screen.set_frame(ContextFrame::retain(game.kernel.screen));
+    let screen = ContextLease::require(&game.kernel.renderer, game.kernel.screen_context);
+    screen.set_frame(ContextFrame::retain(
+        &game.kernel.renderer,
+        game.kernel.screen,
+    ));
     game.world.set_activity(0x4000);
     let runtime = game.kernel.input_runtime();
     let input = runtime.input();

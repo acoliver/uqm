@@ -68,9 +68,15 @@ impl andro::AndrosynthSite for Site<'_, '_, '_> {
         use uqm_engine::graphics::drawable::LoadedDrawable;
         use uqm_engine::strings::owned_table::LoadedTextTable;
         use uqm_engine::world::generation::ReportSlot;
-        self.report_resources.load(self.content());
+        self.report_resources
+            .load(&self.game.kernel.renderer, self.content());
         {
-            system.frames[1] = LoadedDrawable::load(self.content(), c"graphics.ruins").ok();
+            system.frames[1] = LoadedDrawable::load(
+                &self.game.kernel.renderer,
+                self.content(),
+                c"graphics.ruins",
+            )
+            .ok();
             let table = LoadedTextTable::load(self.content(), c"text.androsynthruins").ok();
             system.report = ReportSlot::new(table.and_then(|table| {
                 if visits >= table.len() as u32 {
@@ -102,11 +108,15 @@ impl crate::planets::generate::host::PlanetSite for Site<'_, '_, '_> {
             let width = crate::planets::generate::consts::MAP_WIDTH as i16;
             let height = crate::planets::generate::consts::MAP_HEIGHT as i16;
             // SAFETY: this thread owns the detached resource through normalization and transfer.
-            CapturedSurface::load(self.content(), c"graphics.earthmask")
-                .into_definition(width, height)
-                .unwrap_or_else(|error| {
-                    panic!("Earth surface definition could not be rescaled: {error:?}")
-                })
+            CapturedSurface::load(
+                &self.game.kernel.renderer,
+                self.content(),
+                c"graphics.earthmask",
+            )
+            .into_definition(width, height)
+            .unwrap_or_else(|error| {
+                panic!("Earth surface definition could not be rescaled: {error:?}")
+            })
         };
         self.load_surface(system, body, Some(surface));
     }
@@ -149,6 +159,7 @@ impl<'a, 'game, 'observer> Site<'a, 'game, 'observer> {
                 let frames = system.frames.each_ref().map(|frame| {
                     frame.as_ref().map_or(FrameSelection::ABSENT, |frame| {
                         FrameSelection::retain(
+                            &game.kernel.renderer,
                             frame
                                 .lease()
                                 .frame(0)

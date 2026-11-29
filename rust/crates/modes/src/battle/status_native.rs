@@ -280,13 +280,19 @@ pub mod engine {
             y: y.wrapping_add(69),
         };
         let (frames, count) = turn_frames(delta, current, pass);
-        let turn = FrameSelection::retain(captain.turn);
+        let turn = FrameSelection::retain(&cx.kernel.renderer, captain.turn);
         for &offset in &frames[..count] {
             cx.draw_stamp(cx.relative_frame(turn.view(), offset).view(), origin);
         }
         for (flag, base) in [
-            (THRUST, FrameSelection::retain(captain.thrust)),
-            (WEAPON, FrameSelection::retain(captain.weapon)),
+            (
+                THRUST,
+                FrameSelection::retain(&cx.kernel.renderer, captain.thrust),
+            ),
+            (
+                WEAPON,
+                FrameSelection::retain(&cx.kernel.renderer, captain.weapon),
+            ),
             (SPECIAL, captain.special.clone()),
         ] {
             if delta & flag as u16 != 0 {
@@ -304,7 +310,7 @@ pub mod engine {
 
     fn prepare_captain(cx: &mut Cx<'_>, ship: uqm_engine::battle::ShipId) -> CaptainRecord {
         let mut captain = cx.captain_controls(ship).clone();
-        let background = FrameSelection::retain(captain.background);
+        let background = FrameSelection::retain(&cx.kernel.renderer, captain.background);
         if !background.is_absent() {
             let mut frame = cx.absolute_frame(background.view(), 0);
             captain.background = frame.raw();
@@ -335,8 +341,10 @@ pub mod engine {
             let y = cx.status_offset(ship);
             captain_border(y, height, |color, r| context.fill_rectangle(color, r));
             let cy = y.wrapping_add(69);
-            let background =
-                uqm_engine::graphics::drawable::ContextFrame::retain(captain.background);
+            let background = uqm_engine::graphics::drawable::ContextFrame::retain(
+                &cx.kernel.renderer,
+                captain.background,
+            );
             context.draw_stamp(&background, Point { x: 4, y: cy });
             if cx.ship(ship).captains_name_index == 0
                 && cx.ship(ship).state.player == RPG_PLAYER_NUM as i16

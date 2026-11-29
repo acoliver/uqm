@@ -121,7 +121,7 @@ fn drive(
                         apply(cx, Effect::Spawn(owner), report)?
                     }
                     Effect::FreeRetained => {
-                        uqm_modes::input::frame::drain_committed_draws();
+                        cx.kernel.renderer.drain();
                         retained
                             .take()
                             .unwrap_or_else(|| panic!("retained fixture descriptor"))
@@ -129,7 +129,7 @@ fn drive(
                         Reply::None
                     }
                     Effect::Reset => {
-                        uqm_modes::input::frame::drain_committed_draws();
+                        cx.kernel.renderer.drain();
                         uqm_modes::battle::tactrans_native::reset_winner(cx.kernel);
                         cx.b.counters = [7, 7];
                         apply(cx, Effect::Remove(elements.clone()), report)?;
@@ -206,9 +206,7 @@ fn apply(cx: &mut Cx<'_>, effect: Effect, report: &dyn Report) -> Result<Reply, 
                 cx.world.select_star(None);
                 return Ok(Reply::None);
             }
-            Effect::Remove(_) | Effect::ZoomProof(..) => {
-                uqm_modes::input::frame::drain_committed_draws()
-            }
+            Effect::Remove(_) | Effect::ZoomProof(..) => cx.kernel.renderer.drain(),
             _ => {}
         }
         {

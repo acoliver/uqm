@@ -177,13 +177,15 @@ impl GameThreadPacer {
         self.input.now().0
     }
     pub fn sleep_for(&mut self, duration: u32) {
-        crate::graphics::state::require_initialized("pacing");
-        linked::sleep_thread(&self.input, duration);
+        let renderer = self._context.renderer();
+        renderer.require_initialized("pacing");
+        linked::sleep_thread(renderer, &self.input, duration);
     }
 
     pub fn sleep_until(&mut self, deadline: u32) {
-        crate::graphics::state::require_initialized("pacing");
-        linked::sleep_thread_until(&self.input, deadline);
+        let renderer = self._context.renderer();
+        renderer.require_initialized("pacing");
+        linked::sleep_thread_until(renderer, &self.input, deadline);
     }
 }
 
@@ -191,20 +193,22 @@ pub mod linked {
     use super::{sleep_for, sleep_until, PacingEnv};
     use std::time::Duration;
 
+    use crate::graphics::renderer::Renderer;
     use crate::time::counter_abi::get_time_counter;
 
     struct GameThread<'a> {
+        renderer: &'a Renderer,
         input: &'a crate::input::InputSession,
     }
 
     impl PacingEnv for GameThread<'_> {
         fn process_async(&mut self) {
-            crate::host::process_async();
+            crate::host::process_async(self.renderer);
         }
 
         fn pump_and_flush(&mut self) {
-            crate::graphics::events::process_events(self.input);
-            crate::graphics::state::flush();
+            crate::graphics::events::process_events(self.renderer, self.input);
+            self.renderer.flush();
         }
 
         fn now_ticks(&self) -> u32 {
@@ -242,34 +246,39 @@ pub mod linked {
         }
     }
 
-    fn replay_sleep(wake: u32) {
-        crate::host::process_async();
-        crate::graphics::state::flush();
+    fn replay_sleep(renderer: &Renderer, wake: u32) {
+        crate::host::process_async(renderer);
+        renderer.flush();
         crate::host::advance_to(wake);
         crate::sound::stream::advance_replay();
     }
 
-    pub(crate) fn replay_sleep_for(duration: u32) {
-        replay_sleep(get_time_counter().saturating_add(duration));
+    pub(crate) fn replay_sleep_for(renderer: &Renderer, duration: u32) {
+        replay_sleep(renderer, get_time_counter().saturating_add(duration));
     }
 
-    /// Sleep for `sleep_time` game time units after servicing the display.
-    pub fn sleep_thread(input: &crate::input::InputSession, sleep_time: u32) {
+    /// Sleep for `sleep_time` game time units after servicing the display
+    /// of `renderer`.
+    pub fn sleep_thread(renderer: &Renderer, input: &crate::input::InputSession, sleep_time: u32) {
         input.assert_live();
         if crate::host::is_replay() {
-            replay_sleep_for(sleep_time);
+            replay_sleep_for(renderer, sleep_time);
         } else {
-            sleep_for(&mut GameThread { input }, sleep_time);
+            sleep_for(&mut GameThread { renderer, input }, sleep_time);
         }
     }
 
     /// Sleep until the game clock reaches `wake_time`.
-    pub fn sleep_thread_until(input: &crate::input::InputSession, wake_time: u32) {
+    pub fn sleep_thread_until(
+        renderer: &Renderer,
+        input: &crate::input::InputSession,
+        wake_time: u32,
+    ) {
         input.assert_live();
         if crate::host::is_replay() {
-            replay_sleep(wake_time);
+            replay_sleep(renderer, wake_time);
         } else {
-            sleep_until(&mut GameThread { input }, wake_time);
+            sleep_until(&mut GameThread { renderer, input }, wake_time);
         }
     }
 }

@@ -53,6 +53,7 @@ fn draw_pc_menu(
     rect.extent.height = i16::from(count) * ITEM_HEIGHT + 4;
     draw_pc_frame(context, rect);
     let font = FontLease::retain(
+        &kernel.renderer,
         kernel
             .star_con_font
             .unwrap_or_else(|| panic!("PC menu requires its font")),
@@ -160,9 +161,12 @@ pub fn draw_menu_state(
     let frame = (state <= i16::from(end_state(begin)) - i16::from(begin))
         .then_some(kernel.play_frame.non_null())
         .flatten()
-        .map(|raw| ContextFrame::retain(raw).wrapped_frame((i16::from(begin) + state) as u16));
+        .map(|raw| {
+            ContextFrame::retain(&kernel.renderer, raw)
+                .wrapped_frame((i16::from(begin) + state) as u16)
+        });
     kernel.sis_highlight.pre_update_flash_rect();
-    let context = ContextLease::require(kernel.status_context);
+    let context = ContextLease::require(&kernel.renderer, kernel.status_context);
     {
         let clip = context.clip_rect();
         let origin = Point {

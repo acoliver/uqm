@@ -29,9 +29,12 @@ mod tests {
         let display =
             uqm_engine::test_support::campaign_display::CampaignDisplay::install(&mut game)
                 .unwrap();
-        let context = ContextLease::require(game.kernel.off_screen_context);
-        context.set_frame(ContextFrame::retain(game.kernel.screen));
-        let owner = LoadedDrawable::create(2, 320, 240, 1).unwrap();
+        let context = ContextLease::require(&game.kernel.renderer, game.kernel.off_screen_context);
+        context.set_frame(ContextFrame::retain(
+            &game.kernel.renderer,
+            game.kernel.screen,
+        ));
+        let owner = LoadedDrawable::create(&game.kernel.renderer, 2, 320, 240, 1).unwrap();
         let background = owner.lease().context_frame(0);
         drop(owner);
         super::draw_star_background(&context, &background);

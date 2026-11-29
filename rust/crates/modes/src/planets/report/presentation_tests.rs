@@ -104,15 +104,16 @@ fn real_report_presents_before_nested_input_and_restores_retained_background() {
             .configuration
             .update_preferences(|preferences| preferences.fonts = style);
         let reports = super::typography::ReportResources::default();
+        let renderer = game.kernel.renderer.clone();
         let display =
             uqm_engine::test_support::campaign_display::CampaignDisplay::install_with_resources(
                 &mut game,
-                |content| reports.load(content),
+                |content| reports.load(&renderer, content),
             )
             .unwrap();
         game.kernel.space_context = game.kernel.off_screen_context;
-        let context = ContextLease::require(game.kernel.space_context);
-        let frame = ContextFrame::retain(game.kernel.screen);
+        let context = ContextLease::require(&game.kernel.renderer, game.kernel.space_context);
+        let frame = ContextFrame::retain(&game.kernel.renderer, game.kernel.screen);
         context.set_frame(frame.clone());
         let typography = reports.snapshot().unwrap();
         let point = typography
@@ -128,7 +129,7 @@ fn real_report_presents_before_nested_input_and_restores_retained_background() {
         };
         context.fill_rectangle(background, frame.rect());
         context.flush();
-        let junk = LoadedDrawable::create(8, 1, 1, 22).unwrap();
+        let junk = LoadedDrawable::create(&game.kernel.renderer, 8, 1, 1, 22).unwrap();
         let junk_frame = junk.lease().context_frame(0);
         drop(junk);
         let driver = Rc::new(Driver {

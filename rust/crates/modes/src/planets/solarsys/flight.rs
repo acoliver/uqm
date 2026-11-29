@@ -61,14 +61,17 @@ pub(super) fn get_collision_frame(
     wait_planet: u16,
 ) -> ContextFrame {
     if solar.wait_intersect != u16::MAX && solar.wait_intersect != wait_planet {
-        let allocations = uqm_engine::graphics::drawable::retain_frames(&[kernel.stars_in_space]);
+        let allocations = uqm_engine::graphics::drawable::retain_frames(
+            &kernel.renderer,
+            &[kernel.stars_in_space],
+        );
         let allocation = allocations
             .first()
             .unwrap_or_else(|| panic!("retained collision placeholder"));
         let index = allocation
             .frame_index(kernel.stars_in_space)
             .unwrap_or_else(|| panic!("collision placeholder frame index"));
-        let frame = ContextFrame::retain(kernel.stars_in_space);
+        let frame = ContextFrame::retain(&kernel.renderer, kernel.stars_in_space);
         let previous = if index == 0 {
             usize::from(frame.frame_count()) - 1
         } else {
@@ -76,7 +79,7 @@ pub(super) fn get_collision_frame(
         };
         frame.wrapped_frame(previous as u16)
     } else {
-        ContextFrame::retain(solar.sys.descriptor(body).image.frame)
+        ContextFrame::retain(&kernel.renderer, solar.sys.descriptor(body).image.frame)
     }
 }
 
@@ -87,10 +90,12 @@ pub(super) fn check_intersect(
 ) -> Option<Body> {
     let game = world.data.game;
     let mut ship = FrameIntersection::new(
-        ContextFrame::retain(game.ship_stamp.frame),
+        &kernel.renderer,
+        ContextFrame::retain(&kernel.renderer, game.ship_stamp.frame),
         c_point(game.ship_stamp.origin),
     );
     let mut planet = FrameIntersection::new(
+        &kernel.renderer,
         ContextFrame::default(),
         uqm_engine::graphics::geometry::Point::default(),
     );
@@ -390,7 +395,7 @@ pub(super) fn scale_system(cx: &mut Cx<'_>, solar: &mut SolarSystem, new_radius:
             .coordinates()
             .to_display(c_point(game.ip_location), solar.sys.sun.radius),
     );
-    let context = ContextLease::require(cx.kernel.space_context);
+    let context = ContextLease::require(&cx.kernel.renderer, cx.kernel.space_context);
     // SMOOTH_SYSTEM_ZOOM is disabled in the C source; use its crossfade path.
     let rect = context.clip_rect();
     context.transition_source(Some(rect));
@@ -420,7 +425,7 @@ pub(super) fn ip_frame(
 ) {
     let runtime = cx.kernel.input_runtime();
     let input = runtime.input();
-    let context = ContextLease::require(cx.kernel.space_context);
+    let context = ContextLease::require(&cx.kernel.renderer, cx.kernel.space_context);
     game_clock_tick(cx);
     process_ship_controls(cx.kernel, &mut cx.world.data.game, solar, input);
     let mut new_radius: i16 = 0;

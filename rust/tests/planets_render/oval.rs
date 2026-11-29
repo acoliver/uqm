@@ -17,21 +17,26 @@ struct Offscreen {
     width: i32,
     height: i32,
     _graphics: native_probe::DrawQueue,
+    renderer: uqm_engine::graphics::renderer::Renderer,
 }
 
 impl Offscreen {
     fn new(screen: (i32, i32)) -> Self {
         let layout = RadarLayout::for_screen(screen.0, screen.1);
-        let graphics = native_probe::DrawQueue::init();
-        let context = LoadedContext::create(c"oval parity");
+        let renderer = uqm_engine::graphics::renderer::Renderer::new();
+        let graphics = native_probe::DrawQueue::init(&renderer);
+        let context = LoadedContext::create(&renderer, c"oval parity");
         let surface = CapturedSurface::pixmap(
+            &renderer,
             layout.sis_screen_width as i16,
             layout.sis_screen_height as i16,
             1,
         );
         let frame = surface.first_frame();
         assert!(!frame.is_null());
-        context.lease().set_frame(ContextFrame::retain(frame));
+        context
+            .lease()
+            .set_frame(ContextFrame::retain(&renderer, frame));
         Self {
             context: Some(context),
             surface: Some(surface),
@@ -39,6 +44,7 @@ impl Offscreen {
             width: layout.sis_screen_width,
             height: layout.sis_screen_height,
             _graphics: graphics,
+            renderer,
         }
     }
 
@@ -50,16 +56,16 @@ impl Offscreen {
     }
 
     fn assert_context(&self, alpha: u8) {
-        let target = ContextFrame::retain(self.frame);
+        let target = ContextFrame::retain(&self.renderer, self.frame);
         assert_eq!(
-            uqm_engine::graphics::context::ContextLease::retain(self.context())
+            uqm_engine::graphics::context::ContextLease::retain(&self.renderer, self.context())
                 .target()
                 .frame(),
             target.frame()
         );
-        let color = native_probe::context_foreground(self.context());
+        let color = native_probe::context_foreground(&self.renderer, self.context());
         assert_eq!([color.r, color.g, color.b, color.a], [71, 131, 197, alpha]);
-        let (clip, _) = native_probe::context_clip(self.context());
+        let (clip, _) = native_probe::context_clip(&self.renderer, self.context());
         assert_eq!(
             (
                 clip.corner.x,
@@ -69,9 +75,9 @@ impl Offscreen {
             ),
             (0, 0, self.width as i16, self.height as i16)
         );
-        let mode = native_probe::context_draw_mode(self.context());
+        let mode = native_probe::context_draw_mode(&self.renderer, self.context());
         assert_eq!((mode.kind, mode.factor), (0, 255));
-        let hot = self.frame.hot_spot();
+        let hot = self.frame.hot_spot(&self.renderer);
         assert_eq!((hot.x, hot.y), (0, 0));
     }
 
@@ -84,6 +90,7 @@ impl Offscreen {
         };
         let pixels = vec![color; (self.width * self.height) as usize];
         assert!(native_probe::write_pixels(
+            &self.renderer,
             self.frame,
             &pixels,
             self.width,
@@ -92,7 +99,7 @@ impl Offscreen {
     }
 
     fn pixels(&self) -> Vec<[u8; 4]> {
-        native_probe::read_pixels(self.frame, self.width, self.height)
+        native_probe::read_pixels(&self.renderer, self.frame, self.width, self.height)
             .unwrap_or_else(|| panic!("oval fixture frame"))
             .into_iter()
             .map(|p| [p.r, p.g, p.b, p.a])
@@ -102,10 +109,10 @@ impl Offscreen {
 
 impl Drop for Offscreen {
     fn drop(&mut self) {
-        uqm_engine::graphics::context::ContextLease::retain(self.context())
+        uqm_engine::graphics::context::ContextLease::retain(&self.renderer, self.context())
             .set_frame(ContextFrame::default());
         drop(self.surface.take());
-        uqm_engine::graphics::state::flush_ex(true);
+        self.renderer.flush_ex(true);
         drop(self.context.take());
     }
 }
@@ -166,13 +173,16 @@ pub fn retained_ovals_match_original_c_full_offscreen_buffers(
             .enumerate()
         {
             for alpha in [255, 101] {
-                uqm_engine::graphics::context::ContextLease::retain(canvas.context())
-                    .set_foreground(uqm_engine::graphics::geometry::Color {
-                        r: 71,
-                        g: 131,
-                        b: 197,
-                        a: alpha,
-                    });
+                uqm_engine::graphics::context::ContextLease::retain(
+                    &canvas.renderer,
+                    canvas.context(),
+                )
+                .set_foreground(uqm_engine::graphics::geometry::Color {
+                    r: 71,
+                    g: 131,
+                    b: 197,
+                    a: alpha,
+                });
                 for mode in [Some(0), Some(1), Some(7), Some(255), None] {
                     let c_rect = uqm_engine::graphics::geometry::Rect {
                         corner: uqm_engine::graphics::geometry::Point { x, y },
@@ -180,8 +190,10 @@ pub fn retained_ovals_match_original_c_full_offscreen_buffers(
                     };
                     canvas.reset();
                     canvas.assert_context(alpha);
-                    let context =
-                        uqm_engine::graphics::context::ContextLease::retain(canvas.context());
+                    let context = uqm_engine::graphics::context::ContextLease::retain(
+                        &canvas.renderer,
+                        canvas.context(),
+                    );
                     let rectangle = uqm_modes::comm::locdata::CRect {
                         corner: uqm_modes::comm::locdata::CPoint { x, y },
                         width,

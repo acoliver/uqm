@@ -24,7 +24,7 @@ fn take_trace() -> Vec<u8> {
 fn frame(context: &ContextLease, f: FrameId) -> FrameId {
     record(&[1]);
     let previous = context.target().frame();
-    context.set_frame(ContextFrame::retain(f));
+    context.set_frame(ContextFrame::retain(context.renderer(), f));
     previous
 }
 fn origin(context: &ContextLease, p: Point) -> Point {
@@ -35,7 +35,7 @@ fn origin(context: &ContextLease, p: Point) -> Point {
 }
 fn get_clip(context: &ContextLease) -> (Rect, bool) {
     record(&[3]);
-    native_probe::context_clip(context.context())
+    native_probe::context_clip(context.renderer(), context.context())
 }
 fn set_clip(context: &ContextLease, r: Option<Rect>) {
     record(&[4, u8::from(r.is_some())]);
@@ -122,16 +122,20 @@ struct Ram {
     width: i32,
     height: i32,
     _graphics: native_probe::DrawQueue,
+    renderer: uqm_engine::graphics::renderer::Renderer,
 }
 impl Ram {
     fn new(w: i32, h: i32) -> Self {
-        let graphics = native_probe::DrawQueue::init();
-        let context = LoadedContext::create(c"topography parity");
-        let target = CapturedSurface::pixmap(w as i16, h as i16, 1);
-        let old_frame = CapturedSurface::pixmap(11, 9, 1);
+        let renderer = uqm_engine::graphics::renderer::Renderer::new();
+        let graphics = native_probe::DrawQueue::init(&renderer);
+        let context = LoadedContext::create(&renderer, c"topography parity");
+        let target = CapturedSurface::pixmap(&renderer, w as i16, h as i16, 1);
+        let old_frame = CapturedSurface::pixmap(&renderer, 11, 9, 1);
         assert!(!target.first_frame().is_null() && !old_frame.first_frame().is_null());
         let previous = old_frame.first_frame();
-        context.lease().set_frame(ContextFrame::retain(previous));
+        context
+            .lease()
+            .set_frame(ContextFrame::retain(&renderer, previous));
         Self {
             context: Some(context),
             previous,
@@ -140,6 +144,7 @@ impl Ram {
             width: w,
             height: h,
             _graphics: graphics,
+            renderer,
         }
     }
     fn context(&self) -> ContextLease {
@@ -160,12 +165,20 @@ impl Ram {
             (self.previous, 11, 9),
         ] {
             let pixels = vec![Color::rgba(11, 23, 37, 255); (w * h) as usize];
-            assert!(native_probe::write_pixels(frame, &pixels, w, h));
+            assert!(native_probe::write_pixels(
+                &self.renderer,
+                frame,
+                &pixels,
+                w,
+                h
+            ));
         }
-        self.target().set_hot_spot(Point { x: 7, y: -9 });
-        self.previous.set_hot_spot(Point { x: -3, y: 4 });
+        self.target()
+            .set_hot_spot(&self.renderer, Point { x: 7, y: -9 });
+        self.previous
+            .set_hot_spot(&self.renderer, Point { x: -3, y: 4 });
         let context = self.context();
-        context.set_frame(ContextFrame::retain(self.previous));
+        context.set_frame(ContextFrame::retain(&self.renderer, self.previous));
         let clip = Rect {
             corner: Point { x: 2, y: 1 },
             extent: Extent {
@@ -185,18 +198,18 @@ impl Ram {
             .unwrap_or_else(|| panic!("context"))
             .context();
         assert_eq!(self.context().target().frame(), self.previous);
-        let hot = self.target().hot_spot();
+        let hot = self.target().hot_spot(&self.renderer);
         assert_eq!((hot.x, hot.y), (7, -9));
-        let hot = self.previous.hot_spot();
+        let hot = self.previous.hot_spot(&self.renderer);
         assert_eq!((hot.x, hot.y), (-3, 4));
-        let actual_mode = native_probe::context_draw_mode(context);
+        let actual_mode = native_probe::context_draw_mode(&self.renderer, context);
         assert_eq!(
             (actual_mode.kind, actual_mode.factor),
             (mode.kind, mode.factor)
         );
-        let color = native_probe::context_foreground(context);
+        let color = native_probe::context_foreground(&self.renderer, context);
         assert_eq!([color.r, color.g, color.b, color.a], [31, 61, 91, 101]);
-        let (clip, defined) = native_probe::context_clip(context);
+        let (clip, defined) = native_probe::context_clip(&self.renderer, context);
         let mut result = u32::from(defined).to_le_bytes().to_vec();
         for v in [
             clip.corner.x,
@@ -210,7 +223,9 @@ impl Ram {
             (self.target(), self.width, self.height),
             (self.previous, 11, 9),
         ] {
-            for p in native_probe::read_pixels(frame, w, h).unwrap_or_else(|| panic!("frame")) {
+            for p in native_probe::read_pixels(&self.renderer, frame, w, h)
+                .unwrap_or_else(|| panic!("frame"))
+            {
                 result.extend_from_slice(&[p.r, p.g, p.b, p.a]);
             }
         }
@@ -222,7 +237,7 @@ impl Drop for Ram {
         self.context().set_frame(ContextFrame::default());
         drop(self.target.take());
         drop(self.old_frame.take());
-        uqm_engine::graphics::state::flush_ex(true);
+        self.renderer.flush_ex(true);
         drop(self.context.take());
     }
 }
@@ -435,7 +450,7 @@ pub fn full_c_fixture_core_and_host_parity(system_rng: &uqm_engine::math::Random
                 };
                 render_native_topography(
                     &ram.context(),
-                    ContextFrame::retain(ram.target()),
+                    ContextFrame::retain(&ram.renderer, ram.target()),
                     &depth,
                     case.width,
                     case.height,
@@ -493,7 +508,7 @@ fn host_errors_preserve_real_context_and_pixels() {
                 .and_then(|palette| {
                     render_native_topography(
                         &ram.context(),
-                        ContextFrame::retain(ram.target()),
+                        ContextFrame::retain(&ram.renderer, ram.target()),
                         &[],
                         1,
                         1,

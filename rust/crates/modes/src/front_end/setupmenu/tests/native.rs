@@ -21,6 +21,7 @@ struct Fixture {
 }
 impl Fixture {
     fn new() -> Self {
+        let renderer = uqm_engine::graphics::renderer::Renderer::new();
         let files = uqm_engine::test_support::native_session::FixtureFiles::new();
         files.write_font(32..=127);
         files.write(
@@ -28,7 +29,7 @@ impl Fixture {
             "fixture.font = FONTRES:font\nkeys.1.name = STRING:one\nkeys.1.up.1 = STRING:key Up\n",
         );
         let input = InputSession::default();
-        let graphics = uqm_engine::test_support::native_session::Graphics::start();
+        let graphics = uqm_engine::test_support::native_session::Graphics::start(&renderer);
         let mount = uqm_engine::test_support::native_session::ContentMount::new(files.path())
             .with_config(files.path());
         mount.load_index("fixture.rmp");
@@ -38,9 +39,9 @@ impl Fixture {
             Some(mount.content_directory()),
             mount.config_directory().as_ref(),
         );
-        let font = LoadedFont::load(&mount.content(), c"fixture.font").unwrap();
-        let context = LoadedContext::create(c"setup fixture");
-        let screen = LoadedDrawable::create(8, 320, 240, 1).unwrap();
+        let font = LoadedFont::load(&renderer, &mount.content(), c"fixture.font").unwrap();
+        let context = LoadedContext::create(&renderer, c"setup fixture");
+        let screen = LoadedDrawable::create(&renderer, 8, 320, 240, 1).unwrap();
         context.lease().set_frame(screen.lease().context_frame(0));
         Self {
             context: Some(context),
@@ -64,7 +65,14 @@ impl Fixture {
         SetupResources {
             context: self.context.as_ref().unwrap().lease(),
             font: self.font.as_ref().unwrap().lease(),
-            background: LoadedDrawable::create(8, 320, 240, 4).unwrap(),
+            background: LoadedDrawable::create(
+                self.screen.as_ref().unwrap().renderer(),
+                8,
+                320,
+                240,
+                4,
+            )
+            .unwrap(),
             strings: SetupStrings::parse(&table),
         }
     }

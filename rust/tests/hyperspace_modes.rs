@@ -110,14 +110,16 @@ fn owned_entry_keeps_display_order_resource_swap_and_quasispace_state() {
             game.world.data.game.autopilot = Point { x: -1, y: 200 };
             game.world.last_activity = activity;
             let star_frame = || {
-                LoadedDrawable::create(0, 1, 1, 1)
+                LoadedDrawable::create(&game.kernel.renderer, 0, 1, 1, 1)
                     .unwrap_or_else(|| panic!("star fixture"))
                     .into_frame()
             };
             game.kernel.hyperstars = std::array::from_fn(|_| star_frame());
             game.kernel.stars_in_space = star_frame();
-            game.kernel.radar_context = Some(LoadedContext::create(c"hyper-entry-radar").into_id());
-            game.kernel.space_context = Some(LoadedContext::create(c"hyper-entry-space").into_id());
+            game.kernel.radar_context =
+                Some(LoadedContext::create(&game.kernel.renderer, c"hyper-entry-radar").into_id());
+            game.kernel.space_context =
+                Some(LoadedContext::create(&game.kernel.renderer, c"hyper-entry-space").into_id());
             let ambient = game.kernel.hyperstars[0];
             let stars = game.kernel.stars_in_space;
             let mut battle = Battle::new();
@@ -156,9 +158,12 @@ fn owned_entry_keeps_display_order_resource_swap_and_quasispace_state() {
             uqm_engine::battle::hyperspace::free_hyperspace(cx.kernel);
             assert_eq!(cx.kernel.stars_in_space, stars);
             hyper_data::free_hyper_data(cx.kernel);
-            drop(LoadedDrawable::from_frame(cx.kernel.stars_in_space));
+            drop(LoadedDrawable::from_frame(
+                &cx.kernel.renderer,
+                cx.kernel.stars_in_space,
+            ));
             for context in [cx.kernel.radar_context, cx.kernel.space_context] {
-                drop(context.map(LoadedContext::from_id));
+                drop(context.map(|value| LoadedContext::from_id(&cx.kernel.renderer, value)));
             }
         }
     }
@@ -208,9 +213,11 @@ fn flagship_entry(loading: bool) {
         .build(Species::SisShip.id())
         .unwrap_or_else(|| panic!("flagship fixture ship capacity exhausted"));
     let ship = game.kernel.ships(0).ship_id(ship);
-    let drawable = LoadedDrawable::create(0, 1, 1, 32).unwrap_or_else(|| panic!("frames fixture"));
+    let drawable = LoadedDrawable::create(&game.kernel.renderer, 0, 1, 1, 32)
+        .unwrap_or_else(|| panic!("frames fixture"));
     let base = drawable.first_frame();
     let mut battle = Battle::new();
+    let renderer = game.kernel.renderer.clone();
     let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     let rng_before = cx.world.random.seed();
     let element = cx
@@ -220,10 +227,10 @@ fn flagship_entry(loading: bool) {
     cx.set_ship_element(ship, Some(element));
     cx.set_single_frames(
         element,
-        Frames::retain_shared(SharedFrames::Flagship, &[base]),
-        FrameSelection::retain(base),
+        Frames::retain_shared(&renderer, SharedFrames::Flagship, &[base]),
+        FrameSelection::retain(&renderer, base),
     );
-    cx.set_frame(element, false, FrameSelection::retain(base));
+    cx.set_frame(element, false, FrameSelection::retain(&renderer, base));
     let pre = ElementHook::Native(ship_preprocess);
     let post = ElementHook::Native(ship_postprocess);
     cx.element_mut(element).pre = Some(pre);
@@ -317,15 +324,15 @@ fn owned_palette_selection_uses_the_supplied_tables_and_status_context(
     let mut game = Game::new();
     game.kernel.cmaps = load_palette_fixture()?;
     let select: fn(&uqm_engine::Kernel, bool) = resources::select_palette;
-    let _graphics = native_probe::DrawQueue::init();
+    let _graphics = native_probe::DrawQueue::init(&game.kernel.renderer);
     for (side, channel) in [12u8, 90].into_iter().enumerate() {
         select(&game.kernel, side != 0);
-        let palette = native_probe::color_map_palette(17);
+        let palette = native_probe::color_map_palette(&game.kernel.renderer, 17);
         assert!(palette
             .iter()
             .all(|color| (color.r, color.g, color.b) == (channel, channel, channel)));
     }
-    let context = LoadedContext::create(c"hyperspace status fixture");
+    let context = LoadedContext::create(&game.kernel.renderer, c"hyperspace status fixture");
     game.kernel.status_context = Some(context.context());
     let retained = resources::status_context(&game.kernel);
     retained.set_background(Color {

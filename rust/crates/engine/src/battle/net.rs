@@ -42,6 +42,8 @@ pub trait ProtocolDriver {
     fn wait(&mut self, poll: &mut ProtocolPoll<'_>);
     /// Install a peer's negotiated seed in the game's stream.
     fn reseed(&mut self, seed: u32);
+    /// The renderer whose alarms run while the protocol polls.
+    fn renderer(&self) -> &crate::graphics::renderer::Renderer;
 }
 
 pub trait BattleNet {

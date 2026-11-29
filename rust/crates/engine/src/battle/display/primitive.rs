@@ -52,9 +52,9 @@ impl DisplayPrimitive {
             frame: self.frame.raw(),
         }
     }
-    pub fn set_stamp(&mut self, stamp: Stamp) {
+    pub fn set_stamp(&mut self, renderer: &crate::graphics::renderer::Renderer, stamp: Stamp) {
         self.origin = stamp.origin;
-        self.frame = FrameSelection::retain(stamp.frame);
+        self.frame = FrameSelection::retain(renderer, stamp.frame);
     }
     pub fn set_image(&mut self, origin: Point, frame: FrameSelection) {
         self.origin = origin;
@@ -63,11 +63,11 @@ impl DisplayPrimitive {
     pub fn set_frame(&mut self, frame: FrameSelection) {
         self.frame = frame;
     }
-    pub(super) fn command(&self) -> DrawCommand {
+    pub(super) fn command(&self, renderer: &crate::graphics::renderer::Renderer) -> DrawCommand {
         let shape = match self.kind {
             0 => NativeShape::Point(self.origin),
             1 | 2 => NativeShape::Stamp {
-                source: ContextFrame::retain(self.frame.raw()),
+                source: ContextFrame::retain(renderer, self.frame.raw()),
                 origin: self.origin,
                 filled: self.kind == 2,
             },
@@ -98,6 +98,7 @@ mod tests {
 
     #[test]
     fn point_and_line_updates_share_the_stamp_origin_without_union_reads() {
+        let renderer = crate::graphics::renderer::Renderer::new();
         let mut primitive = DisplayPrimitive::default();
         primitive.set_image(Point { x: 3, y: 5 }, FrameSelection::ABSENT);
         assert_eq!(
@@ -109,7 +110,7 @@ mod tests {
             second: Point { x: 13, y: 17 },
         });
         primitive.kind = 3;
-        match primitive.command().shape {
+        match primitive.command(&renderer).shape {
             NativeShape::Line(line) => assert_eq!((line.first.x, line.second.y), (7, 17)),
             _ => panic!("expected a line"),
         }

@@ -18,8 +18,11 @@ pub(super) fn with_display(
         &mut game,
         |_| {},
         |game| {
-            let context = ContextLease::require(game.kernel.status_context);
-            context.set_frame(ContextFrame::retain(game.kernel.screen));
+            let context = ContextLease::require(&game.kernel.renderer, game.kernel.status_context);
+            context.set_frame(ContextFrame::retain(
+                &game.kernel.renderer,
+                game.kernel.screen,
+            ));
             context.set_clip(Rect {
                 corner: Point { x: 0, y: 0 },
                 extent: Extent {
@@ -27,17 +30,27 @@ pub(super) fn with_display(
                     height: 240,
                 },
             });
-            let original =
-                uqm_engine::graphics::font::FontLease::retain(game.kernel.tiny_font.unwrap());
+            let original = uqm_engine::graphics::font::FontLease::retain(
+                &game.kernel.renderer,
+                game.kernel.tiny_font.unwrap(),
+            );
             context.set_font(&original);
-            let font = LoadedFont::load(&game.kernel.content(), c"fixture.tiny").unwrap();
+            let font = LoadedFont::load(
+                &game.kernel.renderer,
+                &game.kernel.content(),
+                c"fixture.tiny",
+            )
+            .unwrap();
             let mut comm = Comm::new();
             comm.init().unwrap();
+            comm.presentation.renderer = game.kernel.renderer.clone();
             comm.presentation.space_context = Some(context.context());
             comm.presentation.tiny_font = game.kernel.tiny_font;
             comm.admit_conversation_names(&game.world).unwrap();
-            let history =
-                uqm_engine::graphics::font::FontLease::retain(game.kernel.tiny_font.unwrap());
+            let history = uqm_engine::graphics::font::FontLease::retain(
+                &game.kernel.renderer,
+                game.kernel.tiny_font.unwrap(),
+            );
             let display = super::sis_graphics::ConversationDisplay {
                 space: context.clone(),
                 player_font: font.lease(),
@@ -51,8 +64,14 @@ pub(super) fn with_display(
                 },
             };
             comm.display.resources.as_mut().unwrap().display = Some(display);
-            let activity =
-                uqm_engine::graphics::drawable::LoadedDrawable::create(6, 8, 6, 10).unwrap();
+            let activity = uqm_engine::graphics::drawable::LoadedDrawable::create(
+                &game.kernel.renderer,
+                6,
+                8,
+                6,
+                10,
+            )
+            .unwrap();
             comm.presentation.activity_frame = activity.lease().frame(0).unwrap();
             comm.presentation.radar_context = Some(context.context());
             comm.presentation.off_screen_context = Some(context.context());
@@ -123,12 +142,14 @@ fn rendering_restores_the_context_font_it_found() {
     with_display(
         "comm::sis_graphics_font_tests::rendering_restores_the_context_font_it_found",
         |comm, context, _content| {
-            let original = uqm_engine::test_support::native_probe::context_font(context.context());
+            let renderer = context.renderer();
+            let original =
+                uqm_engine::test_support::native_probe::context_font(renderer, context.context());
             comm.add_response(1, "A", None);
             super::sis_graphics::refresh_responses(comm, 0, 0, 1, 0);
             super::sis_graphics::feedback_player_phrase(comm, 0, Some(c"A"));
             assert_eq!(
-                uqm_engine::test_support::native_probe::context_font(context.context()),
+                uqm_engine::test_support::native_probe::context_font(renderer, context.context()),
                 original
             );
         },

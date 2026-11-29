@@ -60,14 +60,14 @@ fn init_kernel(
 ) -> Result<bool, uqm_engine::resource::AssetLoadError> {
     kernel.reset_race_capacities(MAX_SHIPS_PER_SIDE as usize);
     let content = kernel.content();
-    let font = LoadedFont::load(&content, c"font.starcon")?;
+    let font = LoadedFont::load(&kernel.renderer, &content, c"font.starcon")?;
     kernel.install_battle_font(font);
-    let font = LoadedFont::load(&content, c"font.tiny")?;
+    let font = LoadedFont::load(&kernel.renderer, &content, c"font.tiny")?;
     kernel.install_tiny_font(font);
     kernel.load_status_frames()?;
     let text = uqm_engine::strings::owned_table::LoadedTextTable::load(&content, c"text.starcon")?;
     kernel.install_game_text(text);
-    let font = LoadedFont::load(&content, c"font.micro")?;
+    let font = LoadedFont::load(&kernel.renderer, &content, c"font.micro")?;
     kernel.install_micro_font(font);
     let bank = uqm_engine::sound::owned_bank::LoadedSoundBank::load(&content, c"sounds.menu")?;
     kernel.install_menu_sounds(bank);

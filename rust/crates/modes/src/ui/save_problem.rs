@@ -12,6 +12,7 @@ fn color(v: u8) -> Color {
 
 pub fn save_problem(cx: &mut Cx<'_>, io: &mut Io<'_>) {
     let context = ContextLease::retain(
+        &cx.kernel.renderer,
         cx.kernel
             .space_context
             .unwrap_or_else(|| panic!("save error context not admitted")),
@@ -108,6 +109,7 @@ pub fn save_confirmation(
     saving: bool,
 ) -> Option<SaveBackground> {
     let font = FontLease::retain(
+        &kernel.renderer,
         kernel
             .star_con_font
             .unwrap_or_else(|| panic!("save confirmation font")),

@@ -332,7 +332,10 @@ pub(crate) mod engine {
                 });
             }
         }
-        let context = uqm_engine::graphics::context::ContextLease::require(cx.kernel.space_context);
+        let context = uqm_engine::graphics::context::ContextLease::require(
+            &cx.kernel.renderer,
+            cx.kernel.space_context,
+        );
         let (width, height) = cx.screen_dimensions();
         let rect = Rect {
             corner: Point {
@@ -457,8 +460,11 @@ pub(crate) mod engine {
             cx.b.counters = std::array::from_fn(|side| cx.kernel.ships(side).count() as u8);
             reset_observation(io);
             if cx.kernel.configuration.preferences().melee_scale != SCALE_STEP {
-                uqm_engine::graphics::context::ContextLease::require(cx.kernel.space_context)
-                    .scale_mode(cx.kernel.configuration.preferences().melee_scale);
+                uqm_engine::graphics::context::ContextLease::require(
+                    &cx.kernel.renderer,
+                    cx.kernel.space_context,
+                )
+                .scale_mode(cx.kernel.configuration.preferences().melee_scale);
             }
             let mut session = BattleSession {
                 first_time: false,
