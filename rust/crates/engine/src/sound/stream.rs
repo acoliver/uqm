@@ -37,6 +37,7 @@ pub use samples::{
     create_sound_sample, destroy_sound_sample, get_sound_sample_data, get_sound_sample_decoder,
     set_sound_sample_callbacks, set_sound_sample_data,
 };
+use samples::{current_stream, playing_stream_identity};
 
 pub use retirement::uninit_stream_decoder;
 
@@ -725,31 +726,6 @@ fn process_decoder_pass(replay: bool) -> bool {
     }
 
     any_active
-}
-
-/// The sample a source is streaming, captured for a decoder pass.
-///
-/// A pass works on the source with its lock released in between, as the
-/// stream can be stopped at any point. It therefore keeps only the sample's
-/// identity and takes ownership again under the source lock, so a stop that
-/// has returned has released the sample synchronously, as C's `StopStream`
-/// does by serialising on the stream mutex.
-fn playing_stream_identity(source_index: usize) -> Option<Weak<Mutex<SoundSample>>> {
-    let source = session().sources.get(source_index)?.lock_arc();
-    if !source.stream_should_be_playing {
-        return None;
-    }
-    source.sample.as_ref().map(Arc::downgrade)
-}
-
-/// The source's sample, if it is still the stream a pass captured. The pass's
-/// `Weak` keeps the allocation, so its address cannot name a newer sample.
-fn current_stream(
-    source: &SoundSource,
-    stream: &Weak<Mutex<SoundSample>>,
-) -> Option<Arc<Mutex<SoundSample>>> {
-    let current = source.sample.as_ref()?;
-    std::ptr::eq(Arc::as_ptr(current), stream.as_ptr()).then(|| Arc::clone(current))
 }
 
 /// Consume precisely the PCM frames due at this replay sleep boundary.
