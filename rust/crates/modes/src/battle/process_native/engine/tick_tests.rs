@@ -14,6 +14,11 @@ fn visit(phase: &'static str, e: ElementId) {
     VISITS.with(|visits| visits.borrow_mut().push((phase, e.slot())));
 }
 
+const RECORD_PRE: ElementHook = ElementHook::Native(record_pre);
+const RECORD_POST: ElementHook = ElementHook::Native(record_post);
+const RECORD_DEATH: ElementHook = ElementHook::Native(record_death);
+const INSERT_DURING_POST: ElementHook = ElementHook::Native(insert_during_post);
+
 fn record_pre(_: &mut Cx<'_>, e: ElementId) {
     visit("pre", e);
 }
@@ -42,8 +47,8 @@ fn unlinked(cx: &mut Cx<'_>) -> ElementId {
     let state = cx.element_mut(e);
     state.flags = NONSOLID as u16;
     state.life = 1;
-    state.pre = Some(ElementHook::Native(record_pre));
-    state.post = Some(ElementHook::Native(record_post));
+    state.pre = Some(RECORD_PRE);
+    state.post = Some(RECORD_POST);
     state.current.location = Point { x: 1000, y: 1000 };
     state.next.location = state.current.location;
     e
@@ -99,7 +104,7 @@ fn a_frame_visits_in_link_order_and_retires_the_dead_before_drawing() {
         let b = linked(cx);
         let dying = linked(cx);
         cx.element_mut(dying).life = 0;
-        cx.element_mut(dying).death = Some(ElementHook::Native(record_death));
+        cx.element_mut(dying).death = Some(RECORD_DEATH);
         let drawn = frame(cx, ViewState::Stable, (0, 0));
         assert_eq!(
             visits(),
@@ -121,7 +126,7 @@ fn an_element_inserted_during_postprocess_is_preprocessed_and_stops_the_scroll()
     with_arena(|cx| {
         let a = linked(cx);
         let b = linked(cx);
-        cx.element_mut(a).post = Some(ElementHook::Native(insert_during_post));
+        cx.element_mut(a).post = Some(INSERT_DURING_POST);
         INSERT_BEFORE.with(|before| before.set(Some(b)));
         let drawn = frame(cx, ViewState::Scroll, (8, 4));
         let inserted = cx
