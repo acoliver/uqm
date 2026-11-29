@@ -167,13 +167,6 @@ pub const RACE_SHIP_FOR_COMM: [u8; 27] = [
 // Helper functions (porting C inline functions/macros)
 // ---------------------------------------------------------------------------
 
-/// C: `PickCaptainName()` = `((COUNT)random() & (NUM_CAPTAINS_NAMES - 1)) + NAME_OFFSET`
-/// where NUM_CAPTAINS_NAMES=16, NAME_OFFSET=5. Ported to pure Rust.
-#[inline]
-fn pick_captain_name() -> u8 {
-    ((uqm_engine::math::random() & 0x0F) + 5) as u8
-}
-
 /// C: `LOBYTE(x)` — extract low byte of a u16.
 #[inline]
 fn lobyte(x: u16) -> u16 {
@@ -435,17 +428,7 @@ pub(crate) fn clone_npc_fragment(
 ) -> Option<LinkId<Fragment>> {
     let fleets = world.avail_races_ref();
     let template = *fleets.get(fleets.at(usize::from(ship_index))?);
-    world.npc_built_ships().clone_fragment(
-        &template,
-        ship_index,
-        crew_level,
-        production_captain_name,
-    )
-}
-
-/// `PickCaptainName ()` as the running game draws it.
-pub(crate) fn production_captain_name() -> u8 {
-    pick_captain_name()
+    world.clone_npc_ship(&template, ship_index, crew_level)
 }
 
 /// Prepare the real NPC ship queue for the deterministic Sol probe scene.
@@ -467,7 +450,7 @@ pub fn prepare_samatra_dev_fixture(
     cx: &mut uqm_engine::battle::Cx<'_>,
 ) -> Result<(), &'static str> {
     cx.world.built_ships().reinit();
-    let added = uqm_engine::world::fleet::add_escort_ships(cx.world, 4, 12, pick_captain_name);
+    let added = uqm_engine::world::fleet::add_escort_ships(cx.world, 4, 12);
     if added.is_some() {
         crate::ui::sis::delta_sis_gauges(cx.kernel, cx.world, 32767, 32767, 32767);
     }

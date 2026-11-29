@@ -102,35 +102,31 @@ pub fn init_game_structures(
 ) -> Result<(), uqm_engine::kernel::NavigationLoadError> {
     let battle = &mut *cx.b;
     let kernel = &mut *cx.kernel;
-    let rng = cx.rng;
-    let result = cx.world.new_game(
-        |world| {
-            let mut cx = uqm_engine::battle::Cx::new(battle, world, kernel, rng);
-            cx.kernel.load_navigation_play();
-            initialize_races(&mut cx);
-            let dimensions = cx.screen_dimensions();
-            init_siscontexts(cx.kernel, dimensions);
-            load_sc2_data(&mut cx)?;
-            let catalog = cx.world.catalog();
-            uqm_engine::state::ffi::rust_init_planet_info(
-                cx.world,
-                crate::planets::starmap::catalog_star_count(catalog) as i32,
-            );
-            init_group_info(cx.world, 1);
-            let (ship_name, commander_name) = campaign_names(cx.kernel);
-            Ok(NewGameInputs {
-                activity: ActivityKind::InInterplanetary as u16 | START_INTERPLANETARY,
-                human_fleet: usize::from(uqm_engine::species::ship::HUMAN_SHIP),
-                log_position: (
-                    crate::planets::universe_units::universe_to_logx(SOL_X),
-                    crate::planets::universe_units::universe_to_logy(SOL_Y),
-                ),
-                ship_name,
-                commander_name,
-            })
-        },
-        crate::comm::dispatch::production_captain_name,
-    );
+    let result = cx.world.new_game(|world| {
+        let mut cx = uqm_engine::battle::Cx::new(battle, world, kernel);
+        cx.kernel.load_navigation_play();
+        initialize_races(&mut cx);
+        let dimensions = cx.screen_dimensions();
+        init_siscontexts(cx.kernel, dimensions);
+        load_sc2_data(&mut cx)?;
+        let catalog = cx.world.catalog();
+        uqm_engine::state::ffi::rust_init_planet_info(
+            cx.world,
+            crate::planets::starmap::catalog_star_count(catalog) as i32,
+        );
+        init_group_info(cx.world, 1);
+        let (ship_name, commander_name) = campaign_names(cx.kernel);
+        Ok(NewGameInputs {
+            activity: ActivityKind::InInterplanetary as u16 | START_INTERPLANETARY,
+            human_fleet: usize::from(uqm_engine::species::ship::HUMAN_SHIP),
+            log_position: (
+                crate::planets::universe_units::universe_to_logx(SOL_X),
+                crate::planets::universe_units::universe_to_logy(SOL_Y),
+            ),
+            ship_name,
+            commander_name,
+        })
+    });
     if result.is_err() {
         uninit_game_structures(cx);
     }

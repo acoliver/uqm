@@ -71,12 +71,7 @@ mod tests {
         game.world.data.game.ship_stamp.origin = ship;
         game.world.data.game.ip_planet = 1;
         game.world.data.flagship.planet_name[..2].copy_from_slice(b"A\0");
-        super::draw_title(&mut Cx::new(
-            &mut battle,
-            &mut game.world,
-            &mut game.kernel,
-            || 0,
-        ));
+        super::draw_title(&mut Cx::new(&mut battle, &mut game.world, &mut game.kernel));
         let ship_pixels = title_pixels(&game);
         ui::sis::draw_hyper_coords(&game.kernel, 320, ship);
         assert_eq!(title_pixels(&game), ship_pixels);
@@ -87,12 +82,7 @@ mod tests {
         game.world.data.game.ip_planet = 0;
         game.world.set_catalog(std::borrow::Cow::Owned(catalog));
         game.world.current_star = Some(StarId(0));
-        super::draw_title(&mut Cx::new(
-            &mut battle,
-            &mut game.world,
-            &mut game.kernel,
-            || 0,
-        ));
+        super::draw_title(&mut Cx::new(&mut battle, &mut game.world, &mut game.kernel));
         let star_pixels = title_pixels(&game);
         ui::sis::draw_hyper_coords(&game.kernel, 320, star);
         assert_eq!(title_pixels(&game), star_pixels);
@@ -100,12 +90,7 @@ mod tests {
 
         game.world.data.game.ip_planet = 1;
         game.world.current_star = None;
-        super::draw_title(&mut Cx::new(
-            &mut battle,
-            &mut game.world,
-            &mut game.kernel,
-            || 0,
-        ));
+        super::draw_title(&mut Cx::new(&mut battle, &mut game.world, &mut game.kernel));
         let planet_pixels = title_pixels(&game);
         ui::sis::draw_title(&game.kernel, 320, c"A");
         assert_eq!(title_pixels(&game), planet_pixels);

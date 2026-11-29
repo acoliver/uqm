@@ -50,8 +50,7 @@ fn prepared_picker_draws_empty_and_populated_pages_without_published_owners() {
     }
     let display = PickerDisplay::new(&game.kernel);
     let mut state = PickerState::new([SummaryDesc::default(); MAX_SAVED_GAMES], false, 7);
-    let no_rng = || panic!("empty preview must not consume RNG");
-    display.redraw(&game.kernel, &mut game.world, (320, 240), no_rng, &state);
+    display.redraw(&game.kernel, &mut game.world, (320, 240), &state);
     display.header(false);
     display.header(true);
     context.flush();
@@ -71,7 +70,7 @@ fn prepared_picker_draws_empty_and_populated_pages_without_published_owners() {
     game.world.data.flagship.total_bio_mass = 99;
     for flags in [0, 128] {
         state.summary[7].flags = flags;
-        display.redraw(&game.kernel, &mut game.world, (320, 240), no_rng, &state);
+        display.redraw(&game.kernel, &mut game.world, (320, 240), &state);
         context.flush();
         assert_eq!(game.world.data.flagship.num_landers, 9);
         assert_eq!(game.world.data.flagship.total_bio_mass, 99);
@@ -83,6 +82,11 @@ fn prepared_picker_draws_empty_and_populated_pages_without_published_owners() {
             assert_eq!((right.r, right.g, right.b), (0, 255, 0));
         }
     }
+    assert_eq!(
+        game.world.random.seed(),
+        uqm_engine::math::INITIAL_SEED,
+        "a preview without escorts must not consume RNG"
+    );
     drop(source_context);
     drop(source);
     drop(display);

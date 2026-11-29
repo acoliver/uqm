@@ -596,7 +596,7 @@ pub mod live {
                 id
             };
             let mut battle = Battle::new();
-            let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || 0);
+            let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
             let element: ElementId = cx.alloc_element().unwrap();
             cx.set_ip_group_parent(element, id);
             cx.element_mut(element).thrust = thrust;
@@ -743,7 +743,7 @@ mod tests {
             ids.push(id);
         }
         let mut battle = Battle::new();
-        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || 3);
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         live::notify_others(&mut cx, 4, 6);
         for id in &ids[..2] {
             let groups = cx.world.ip_groups_ref();
@@ -751,13 +751,27 @@ mod tests {
             assert_ne!(groups.get(*id).task & IpGroup::IGNORE_FLAGSHIP, 0);
         }
         live::notify_others(&mut cx, 4, 0);
+        let mut stream = cx.world.random.clone();
         live::notify_others(&mut cx, 4, u8::MAX);
+        let revolutions = uqm_engine::world::queues::MAX_REVOLUTIONS as u16;
+        let first_orbit = (stream.next_random() & 15) as u8;
+        let first_counter = (stream.next_random() as u16 % revolutions) << 4;
+        let second_orbit = (stream.next_random() & 15) as u8;
+        assert_eq!(
+            cx.world.random.seed(),
+            stream.seed(),
+            "three draws in group order"
+        );
         let groups = cx.world.ip_groups_ref();
         for (index, id) in ids[..2].iter().enumerate() {
             let group = groups.get(*id);
-            assert_eq!((group.dest_loc, group.orbit_pos), (6, 3));
+            let orbit = [first_orbit, second_orbit][index];
+            assert_eq!((group.dest_loc, group.orbit_pos), (6, orbit));
             assert_ne!(group.task & IpGroup::IGNORE_FLAGSHIP, 0);
-            assert_eq!(group.group_counter, if index == 0 { 3 << 4 } else { 123 });
+            assert_eq!(
+                group.group_counter,
+                if index == 0 { first_counter } else { 123 }
+            );
         }
         let other = groups.get(ids[2]);
         assert_eq!(

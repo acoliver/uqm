@@ -22,12 +22,7 @@ fn frame(key: usize, activity: u16) -> (bool, bool, Callbacks) {
     let mut game = Game::new();
     game.world.set_activity(activity);
     let mut battle = uqm_engine::battle::Battle::new();
-    let mut cx = Cx::new(
-        &mut battle,
-        &mut game.world,
-        &mut game.kernel,
-        uqm_engine::math::random,
-    );
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     let mut callbacks = BorrowedCallbacks(Callbacks::default());
     let mut text = *b"ab\0\0\0\0\0\0";
     let mut editor = Editor::new(&mut text, 8, 0);
@@ -162,12 +157,7 @@ fn borrowed_frame(key: usize, activity: u16, buffer: &mut [u8]) -> (bool, Callba
         observer: &mut observer,
     };
     let mut battle = uqm_engine::battle::Battle::new();
-    let mut cx = Cx::new(
-        &mut battle,
-        &mut game.world,
-        &mut game.kernel,
-        uqm_engine::math::random,
-    );
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     let success = uqm_modes::ui::getchar::edit_text(
         &mut cx,
         &mut io,

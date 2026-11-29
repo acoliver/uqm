@@ -281,8 +281,7 @@ impl SurfaceGenerator for LentSurfaceGenerator<'_, '_, '_, '_, '_> {
                     // Legacy `generateBioNode` is only embedded in a real
                     // `generate_planet_side` lander population, never in the orbit
                     // scan render, so only that role draws a random 0..3 frame.
-                    let initial_frame =
-                        select_initial_frame(self.site.role, uqm_engine::math::random);
+                    let initial_frame = select_initial_frame(self.site.role, || self.game.random());
                     GeneratedNodeKind::Biological {
                         creature,
                         hit_points: CreatureCatalog::stats(creature).hit_points,
@@ -352,12 +351,7 @@ mod tests {
             &crate::planets::tables::STARMAP_ARRAY,
         ));
         let mut battle = uqm_engine::battle::Battle::new();
-        let mut game = Cx::new(
-            &mut battle,
-            &mut owners.world,
-            &mut owners.kernel,
-            uqm_engine::math::random,
-        );
+        let mut game = Cx::new(&mut battle, &mut owners.world, &mut owners.kernel);
         let mut observer = uqm_engine::observe::Unobserved;
         let mut io = Io {
             observer: &mut observer,

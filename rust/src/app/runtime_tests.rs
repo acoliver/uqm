@@ -29,7 +29,7 @@ fn required_navigation_failure_returns_before_clock_events_or_dispatch_and_allow
         engine::load_entry(&mut game.world, &mut game.kernel, species);
     }
     remove_resource(&mut game.kernel, "graphics.miscdata");
-    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || 7);
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     let mut observer = uqm_engine::observe_port::Unobserved;
     let mut io = Io {
         observer: &mut observer,

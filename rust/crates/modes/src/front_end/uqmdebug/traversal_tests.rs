@@ -67,9 +67,8 @@ fn traversal_uses_real_generation_and_restores_supplied_state_on_writer_error() 
     expected.sys.sun.rand_seed = expected.sys.rng.next_random();
     crate::planets::generate::Generator::Default.generate_planets(&mut expected.sys, &NoEffects);
     let mut battle = uqm_engine::battle::Battle::new();
-    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || {
-        panic!("universe traversal must use per-system RNG")
-    });
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+    let rng_before = cx.world.random.seed();
     let mut observer = uqm_engine::observe::Unobserved;
     let mut io = Io {
         observer: &mut observer,
@@ -98,6 +97,11 @@ fn traversal_uses_real_generation_and_restores_supplied_state_on_writer_error() 
     assert_eq!(generation.0, 1);
     assert_eq!(cx.world.current_star, None);
     assert_eq!(cx.world.activity(), IN_INTERPLANETARY);
+    assert_eq!(
+        cx.world.random.seed(),
+        rng_before,
+        "universe traversal must use per-system RNG"
+    );
     assert!(cx.kernel.diagnostics.interactive());
     assert!(cx.solar_frame.is_none());
 }
@@ -149,9 +153,8 @@ fn resource_totals_and_indices_use_actual_default_scan_nodes_in_order() {
         );
     }
     let mut battle = uqm_engine::battle::Battle::new();
-    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || {
-        panic!("campaign RNG")
-    });
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+    let rng_before = cx.world.random.seed();
     let mut observer = uqm_engine::observe::Unobserved;
     let mut io = Io {
         observer: &mut observer,
@@ -177,6 +180,7 @@ fn resource_totals_and_indices_use_actual_default_scan_nodes_in_order() {
         generation.0,
         2 * (usize::from(bio_count) + usize::from(mineral_count) + 2)
     );
+    assert_eq!(cx.world.random.seed(), rng_before, "campaign RNG");
 }
 
 #[test]
@@ -185,9 +189,8 @@ fn empty_traversal_does_not_admit_generation_or_change_supplied_state() {
     game.world.current_star = Some(StarId(7));
     game.world.set_activity(IN_INTERPLANETARY);
     let mut battle = uqm_engine::battle::Battle::new();
-    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || {
-        panic!("an empty traversal cannot consume RNG")
-    });
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+    let rng_before = cx.world.random.seed();
     let mut observer = uqm_engine::observe::Unobserved;
     let mut io = Io {
         observer: &mut observer,
@@ -211,6 +214,11 @@ fn empty_traversal_does_not_admit_generation_or_change_supplied_state() {
     assert_eq!(cx.world.current_star, Some(StarId(7)));
     assert_eq!(cx.world.activity(), IN_INTERPLANETARY);
     assert!(cx.kernel.diagnostics.interactive());
+    assert_eq!(
+        cx.world.random.seed(),
+        rng_before,
+        "an empty traversal cannot consume RNG"
+    );
 }
 
 #[test]
@@ -338,9 +346,8 @@ fn traversal_visits_each_planet_and_moon_in_order_before_system_post() {
     game.world.current_star = Some(StarId(7));
     game.world.set_activity(IN_INTERPLANETARY);
     let mut battle = uqm_engine::battle::Battle::new();
-    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || {
-        panic!("traversal must not consume campaign RNG")
-    });
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+    let rng_before = cx.world.random.seed();
     let mut observer = uqm_engine::observe::Unobserved;
     let mut io = Io {
         observer: &mut observer,
@@ -362,6 +369,11 @@ fn traversal_visits_each_planet_and_moon_in_order_before_system_post() {
     )
     .unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::BrokenPipe);
+    assert_eq!(
+        cx.world.random.seed(),
+        rng_before,
+        "traversal must not consume campaign RNG"
+    );
     assert!(
         visits.moons > 0,
         "the real system must exercise moon traversal"

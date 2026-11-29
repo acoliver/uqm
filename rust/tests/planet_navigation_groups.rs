@@ -40,12 +40,7 @@ fn solar_host_round_trips_group_order_and_records_in_its_own_state_file() {
         groups.put(id);
     }
     let mut battle = Battle::new();
-    let owner = RefCell::new(Cx::new(
-        &mut battle,
-        &mut game.world,
-        &mut game.kernel,
-        uqm_engine::math::random,
-    ));
+    let owner = RefCell::new(Cx::new(&mut battle, &mut game.world, &mut game.kernel));
     let mut observer = Unobserved;
     let io = RefCell::new(Io {
         observer: &mut observer,

@@ -672,7 +672,7 @@ mod intersection_projection_tests {
                 ),
             );
             let mut world = World::new();
-            let mut cx = Cx::new(&mut battle, &mut world, &mut kernel, || 0);
+            let mut cx = Cx::new(&mut battle, &mut world, &mut kernel);
             cx.init_intersect_start(id);
             cx.init_intersect_end(id);
             assert_eq!(

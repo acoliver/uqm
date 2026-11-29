@@ -47,12 +47,7 @@ fn player_control_writes_only_the_supplied_kernel_and_keeps_byte_truncation() {
     };
     for (game, player, value) in [(&mut first, 1, 0x123), (&mut second, 0, 0x1ff)] {
         let mut battle = Battle::new();
-        let mut cx = Cx::new(
-            &mut battle,
-            &mut game.world,
-            &mut game.kernel,
-            uqm_engine::math::random,
-        );
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         menu.operations(&mut cx, &mut io, &mut host)
             .set_player_control(player, value);
     }

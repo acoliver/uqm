@@ -311,7 +311,7 @@ fn scene_capabilities_load_their_masks_report_indices_and_caller_names() {
         Orbital::set_current_activity(h, 0);
         assert!(!ReportSite::report(h, system, ReportDisposition::Once));
     });
-    let previous_seed = uqm_engine::math::seed_random(123);
+    game.world.random.reseed(123);
     let mut expected_rng = uqm_engine::math::RandomContext::with_seed(123);
     with_site(&mut game, TALKING_PET_DEFINED, |host, _| {
         assert_eq!(
@@ -319,7 +319,7 @@ fn scene_capabilities_load_their_masks_report_indices_and_caller_names() {
             expected_rng.next_random()
         );
     });
-    uqm_engine::math::seed_random(previous_seed);
+    assert_eq!(game.world.random.seed(), expected_rng.seed());
     with_site(&mut game, ZOQFOT_DEFINED, |host, _| {
         ZoqFotPikSite::clone_black_urquan_into_built_queue(host);
     });

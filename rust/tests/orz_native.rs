@@ -1,6 +1,7 @@
 //! Exercise Orz's native callbacks with the linked engine queue and physics.
 #![forbid(unsafe_code)]
 
+use crate::battle_context::seed_random;
 use uqm_content::ships::races::{intruder_preprocess, marine_collision};
 use uqm_engine::battle::ai_constants::ENEMY_SHIP_INDEX;
 use uqm_engine::battle::ai_constants::FIRES_FORE;
@@ -14,12 +15,12 @@ use uqm_engine::battle::ai_constants::SPECIAL;
 use uqm_engine::battle::ai_constants::THRUST;
 use uqm_engine::battle::ai_constants::WEAPON;
 use uqm_engine::battle::ElementId;
-use uqm_engine::math::seed_random;
 #[path = "support/battle_context.rs"]
 mod battle_context;
 
 #[path = "support/battle.rs"]
 mod battle;
+use crate::battle_context::random;
 use battle::{Battle, Ship};
 use uqm_content::ships::native::{
     angle_to_facing, cosine, facing_to_angle, normalize_facing, sine,
@@ -34,8 +35,8 @@ use uqm_engine::battle::{CollisionFn, ElementFn};
 use uqm_engine::battle::{EMPTY_PRIMITIVE, STAMP_PRIMITIVE};
 use uqm_engine::graphics::geometry::Color;
 use uqm_engine::graphics::geometry::Point;
+use uqm_engine::math::arctan;
 use uqm_engine::math::velocity::{VelocityDesc, VELOCITY_SHIFT};
-use uqm_engine::math::{arctan, random};
 use uqm_engine::species::species_id::SPECIES_ID_ORZ_ID;
 
 fn orz(battle: &Battle, player: i16) -> Ship<'_> {

@@ -302,7 +302,7 @@ mod tests {
             observer: &mut observer,
         };
         let mut battle = Battle::new();
-        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || 0);
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         super::live::cargo_menu(&mut cx, &mut io);
         assert_eq!(runtime.sleeps.get(), steps - 1);
         assert_eq!(game.world.data.flagship.element_amounts[..2], [1, 0]);

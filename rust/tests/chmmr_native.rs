@@ -7,6 +7,8 @@ mod battle;
 mod battle_context;
 #[path = "support/special_hooks.rs"]
 mod special_hooks;
+use crate::battle_context::random;
+use crate::battle_context::seed_random;
 use battle::Battle as Battlefield;
 use battle::{PoolElement, Ship};
 use uqm_content::ships::native::{cosine, facing_to_angle, sine};
@@ -37,8 +39,6 @@ use uqm_engine::collections::observation;
 use uqm_engine::graphics::geometry::Color;
 use uqm_engine::graphics::geometry::Point;
 use uqm_engine::math::arctan;
-use uqm_engine::math::random;
-use uqm_engine::math::seed_random;
 use uqm_engine::math::square_root;
 use uqm_engine::math::velocity::VelocityDesc;
 use uqm_engine::math::velocity::VELOCITY_SHIFT;

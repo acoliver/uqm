@@ -36,9 +36,8 @@ fn clock_adapters_schedule_and_dispatch_on_the_supplied_campaign() {
     let mut comm = Comm::new();
     let mut battle = Battle::new();
     {
-        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || {
-            panic!("adapter RNG")
-        });
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+        let rng_before = cx.world.random.seed();
         // SAFETY: this fixture owns initialized display resources and exclusive campaign loans.
         let shofixt = crate::comm::lifecycle::session(
             &mut comm,
@@ -103,6 +102,7 @@ fn clock_adapters_schedule_and_dispatch_on_the_supplied_campaign() {
             (66, 5150, 0)
         );
         assert_eq!(cx.world.clock.events_ref().count(), 1);
+        assert_eq!(cx.world.random.seed(), rng_before, "adapter RNG");
     }
     drop(comm);
     display.finish(game);

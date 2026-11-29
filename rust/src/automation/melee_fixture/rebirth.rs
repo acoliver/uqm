@@ -78,7 +78,6 @@ fn install(
     let a = run.a();
     let exists = phoenix_exists(world, hooks.intercept);
     if !exists {
-        uqm_engine::math::seed_random(1);
         world
             .elements
             .get_mut(&a)
@@ -88,12 +87,15 @@ fn install(
     run.next(if exists {
         vec![]
     } else {
-        vec![Effect::NativeShip(
-            hooks
-                .pkunk
-                .unwrap_or_else(|| panic!("fixture Pkunk callback")),
-            a,
-        )]
+        vec![
+            Effect::Seed(1),
+            Effect::NativeShip(
+                hooks
+                    .pkunk
+                    .unwrap_or_else(|| panic!("fixture Pkunk callback")),
+                a,
+            ),
+        ]
     })
 }
 

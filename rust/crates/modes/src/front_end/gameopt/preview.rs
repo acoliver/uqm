@@ -26,7 +26,6 @@ impl SavedState {
 pub(super) fn with_preview<R>(
     world: &mut World,
     summary: &uqm_engine::save::summary_record::SummaryDesc,
-    mut random: impl FnMut() -> u32,
     draw: impl FnOnce(&mut World) -> R,
 ) -> R {
     struct Restore<'a> {
@@ -53,12 +52,8 @@ pub(super) fn with_preview<R>(
             continue;
         };
         let template = *fleets.get(id);
-        restore
-            .world
-            .built_ships()
-            .clone_fragment(&template, species, 0, || {
-                uqm_content::ships::queue::pick_captain_name(&mut random)
-            });
+        // Preview captains consume the game's stream; restoration keeps the draws.
+        restore.world.clone_escort(&template, species, 0);
     }
     draw(restore.world)
 }
@@ -156,31 +151,39 @@ mod tests {
         let mut summary = uqm_engine::save::summary_record::SummaryDesc::default();
         summary.sis.crew_enlisted = 9;
         summary.num_ships = 2;
-        let mut draws = [4, 4, 5].into_iter();
-        let seen = std::cell::Cell::new(0);
+        // Low nibbles 4, 4, 5: the second escort rejects the duplicate name 9.
+        let seed = (1..u32::MAX)
+            .find(|&seed| {
+                let mut stream = uqm_engine::math::RandomContext::with_seed(seed);
+                [4, 4, 5]
+                    .iter()
+                    .all(|&low| (stream.next_random() & 15) == low)
+            })
+            .unwrap();
+        world.random.reseed(seed);
+        let mut expected = uqm_engine::math::RandomContext::with_seed(seed);
+        for _ in 0..3 {
+            expected.next_random();
+        }
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            with_preview(
-                &mut world,
-                &summary,
-                || {
-                    seen.set(seen.get() + 1);
-                    draws.next().expect("unexpected preview RNG draw")
-                },
-                |world| {
-                    assert_eq!(seen.get(), 3);
-                    assert_eq!(world.data.flagship.crew_enlisted, 9);
-                    let ships = world.built_ships_ref();
-                    assert_eq!(ships.count(), 2);
-                    let first = ships.head().unwrap();
-                    let second = ships.succ(first).unwrap();
-                    assert_eq!(ships.get(first).captains_name_index, 9);
-                    assert_eq!(ships.get(second).captains_name_index, 10);
-                    panic!("drawing failed");
-                },
-            );
+            with_preview(&mut world, &summary, |world| {
+                assert_eq!(world.random.seed(), expected.seed());
+                assert_eq!(world.data.flagship.crew_enlisted, 9);
+                let ships = world.built_ships_ref();
+                assert_eq!(ships.count(), 2);
+                let first = ships.head().unwrap();
+                let second = ships.succ(first).unwrap();
+                assert_eq!(ships.get(first).captains_name_index, 9);
+                assert_eq!(ships.get(second).captains_name_index, 10);
+                panic!("drawing failed");
+            });
         }));
         assert!(result.is_err());
-        assert_eq!(seen.get(), 3);
+        assert_eq!(
+            world.random.seed(),
+            expected.seed(),
+            "the preview keeps its draws"
+        );
         assert_eq!(world.data.flagship.crew_enlisted, 17);
         assert_eq!(world.built_ships_ref().head(), Some(original));
         assert_eq!(world.built_ships_ref().get(original).crew_level, 42);

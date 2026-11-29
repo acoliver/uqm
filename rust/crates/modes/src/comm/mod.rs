@@ -75,7 +75,6 @@ pub(crate) fn with_test_context<R>(call: impl FnOnce(&mut uqm_engine::battle::Cx
         &mut battle,
         &mut game.world,
         &mut game.kernel,
-        uqm_engine::math::random,
     ))
 }
 

@@ -58,12 +58,7 @@ fn production_menu_borrows_unpublished_story_and_activity_owners_independently()
         (&mut second, 0, 0, 17, 0x1004),
     ] {
         let mut battle = Battle::new();
-        let mut cx = Cx::new(
-            &mut battle,
-            &mut game.world,
-            &mut game.kernel,
-            uqm_engine::math::random,
-        );
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         let mut ops = menu.operations(&mut cx, &mut io, &mut host);
         assert_eq!(ops.get_utwig_bomb(), bomb);
         assert_eq!(ops.get_utwig_bomb_on_ship(), onboard);
@@ -97,12 +92,7 @@ fn production_menu_controls_keep_owner_isolation_and_original_byte_narrowing() {
     };
     for (game, player, value) in [(&mut first, 1, 0x123), (&mut second, 0, 0x1ff)] {
         let mut battle = Battle::new();
-        let mut cx = Cx::new(
-            &mut battle,
-            &mut game.world,
-            &mut game.kernel,
-            uqm_engine::math::random,
-        );
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         menu.operations(&mut cx, &mut io, &mut host)
             .set_player_control(player, value);
     }
@@ -130,12 +120,7 @@ impl Observer for Admissions {
 fn production_menu_admits_the_supplied_observer_without_requiring_display_resources() {
     let mut game = Game::new();
     let mut battle = Battle::new();
-    let mut cx = Cx::new(
-        &mut battle,
-        &mut game.world,
-        &mut game.kernel,
-        uqm_engine::math::random,
-    );
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     let mut observer = Admissions::default();
     let mut io = Io {
         observer: &mut observer,
@@ -186,12 +171,7 @@ fn retained_production_menu_draws_centered_pixels_after_campaign_resources_are_d
             });
             let mut battle = Battle::new();
             {
-                let mut cx = Cx::new(
-                    &mut battle,
-                    &mut game.world,
-                    &mut game.kernel,
-                    uqm_engine::math::random,
-                );
+                let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
                 let mut ops = menu.operations(&mut cx, &mut io, &mut host);
                 ops.set_screen_context();
                 ops.load_menu_graphic();
@@ -222,12 +202,7 @@ fn retained_production_menu_draws_centered_pixels_after_campaign_resources_are_d
             let content = game.kernel.content();
             drop(std::mem::replace(game, Game::new()));
             game.kernel.admit_content(content);
-            let mut cx = Cx::new(
-                &mut battle,
-                &mut game.world,
-                &mut game.kernel,
-                uqm_engine::math::random,
-            );
+            let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
             let mut ops = menu.operations(&mut cx, &mut io, &mut host);
             ops.batch_graphics();
             ops.draw_restart_menu_graphic();

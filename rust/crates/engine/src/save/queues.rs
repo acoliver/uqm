@@ -45,6 +45,7 @@ use super::super::world::queues::{FleetInfo, Fragment, ShipFragment};
 use super::super::World;
 use super::activity::{INFINITE_FLEET, START_ENCOUNTER, START_INTERPLANETARY};
 use crate::graphics::geometry::Point as CPoint;
+use crate::math::RandomContext;
 use std::fmt;
 use uqm_save::{Point, RaceEntry, ShipFragmentEntry};
 
@@ -314,13 +315,14 @@ pub fn restore_queues(game: &mut World, sections: &QueueSections) -> Result<(), 
     restore_queues_with(game, sections, &mut captain_name)
 }
 
-/// `restore_queues` with the captain-name draw supplied by the caller.
+/// `restore_queues` with the captain-name mapping supplied by the caller. The
+/// mapping always draws from the game's own stream.
 ///
 /// On error the queues are untouched.
 pub fn restore_queues_with(
     game: &mut World,
     sections: &QueueSections,
-    pick_name: &mut dyn FnMut() -> u8,
+    pick_name: &mut dyn FnMut(&mut RandomContext) -> u8,
 ) -> Result<(), QueueError> {
     let races = game.avail_races_ref().count();
     validate_races(&sections.race_queue, races)?;
@@ -363,15 +365,17 @@ pub fn restore_queues_with(
 
     let templates = entries(game.avail_races_ref(), |_, fleet| *fleet);
     restore_ships(
-        game.npc_built_ships(),
+        LinkQueue::from_pool(&mut game.queues.npc_built_ships),
         &sections.npc_ship_queue,
         &templates,
+        &mut game.random,
         pick_name,
     );
     restore_ships(
-        game.built_ships(),
+        LinkQueue::from_pool(&mut game.queues.built_ships),
         &sections.ship_queue,
         &templates,
+        &mut game.random,
         pick_name,
     );
     Ok(())
@@ -381,13 +385,14 @@ fn restore_ships<const N: usize>(
     mut queue: LinkQueue<'_, Fragment, N>,
     entries: &[ShipFragmentEntry],
     templates: &[FleetInfo],
-    pick_name: &mut dyn FnMut() -> u8,
+    random: &mut RandomContext,
+    pick_name: &mut dyn FnMut(&mut RandomContext) -> u8,
 ) {
     queue.reinit();
     for entry in entries {
         let template = &templates[usize::from(entry.race_index)];
         let id = queue
-            .clone_fragment(template, entry.race_index as u8, 0, &mut *pick_name)
+            .clone_fragment(template, entry.race_index as u8, 0, || pick_name(random))
             .unwrap_or_else(|| panic!("ship capacity validated before installation"));
         let fragment = queue.get_mut(id);
         fragment.captains_name_index = entry.captains_name_index;

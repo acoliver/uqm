@@ -101,7 +101,7 @@ mod profile_tests {
 
     fn restore(game: &mut Game, battle: &mut Battle, slot: u16, year: u16, crew: u16) {
         let service = game.kernel.save_slots();
-        let mut cx = Cx::new(battle, &mut game.world, &mut game.kernel, || 7);
+        let mut cx = Cx::new(battle, &mut game.world, &mut game.kernel);
         assert!(service.load(&mut cx, slot));
         assert_eq!(cx.world.clock.phase.year_index, year);
         assert_eq!(cx.world.data.flagship.crew_enlisted, crew);
@@ -136,7 +136,7 @@ mod profile_tests {
             let game = &mut games[index];
             game.world.data.flagship.crew_enlisted += 1;
             let service = game.kernel.save_slots();
-            let mut cx = Cx::new(&mut battles[index], &mut game.world, &mut game.kernel, || 7);
+            let mut cx = Cx::new(&mut battles[index], &mut game.world, &mut game.kernel);
             assert!(service.save(
                 &mut cx,
                 None,

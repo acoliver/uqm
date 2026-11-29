@@ -131,9 +131,8 @@ fn native_menu_navigates_empty_devices_and_restores_the_retained_display() {
         });
         game.kernel.install_input_runtime(runtime.clone());
         let mut battle = Battle::new();
-        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || {
-            panic!("unexpected menu RNG")
-        });
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+        let rng_before = cx.world.random.seed();
         cx.hyperspace_menu();
         assert_eq!(runtime.frames.get(), 7);
         assert_eq!(SetContext(status), status);
@@ -144,6 +143,7 @@ fn native_menu_navigates_empty_devices_and_restores_the_retained_display() {
         let radar = GetFramePixel(screen, Point { x: 259, y: 173 });
         assert_eq!((radar.r, radar.g, radar.b), (82, 82, 82));
         assert_eq!(cx.world.activity(), IN_BATTLE);
+        assert_eq!(cx.world.random.seed(), rng_before, "unexpected menu RNG");
         SetContext(None);
         for context in contexts {
             drop(context.map(LoadedContext::from_id));

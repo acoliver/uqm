@@ -90,7 +90,7 @@ fn picker_frame(
                 key(input, KEY_MENU_DOWN),
             ) {
                 display.context.select();
-                display.redraw(cx.kernel, cx.world, cx.screen_dimensions(), cx.rng, state);
+                display.redraw(cx.kernel, cx.world, cx.screen_dimensions(), state);
             }
             cx.kernel
                 .input_runtime()
@@ -134,7 +134,7 @@ pub(super) fn pick_game(
             display.context.with_batch(|| {
                 display.context.set_background(BLACK_COLOR);
                 display.context.clear();
-                display.redraw(cx.kernel, cx.world, cx.screen_dimensions(), cx.rng, &state);
+                display.redraw(cx.kernel, cx.world, cx.screen_dimensions(), &state);
                 display.header(state.saving);
                 if from_main_menu == 0 {
                     display
@@ -198,7 +198,7 @@ fn run_picker(
             crate::ui::save_problem::save_problem(cx, io);
         }
         cx.kernel.save_slots().describe(&mut state.summary);
-        display.redraw(cx.kernel, cx.world, cx.screen_dimensions(), cx.rng, state);
+        display.redraw(cx.kernel, cx.world, cx.screen_dimensions(), state);
     }
 }
 

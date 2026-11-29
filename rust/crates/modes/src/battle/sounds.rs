@@ -129,12 +129,7 @@ pub mod engine {
                 preferences.stereo_sfx = stereo;
                 game.kernel.configuration.set_preferences(preferences);
                 let mut battle = Battle::new();
-                let mut cx = Cx::new(
-                    &mut battle,
-                    &mut game.world,
-                    &mut game.kernel,
-                    uqm_engine::math::random,
-                );
+                let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
                 let first = cx.alloc_element().unwrap();
                 let second = cx.alloc_element().unwrap();
                 cx.put(first);
@@ -179,12 +174,7 @@ pub mod engine {
         fn unlink_rejects_an_allocated_but_unlinked_element() {
             let mut game = Game::new();
             let mut battle = Battle::new();
-            let mut cx = Cx::new(
-                &mut battle,
-                &mut game.world,
-                &mut game.kernel,
-                uqm_engine::math::random,
-            );
+            let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
             let id = cx.alloc_element().unwrap();
             super::unlink(&mut cx, id);
         }
@@ -212,12 +202,7 @@ mod tests {
     fn real_sound_queue_operations_accept_an_empty_unpublished_campaign() {
         let mut game = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let mut cx = Cx::new(
-            &mut battle,
-            &mut game.world,
-            &mut game.kernel,
-            uqm_engine::math::random,
-        );
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         assert!(!engine::position(&mut cx, None).positional);
         engine::update_positions(&mut cx);
         engine::flush_sounds(&mut cx);

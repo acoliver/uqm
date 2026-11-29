@@ -172,11 +172,14 @@ pub(super) fn free_slots(queue: &impl FixturePool) -> usize {
     queue.remaining()
 }
 
-/// A counter standing in for the random captain-name draw.
-fn names() -> (std::rc::Rc<std::cell::Cell<u32>>, impl FnMut() -> u8) {
+/// A counter standing in for the random captain-name mapping.
+fn names() -> (
+    std::rc::Rc<std::cell::Cell<u32>>,
+    impl FnMut(&mut uqm_engine::math::RandomContext) -> u8,
+) {
     let draws = std::rc::Rc::new(std::cell::Cell::new(0u32));
     let seen = draws.clone();
-    (draws, move || {
+    (draws, move |_: &mut uqm_engine::math::RandomContext| {
         seen.set(seen.get() + 1);
         // Names 5..=20 are the ones the game draws.
         5 + (seen.get() % 16) as u8
@@ -527,19 +530,23 @@ fn restore_retries_a_captain_collision_with_an_installed_saved_escort() {
         ],
         ..empty_sections()
     };
-    let mut random = uqm_engine::math::RandomContext::with_seed(1);
+    game.random.reseed(1);
     let mut draws = Vec::new();
-    restore_queues_with(&mut game, &sections, &mut || {
-        let value = random.next_random();
-        draws.push(value);
-        ((value as u16 & 15) + 5) as u8
-    })
+    restore_queues_with(
+        &mut game,
+        &sections,
+        &mut |random: &mut uqm_engine::math::RandomContext| {
+            let value = random.next_random();
+            draws.push(value);
+            ((value as u16 & 15) + 5) as u8
+        },
+    )
     .unwrap();
 
     // Seed 1 yields candidates 12, 6, 14. The first saved captain replaces
     // 12 with 6, so the second clone must reject 6 before accepting 14.
     assert_eq!(draws, [16_807, 282_475_249, 1_622_650_073]);
-    assert_eq!(random.next_random(), 984_943_658);
+    assert_eq!(game.random.next_random(), 984_943_658);
     assert_eq!(
         capture_queues(&game).unwrap().ship_queue,
         sections.ship_queue

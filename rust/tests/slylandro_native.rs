@@ -5,6 +5,8 @@
 mod battle;
 #[path = "support/battle_context.rs"]
 mod battle_context;
+use crate::battle_context::random;
+use crate::battle_context::seed_random;
 use battle::{Battle as PoolBattle, PoolElement, Ship};
 use uqm_engine::battle::ai_constants::FIRST_EMPTY_INDEX;
 use uqm_engine::battle::ai_constants::IGNORE_SIMILAR;
@@ -34,8 +36,6 @@ use uqm_engine::battle::LINE_PRIMITIVE;
 use uqm_engine::graphics::geometry::Color;
 use uqm_engine::graphics::geometry::Point;
 use uqm_engine::math::battle_types::ONE_SHIFT;
-use uqm_engine::math::random;
-use uqm_engine::math::seed_random;
 use uqm_engine::math::velocity::VelocityDesc;
 use uqm_engine::math::velocity::VELOCITY_SHIFT;
 use uqm_engine::species::species_id::SPECIES_ID_SLYLANDRO_ID;

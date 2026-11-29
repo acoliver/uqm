@@ -91,12 +91,7 @@ fn commands_draw_retained_frames_and_preserve_wait_call_skip_and_restore_order()
     let mut io = Io {
         observer: &mut observer,
     };
-    let mut cx = Cx::new(
-        &mut battle,
-        &mut game.world,
-        &mut game.kernel,
-        uqm_engine::math::random,
-    );
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     let mut state = PresentationState::new(
         LoadedTextTable::new(vec![
             c"DIMS 320 240".to_owned(),
@@ -229,12 +224,7 @@ fn command_matrix_renders_text_transitions_and_retains_generated_sis_frames() {
             let mut io = Io {
                 observer: &mut observer,
             };
-            let mut cx = Cx::new(
-                &mut battle,
-                &mut game.world,
-                &mut game.kernel,
-                uqm_engine::math::random,
-            );
+            let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
             let mut state = PresentationState::new(
                 LoadedTextTable::new(vec![
                     c"TVA C".to_owned(),

@@ -24,8 +24,7 @@ impl<H> EncounterApi<H> for Host<'_, '_, H> {
         fleet::escort_feasibility(self.cx.borrow().world, race)
     }
     fn add_escorts(&mut self, race: u16, count: i16) {
-        let added =
-            fleet::add_escort_ships(self.cx.borrow_mut().world, race, count, fleet::captain_name);
+        let added = fleet::add_escort_ships(self.cx.borrow_mut().world, race, count);
         if added.is_some() {
             // SAFETY: the campaign borrow ends before the game-thread display refresh.
             {

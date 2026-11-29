@@ -125,7 +125,7 @@ fn capture(
         pulsed: std::array::from_fn(|side| pulsed.key[templates[side] as usize]),
         menu: current.menu,
         menu_pulsed: pulsed.menu,
-        rng: crate::math::random_state(),
+        rng: cx.world.random.seed(),
         ditty: cx.kernel.ditty_playing,
         ships,
         counters: cx.b.counters,
@@ -172,7 +172,8 @@ mod tests {
         input.set_player_key(1, 5, true);
         input.set_menu_key(9, true);
         input.advance(input.immediate(), input.immediate(), 42);
-        let cx = crate::battle::Cx::new(&mut battle, &mut world, &mut kernel, crate::math::random);
+        world.random.reseed(4242);
+        let cx = crate::battle::Cx::new(&mut battle, &mut world, &mut kernel);
         let tick = capture(&cx, &input, BattlePhase::Input);
         assert_eq!(tick.keys[0][3], 1);
         assert_eq!(tick.keys[1][5], 1);
@@ -182,7 +183,7 @@ mod tests {
         assert_eq!(tick.counters, [3, 4]);
         assert_eq!(tick.ditty, 1);
         assert_eq!(tick.ships, [None; 2]);
-        assert_eq!(tick.rng, crate::math::random_state());
+        assert_eq!(tick.rng, 4242, "the sample peeks without drawing");
         assert_eq!(tick, capture(&cx, &input, BattlePhase::Input));
         assert_eq!(
             serde_json::from_slice::<BattleTick>(&serde_json::to_vec(&tick).unwrap()).unwrap(),
@@ -226,7 +227,7 @@ mod tests {
         let projectile = kernel.elements.alloc().unwrap();
         kernel.elements.fixture_record_mut(projectile).state_flags = 0;
         kernel.elements.put(projectile);
-        let cx = crate::battle::Cx::new(&mut battle, &mut world, &mut kernel, crate::math::random);
+        let cx = crate::battle::Cx::new(&mut battle, &mut world, &mut kernel);
         let tick = capture(&cx, &Default::default(), BattlePhase::Advanced);
         for (side, ship) in tick.ships.iter().enumerate() {
             assert_eq!(

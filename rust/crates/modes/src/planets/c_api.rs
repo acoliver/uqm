@@ -48,15 +48,9 @@ fn clone_npc_ship(
     {
         let fleets = world.avail_races_ref();
         let template = *fleets.get(fleets.at(usize::from(ship))?);
-        let mut ships = world.npc_built_ships();
-        let id = ships.clone_fragment(
-            &template,
-            ship,
-            crew,
-            crate::comm::dispatch::production_captain_name,
-        )?;
+        let id = world.clone_npc_ship(&template, ship, crew)?;
         if let Some(captain) = captain {
-            ships.get_mut(id).captains_name_index = captain;
+            world.npc_built_ships().get_mut(id).captains_name_index = captain;
         }
         Some(id)
     }

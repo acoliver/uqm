@@ -164,6 +164,9 @@ mod tests {
         fn wait(&mut self, _: &mut super::super::net::ProtocolPoll<'_>) {
             panic!("unexpected wait");
         }
+        fn reseed(&mut self, seed: u32) {
+            panic!("unexpected peer seed {seed}");
+        }
     }
 
     struct TestNet {

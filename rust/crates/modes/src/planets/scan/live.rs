@@ -225,12 +225,7 @@ fn spawn_fwiffo(world: &mut uqm_engine::World, services: &OrbitServices) {
             .at(uqm_engine::species::ship::SPATHI_SHIP as usize)
             .unwrap_or_else(|| panic!("Spathi fleet")),
     );
-    if let Some(id) = world.npc_built_ships().clone_fragment(
-        &template,
-        uqm_engine::species::ship::SPATHI_SHIP,
-        1,
-        crate::comm::dispatch::production_captain_name,
-    ) {
+    if let Some(id) = world.clone_npc_ship(&template, uqm_engine::species::ship::SPATHI_SHIP, 1) {
         world.npc_built_ships().get_mut(id).captains_name_index = 5 + 16;
     }
 }
@@ -249,7 +244,7 @@ fn dispatch_lander(
     erase_coarse(planet, scan);
     let _callback = crate::planets::callback_scope::CallbackScope::suspend(runtime.input());
     crate::ui::sis::delta_sis_gauges(cx.kernel, cx.world, 0, -landing_fuel, 0);
-    let context = prepare_lander(scan, misc_data, solar);
+    let context = prepare_lander(scan, misc_data, solar, cx.random() as u8);
     let reply = run_session(
         crate::planet_side::graphics_adapter::SurfaceDrawing {
             planet: planet.clone(),
@@ -292,7 +287,12 @@ fn dispatch_lander(
     true
 }
 
-fn prepare_lander(scan: &ScanState, misc_data: ContextFrame, solar: &SolarSystem) -> TripInput {
+fn prepare_lander(
+    scan: &ScanState,
+    misc_data: ContextFrame,
+    solar: &SolarSystem,
+    facing: u8,
+) -> TripInput {
     scan.context().select();
     draw_cursor(scan, false);
     solar.require_body();
@@ -310,7 +310,7 @@ fn prepare_lander(scan: &ScanState, misc_data: ContextFrame, solar: &SolarSystem
             x: i32::from(scan.cursor.borrow().location.x),
             y: i32::from(scan.cursor.borrow().location.y),
         },
-        facing: uqm_engine::math::random() as u8,
+        facing,
         tick_period: std::num::NonZeroU32::new(840 / 35).unwrap_or_else(|| unreachable!()),
         frame_budget: std::num::NonZeroU32::MAX,
         tectonics_rating: solar.sys.info.planet_info.tectonics as u8,

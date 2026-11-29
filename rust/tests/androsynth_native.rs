@@ -6,6 +6,8 @@ mod battle_context;
 
 #[path = "support/battle.rs"]
 mod battle;
+use crate::battle_context::random;
+use crate::battle_context::seed_random;
 use battle::{Battle, Object, Ship};
 use std::ffi::CStr;
 use uqm_engine::battle::ai_constants::{
@@ -20,10 +22,9 @@ use uqm_engine::battle::Concern;
 use uqm_engine::battle::STAMP_PRIMITIVE;
 use uqm_engine::battle::{Cx, ElementId, RaceState};
 use uqm_engine::graphics::geometry::Point;
+use uqm_engine::math::arctan;
 use uqm_engine::math::battle_types::HALF_CIRCLE;
-use uqm_engine::math::seed_random;
 use uqm_engine::math::velocity::VelocityDesc;
-use uqm_engine::math::{arctan, random};
 use uqm_engine::species::species_id::SPECIES_ID_ANDROSYNTH_ID;
 
 fn original_collision(_: &mut Cx<'_>, _: ElementId, _: &mut Point, _: ElementId, _: &mut Point) {}

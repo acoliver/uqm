@@ -102,12 +102,7 @@ fn run_game(
     prepared: &mut crate::mainloop::startup::Prepared,
 ) -> Result<(), MainLoopError> {
     let mut battle = Battle::new();
-    let mut cx = Cx::new(
-        &mut battle,
-        &mut game.world,
-        &mut game.kernel,
-        uqm_engine::math::random,
-    );
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     cx.world.set_activity(0);
     let runtime = cx.kernel.input_runtime();
     let mut input_observer = runtime.observer();
@@ -188,10 +183,8 @@ fn initialize_campaign(cx: &mut Cx<'_>) -> Result<(), MainLoopError> {
         return Err(error.into());
     }
     cx.world.clock.init();
-    let mut random = cx.rng;
     let mut services = uqm_modes::navigation::events::EventServices {
         geometry: uqm_modes::navigation::hyper_units::Geometry::new(cx.screen_dimensions()),
-        random: &mut random,
     };
     uqm_modes::navigation::events::schedule_initial_events(cx.world, &mut services);
     Ok(())

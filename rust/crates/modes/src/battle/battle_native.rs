@@ -415,17 +415,20 @@ pub(crate) mod engine {
         cx.finish_battle();
     }
 
-    fn seed_battle_rng(
+    /// Campaign battles always reseed (time fallback); melee keeps the
+    /// `current` stream position unless a nonzero seed was admitted.
+    fn battle_seed(
         activity: u8,
         campaign_domain: u32,
+        current: u32,
         seed_value: impl FnOnce(u32, u32) -> u32,
-    ) {
+    ) -> u32 {
         if activity != SUPER_MELEE as u8 {
-            uqm_engine::math::seed_random(seed_value(campaign_domain, get_time_counter()));
+            seed_value(campaign_domain, get_time_counter())
         } else {
-            let seed = seed_value(2, 0);
-            if seed != 0 {
-                uqm_engine::math::seed_random(seed);
+            match seed_value(2, 0) {
+                0 => current,
+                admitted => admitted,
             }
         }
     }
@@ -437,9 +440,11 @@ pub(crate) mod engine {
     ) -> bool {
         let (net, had_net) = initialize_battle(cx);
         let activity = cx.world.activity() as u8;
-        seed_battle_rng(activity, 4, |domain, fallback| {
+        let current = cx.world.random.seed();
+        let installed = battle_seed(activity, 4, current, |domain, fallback| {
             seed(cx, io, domain, fallback)
         });
+        cx.world.random.reseed(installed);
         battle_song(cx.kernel, cx.world, false);
         let ships = cx.kernel.ship_lifecycle();
         let mut count = (ships.init)(cx);
@@ -518,12 +523,7 @@ mod tests {
     fn with_context(body: impl FnOnce(&mut Cx<'_>)) {
         let mut game = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        body(&mut Cx::new(
-            &mut battle,
-            &mut game.world,
-            &mut game.kernel,
-            uqm_engine::math::random,
-        ));
+        body(&mut Cx::new(&mut battle, &mut game.world, &mut game.kernel));
     }
 
     #[derive(Debug, PartialEq)]

@@ -8,6 +8,8 @@
 //! `get_mut`, `prim_mut` and the `Ship`/`Object` record accessors lend the live
 //! record until the returned guard drops; holding one across an engine call
 //! panics with "fixture context is already lent".
+use crate::battle_context::random;
+use crate::battle_context::seed_random;
 use std::cell::RefMut;
 use std::rc::Rc;
 use uqm_engine::battle::flags::NORMAL_LIFE;
@@ -21,8 +23,6 @@ use uqm_engine::battle::STAMP_PRIMITIVE;
 use uqm_engine::battle::{ElementId, RaceState, ShipId};
 use uqm_engine::graphics::drawable::FrameId;
 use uqm_engine::graphics::geometry::Point;
-use uqm_engine::math::random;
-use uqm_engine::math::seed_random;
 use uqm_engine::math::velocity::VelocityDesc;
 use uqm_engine::species::species_id::SPECIES_ID_VUX_ID;
 use uqm_modes::battle::process_native::init_display_list;

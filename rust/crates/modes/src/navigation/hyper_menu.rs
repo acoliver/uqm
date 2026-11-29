@@ -156,9 +156,8 @@ mod tests {
                 game.kernel.configuration.clone(),
             ))));
         let mut battle = Battle::new();
-        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || {
-            panic!("menu RNG")
-        });
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+        let rng_before = cx.world.random.seed();
         let mut observer = Unobserved;
         test(
             &mut cx,
@@ -166,6 +165,7 @@ mod tests {
                 observer: &mut observer,
             },
         );
+        assert_eq!(cx.world.random.seed(), rng_before, "menu RNG");
     }
 
     #[test]

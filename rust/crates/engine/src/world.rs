@@ -61,6 +61,11 @@ pub struct World {
     campaign_probe: Option<crate::battle::access::CampaignProbeAssets>,
     fleet_resources:
         std::collections::BTreeMap<u32, crate::battle::link_queue::ShipPickerResources>,
+    /// The one gameplay stream: restart and peer seeds, captains, selection,
+    /// tactical draws and checksum reads all use it in their original order.
+    pub random: crate::math::RandomContext,
+    /// Last Pkunk insult, shared by every Pkunk ship of this game.
+    pub last_pkunk_sound: u16,
 }
 
 impl World {
@@ -144,6 +149,8 @@ impl World {
             current_star: None,
             encounter_race: 0,
             encounter_group: 0,
+            random: crate::math::RandomContext::with_seed(crate::math::INITIAL_SEED),
+            last_pkunk_sound: 0,
         }
     }
 
@@ -164,6 +171,30 @@ impl World {
     }
     pub fn npc_built_ships_ref(&self) -> LinkQueue<'_, Fragment, 14> {
         LinkQueue::borrow_pool(&self.queues.npc_built_ships)
+    }
+    /// Clone `template` into the NPC queue, naming its captain from this game's stream.
+    pub fn clone_npc_ship(
+        &mut self,
+        template: &queues::FleetInfo,
+        race: u8,
+        crew: u16,
+    ) -> Option<crate::battle::link_queue::LinkId<Fragment>> {
+        let random = &mut self.random;
+        let mut ships: LinkQueue<'_, Fragment, 14> =
+            LinkQueue::from_pool(&mut self.queues.npc_built_ships);
+        ships.clone_fragment(template, race, crew, || fleet::captain_name(random))
+    }
+    /// Clone `template` into the escort queue, naming its captain from this game's stream.
+    pub fn clone_escort(
+        &mut self,
+        template: &queues::FleetInfo,
+        race: u8,
+        crew: u16,
+    ) -> Option<crate::battle::link_queue::LinkId<Fragment>> {
+        let random = &mut self.random;
+        let mut ships: LinkQueue<'_, Fragment, 12> =
+            LinkQueue::from_pool(&mut self.queues.built_ships);
+        ships.clone_fragment(template, race, crew, || fleet::captain_name(random))
     }
     pub fn ip_groups(&mut self) -> LinkQueue<'_, Group, 32> {
         LinkQueue::from_pool(&mut self.queues.ip_groups)

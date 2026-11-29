@@ -451,7 +451,7 @@ mod tests {
         let pacing = Rc::new(Pacing::default());
         game.kernel.install_input_runtime(pacing.clone());
         let mut battle = Battle::new();
-        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || 0);
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         let mut salvage = Salvage::new(cx.kernel, 1);
         let mut drew_armada = false;
         salvage.panel(&mut cx, |_, _, side, panel| {

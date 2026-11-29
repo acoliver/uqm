@@ -305,6 +305,9 @@ fn apply(cx: &mut Cx<'_>, effect: Effect, checkpoint: &dyn Fn(&Cx<'_>)) -> Resul
                 Effect::Intelligence(id, concerns) => {
                     cx.fixture_intelligence(id, concerns);
                 }
+                Effect::Seed(seed) => {
+                    cx.world.random.reseed(seed);
+                }
                 _ => unreachable!(),
             }
             Ok(Reply::None)
@@ -343,12 +346,7 @@ mod zoom_tests {
         };
         let mut game = Game::new();
         let mut battle = Battle::new();
-        let cx = Cx::new(
-            &mut battle,
-            &mut game.world,
-            &mut game.kernel,
-            uqm_engine::math::random,
-        );
+        let cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         let catalog = (0..25)
             .map(|index| uqm_content::ships::master_native::ShipChoice {
                 cost: index + 1,

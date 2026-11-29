@@ -245,9 +245,8 @@ fn notifications_change_only_the_supplied_unpublished_campaign() {
         groups.put(id);
     }
     let mut battle = uqm_engine::battle::Battle::new();
-    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || {
-        panic!("targeted notifications must not draw RNG")
-    });
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+    let rng_before = cx.world.random.seed();
     notify_others(&mut cx, 4, 2);
     let id = cx
         .world
@@ -260,6 +259,11 @@ fn notifications_change_only_the_supplied_unpublished_campaign() {
     assert_eq!(
         (group.task, group.orbit_pos, group.dest_loc),
         (IpGroup::ON_STATION, 2, 0)
+    );
+    assert_eq!(
+        cx.world.random.seed(),
+        rng_before,
+        "targeted notifications must not draw RNG"
     );
     let groups = other.ip_groups_ref();
     let id = groups
@@ -298,8 +302,17 @@ fn all_clear_uses_the_supplied_rng_and_preserves_reforming_groups() {
         groups.put(id);
     }
     let mut battle = uqm_engine::battle::Battle::new();
-    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || 7);
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+    let mut stream = cx.world.random.clone();
     notify_others(&mut cx, 4, u8::MAX);
+    let orbit = (stream.next_random() & 15) as u8;
+    let revolutions = uqm_engine::world::queues::MAX_REVOLUTIONS as u16;
+    let counter = (stream.next_random() as u16 % revolutions) << 4;
+    assert_eq!(
+        cx.world.random.seed(),
+        stream.seed(),
+        "two draws, both for the explorer"
+    );
     let groups = cx.world.ip_groups_ref();
     let first = groups.head().unwrap_or_else(|| panic!("exploring group"));
     let second = groups
@@ -312,7 +325,7 @@ fn all_clear_uses_the_supplied_rng_and_preserves_reforming_groups() {
     assert_eq!(first.task, IpGroup::EXPLORE | IpGroup::IGNORE_FLAGSHIP);
     assert_eq!(
         (first.dest_loc, first.orbit_pos, first.group_counter),
-        (3, 7, 32)
+        (3, orbit, counter)
     );
     let second = groups.get(second);
     assert_eq!(

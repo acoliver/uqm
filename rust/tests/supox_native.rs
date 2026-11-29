@@ -7,10 +7,11 @@ mod battle;
 mod battle_context;
 #[path = "support/special_hooks.rs"]
 mod special_hooks;
+use crate::battle_context::seed_random;
 use battle::*;
 use uqm_engine::battle::ElementId;
-use uqm_engine::math::seed_random;
 
+use crate::battle_context::random;
 use std::ffi::CStr;
 use uqm_engine::battle::ai_constants::{
     ENEMY_SHIP_INDEX, ENEMY_WEAPON_INDEX, FIRES_FORE, IGNORE_SIMILAR, LEFT, MOVEMENT_STATE_AVOID,
@@ -21,8 +22,8 @@ use uqm_engine::battle::motion::inertial_thrust;
 use uqm_engine::battle::Concern;
 use uqm_engine::collections::observation;
 use uqm_engine::graphics::geometry::Point;
+use uqm_engine::math::arctan;
 use uqm_engine::math::velocity::VelocityDesc;
-use uqm_engine::math::{arctan, random};
 use uqm_engine::species::species_id::SPECIES_ID_SUPOX_ID;
 
 /// The element queue and RNG are process-wide engine state.

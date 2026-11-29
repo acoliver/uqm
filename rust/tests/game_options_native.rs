@@ -125,7 +125,6 @@ fn options_entry(keys: &[u32], from_main: bool) -> (u32, u8, [u8; 16], [u8; 16])
             b: &mut battle,
             world: &mut game.world,
             kernel: &mut game.kernel,
-            rng: || panic!("settings must not consume RNG"),
             solar_flight: None,
             solar_frame: None,
         },
@@ -141,6 +140,11 @@ fn options_entry(keys: &[u32], from_main: bool) -> (u32, u8, [u8; 16], [u8; 16])
         assert_eq!(game.kernel.last_save_slot, 0);
     }
     assert!(game.kernel.sis_highlight.context.borrow().is_none());
+    assert_eq!(
+        game.world.random.seed(),
+        uqm_engine::math::INITIAL_SEED,
+        "settings must not consume RNG"
+    );
     let state = (
         result,
         game.world.data.game.glob_flags,

@@ -30,12 +30,7 @@ impl<'a> Services<'a> {
     fn retire_kernel(&mut self) {
         if std::mem::take(&mut self.kernel) {
             let mut battle = Battle::new();
-            let mut cx = Cx::new(
-                &mut battle,
-                &mut self.game.world,
-                &mut self.game.kernel,
-                uqm_engine::math::random,
-            );
+            let mut cx = Cx::new(&mut battle, &mut self.game.world, &mut self.game.kernel);
             crate::game_init::cleanup::uninit_game_kernel(&mut cx);
             uqm_content::ships::master_native::engine::free(cx.world, cx.kernel);
             crate::game_init::cleanup::free_kernel(cx.kernel);

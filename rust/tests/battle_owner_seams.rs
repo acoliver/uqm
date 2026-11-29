@@ -13,12 +13,7 @@ fn movement_clips_displacement_from_an_unpublished_context() {
     let mut other = Game::new();
     other.world.data.flagship.log_x = 77;
     let mut battle = Battle::new();
-    let mut cx = Cx::new(
-        &mut battle,
-        &mut game.world,
-        &mut game.kernel,
-        uqm_engine::math::random,
-    );
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     let (mut dx, mut dy) = (1, 1);
     assert!(move_sis(&mut cx, &mut dx, &mut dy, Geometry::new((320, 240))).is_none());
     assert_eq!((dx, dy), (0, 0));
@@ -60,12 +55,7 @@ fn unthrottled_runtime_processes_callbacks_without_sampling_or_flushing_input() 
     ));
     game.kernel.install_input_runtime(runtime.clone());
     let mut battle = Battle::new();
-    let mut cx = Cx::new(
-        &mut battle,
-        &mut game.world,
-        &mut game.kernel,
-        uqm_engine::math::random,
-    );
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     let called = Arc::new(AtomicBool::new(false));
     uqm_engine::host::dispatch().add_callback(
         |flag: Arc<AtomicBool>| flag.store(true, Ordering::SeqCst),

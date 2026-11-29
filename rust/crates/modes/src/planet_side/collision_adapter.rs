@@ -19,26 +19,31 @@ use super::world::{self, HazardChances, WorldStepInputs};
 use std::collections::HashMap;
 use uqm_engine::{battle::Cx, observe::Io};
 
-/// Gameplay RNG boundary. Surface generation uses a separate random context.
+/// How the adapter turns the game's stream into lander and world draws.
+/// Surface generation uses its own per-planet stream instead.
 pub trait GameplayRandom {
-    fn next(&mut self) -> u32;
+    fn next(&mut self, stream: &mut uqm_engine::math::RandomContext) -> u32;
 }
 
-/// Production gameplay random stream.
-pub struct CffiGameplayRandom;
+/// Production policy: every draw is the next value of the game's stream.
+pub struct GameStream;
 
-impl GameplayRandom for CffiGameplayRandom {
-    fn next(&mut self) -> u32 {
-        uqm_engine::math::random()
+impl GameplayRandom for GameStream {
+    fn next(&mut self, stream: &mut uqm_engine::math::RandomContext) -> u32 {
+        stream.next_random()
     }
 }
 
-/// Blanket bridge: any `GameplayRandom` is automatically a `WorldRandom`.
-/// This lets the collision adapter use the same random stream for both lander
-/// collision rolls and world simulation without a separate wrapper struct.
-impl<R: GameplayRandom + ?Sized> world::WorldRandom for R {
+/// One frame's lander collision rolls and world simulation, sharing the
+/// game's stream in call order.
+struct Draws<'a, R: ?Sized> {
+    policy: &'a mut R,
+    stream: &'a mut uqm_engine::math::RandomContext,
+}
+
+impl<R: GameplayRandom + ?Sized> world::WorldRandom for Draws<'_, R> {
     fn next(&mut self) -> u32 {
-        GameplayRandom::next(self)
+        self.policy.next(self.stream)
     }
 }
 
@@ -287,7 +292,15 @@ where
     V: WorldVisualPort,
     P: FnMut(&mut Io<'_>, &super::telemetry::TripTelemetry),
 {
-    fn contacts(&mut self, lander: &LanderState) -> Result<Vec<CollisionContact>, AdapterError> {
+    fn contacts(
+        &mut self,
+        lander: &LanderState,
+        random: &mut uqm_engine::math::RandomContext,
+    ) -> Result<Vec<CollisionContact>, AdapterError> {
+        let mut draws = Draws {
+            policy: &mut self.random,
+            stream: random,
+        };
         let surface = self.surface.borrow();
         publish_deposits(&mut self.telemetry.borrow_mut(), &surface, lander.position);
         let lander_mask = &surface.masks.lander[usize::from(lander.facing) % 16];
@@ -312,7 +325,7 @@ where
             if !masks_intersect(lander.position, lander_mask, entity.position, entity_mask) {
                 self.telemetry.borrow_mut().seam_hit();
             }
-            let rolls = rolls_for(&mut self.random, collision);
+            let rolls = rolls_for(&mut draws, collision);
             contacts.push(CollisionContact {
                 entity: Some(id),
                 collision,
@@ -415,7 +428,12 @@ where
         &mut self,
         lander: &LanderState,
         chances: HazardChances,
+        random: &mut uqm_engine::math::RandomContext,
     ) -> Result<WorldStepResult, AdapterError> {
+        let mut draws = Draws {
+            policy: &mut self.random,
+            stream: random,
+        };
         let lander_point = SurfacePoint {
             x: lander.position.x,
             y: lander.position.y,
@@ -424,7 +442,7 @@ where
         // Roll hazard spawns before stepping the world so new hazards are
         // inserted into the entity list and processed next frame, matching C.
         let hazard_spawns = world::hazard_spawns_for_frame(
-            &mut self.random,
+            &mut draws,
             chances,
             lander_point,
             self.earthquake_frame_count,
@@ -443,7 +461,7 @@ where
                     lander_position: lander_point,
                     shot_masks: &lookup,
                     creature_masks: &lookup,
-                    random: &mut self.random,
+                    random: &mut draws,
                 },
             )
         };
@@ -539,7 +557,7 @@ fn classify(kind: &SurfaceEntityKind) -> Option<LanderCollision> {
     }
 }
 
-fn rolls_for(random: &mut impl GameplayRandom, collision: LanderCollision) -> CollisionRolls {
+fn rolls_for(random: &mut impl world::WorldRandom, collision: LanderCollision) -> CollisionRolls {
     match collision {
         LanderCollision::NaturalHazard(_) => {
             let hazard_injury = random.next();
@@ -668,7 +686,7 @@ mod tests {
     }
 
     impl GameplayRandom for Random {
-        fn next(&mut self) -> u32 {
+        fn next(&mut self, _: &mut uqm_engine::math::RandomContext) -> u32 {
             self.calls += 1;
             self.values.pop_front().unwrap_or_default()
         }
@@ -782,12 +800,7 @@ mod tests {
         };
         let mut owner = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let cx = &mut uqm_engine::battle::Cx::new(
-            &mut battle,
-            &mut owner.world,
-            &mut owner.kernel,
-            uqm_engine::math::random,
-        );
+        let cx = &mut uqm_engine::battle::Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
 
         let mut creature = brainbox_entity(1);
         if let SurfaceEntityKind::LiveCreature {
@@ -811,7 +824,11 @@ mod tests {
             .unwrap();
         for _ in 0..8 {
             let result = adapter
-                .step_world(&lander(), HazardChances::default())
+                .step_world(
+                    &lander(),
+                    HazardChances::default(),
+                    &mut uqm_engine::math::RandomContext::with_seed(1),
+                )
                 .unwrap();
             adapter
                 .apply_world_step(cx, io, &result, &mut RecordingAudio)
@@ -824,14 +841,21 @@ mod tests {
         }
         let start = surface.borrow().world.get(id).unwrap().position;
         let result = adapter
-            .step_world(&lander(), HazardChances::default())
+            .step_world(
+                &lander(),
+                HazardChances::default(),
+                &mut uqm_engine::math::RandomContext::with_seed(1),
+            )
             .unwrap();
         adapter
             .apply_world_step(cx, io, &result, &mut RecordingAudio)
             .unwrap();
         assert_eq!(surface.borrow().world.get(id).unwrap().position, start);
         let contact = adapter
-            .contacts(&lander())
+            .contacts(
+                &lander(),
+                &mut uqm_engine::math::RandomContext::with_seed(1),
+            )
             .unwrap()
             .into_iter()
             .next()
@@ -932,12 +956,7 @@ mod tests {
         };
         let mut owner = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let cx = &mut uqm_engine::battle::Cx::new(
-            &mut battle,
-            &mut owner.world,
-            &mut owner.kernel,
-            uqm_engine::math::random,
-        );
+        let cx = &mut uqm_engine::battle::Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
 
         use super::super::generation::*;
         use uqm_engine::world::state_file::StateFileManager;
@@ -981,7 +1000,11 @@ mod tests {
             })
             .unwrap();
         let result = adapter
-            .step_world(&lander(), HazardChances::default())
+            .step_world(
+                &lander(),
+                HazardChances::default(),
+                &mut uqm_engine::math::RandomContext::with_seed(1),
+            )
             .unwrap();
         adapter
             .apply_world_step(cx, io, &result, &mut RecordingAudio)
@@ -1037,14 +1060,23 @@ mod tests {
         };
         for _ in 0..20 {
             let result = adapter
-                .step_world(&lander(), HazardChances::default())
+                .step_world(
+                    &lander(),
+                    HazardChances::default(),
+                    &mut uqm_engine::math::RandomContext::with_seed(1),
+                )
                 .unwrap();
             adapter
                 .apply_world_step(cx, io, &result, &mut RecordingAudio)
                 .unwrap();
             assert_eq!(surface.borrow().world.get(id).unwrap().position, position);
         }
-        let contact = adapter.contacts(&lander()).unwrap()[0];
+        let contact = adapter
+            .contacts(
+                &lander(),
+                &mut uqm_engine::math::RandomContext::with_seed(1),
+            )
+            .unwrap()[0];
         let mut crew = CrewCount::new(12);
         let mut minerals = super::super::cargo::MineralCargo::new(100, 0, false);
         let mut biological = super::super::cargo::BioCargo::default();
@@ -1087,7 +1119,12 @@ mod tests {
         });
         let mut first = test_adapter(surface);
         let second = test_adapter(shared_surface_with_entity(brainbox_entity(1)));
-        first.contacts(&lander()).unwrap();
+        first
+            .contacts(
+                &lander(),
+                &mut uqm_engine::math::RandomContext::with_seed(1),
+            )
+            .unwrap();
         assert_eq!(
             first
                 .telemetry
@@ -1161,7 +1198,12 @@ mod tests {
             earthquake_frame_count: 13,
             lava_frame_count: 7,
         };
-        let contacts = adapter.contacts(&lander()).unwrap();
+        let contacts = adapter
+            .contacts(
+                &lander(),
+                &mut uqm_engine::math::RandomContext::with_seed(1),
+            )
+            .unwrap();
         assert!(matches!(
             contacts.as_slice(),
             [CollisionContact {
@@ -1219,7 +1261,12 @@ mod tests {
         for _ in 0..FRAMES {
             // A roll of 0 would bite at every danger level above Harmless.
             adapter.random.values.extend([0, 0]);
-            let contacts = adapter.contacts(&lander()).unwrap();
+            let contacts = adapter
+                .contacts(
+                    &lander(),
+                    &mut uqm_engine::math::RandomContext::with_seed(1),
+                )
+                .unwrap();
             let [contact] = contacts.as_slice() else {
                 panic!("expected exactly one contact");
             };
@@ -1253,12 +1300,7 @@ mod tests {
         };
         let mut owner = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let cx = &mut uqm_engine::battle::Cx::new(
-            &mut battle,
-            &mut owner.world,
-            &mut owner.kernel,
-            uqm_engine::math::random,
-        );
+        let cx = &mut uqm_engine::battle::Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
 
         use super::super::generation::{GeneratedEntity, ScanNodeId, ScanType};
 
@@ -1291,7 +1333,11 @@ mod tests {
         let before = adapter.telemetry.borrow().snapshot().observation;
 
         let result = adapter
-            .step_world(&lander(), super::super::world::HazardChances::default())
+            .step_world(
+                &lander(),
+                super::super::world::HazardChances::default(),
+                &mut uqm_engine::math::RandomContext::with_seed(1),
+            )
             .unwrap();
         adapter
             .apply_world_step(cx, io, &result, &mut RecordingAudio)
@@ -1357,7 +1403,12 @@ mod tests {
             earthquake_frame_count: 13,
             lava_frame_count: 7,
         };
-        let contacts = adapter.contacts(&lander()).unwrap();
+        let contacts = adapter
+            .contacts(
+                &lander(),
+                &mut uqm_engine::math::RandomContext::with_seed(1),
+            )
+            .unwrap();
         assert_eq!(contacts[0].rolls.hazard_injury, 25);
         assert_eq!(contacts[0].rolls.shield, 0);
         assert_eq!(adapter.random.calls, 1);
@@ -1410,7 +1461,13 @@ mod tests {
             earthquake_frame_count: 13,
             lava_frame_count: 7,
         };
-        assert!(adapter.contacts(&lander()).unwrap().is_empty());
+        assert!(adapter
+            .contacts(
+                &lander(),
+                &mut uqm_engine::math::RandomContext::with_seed(1)
+            )
+            .unwrap()
+            .is_empty());
         assert_eq!(adapter.random.calls, 0);
     }
 
@@ -1520,7 +1577,11 @@ mod tests {
             LanderUpgrades::default(),
         );
         let result = adapter
-            .step_world(&lander, HazardChances::default())
+            .step_world(
+                &lander,
+                HazardChances::default(),
+                &mut uqm_engine::math::RandomContext::with_seed(1),
+            )
             .unwrap();
 
         // World step ran: creature frame_index advanced from 3→4.
@@ -1546,12 +1607,7 @@ mod tests {
         };
         let mut owner = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let cx = &mut uqm_engine::battle::Cx::new(
-            &mut battle,
-            &mut owner.world,
-            &mut owner.kernel,
-            uqm_engine::math::random,
-        );
+        let cx = &mut uqm_engine::battle::Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
         // Luna's moon base is an energy node whose selected-system callback
         // calls set_lander_takeoff() before returning "picked up". The adapter
         // must surface that request, otherwise the lander never lifts off.
@@ -1589,7 +1645,12 @@ mod tests {
             lava_frame_count: 7,
         };
 
-        let contacts = adapter.contacts(&lander()).unwrap();
+        let contacts = adapter
+            .contacts(
+                &lander(),
+                &mut uqm_engine::math::RandomContext::with_seed(1),
+            )
+            .unwrap();
         let [contact] = contacts.as_slice() else {
             panic!("expected exactly one energy contact");
         };
@@ -1617,12 +1678,7 @@ mod tests {
         };
         let mut owner = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let cx = &mut uqm_engine::battle::Cx::new(
-            &mut battle,
-            &mut owner.world,
-            &mut owner.kernel,
-            uqm_engine::math::random,
-        );
+        let cx = &mut uqm_engine::battle::Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
         let surface = shared_surface_with_entity(SurfaceEntity {
             kind: SurfaceEntityKind::MineralNode {
                 category: 0,
@@ -1633,7 +1689,12 @@ mod tests {
             finite_life: None,
         });
         let mut adapter = test_adapter(surface);
-        let contacts = adapter.contacts(&lander()).unwrap();
+        let contacts = adapter
+            .contacts(
+                &lander(),
+                &mut uqm_engine::math::RandomContext::with_seed(1),
+            )
+            .unwrap();
         let [contact] = contacts.as_slice() else {
             panic!("expected exactly one mineral contact");
         };
@@ -1666,12 +1727,7 @@ mod tests {
         };
         let mut owner = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let cx = &mut uqm_engine::battle::Cx::new(
-            &mut battle,
-            &mut owner.world,
-            &mut owner.kernel,
-            uqm_engine::math::random,
-        );
+        let cx = &mut uqm_engine::battle::Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
         let surface = shared_surface_with_entity(SurfaceEntity {
             kind: SurfaceEntityKind::MineralNode {
                 category: 0,
@@ -1682,7 +1738,12 @@ mod tests {
             finite_life: None,
         });
         let mut adapter = test_adapter(surface);
-        let contacts = adapter.contacts(&lander()).unwrap();
+        let contacts = adapter
+            .contacts(
+                &lander(),
+                &mut uqm_engine::math::RandomContext::with_seed(1),
+            )
+            .unwrap();
         let [contact] = contacts.as_slice() else {
             panic!("expected exactly one mineral contact");
         };
@@ -1722,12 +1783,7 @@ mod tests {
         };
         let mut owner = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let cx = &mut uqm_engine::battle::Cx::new(
-            &mut battle,
-            &mut owner.world,
-            &mut owner.kernel,
-            uqm_engine::math::random,
-        );
+        let cx = &mut uqm_engine::battle::Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
         let surface = shared_surface_with_entity(SurfaceEntity {
             kind: SurfaceEntityKind::CannedCreature {
                 value: 7,
@@ -1738,7 +1794,12 @@ mod tests {
             finite_life: None,
         });
         let mut adapter = test_adapter(surface);
-        let contacts = adapter.contacts(&lander()).unwrap();
+        let contacts = adapter
+            .contacts(
+                &lander(),
+                &mut uqm_engine::math::RandomContext::with_seed(1),
+            )
+            .unwrap();
         let [contact] = contacts.as_slice() else {
             panic!("expected exactly one canned-biological contact");
         };
@@ -1783,7 +1844,12 @@ mod tests {
         });
         let mut adapter = test_adapter(surface);
         let before = adapter.telemetry.borrow().snapshot().observation;
-        let contacts = adapter.contacts(&lander()).unwrap();
+        let contacts = adapter
+            .contacts(
+                &lander(),
+                &mut uqm_engine::math::RandomContext::with_seed(1),
+            )
+            .unwrap();
         assert!(contacts.is_empty(), "shots never produce a lander contact");
         assert_eq!(
             adapter.telemetry.borrow().snapshot().observation.seam_hits,
@@ -1809,7 +1875,12 @@ mod tests {
         });
         let mut adapter = test_adapter(surface);
         let before = adapter.telemetry.borrow().snapshot().observation;
-        let contacts = adapter.contacts(&lander()).unwrap();
+        let contacts = adapter
+            .contacts(
+                &lander(),
+                &mut uqm_engine::math::RandomContext::with_seed(1),
+            )
+            .unwrap();
         assert_eq!(contacts.len(), 1, "the wrapped copy of a mineral connects");
         assert_eq!(
             adapter.telemetry.borrow().snapshot().observation.seam_hits,
@@ -1918,19 +1989,19 @@ mod tests {
         };
         let mut owner = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let cx = &mut uqm_engine::battle::Cx::new(
-            &mut battle,
-            &mut owner.world,
-            &mut owner.kernel,
-            uqm_engine::math::random,
-        );
+        let cx = &mut uqm_engine::battle::Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
         use super::super::generation::{ScanNodeId, ScanType};
         for scan in [ScanType::Energy, ScanType::Biological] {
             for accepted in [false, true] {
                 for takeoff in [false, true] {
                     let mut adapter = effect_adapter(scan, Ok(accepted), false);
                     adapter.generator.takeoff = takeoff;
-                    let contact = adapter.contacts(&lander()).unwrap()[0];
+                    let contact = adapter
+                        .contacts(
+                            &lander(),
+                            &mut uqm_engine::math::RandomContext::with_seed(1),
+                        )
+                        .unwrap()[0];
                     let outcome = if scan == ScanType::Energy {
                         CollisionOutcome::EnergyPickupRequested { node: 0 }
                     } else {
@@ -1978,19 +2049,19 @@ mod tests {
         };
         let mut owner = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let cx = &mut uqm_engine::battle::Cx::new(
-            &mut battle,
-            &mut owner.world,
-            &mut owner.kernel,
-            uqm_engine::math::random,
-        );
+        let cx = &mut uqm_engine::battle::Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
         use super::super::generation::ScanType;
         let mut adapter = effect_adapter(
             ScanType::Energy,
             Err(AdapterError::new("pickup_failed")),
             false,
         );
-        let contact = adapter.contacts(&lander()).unwrap()[0];
+        let contact = adapter
+            .contacts(
+                &lander(),
+                &mut uqm_engine::math::RandomContext::with_seed(1),
+            )
+            .unwrap()[0];
         let outcome = CollisionOutcome::EnergyPickupRequested { node: 0 };
         assert_eq!(
             adapter.commit(cx, io, contact, &outcome, 12),
@@ -2021,12 +2092,7 @@ mod tests {
         };
         let mut owner = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let cx = &mut uqm_engine::battle::Cx::new(
-            &mut battle,
-            &mut owner.world,
-            &mut owner.kernel,
-            uqm_engine::math::random,
-        );
+        let cx = &mut uqm_engine::battle::Cx::new(&mut battle, &mut owner.world, &mut owner.kernel);
         use super::super::generation::ScanType;
         for accepted in [false, true] {
             let mut adapter = effect_adapter(ScanType::Biological, Ok(accepted), true);

@@ -172,10 +172,14 @@ fn every_committed_campaign_save_restores_and_round_trips_its_state() {
                 ship_queue: saved.ship_queue.clone(),
             };
             let mut name = 0;
-            queues::restore_queues_with(&mut game, &q, &mut || {
-                name += 1;
-                name
-            })
+            queues::restore_queues_with(
+                &mut game,
+                &q,
+                &mut |_: &mut uqm_engine::math::RandomContext| {
+                    name += 1;
+                    name
+                },
+            )
             .unwrap();
             assert_eq!(queues::capture_queues(&game).unwrap(), q);
             let g = groups::GroupSections {

@@ -40,6 +40,8 @@ pub trait ProtocolDriver {
     fn notice(&mut self, notice: ProtocolNotice);
     /// Preserve the input loop's admissions, lending each poll that frame's driver.
     fn wait(&mut self, poll: &mut ProtocolPoll<'_>);
+    /// Install a peer's negotiated seed in the game's stream.
+    fn reseed(&mut self, seed: u32);
 }
 
 pub trait BattleNet {

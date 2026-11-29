@@ -96,7 +96,12 @@ pub struct WorldStepResult {
 /// masks), so it is responsible for registering shots spawned by the lander
 /// reducer and stepping the deterministic world simulation each frame.
 pub trait PlanetSideCollision {
-    fn contacts(&mut self, lander: &LanderState) -> Result<Vec<CollisionContact>, AdapterError>;
+    /// Collision rolls draw from the game's `random` stream.
+    fn contacts(
+        &mut self,
+        lander: &LanderState,
+        random: &mut uqm_engine::math::RandomContext,
+    ) -> Result<Vec<CollisionContact>, AdapterError>;
 
     fn commit(
         &mut self,
@@ -121,6 +126,7 @@ pub trait PlanetSideCollision {
         &mut self,
         _lander: &LanderState,
         _chances: HazardChances,
+        _random: &mut uqm_engine::math::RandomContext,
     ) -> Result<WorldStepResult, AdapterError> {
         Ok(WorldStepResult::default())
     }
@@ -447,9 +453,11 @@ where
     A: PlanetSideAudio,
     K: PlanetSideClock,
 {
-    let world_result = adapters
-        .collision
-        .step_world(&session.lander, session.hazard_chances)?;
+    let world_result = adapters.collision.step_world(
+        &session.lander,
+        session.hazard_chances,
+        &mut cx.world.random,
+    )?;
     adapters
         .collision
         .apply_world_step(cx, io, &world_result, &mut adapters.audio)?;
@@ -484,7 +492,10 @@ where
     A: PlanetSideAudio,
     K: PlanetSideClock,
 {
-    for contact in adapters.collision.contacts(&session.lander)? {
+    for contact in adapters
+        .collision
+        .contacts(&session.lander, &mut cx.world.random)?
+    {
         let outcome = resolve_lander_collision(
             &mut CollisionState {
                 crew: &mut session.lander.crew,

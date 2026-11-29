@@ -286,7 +286,7 @@ pub(crate) mod live {
         populate(game, system, presentation.scan().report_context());
         play_planet_music(game, planet_type);
         if wait {
-            zoom_in_planet_sphere(&context, &sphere);
+            zoom_in_planet_sphere(&context, &sphere, game.random());
         };
         draw_display(
             game,
@@ -477,12 +477,7 @@ mod tests {
         let mut game = uqm_engine::Game::new();
         let _quiet = game.kernel.diagnostics.suppress_interaction();
         let mut battle = uqm_engine::battle::Battle::new();
-        let mut cx = uqm_engine::battle::Cx::new(
-            &mut battle,
-            &mut game.world,
-            &mut game.kernel,
-            uqm_engine::math::random,
-        );
+        let mut cx = uqm_engine::battle::Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         let mut system = uqm_engine::world::generation::SolarSys::new(
             &crate::planets::tables::PLANET_ARRAY,
             0,

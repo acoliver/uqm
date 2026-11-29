@@ -2,7 +2,6 @@
 use super::resources::Frame;
 use super::{ships::characteristics, value, Fields};
 use crate::automation::parity::Journal;
-use uqm_engine::battle::kernel::LAST_PKUNK_SOUND as LAST_SOUND;
 use uqm_engine::species::species_id::{
     SPECIES_ID_ANDROSYNTH_ID, SPECIES_ID_PKUNK_ID, SPECIES_ID_SIS_SHIP_ID,
 };
@@ -67,13 +66,8 @@ pub(super) fn write_custom(
     }
 }
 
-pub(super) fn pkunk_sound(fields: &mut Fields) {
-    value(
-        fields,
-        "race.pkunk",
-        "last_sound",
-        LAST_SOUND.load(std::sync::atomic::Ordering::Relaxed),
-    );
+pub(super) fn pkunk_sound(fields: &mut Fields, world: &uqm_engine::World) {
+    value(fields, "race.pkunk", "last_sound", world.last_pkunk_sound);
 }
 
 fn hook(

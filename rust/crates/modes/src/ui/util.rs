@@ -113,12 +113,6 @@ pub fn draw_starcon_box(
     });
 }
 
-pub fn seed_random_numbers() -> u32 {
-    let now = get_time_counter();
-    uqm_engine::math::seed_random(now);
-    now
-}
-
 pub fn pause_game(cx: &mut Cx<'_>, input: &InputSession) -> u32 {
     if cx.kernel.activity_frame.is_null()
         || cx.world.activity() & (0x4000 | 0x100) != 0

@@ -136,7 +136,7 @@ impl UrquanEncounterSite for Site<'_, '_, '_> {
         crate::ui::sis::delta_sis_gauges(cx.kernel, cx.world, 0, delta, 0);
     }
     fn random(&mut self) -> u32 {
-        uqm_engine::math::random()
+        self.game.random()
     }
     fn clear_sis_message(&mut self) {
         let cx = &*self.game;

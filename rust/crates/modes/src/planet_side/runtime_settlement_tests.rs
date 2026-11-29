@@ -15,7 +15,11 @@ impl PlanetSideInput for Input {
 }
 struct Collision;
 impl PlanetSideCollision for Collision {
-    fn contacts(&mut self, _: &LanderState) -> Result<Vec<CollisionContact>, AdapterError> {
+    fn contacts(
+        &mut self,
+        _: &LanderState,
+        _: &mut uqm_engine::math::RandomContext,
+    ) -> Result<Vec<CollisionContact>, AdapterError> {
         panic!("terminal animation must not resolve contacts")
     }
 }
@@ -77,12 +81,7 @@ fn final_device_errors_cannot_refund_or_apply_a_terminal_delta_twice() {
     };
     let mut game = uqm_engine::Game::new();
     let mut battle = uqm_engine::battle::Battle::new();
-    let mut cx = Cx::new(
-        &mut battle,
-        &mut game.world,
-        &mut game.kernel,
-        uqm_engine::math::random,
-    );
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     for (destroyed, render_fails, sleep_fails, error) in [
         (false, false, true, "final_sleep"),
         (true, true, false, "final_render"),

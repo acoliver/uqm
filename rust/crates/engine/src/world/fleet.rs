@@ -6,8 +6,9 @@ use super::super::battle::link_queue::{LinkId, LinkQueue};
 use super::super::world::queues::Fragment;
 use super::super::World;
 
-pub fn captain_name() -> u8 {
-    ((crate::math::random() as u16 & 15) + 5) as u8
+/// C `PickCaptainName ()`: one draw from the supplied stream.
+pub fn captain_name(random: &mut crate::math::RandomContext) -> u8 {
+    ((random.next_random() as u16 & 15) + 5) as u8
 }
 
 const SHIP_COSTS: [u16; 23] = [
@@ -130,21 +131,20 @@ pub fn set_escort_crew(world: &mut World, race: u16, crew: u16, captain: u8) -> 
 }
 
 /// A missing race has no template; a full escort pool yields `Some(0)`.
-pub fn add_escort_ships(
-    world: &mut World,
-    race: u16,
-    count: i16,
-    mut random: impl FnMut() -> u8,
-) -> Option<u16> {
+/// Captain names come from the game's stream, so a missing race draws none.
+pub fn add_escort_ships(world: &mut World, race: u16, count: i16) -> Option<u16> {
     let fleets = world.avail_races_ref();
     let id = fleets.at(usize::from(race))?;
     let template = *fleets.get(id);
     assert!(count > 0);
-    let mut ships = world.built_ships();
+    let random = &mut world.random;
+    let mut ships: LinkQueue<'_, Fragment, 12> =
+        LinkQueue::from_pool(&mut world.queues.built_ships);
     let mut window = 0;
     let mut added: u16 = 0;
     while added < count as u16 {
-        let Some(id) = ships.clone_fragment(&template, race as u8, 0, &mut random) else {
+        let Some(id) = ships.clone_fragment(&template, race as u8, 0, || captain_name(random))
+        else {
             break;
         };
         ships.remove(id);
@@ -174,10 +174,9 @@ mod tests {
     #[test]
     fn unavailable_race_skips_rng_and_the_escort_refresh_result() {
         let mut world = World::new();
-        assert_eq!(
-            add_escort_ships(&mut world, 256, 1, || panic!("invalid race drew a captain")),
-            None
-        );
+        let before = world.random.seed();
+        assert_eq!(add_escort_ships(&mut world, 256, 1), None);
+        assert_eq!(world.random.seed(), before, "invalid race drew a captain");
     }
 
     #[test]
@@ -226,16 +225,11 @@ mod tests {
         assert_eq!(escort_feasibility(&world, 256), 0);
         assert_eq!(check_alliance(&world, 0), 1);
         assert_eq!(count_escort_ships(&world, 256), 0);
-        let mut name = 0;
-        let mut random = || {
-            name = (name + 1) & 15;
-            name + 5
-        };
-        assert_eq!(add_escort_ships(&mut world, 0, 3, &mut random), Some(3));
+        assert_eq!(add_escort_ships(&mut world, 0, 3), Some(3));
         let removed = world.built_ships_ref().head().unwrap();
         assert_eq!(remove_escort_ships(&mut world, 0, 1), 0);
         assert!(!world.built_ships_ref().contains(removed));
-        assert_eq!(add_escort_ships(&mut world, 0, 1, &mut random), Some(1));
+        assert_eq!(add_escort_ships(&mut world, 0, 1), Some(1));
         let ships = world.built_ships_ref();
         for index in 0..3 {
             assert_eq!(ships.get(ships.at(index).unwrap()).index as usize, index);
@@ -251,17 +245,27 @@ mod tests {
             1
         );
         assert_eq!(set_escort_crew(&mut world, 256, 1, 21), -1);
-        assert_eq!(add_escort_ships(&mut world, 0, 20, &mut random), Some(9));
+        assert_eq!(add_escort_ships(&mut world, 0, 20), Some(9));
         assert_eq!(escort_feasibility(&world, 0), 0);
-        let mut draws = 0;
-        assert_eq!(
-            add_escort_ships(&mut world, 0, 1, || {
-                draws += 1;
-                20
-            }),
-            Some(0)
-        );
-        assert_eq!(draws, 1);
+        // A full pool still names one captain before allocation fails.
+        let used: Vec<u8> = {
+            let ships = world.built_ships_ref();
+            (0..12)
+                .map(|index| ships.get(ships.at(index).unwrap()).captains_name_index)
+                .collect()
+        };
+        let seed = (1..)
+            .find(|&seed| {
+                !used.contains(&captain_name(&mut crate::math::RandomContext::with_seed(
+                    seed,
+                )))
+            })
+            .unwrap();
+        world.random.reseed(seed);
+        let mut expected = crate::math::RandomContext::with_seed(seed);
+        expected.next_random();
+        assert_eq!(add_escort_ships(&mut world, 0, 1), Some(0));
+        assert_eq!(world.random.seed(), expected.seed(), "exactly one draw");
         assert_eq!(remove_escort_ships(&mut world, 0, u16::MAX), u16::MAX - 12);
         assert_eq!(world.built_ships_ref().count(), 0);
     }

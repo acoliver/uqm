@@ -3,8 +3,6 @@
 use super::super::super::battle::record::ShipRecord;
 use super::super::super::battle::ShipId;
 use crate::collections::pool::{Id, OrderedPool};
-pub const NAME_OFFSET: u32 = 5;
-pub const NUM_CAPTAINS_NAMES: u32 = 16;
 pub struct RacePool {
     pub(super) pool: OrderedPool<super::super::super::battle::record::ShipRecord, 32>,
     side: u8,
@@ -212,10 +210,10 @@ impl<'a, T: QueueRecord, const N: usize> LinkQueue<'a, T, N> {
 }
 
 impl LinkQueue<'_, Starship> {
-    pub fn captain_name(&self, species: u32, mut random: impl FnMut() -> u32) -> u8 {
+    /// Draw names from the game's stream until one is unused by this species.
+    pub fn captain_name(&self, species: u32, random: &mut crate::math::RandomContext) -> u8 {
         loop {
-            let name =
-                ((random() as u16 & (NUM_CAPTAINS_NAMES - 1) as u16) + NAME_OFFSET as u16) as u8;
+            let name = crate::world::fleet::captain_name(random);
             let mut next = self.head();
             let mut used = false;
             while let Some(id) = next {

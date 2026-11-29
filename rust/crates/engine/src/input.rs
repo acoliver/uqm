@@ -174,12 +174,7 @@ mod tests {
             InputSession::new(InputControls::default(), configuration),
         )));
         let mut battle = Battle::new();
-        let mut cx = Cx::new(
-            &mut battle,
-            &mut game.world,
-            &mut game.kernel,
-            crate::math::random,
-        );
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         let mut observer = Unobserved;
         let mut io = Io {
             observer: &mut observer,
@@ -204,12 +199,7 @@ mod tests {
         let driver = Driver(Rc::default(), InputSession::default());
         let mut game = Game::new();
         let mut battle = Battle::new();
-        let mut cx = Cx::new(
-            &mut battle,
-            &mut game.world,
-            &mut game.kernel,
-            crate::math::random,
-        );
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         driver.sleep(&mut cx, 28);
         driver.sleep_until(&mut cx, 56);
         driver.flush();
@@ -288,12 +278,7 @@ mod tests {
         let mut game = Game::new();
         game.world.set_activity(3);
         let mut battle = Battle::new();
-        let mut cx = Cx::new(
-            &mut battle,
-            &mut game.world,
-            &mut game.kernel,
-            crate::math::random,
-        );
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         assert_eq!(
             cx.nested_input(&mut io, |cx| {
                 events.borrow_mut().push("sample");
@@ -326,12 +311,7 @@ mod tests {
         let mut game = Game::new();
         game.world.set_activity(3);
         let mut battle = Battle::new();
-        let mut cx = Cx::new(
-            &mut battle,
-            &mut game.world,
-            &mut game.kernel,
-            crate::math::random,
-        );
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         assert!(cx
             .nested_input(&mut io, |_| panic!("stopped input sampled"))
             .is_none());

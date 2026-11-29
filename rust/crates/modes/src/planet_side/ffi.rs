@@ -47,7 +47,7 @@ pub type TripResult = Result<super::session::SessionOutcome, TripError>;
 use super::adapters::{CffiPlanetSideClock, CffiPlanetSideInput, CffiShipStatus, ObservedClock};
 use super::assembly::{assemble_surface, share_surface};
 use super::assets::CffiPlanetSideAudio;
-use super::collision_adapter::{CffiGameplayRandom, SurfaceCollisionAdapter};
+use super::collision_adapter::{GameStream, SurfaceCollisionAdapter};
 use super::controller::PlanetSideController;
 use super::generation::ScanPersistence;
 use super::generation_adapter::CffiSurfaceGenerator;
@@ -155,7 +155,7 @@ fn run_retained_session(
         telemetry: telemetry.clone(),
         publish,
         surface: surface.clone(),
-        random: CffiGameplayRandom,
+        random: GameStream,
         generator,
         persistence,
         world_visuals,

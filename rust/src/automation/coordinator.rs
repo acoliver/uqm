@@ -3010,12 +3010,7 @@ mod tests {
         let before = observer.runtime.commit.next_sequence();
         let mut game = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let mut cx = uqm_engine::battle::Cx::new(
-            &mut battle,
-            &mut game.world,
-            &mut game.kernel,
-            uqm_engine::math::random,
-        );
+        let mut cx = uqm_engine::battle::Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         assert!(observer.prepare_start_scene(&mut cx).is_none());
         assert_eq!(observer.runtime.commit.next_sequence(), before);
     }
@@ -3871,9 +3866,11 @@ mod tests {
         let script = crate::automation::script::validate_script(doc, "restart-seed.json").unwrap();
 
         // Without automation the clock seeder runs and nothing is recorded.
-        let mut clock_used = false;
-        crate::mainloop::restart_menu::restart_ops::seed_new_campaign(0, || clock_used = true);
-        assert!(clock_used, "inactive automation must keep the clock seed");
+        assert_eq!(
+            crate::mainloop::restart_menu::restart_ops::new_campaign_seed(0, || 77),
+            77,
+            "inactive automation must keep the clock seed"
+        );
 
         let _app = {
             let game = uqm_engine::Game::new();
@@ -3886,15 +3883,12 @@ mod tests {
             ));
             crate::app::Application::new(game, observer)
         };
-        crate::mainloop::restart_menu::restart_ops::seed_new_campaign(
-            _app.observer().unwrap().seed_value(3, 0),
-            || panic!("the clock seed must not run while automation supplies a seed"),
-        );
-        let after_restart = uqm_engine::math::random();
-        uqm_engine::math::seed_random(1437213463);
         assert_eq!(
-            after_restart,
-            uqm_engine::math::random(),
+            crate::mainloop::restart_menu::restart_ops::new_campaign_seed(
+                _app.observer().unwrap().seed_value(3, 0),
+                || panic!("the clock seed must not run while automation supplies a seed"),
+            ),
+            1437213463,
             "the generator must be seeded from the scenario seed"
         );
 

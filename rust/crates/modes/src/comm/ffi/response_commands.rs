@@ -129,12 +129,7 @@ mod tests {
         }
         let mut game = Game::new();
         let mut battle = Battle::new();
-        let mut cx = Cx::new(
-            &mut battle,
-            &mut game.world,
-            &mut game.kernel,
-            uqm_engine::math::random,
-        );
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         let mut counts = Counts(Vec::new());
         deliver_selected(
             comm,

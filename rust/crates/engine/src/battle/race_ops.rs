@@ -28,11 +28,11 @@ impl Cx<'_> {
     }
 
     pub fn last_pkunk_sound(&self) -> u16 {
-        crate::battle::kernel::LAST_PKUNK_SOUND.load(std::sync::atomic::Ordering::Relaxed)
+        self.world.last_pkunk_sound
     }
 
     pub fn set_last_pkunk_sound(&mut self, sound: u16) {
-        crate::battle::kernel::LAST_PKUNK_SOUND.store(sound, std::sync::atomic::Ordering::Relaxed);
+        self.world.last_pkunk_sound = sound;
     }
 
     pub fn abandon_ship(&mut self, victim: ElementId, source: ElementId, count: u16) {

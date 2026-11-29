@@ -151,6 +151,8 @@ enum Effect {
     ZoomProof(Frames, ElementId, usize, u16),
     Captain(FrameSelection),
     ClearStar,
+    /// Reseed the game's stream, as the Phoenix fixture does before rebirth.
+    Seed(u32),
 }
 
 struct Battle {

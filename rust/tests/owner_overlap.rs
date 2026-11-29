@@ -425,12 +425,8 @@ fn lander_status_releases_world_before_gauge_and_lander_drawing() {
     game.world.data.flagship.num_landers = 2;
     let mut battle = uqm_engine::battle::Battle::new();
     {
-        let mut retained = uqm_engine::battle::Cx::new(
-            &mut battle,
-            &mut game.world,
-            &mut game.kernel,
-            uqm_engine::math::random,
-        );
+        let mut retained =
+            uqm_engine::battle::Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         let mut status = CffiShipStatus;
         assert_eq!(status.snapshot(&retained).crew_enlisted, 12);
         status
@@ -459,12 +455,16 @@ fn hyperspace_encounter_updates_story_in_the_borrowed_world() {
     uqm_modes::navigation::hyperspace::check_hyperspace_encounter(
         &mut game.world,
         uqm_modes::navigation::hyper_units::Geometry::new((320, 240)),
-        &mut || panic!("empty fleets drew RNG"),
     );
     assert_eq!(
         game.world
             .story_state(uqm_engine::StoryKey::USED_BROADCASTER),
         0
+    );
+    assert_eq!(
+        game.world.random.seed(),
+        uqm_engine::math::INITIAL_SEED,
+        "empty fleets drew RNG"
     );
 }
 
@@ -478,12 +478,7 @@ fn hyperspace_movement_releases_world_before_fuel_queries() {
     game.world.data.flagship.fuel_on_board = 100;
     let (mut dx, mut dy) = (-4, -8);
     let mut battle = uqm_engine::battle::Battle::new();
-    let mut cx = uqm_engine::battle::Cx::new(
-        &mut battle,
-        &mut game.world,
-        &mut game.kernel,
-        uqm_engine::math::random,
-    );
+    let mut cx = uqm_engine::battle::Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     assert!(uqm_modes::navigation::hyperspace::move_sis(
         &mut cx,
         &mut dx,
@@ -527,13 +522,9 @@ fn campaign_events_schedule_and_dispatch_using_the_existing_world() {
     clock.day_index = 1;
     let mut battle = Battle::new();
     {
-        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || {
-            panic!("portal RNG")
-        });
-        let mut random = cx.rng;
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         let mut services = EventServices {
             geometry: Geometry::new(cx.screen_dimensions()),
-            random: &mut random,
         };
         dispatch_event(cx.world, &mut services, ARILOU_ENTRANCE_EVENT as u8);
         assert_eq!(cx.world.story_state(StoryKey::ARILOU_SPACE), 1);
@@ -555,6 +546,11 @@ fn campaign_events_schedule_and_dispatch_using_the_existing_world() {
         game_clock_tick(&mut cx);
         assert_eq!(cx.world.clock.phase.day_index, 2);
         assert_eq!(cx.world.story_state(StoryKey::ARILOU_CHECKED_UMGAH), 2);
+        assert_eq!(
+            cx.world.random.seed(),
+            uqm_engine::math::INITIAL_SEED,
+            "portal RNG"
+        );
     }
     game.world.clock.uninit();
     display.finish(game);

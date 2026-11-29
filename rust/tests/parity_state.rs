@@ -165,10 +165,10 @@ fn exercise_live_callers(directory: &Path) {
 }
 
 fn snapshot(observer: &AutomationObserver, directory: &Path) -> (Fields, String) {
-    uqm_engine::math::seed_random(123456);
+    crate::battle_context::seed_random(123456);
     crate::battle_context::with(|cx| observer.parity_checkpoint(cx, "integration"));
     assert_eq!(
-        uqm_engine::math::seed_random(123456),
+        crate::battle_context::seed_random(123456),
         123456,
         "checkpoint changed RNG"
     );

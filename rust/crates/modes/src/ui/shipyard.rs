@@ -308,18 +308,8 @@ fn dms_try_add_escort_ship(cx: &mut Cx<'_>, input: &InputSession, menu: &mut Shi
         else {
             panic!("the purchased hangar race must be allied");
         };
-        let added = cx.world.data.flagship.res_units >= SHIP_COST[index as usize] as u32 && {
-            with_built_ships(cx.world, |queue| {
-                queue
-                    .clone_fragment(
-                        &template,
-                        index as u8,
-                        1,
-                        crate::comm::dispatch::production_captain_name,
-                    )
-                    .is_some()
-            })
-        };
+        let added = cx.world.data.flagship.res_units >= SHIP_COST[index as usize] as u32
+            && cx.world.clone_escort(&template, index as u8, 1).is_some();
         (index, added)
     };
     if added {

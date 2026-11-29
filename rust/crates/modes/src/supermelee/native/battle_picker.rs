@@ -399,9 +399,8 @@ pub mod live {
         index: u16,
         context: &uqm_engine::graphics::context::ContextLease,
     ) {
-        let random = cx.rng;
         let mut queue = cx.kernel.ships(side);
-        let captain = queue.captain_name(master.species, random);
+        let captain = queue.captain_name(master.species, &mut cx.world.random);
         let built = queue
             .build(master.species)
             .unwrap_or_else(|| panic!("battle ship pool exhausted"));

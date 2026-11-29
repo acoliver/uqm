@@ -81,7 +81,7 @@ fn prepare_confirmation(
         }
         if conn.unwrap_or_else(|| panic!("connection")).discriminant {
             let seed = get_time_counter();
-            uqm_engine::math::seed_random(seed);
+            cx.world.random.reseed(seed);
             netplay_notify_seed_random(state, conn, seed);
         }
     }

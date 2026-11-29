@@ -95,7 +95,7 @@ fn two_loaded_conversations_keep_kernel_scope_and_release_assets_after_leases() 
             let player = retained.player_font.clone();
             let frame = comm.assets().frame.lease().context_frame(2);
             let mut battle = Battle::new();
-            let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, uqm_engine::math::random);
+            let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
             hail::finish(&mut comm, &mut cx);
             assert!(comm.display.assets.is_none());
             assert!(comm.display.phrases.is_none());
@@ -161,12 +161,7 @@ fn failed_loads_drop_partial_owners_and_duplicate_admission_is_rejected() {
                 0
             });
             let mut battle = Battle::new();
-            let mut cx = Cx::new(
-                &mut battle,
-                &mut game.world,
-                &mut game.kernel,
-                uqm_engine::math::random,
-            );
+            let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
             hail::finish(&mut comm, &mut cx);
             assert!((94..102).any(|y| (98..105).any(|x| {
                 let pixel = space.target().pixel(Point { x, y });

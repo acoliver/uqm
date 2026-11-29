@@ -21,9 +21,7 @@ fn starbase_adapter_uses_the_supplied_inventory_and_calendar() {
     let mut comm = Comm::new();
     let mut battle = Battle::new();
     {
-        let mut cx = Cx::new(&mut battle, &mut first.world, &mut first.kernel, || {
-            panic!("inventory query must not consume RNG")
-        });
+        let mut cx = Cx::new(&mut battle, &mut first.world, &mut first.kernel);
         let mut script = Host::<Handler>::new(&mut comm, &mut cx, |_| {
             panic!("inventory query must not register a response")
         });
@@ -37,6 +35,11 @@ fn starbase_adapter_uses_the_supplied_inventory_and_calendar() {
         assert_eq!(script.ship().mineral_mass, 7);
     }
     assert_eq!(first.world.data.flagship.element_amounts[2], 7);
+    assert_eq!(
+        first.world.random.seed(),
+        uqm_engine::math::INITIAL_SEED,
+        "inventory query must not consume RNG"
+    );
     assert_eq!(second.world.data.flagship.crew_enlisted, 99);
     assert_eq!(second.world.data.flagship.element_amounts[2], 25);
     assert_eq!(second.world.data.flagship.total_element_mass, 25);
@@ -67,9 +70,8 @@ fn unblocked_ui_adapters_initialize_with_supplied_campaign_owners(
         game.world.clock.init();
         let mut comm = Comm::new();
         let mut battle = Battle::new();
-        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || {
-            panic!("adapter initialization must not consume RNG")
-        });
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+        let rng_before = cx.world.random.seed();
         let descriptor = lifecycle::session(&mut comm, &mut cx, kind);
         assert!(descriptor.definition.alien_frame_res.is_some(), "{name}");
         assert!(descriptor.definition.alien_font_res.is_some(), "{name}");
@@ -84,6 +86,11 @@ fn unblocked_ui_adapters_initialize_with_supplied_campaign_owners(
             descriptor.uninit_encounter_func.unwrap()(&mut comm, &mut cx),
             0,
             "{name}"
+        );
+        assert_eq!(
+            cx.world.random.seed(),
+            rng_before,
+            "adapter initialization must not consume RNG"
         );
         cx.world.clock.uninit();
     }

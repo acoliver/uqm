@@ -13,12 +13,7 @@ pub(super) fn visit(
     game.world.current_star = Some(StarId(0));
     let mut solar = SolarSystem::new(&game.world, StarId(0));
     let mut battle = Battle::new();
-    let mut cx = Cx::new(
-        &mut battle,
-        &mut game.world,
-        &mut game.kernel,
-        uqm_engine::math::random,
-    );
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     let mut observer = Unobserved;
     run(
         &mut cx,

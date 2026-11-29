@@ -70,8 +70,6 @@ pub struct Cx<'a> {
     pub b: &'a mut Battle,
     pub world: &'a mut World,
     pub kernel: &'a mut super::record::Kernel,
-    /// The existing global stream. No seed is copied at context boundaries.
-    pub rng: fn() -> u32,
     pub solar_flight: Option<&'a std::cell::Cell<Option<crate::world::generation::SolarFlight>>>,
     pub solar_frame: Option<crate::world::generation::SolarSnapshot>,
 }
@@ -84,9 +82,10 @@ impl Cx<'_> {
         }
     }
 
+    /// Draw from the game's stream; contexts never copy or reseed it.
     #[inline]
     pub fn random(&mut self) -> u32 {
-        (self.rng)()
+        self.world.random.next_random()
     }
     #[inline]
     pub fn kernel_mut(&mut self) -> &mut super::record::Kernel {
@@ -107,13 +106,11 @@ impl<'a> Cx<'a> {
         b: &'a mut Battle,
         world: &'a mut World,
         kernel: &'a mut super::record::Kernel,
-        rng: fn() -> u32,
     ) -> Self {
         Self {
             b,
             world,
             kernel,
-            rng,
             solar_flight: None,
             solar_frame: None,
         }
@@ -124,7 +121,6 @@ impl<'a> Cx<'a> {
             b: self.b,
             world: self.world,
             kernel: self.kernel,
-            rng: self.rng,
             solar_flight: self.solar_flight,
             solar_frame: self.solar_frame,
         }
@@ -135,12 +131,7 @@ impl crate::Game {
     /// Run `call` with a context over this game's owners and a fresh battle record.
     pub fn with_context<R>(&mut self, call: impl FnOnce(&mut Cx<'_>) -> R) -> R {
         let mut battle = Battle::new();
-        call(&mut Cx::new(
-            &mut battle,
-            &mut self.world,
-            &mut self.kernel,
-            crate::math::random,
-        ))
+        call(&mut Cx::new(&mut battle, &mut self.world, &mut self.kernel))
     }
 }
 

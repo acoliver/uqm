@@ -337,8 +337,6 @@ pub fn full_c_fixture_core_and_host_parity(system_rng: &uqm_engine::math::Random
     let cases = cases();
     assert_eq!(cases.len(), 108);
     let system_seed = system_rng.seed();
-    uqm_engine::math::seed_random(90210);
-    let mut independent = uqm_engine::math::RandomContext::with_seed(90210);
     for (index, case) in cases.iter().enumerate() {
         {
             let ram = if case.cropped {
@@ -455,7 +453,6 @@ pub fn full_c_fixture_core_and_host_parity(system_rng: &uqm_engine::math::Random
             assert_eq!(colors, color_before);
             assert_eq!(translation, xlat_before);
             assert_eq!(system_rng.seed(), system_seed);
-            assert_eq!(uqm_engine::math::random(), independent.next_random());
         }
     }
     assert_eq!(offset, fixture.len());

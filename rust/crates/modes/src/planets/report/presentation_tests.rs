@@ -147,7 +147,7 @@ fn real_report_presents_before_nested_input_and_restores_retained_background() {
         let mut recording = Recording::default();
         {
             let mut battle = Battle::new();
-            let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel, || 0);
+            let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
             let mut io = Io {
                 observer: &mut recording,
             };

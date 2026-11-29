@@ -166,9 +166,7 @@ fn rainbow_ordinal_reads_the_unpublished_visit_star() {
     world.current_star = Some(StarId(0));
     let mut kernel = Kernel::new();
     let mut battle = Battle::new();
-    let game = RefCell::new(Cx::new(&mut battle, &mut world, &mut kernel, || {
-        panic!("catalog lookup does not draw randomness")
-    }));
+    let game = RefCell::new(Cx::new(&mut battle, &mut world, &mut kernel));
     let mut observer = Unobserved;
     let io = RefCell::new(Io {
         observer: &mut observer,
@@ -176,14 +174,21 @@ fn rainbow_ordinal_reads_the_unpublished_visit_star() {
     let mut pickup = uqm_modes::planet_side::special_effects::PickupContext::NoLander;
     let mut context = game.borrow_mut();
     let mut observe = io.borrow_mut();
-    let site = uqm_modes::planets::solarsys::site::Site::new(
-        &mut context,
-        &mut observe,
-        StarId(2),
-        RAINBOW_DEFINED,
-        false,
-        &mut pickup,
-        None,
+    {
+        let site = uqm_modes::planets::solarsys::site::Site::new(
+            &mut context,
+            &mut observe,
+            StarId(2),
+            RAINBOW_DEFINED,
+            false,
+            &mut pickup,
+            None,
+        );
+        assert_eq!(site.rainbow_ordinal(), 1);
+    }
+    assert_eq!(
+        context.world.random.seed(),
+        uqm_engine::math::INITIAL_SEED,
+        "catalog lookup does not draw randomness"
     );
-    assert_eq!(site.rainbow_ordinal(), 1);
 }

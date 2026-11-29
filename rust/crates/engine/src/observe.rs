@@ -185,7 +185,7 @@ mod tests {
         let key = pool.id_at(usize::from(owner.slot())).unwrap();
         pool.get_mut(key).ship_element = Some(element);
         let mut battle = crate::battle::Battle::new();
-        crate::battle::Cx::new(&mut battle, &mut world, &mut kernel, crate::math::random)
+        crate::battle::Cx::new(&mut battle, &mut world, &mut kernel)
             .ship_state_mut(owner)
             .facing = 9;
         let record = kernel.elements.fixture_record_mut(element);
@@ -193,7 +193,7 @@ mod tests {
         record.parent = super::super::battle::Parent::Ship(owner);
         kernel.elements.put(element);
         let captured = CampaignView::capture_owners(&world, &kernel, [0; 2]);
-        crate::battle::Cx::new(&mut battle, &mut world, &mut kernel, crate::math::random)
+        crate::battle::Cx::new(&mut battle, &mut world, &mut kernel)
             .ship_state_mut(owner)
             .facing = 11;
         assert_eq!(captured.flight_facing, Some(9));

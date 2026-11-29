@@ -222,12 +222,7 @@ mod tests {
             let untouched = uqm_engine::Game::new();
             let mut battle = uqm_engine::battle::Battle::new();
             {
-                let mut game = Cx::new(
-                    &mut battle,
-                    &mut owners.world,
-                    &mut owners.kernel,
-                    uqm_engine::math::random,
-                );
+                let mut game = Cx::new(&mut battle, &mut owners.world, &mut owners.kernel);
                 let mut ship = CffiShipStatus;
                 assert_eq!(ship.storage_capacity(&game), 500);
                 let mut delta = ShipDelta {
@@ -357,12 +352,7 @@ mod tests {
         owners.world.data.flagship.module_slots[7] =
             crate::starbase::sis_modules::ModuleType::StorageBay as u8;
         let mut battle = uqm_engine::battle::Battle::new();
-        let game = Cx::new(
-            &mut battle,
-            &mut owners.world,
-            &mut owners.kernel,
-            uqm_engine::math::random,
-        );
+        let game = Cx::new(&mut battle, &mut owners.world, &mut owners.kernel);
         let ship = CffiShipStatus;
         assert_eq!(ship.storage_capacity(&game), 500);
         game.world.data.flagship.module_slots[8] =
@@ -374,12 +364,7 @@ mod tests {
     fn non_linked_ship_snapshot_is_neutral() {
         let mut owners = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
-        let mut game = Cx::new(
-            &mut battle,
-            &mut owners.world,
-            &mut owners.kernel,
-            uqm_engine::math::random,
-        );
+        let mut game = Cx::new(&mut battle, &mut owners.world, &mut owners.kernel);
         let mut ship = CffiShipStatus;
         assert_eq!(
             ship.snapshot(&game),
@@ -431,12 +416,7 @@ mod tests {
         ] {
             let mut game = Game::new();
             let mut battle = Battle::new();
-            let mut cx = Cx::new(
-                &mut battle,
-                &mut game.world,
-                &mut game.kernel,
-                uqm_engine::math::random,
-            );
+            let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
             cx.world.set_activity(0x1234);
             let mut observer = Recording {
                 stop,

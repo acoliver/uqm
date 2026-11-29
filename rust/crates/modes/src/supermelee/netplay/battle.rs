@@ -12,7 +12,7 @@ impl SessionCore {
     pub(crate) fn effect(&self, event: Event, driver: &mut dyn ProtocolDriver) {
         let kind = match event.effect {
             Effect::Seed(seed) => {
-                uqm_engine::math::seed_random(seed);
+                driver.reseed(seed);
                 return;
             }
             Effect::Connected => ProtocolNoticeKind::Connected,

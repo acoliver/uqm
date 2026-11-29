@@ -1,7 +1,8 @@
 //! Math library — replaces C `libs/math/` (random.c, random2.c, sqrt.c).
 //!
 //! Park-Miller minimal standard RNG (CACM 1988) + integer square root.
-//! The game uses these providers directly through Rust imports.
+//! Every stream is an owned `RandomContext`; the gameplay stream belongs to
+//! the game's `World`, and planet generation keeps its own per-system stream.
 
 pub mod battle_types;
 pub mod velocity;
@@ -63,11 +64,8 @@ const M: u32 = 2_147_483_647; // 2^31 - 1
 const Q: u32 = 127_773; // M / A
 const R: u32 = 2836; // M % A
 
-// ---------------------------------------------------------------------------
-// Global RNG state (replaces C `static DWORD seed`)
-// ---------------------------------------------------------------------------
-
-static SEED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(12345);
+/// Stream position of a game before anything seeds it (C `static DWORD seed`).
+pub const INITIAL_SEED: u32 = 12345;
 
 fn park_miller(seed: u32) -> u32 {
     let mut s = A
@@ -79,18 +77,6 @@ fn park_miller(seed: u32) -> u32 {
         s = 1;
     }
     s
-}
-
-// ---------------------------------------------------------------------------
-// Global random stream
-// ---------------------------------------------------------------------------
-
-/// C: `DWORD random(void)`
-pub fn random() -> u32 {
-    let old = SEED.load(std::sync::atomic::Ordering::Relaxed);
-    let new = park_miller(old);
-    SEED.store(new, std::sync::atomic::Ordering::Relaxed);
-    new
 }
 
 /// Coerce a requested seed into the generator's valid range.
@@ -107,16 +93,6 @@ fn coerce_seed(new_seed: u32) -> u32 {
     }
 }
 
-/// Read the global stream without advancing or temporarily replacing it.
-pub fn random_state() -> u32 {
-    SEED.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-/// C: `DWORD seed_random(DWORD new_seed)`
-pub fn seed_random(new_seed: u32) -> u32 {
-    SEED.swap(coerce_seed(new_seed), std::sync::atomic::Ordering::Relaxed)
-}
-
 // ---------------------------------------------------------------------------
 // RandomContext — heap-allocated independent RNG streams
 // ---------------------------------------------------------------------------
@@ -129,7 +105,8 @@ pub struct RandomContext {
 }
 
 impl RandomContext {
-    /// The current position in the stream (`RandomContext_GetSeed`).
+    /// The current position in the stream (`RandomContext_GetSeed`). Reading
+    /// it never advances the stream, so checksums and traces consume no draw.
     pub fn seed(&self) -> u32 {
         self.seed
     }
@@ -344,11 +321,6 @@ mod tests {
         assert_eq!(park_miller(12345), 207482415);
     }
 
-    /// The seed tests assert on the coercion itself rather than on the global.
-    ///
-    /// random loads, advances and stores SEED, so any test running beside
-    /// these could change it between the swap and a separate read, which made
-    /// the old assertions fail at random under a full parallel run.
     #[test]
     fn seed_in_range_is_used_unchanged() {
         assert_eq!(coerce_seed(42), 42);
@@ -364,16 +336,6 @@ mod tests {
     fn seed_above_the_modulus_wraps_into_range() {
         assert_eq!(coerce_seed(M + 100), 100);
         assert_eq!(coerce_seed(M + 1), 1);
-    }
-
-    #[test]
-    fn seeding_returns_the_previous_seed_and_installs_the_new_one() {
-        // Exercises the global path once, without asserting a value another
-        // test could have changed: the swap's own return is authoritative.
-        let restore = seed_random(12345);
-        let previous = seed_random(999);
-        assert_eq!(previous, 12345, "swap returns exactly what it replaced");
-        seed_random(restore);
     }
 
     #[test]

@@ -61,7 +61,6 @@ impl PickerDisplay {
         kernel: &Kernel,
         world: &mut World,
         dimensions: (i32, i32),
-        random: fn() -> u32,
         state: &PickerState,
     ) {
         self.context.with_batch(|| {
@@ -75,7 +74,6 @@ impl PickerDisplay {
                 kernel,
                 world,
                 dimensions,
-                random,
                 &state.summary[usize::from(state.slot)],
             );
             self.selection(kernel, state);
@@ -149,7 +147,6 @@ impl PickerDisplay {
         kernel: &Kernel,
         world: &mut World,
         dimensions: (i32, i32),
-        random: fn() -> u32,
         summary: &SummaryDesc,
     ) {
         self.context.with_batch(|| {
@@ -178,7 +175,7 @@ impl PickerDisplay {
                         height: (dimensions.1 - i32::from(SAFE_Y) * 2) as i16,
                     },
                 };
-                preview::with_preview(world, summary, random, |world| {
+                preview::with_preview(world, summary, |world| {
                     status.with_clip(rect, || {
                         let date = summary_date(kernel, summary, 255);
                         clear_sis_rect(kernel, world, dimensions, 8);

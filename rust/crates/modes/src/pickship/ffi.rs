@@ -7,7 +7,6 @@ use super::{
     Cursor, Direction, Escort, Slot, ICON_HEIGHT, ICON_WIDTH, NO_ID,
 };
 use crate::battle::context_access::links;
-use crate::comm::dispatch::production_captain_name;
 use crate::comm::locdata::{CColor, CPoint, CRect};
 use crate::starbase::{gfx::Rgba, platform::ONE_SECOND, sis_modules::FUEL_TANK_SCALE};
 use std::ffi::c_int;
@@ -363,7 +362,7 @@ pub(crate) fn encounter_ship(
     }
     if fleet_is_infinite(cx.world, which_player) != 0 {
         if let Some(last) = last {
-            let captain = production_captain_name();
+            let captain = uqm_engine::world::fleet::captain_name(&mut cx.world.random);
             let mut queue = cx.kernel.ships(side);
             queue.edit(queue.link(last), |value| {
                 value.crew = value.max_crew;
