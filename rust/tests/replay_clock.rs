@@ -55,18 +55,11 @@ fn replay_alarms_follow_game_time_while_host_time_passes() {
 
 #[cfg(test)]
 fn paced_wakes_complete_streamed_audio_at_the_exact_pcm_boundary() {
-    use parking_lot::Mutex;
-    use std::sync::Arc;
-    use uqm_engine::sound::{audio_init, music, stream, types::MusicRef, NullDecoder};
+    use uqm_engine::sound::{audio_init, music, types::MusicRef};
     use uqm_engine::threading::pacing::linked::sleep_thread_until;
 
-    audio_init::init_audio(source::platform()).unwrap();
-    let mut decoder = NullDecoder::with_duration(1.0);
-    assert!(decoder.init());
-    let sample = Arc::new(Mutex::new(
-        stream::create_sound_sample(Some(Box::new(decoder)), 4, None).unwrap(),
-    ));
-    let reference = MusicRef(sample.clone());
+    let mut audio = audio_init::init_audio(source::platform()).unwrap();
+    let reference = MusicRef::silent(1.0);
     music::plr_play_song(&reference, false, 0).unwrap();
     let input = uqm_engine::input::InputSession::default();
     let start = input.now().0;
@@ -90,8 +83,7 @@ fn paced_wakes_complete_streamed_audio_at_the_exact_pcm_boundary() {
     sleep_thread_until(&input, start + 840);
     assert_eq!(rx.try_recv(), Ok(()));
     music::plr_stop(&reference).unwrap();
-    stream::destroy_sound_sample(&mut sample.lock()).unwrap();
-    audio_init::uninit_audio().unwrap();
+    audio.finish().unwrap();
     assert!(
         !playing_at_end,
         "streamed audio must finish at the paced replay wake"

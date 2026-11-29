@@ -107,7 +107,7 @@ fn installer_retains_observation_through_admission_abort_and_retirement() {
         uqm_modes::input::install(&mut game.kernel, Default::default(), None);
     }));
     assert!(duplicate.is_err());
-    uqm_engine::input_port::uninit_input(runtime.input(), uqm_engine::host::platform());
+    uqm_engine::input_port::sdl_input::uninit_input(runtime.input(), uqm_engine::host::platform());
     assert_eq!(controls.immediate(), Default::default());
     let retired = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         runtime.process_async();
