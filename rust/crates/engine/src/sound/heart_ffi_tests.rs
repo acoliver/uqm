@@ -437,8 +437,6 @@ fn positional_update_changes_the_selected_mixer_source() {
 fn stopping_all_sound_stops_effect_sources() {
     let _engine = Engine::start();
     let sample = sample(6, 4, None);
-    set_sfx_volume(0.5);
-    set_speech_volume(0.25);
     stream::play_stream(sample.clone(), 0, false, false, true).unwrap();
     assert_eq!(playing_stream(0), 1);
     stop_sound();

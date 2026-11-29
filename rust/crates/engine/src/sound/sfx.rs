@@ -38,8 +38,6 @@ pub const MAX_FX: usize = NUM_SFX_CHANNELS;
 struct SfxState {
     /// Whether stereo SFX positioning is enabled.
     opt_stereo_sfx: bool,
-    /// SFX volume scale factor (0.0..1.0).
-    sfx_volume_scale: f32,
 }
 
 impl SfxState {
@@ -47,7 +45,6 @@ impl SfxState {
     pub(super) fn new() -> Self {
         SfxState {
             opt_stereo_sfx: false,
-            sfx_volume_scale: 1.0,
         }
     }
 }
@@ -127,20 +124,20 @@ impl Effects {
         Ok(())
     }
 
-    /// Set the volume for a specific channel.
+    /// Set a channel's volume under the player's effect scale.
     pub fn set_channel_volume(&self, channel: usize, volume: i32, _priority: i32) {
-        let state = self.settings.lock();
-        let gain = (volume as f32 / MAX_VOLUME as f32) * state.sfx_volume_scale;
-        drop(state);
+        let gain = super::volume_globals::effect_gain(volume);
         stream::with_source(channel, |source| {
             let _ = mixer_source::mixer_source_f(source.handle, SourceProp::Gain, gain);
         });
     }
 
-    /// Set the SFX master volume (0..MAX_VOLUME).
-    pub fn set_volume(&self, volume: i32) {
-        let mut state = self.settings.lock();
-        state.sfx_volume_scale = volume as f32 / MAX_VOLUME as f32;
+    /// Give every effect channel the player's effect scale at full volume
+    /// (C: `SetSFXVolume (sfxVolumeScale)`).
+    pub fn apply_scale(&self) {
+        for channel in FIRST_SFX_SOURCE..=LAST_SFX_SOURCE {
+            self.set_channel_volume(channel, MAX_VOLUME, 0);
+        }
     }
 }
 
@@ -335,30 +332,9 @@ mod tests {
     }
 
     #[test]
-    fn effect_controls_use_their_own_volume_settings() {
-        let _serial = ENGINE_TEST_LOCK.lock();
-        let first = Effects::new();
-        let second = Effects::new();
-        first.set_volume(128);
-        let source = mixer_source::mixer_gen_sources(1).unwrap()[0];
-        let previous =
-            stream::with_source(0, |channel| std::mem::replace(&mut channel.handle, source))
-                .unwrap();
-        first.set_channel_volume(0, 128, 0);
-        let first_gain = mixer_source::mixer_get_source_f(source, SourceProp::Gain).unwrap();
-        assert!((first_gain - (128.0 / 255.0) * (128.0 / 255.0)).abs() < f32::EPSILON);
-        second.set_channel_volume(0, 128, 0);
-        let second_gain = mixer_source::mixer_get_source_f(source, SourceProp::Gain).unwrap();
-        assert!((second_gain - 128.0 / 255.0).abs() < f32::EPSILON);
-        stream::with_source(0, |channel| channel.handle = previous);
-        mixer_source::mixer_delete_sources(&[source]).unwrap();
-    }
-
-    #[test]
     fn test_sfx_state_new() {
         let state = SfxState::new();
         assert!(!state.opt_stereo_sfx);
-        assert!((state.sfx_volume_scale - 1.0).abs() < f32::EPSILON);
     }
 
     #[test]

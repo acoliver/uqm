@@ -149,7 +149,6 @@ fn assert_retried_session_plays_to_completion(
 ) -> super::types::AudioResult<()> {
     let pcm = (0..8).flat_map(|_| 16000i16.to_le_bytes()).collect();
     let sample = super::sample::DecodedSample::new(pcm, 44100, super::AudioFormat::Stereo16, 0.0);
-    session.effects().set_volume(super::types::MAX_VOLUME);
     session
         .effects()
         .set_channel_volume(0, super::types::MAX_VOLUME, 0);
