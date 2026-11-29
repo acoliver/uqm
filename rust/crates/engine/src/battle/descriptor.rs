@@ -5,8 +5,6 @@ use crate::graphics::geometry::Point;
 impl RaceDescriptor {
     pub const EMPTY: Self = Self {
         assets: None,
-        loaded_victory: None,
-        loaded_sounds: None,
         resources: crate::battle::template::RaceResources::EMPTY,
         ship_info: ShipInfoRecord {
             ship_flags: 0,

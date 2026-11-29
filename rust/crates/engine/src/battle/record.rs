@@ -492,8 +492,6 @@ impl RaceDescriptor {
 #[derive(Debug)]
 pub struct RaceDescriptor {
     pub assets: Option<Box<super::ship_assets::ShipAssets>>,
-    pub loaded_victory: Option<crate::sound::resource_types::LoadedMusic>,
-    pub loaded_sounds: Option<crate::sound::owned_bank::LoadedSoundBank>,
     pub resources: super::template::RaceResources,
     pub ship_info: ShipInfoRecord,
     pub fleet: FleetRecord,
