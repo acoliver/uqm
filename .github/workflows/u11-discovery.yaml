@@ -1,0 +1,20 @@
+# Temporary U11 characterization discovery. Never ships: removed before ready.
+name: U11 discovery
+on:
+  pull_request:
+jobs:
+  ship-content:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install --yes libasound2-dev libsdl2-dev pkg-config
+        working-directory: .
+      - uses: dtolnay/rust-toolchain@1.98.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          key: u11-discovery
+      - run: cargo test --locked --no-default-features --features audio_heart,debug-process,native --test ship_content -- --test-threads=1 --nocapture
