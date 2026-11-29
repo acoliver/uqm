@@ -1,5 +1,8 @@
 //! The real options/settings/name chain borrows one campaign through nested input loops.
 #![forbid(unsafe_code)]
+#[path = "support/native_game.rs"]
+mod native_game;
+
 use std::{cell::RefCell, collections::VecDeque, rc::Rc};
 use uqm_engine::input::frames::{
     KEY_MENU_CANCEL, KEY_MENU_EDIT_CANCEL, KEY_MENU_RIGHT, KEY_MENU_SELECT,
@@ -258,7 +261,7 @@ fn supplied_graphics_keeps_fonts_and_text_after_the_campaign_is_dropped() {
     use uqm_modes::starbase::gfx::Rgba;
     use uqm_modes::starbase::gfx::TextDraw;
     use uqm_modes::starbase::graphics::Graphics;
-    let mut game = Game::new();
+    let mut game = native_game::game();
     let display = campaign_display::CampaignDisplay::install(&mut game)
         .unwrap_or_else(|error| panic!("retained graphics fixture: {error}"));
     let context = ContextLease::require(game.kernel.status_context);
@@ -322,7 +325,7 @@ fn supplied_graphics_restores_context_selection_and_retained_font_effects() {
     use uqm_modes::starbase::gfx::FontId;
     use uqm_modes::starbase::gfx::Gfx;
     use uqm_modes::starbase::graphics::Graphics;
-    let mut game = Game::new();
+    let mut game = native_game::game();
     let display = campaign_display::CampaignDisplay::install(&mut game)
         .unwrap_or_else(|error| panic!("retained graphics fixture: {error}"));
     let status = ContextLease::require(game.kernel.status_context);

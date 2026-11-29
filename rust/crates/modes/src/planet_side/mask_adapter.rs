@@ -40,7 +40,7 @@ mod tests {
         )) {
             return;
         }
-        let mut game = uqm_engine::Game::new();
+        let mut game = crate::test_support::native_game();
         let display =
             uqm_engine::test_support::campaign_display::CampaignDisplay::install(&mut game)
                 .unwrap();
@@ -61,7 +61,7 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn retained_mask_uses_normal_alpha_and_hotspot_after_owner_release() {
-        let mut game = uqm_engine::Game::new();
+        let mut game = crate::test_support::native_game();
         let display =
             uqm_engine::test_support::campaign_display::CampaignDisplay::install(&mut game)
                 .unwrap();

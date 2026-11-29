@@ -1,6 +1,5 @@
 use super::*;
 use uqm_engine::graphics::{geometry::Extent, geometry::Point, geometry::Rect};
-use uqm_engine::Game;
 
 #[test]
 fn records_keep_row_first_column_order_and_bounded_formats() {
@@ -49,7 +48,7 @@ fn records_keep_row_first_column_order_and_bounded_formats() {
 #[serial_test::serial]
 fn renderer_draws_pixels_and_releases_hook_state_on_unwind() {
     if !uqm_engine::test_support::native_process::own_graphics_process("front_end::credits::render::tests::renderer_draws_pixels_and_releases_hook_state_on_unwind") { return; }
-    let mut game = Game::new();
+    let mut game = crate::test_support::native_game();
     let mut loaded = None;
     let fixture =
         uqm_engine::test_support::campaign_display::CampaignDisplay::install_with_resources(
@@ -102,11 +101,11 @@ fn renderer_draws_pixels_and_releases_hook_state_on_unwind() {
     let independent = Session::new(&context, resources.clone(), false, window.get());
     {
         let mut scroll = session.borrow_mut();
-        scroll.process_frame(&window, &mut |_| {});
+        scroll.process_frame(0, &window, &mut |_| {});
         assert_eq!((scroll.first, scroll.last, scroll.offset), (0, 2, 1));
         scroll.controls.rate = -36;
         scroll.next_time = 0;
-        scroll.process_frame(&window, &mut |_| {});
+        scroll.process_frame(0, &window, &mut |_| {});
         assert_eq!(
             (
                 scroll.first,
@@ -154,9 +153,9 @@ fn renderer_draws_pixels_and_releases_hook_state_on_unwind() {
     let input = InputSession::default();
     let calls = Rc::new(Cell::new(0));
     let previous = calls.clone();
-    input.replace_callback(Some(InputFrameHook::new(move |_, _| {
+    input.install_callback(InputFrameHook::new(move |_, _| {
         previous.set(previous.get() + 1)
-    })));
+    }));
     let retained = Rc::downgrade(&session);
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let _hook = HookRestore::install(&input, session.clone(), window.clone());
@@ -172,7 +171,7 @@ fn renderer_draws_pixels_and_releases_hook_state_on_unwind() {
         .unwrap()
         .call(&mut |_| {}, input.controls());
     assert_eq!(calls.get(), 1);
-    drop(input.replace_callback(None));
+    input.clear_callback();
     drop(frame);
     drop(text);
     drop(composed);

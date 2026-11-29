@@ -3,6 +3,8 @@
 use uqm_engine::threading::pacing::yield_input_loop;
 
 #[cfg(feature = "debug-process")]
+use crate::front_end::uqmdebug::debug_key_pressed_synchronous;
+#[cfg(feature = "debug-process")]
 use uqm_engine::battle::statistics::{delta_crew, delta_energy};
 #[cfg(feature = "debug-process")]
 use uqm_engine::input_port::frames::KEY_DEBUG;
@@ -15,30 +17,28 @@ use uqm_engine::{
     battle::Cx,
     input::{InputControls, InputSession},
 };
-#[cfg(feature = "debug-process")]
-use uqm_modes::front_end::uqmdebug::debug_key_pressed_synchronous;
 
 pub(crate) mod live {
     use super::*;
 
     pub fn reset_key_repeat(input: &InputControls) {
-        input.reset_repeat(crate::time::counter_abi::get_time_counter());
+        input.reset_repeat(uqm_engine::host::now_ticks());
     }
 
     pub fn update_input_state(cx: &mut Cx<'_>, input: &InputSession) {
         if !uqm_engine::graphics::state::game_active() {
-            uqm_modes::ui::util::sleep_game(cx);
+            crate::ui::util::sleep_game(cx);
         }
         if input.paused() {
-            uqm_modes::ui::util::pause_game(cx, input);
+            crate::ui::util::pause_game(cx, input);
         }
         if input.exit_requested() {
             confirm_exit(cx, input);
         }
         let before_frame = input.immediate();
-        uqm_engine::input_port::sdl_input::begin_input_frame();
+        input.begin_input_frame();
         let after_frame = input.immediate();
-        let now = crate::time::counter_abi::get_time_counter();
+        let now = uqm_engine::host::now_ticks();
         input.advance(before_frame, after_frame, now);
         let current = input.current();
         if current.menu[KEY_PAUSE as usize] != 0 {
@@ -53,13 +53,6 @@ pub(crate) mod live {
         }
     }
 
-    pub fn set_input_callback(
-        input: &InputSession,
-        callback: Option<uqm_engine::input::InputFrameHook>,
-    ) -> Option<uqm_engine::input::InputFrameHook> {
-        input.replace_callback(callback)
-    }
-
     pub fn set_menu_repeat_delay(
         input: &InputControls,
         min: u32,
@@ -67,17 +60,11 @@ pub(crate) mod live {
         step: u32,
         gestalt: u32,
     ) {
-        input.configure_repeat(
-            min,
-            max,
-            step,
-            gestalt != 0,
-            crate::time::counter_abi::get_time_counter(),
-        );
+        input.configure_repeat(min, max, step, gestalt != 0, uqm_engine::host::now_ticks());
     }
 
-    pub fn flush_input(input: &InputControls) {
-        uqm_engine::input_port::sdl_input::reset_controls();
+    pub fn flush_input(input: &InputSession) {
+        input.reset_controls();
         input.clear_menu_state();
     }
 
@@ -108,13 +95,29 @@ pub(crate) mod live {
 
     pub fn confirm_exit(cx: &mut Cx<'_>, input: &InputSession) -> u32 {
         let old = input.repeat_config();
-        input.set_default_menu_repeat(crate::time::counter_abi::get_time_counter());
-        let result = uqm_modes::ui::confirm::do_confirm_exit(cx, input);
+        input.set_default_menu_repeat(uqm_engine::host::now_ticks());
+        let result = crate::ui::confirm::do_confirm_exit(cx, input);
         set_menu_repeat_delay(input, old.0, old.1, old.2, u32::from(old.3));
         result
     }
 }
-#[path = "input_driver.rs"]
 mod driver;
-pub use driver::NativeInputRuntime;
+pub mod frame;
+pub use driver::{InputObserver, NativeInputRuntime};
 pub use live::*;
+
+/// Install the native input owner and the mode services it dispatches.
+pub fn install(
+    kernel: &mut uqm_engine::Kernel,
+    controls: InputControls,
+    observer: Option<std::sync::Arc<dyn InputObserver>>,
+) {
+    let runtime = NativeInputRuntime::new(observer, controls, kernel.configuration.clone());
+    crate::battle::services::install(kernel);
+    kernel
+        .install_options_menu(|cx, io| crate::front_end::gameopt::game_options(cx, io, None) != 0);
+    kernel.install_input_runtime(std::rc::Rc::new(runtime));
+}
+
+#[cfg(test)]
+mod tests;

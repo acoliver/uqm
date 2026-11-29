@@ -469,7 +469,7 @@ fn do_summary_page_frame(
         draw_summary_page_contents(comm, state);
         state.print_next = false;
     } else {
-        uqm_engine::threading::pacing::GameThreadPacer::new(space_context(comm))
+        uqm_engine::threading::pacing::GameThreadPacer::new(space_context(comm), input.clone())
             .sleep_for(ONE_SECOND / 20);
     }
     true

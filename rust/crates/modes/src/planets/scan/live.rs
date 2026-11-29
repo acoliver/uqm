@@ -45,7 +45,6 @@ use crate::ui::settings::play_menu_sound;
 use crate::ui::util::wait_for_any_button_until;
 use uqm_engine::graphics::drawable::LoadedDrawable;
 use uqm_engine::graphics::font::FontLease;
-use uqm_engine::time::counter_abi::get_time_counter;
 
 impl ScanState {
     pub(crate) fn draw_surface(&self, tint_y: i32, color: CColor) {
@@ -170,8 +169,8 @@ fn set_location(scan: &ScanState, point: CPoint, restore_old: bool) {
 fn flash_location(
     scan: &ScanState,
     animation: &uqm_engine::kernel::planet_animation::PlanetAnimation,
+    now: u32,
 ) {
-    let now = get_time_counter();
     let position = scan.cursor.borrow().rect.corner;
     let Some(shade) = animation.cursor_shade((position.x, position.y), now) else {
         return;
@@ -240,9 +239,12 @@ fn dispatch_lander(
 ) -> bool {
     let runtime = cx.kernel.input_runtime();
     let misc_data = ContextFrame::retain(cx.kernel.misc_data_frame);
-    let landing_fuel = fuel(solar) as i16;
-    erase_coarse(planet, scan);
-    let _callback = crate::planets::callback_scope::CallbackScope::suspend(runtime.input());
+    let (landing_fuel, old_callback) = {
+        let landing_fuel = fuel(solar) as i16;
+        erase_coarse(planet, scan);
+        let old_callback = runtime.input().scoped_callback(None);
+        (landing_fuel, old_callback)
+    };
     crate::ui::sis::delta_sis_gauges(cx.kernel, cx.world, 0, -landing_fuel, 0);
     let context = prepare_lander(scan, misc_data, solar, cx.random() as u8);
     let reply = run_session(
@@ -284,6 +286,7 @@ fn dispatch_lander(
     }
     redraw_planet_orbit_display(cx, planet, scan);
     display::coarse(cx, solar, planet, runtime.input().preferences().coarse_scan);
+    drop(old_callback);
     true
 }
 
@@ -330,7 +333,7 @@ fn pick_input(
     animation: &uqm_engine::kernel::planet_animation::PlanetAnimation,
     state: &mut PickState,
 ) -> u32 {
-    let time_in = get_time_counter();
+    let time_in = input.now().0;
     let pulse = input.pulsed();
     if cx.world.activity() & CHECK_ABORT != 0 || pulse.menu[KEY_MENU_CANCEL as usize] != 0 {
         state.success = false;
@@ -367,7 +370,7 @@ fn pick_input(
             true,
         );
     }
-    flash_location(scan, animation);
+    flash_location(scan, animation, input.now().0);
     drawing::unbatch();
     cx.kernel
         .input_runtime()
@@ -511,6 +514,7 @@ fn scanned_stuff(solar: &SolarSystem, cx: &mut uqm_engine::battle::Cx<'_>, y: u1
 }
 
 fn scan_planet(
+    input: &uqm_engine::input::InputSession,
     solar: &mut SolarSystem,
     scan_state: &ScanState,
     planet: &ContextLease,
@@ -557,7 +561,7 @@ fn scan_planet(
             drawing::batch();
             scan_state.draw_surface(0, black());
             drawing::unbatch();
-            (get_time_counter(), color(TINT_COLORS[usize::from(scan)]))
+            (input.now().0, color(TINT_COLORS[usize::from(scan)]))
         };
         let mut line = 0;
         while line < 84 {
@@ -651,7 +655,7 @@ fn scan_input(
             play_menu_sound(cx.kernel, cx.world, 2);
             return 1;
         }
-        scan_planet(solar, scan, planet, cx, io, u16::from(*menu));
+        scan_planet(input, solar, scan, planet, cx, io, u16::from(*menu));
         if *menu == 4 {
             *menu = 5;
             io.observer.checkpoint(&CheckpointView::PlanetMenu(3));

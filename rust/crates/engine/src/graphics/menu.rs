@@ -184,9 +184,9 @@ pub fn transition_source() {
     current().transition_source(None);
 }
 
-pub fn transition() {
+pub fn transition(input: &crate::input::InputSession) {
     current();
-    super::screen::screen_transition(None);
+    super::screen::screen_transition(input, None);
 }
 
 #[repr(u32)]

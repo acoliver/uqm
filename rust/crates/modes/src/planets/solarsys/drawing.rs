@@ -215,7 +215,7 @@ pub(super) fn draw_system_transition(cx: &mut Cx<'_>, solar: &mut SolarSystem, i
     solar.refresh_frame(cx);
     crate::battle::process_native::engine::redraw_queue(cx, false);
     {
-        draw::transition();
+        draw::transition(cx.kernel.input_runtime().input());
         draw::unbatch();
     };
 }

@@ -28,6 +28,8 @@ pub use files::{File, FileStat, FileStream, Files, ReplaceError, ReplaceStage};
 pub mod clock;
 mod display;
 mod event;
+mod joystick;
+pub use joystick::{JoystickDevice, JoystickInfo, Joysticks};
 #[cfg(any(test, feature = "test-support"))]
 mod fallback;
 #[cfg(any(test, feature = "test-support"))]

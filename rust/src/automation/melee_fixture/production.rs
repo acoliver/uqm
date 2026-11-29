@@ -118,7 +118,7 @@ fn drive(
                         apply(cx, Effect::Spawn(owner), checkpoint)?
                     }
                     Effect::FreeRetained => {
-                        crate::mainloop::input_frame::drain_committed_draws();
+                        uqm_modes::input::frame::drain_committed_draws();
                         retained
                             .take()
                             .unwrap_or_else(|| panic!("retained fixture descriptor"))
@@ -126,7 +126,7 @@ fn drive(
                         Reply::None
                     }
                     Effect::Reset => {
-                        crate::mainloop::input_frame::drain_committed_draws();
+                        uqm_modes::input::frame::drain_committed_draws();
                         uqm_modes::battle::tactrans_native::reset_winner(cx.kernel);
                         cx.b.counters = [7, 7];
                         apply(cx, Effect::Remove(elements.clone()), checkpoint)?;
@@ -203,7 +203,7 @@ fn apply(cx: &mut Cx<'_>, effect: Effect, checkpoint: &dyn Fn(&Cx<'_>)) -> Resul
                 return Ok(Reply::None);
             }
             Effect::Remove(_) | Effect::ZoomProof(..) => {
-                crate::mainloop::input_frame::drain_committed_draws()
+                uqm_modes::input::frame::drain_committed_draws()
             }
             _ => {}
         }

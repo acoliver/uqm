@@ -17,8 +17,10 @@
 //! they write live and die together.
 
 pub mod controls;
+mod devices;
 pub mod frames;
 pub mod gesture;
+pub(crate) mod hooks;
 pub mod joystick;
 pub mod keyboard;
 pub mod keynames;
@@ -26,6 +28,7 @@ pub mod menu_binding;
 pub mod sdl_input;
 pub(crate) use sdl_input::process_input_event;
 pub mod templates;
+mod text;
 pub mod vcontrol;
 
 pub use gesture::Gesture;

@@ -142,7 +142,6 @@ pub(crate) mod engine {
     use uqm_engine::sound::heart_ffi::wait_for_sound_end;
     use uqm_engine::species::ship::SAMATRA_SHIP;
     use uqm_engine::species::species_id::{SPECIES_ID_SA_MATRA_ID, SPECIES_ID_SIS_SHIP_ID};
-    use uqm_engine::time::counter_abi::get_time_counter;
     use uqm_engine::world::activity::activity_kinds::IN_ENCOUNTER;
     use uqm_engine::world::queues::ShipFragment;
     use uqm_engine::world::IN_HYPERSPACE;
@@ -466,7 +465,7 @@ pub(crate) mod engine {
             draw_encounter_fleet(cx.world, &context, dimensions);
         });
         drop(segue);
-        context.transition(None);
+        context.transition(cx.kernel.input_runtime().input(), None);
     }
 
     pub fn init_encounter(

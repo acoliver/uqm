@@ -110,8 +110,11 @@ pub fn finish(comm: &mut Comm, cx: &mut Cx<'_>) {
     uqm_engine::sound::heart_ffi::stop_sound();
     uqm_engine::sound::heart_ffi::stop_track();
     let fade_end = uqm_engine::sound::heart_ffi::fade_music(128, 0);
-    uqm_engine::threading::pacing::GameThreadPacer::new(space.clone())
-        .sleep_until(fade_end.wrapping_add(840 / 60));
+    uqm_engine::threading::pacing::GameThreadPacer::new(
+        space.clone(),
+        cx.kernel.input_runtime().input().clone(),
+    )
+    .sleep_until(fade_end.wrapping_add(840 / 60));
     super::dispatch::finish_callbacks(comm, cx);
     let mut assets = comm
         .display

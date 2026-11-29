@@ -25,7 +25,7 @@ struct CallbackLink {
 }
 
 struct AlarmEntry {
-    deadline_ms: u32,
+    deadline_ms: crate::time::units::HostMillis,
     task: Task,
     id: AlarmId,
 }
@@ -43,7 +43,7 @@ impl PartialOrd for AlarmEntry {
 }
 impl Ord for AlarmEntry {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        other.deadline_ms.cmp(&self.deadline_ms)
+        (other.deadline_ms.0.wrapping_sub(self.deadline_ms.0) as i32).cmp(&0)
     }
 }
 
@@ -139,7 +139,7 @@ impl Dispatch {
         alarms.next_id += 1;
         let id = AlarmId(alarms.next_id);
         alarms.heap.push(AlarmEntry {
-            deadline_ms,
+            deadline_ms: crate::time::units::HostMillis(deadline_ms),
             task: Box::new(move || callback(arg)),
             id,
         });
@@ -162,7 +162,11 @@ impl Dispatch {
                 PeekMut::pop(top);
                 continue;
             }
-            if now_ms < top.deadline_ms {
+            if top
+                .deadline_ms
+                .remaining(crate::time::units::HostMillis(now_ms))
+                != 0
+            {
                 return false;
             }
             let alarm = PeekMut::pop(top);
@@ -180,7 +184,11 @@ impl Dispatch {
             .heap
             .iter()
             .filter(|entry| !alarms.cancelled.contains(&entry.id))
-            .map(|entry| entry.deadline_ms.saturating_sub(now_ms))
+            .map(|entry| {
+                entry
+                    .deadline_ms
+                    .remaining(crate::time::units::HostMillis(now_ms))
+            })
             .min()
             .unwrap_or(u32::MAX)
     }
@@ -221,6 +229,24 @@ mod tests {
     }
 
     const FAR: u32 = 1_000_000;
+
+    #[test]
+    fn alarm_deadlines_and_cancellation_work_across_millisecond_wrap() {
+        let dispatch = Dispatch::new();
+        let log = Fired::default();
+        dispatch.add_alarm_absolute_ms(4, recorder(&log), 2);
+        dispatch.add_alarm_absolute_ms(u32::MAX - 2, recorder(&log), 1);
+        let cancelled = dispatch.add_alarm_absolute_ms(1, recorder(&log), 9);
+        dispatch.remove_alarm(cancelled);
+        assert_eq!(dispatch.time_before_next_alarm_ms(u32::MAX - 3), 1);
+        assert!(!dispatch.process_one_alarm(u32::MAX - 3));
+        assert!(dispatch.process_one_alarm(u32::MAX - 2));
+        assert!(!dispatch.process_one_alarm(0));
+        assert_eq!(dispatch.time_before_next_alarm_ms(0), 4);
+        assert!(dispatch.process_one_alarm(4));
+        assert!(!dispatch.process_one_alarm(4));
+        assert_eq!(fired(&log), [1, 2]);
+    }
 
     #[test]
     fn callbacks_run_once_in_order_and_cancelled_ones_never_run() {

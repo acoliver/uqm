@@ -1,5 +1,4 @@
 //! SDL's event queue, text-input toggle and joysticks, in the engine's terms.
-use std::ffi::CStr;
 
 use sdl2::event::{Event, WindowEvent};
 use sdl2::keyboard::Mod;
@@ -44,6 +43,8 @@ pub fn translate(event: &Event) -> Option<HostEvent> {
         Event::TextInput { text, .. } => HostEvent::TextInput(text.clone()),
         Event::MouseButtonDown { .. } => HostEvent::MouseButton { down: true },
         Event::MouseButtonUp { .. } => HostEvent::MouseButton { down: false },
+        Event::JoyDeviceAdded { which, .. } => HostEvent::JoyAdded { index: *which },
+        Event::JoyDeviceRemoved { which, .. } => HostEvent::JoyRemoved { instance: *which },
         Event::JoyAxisMotion {
             which,
             axis_idx,
@@ -99,25 +100,6 @@ pub fn set_text_input(on: bool) {
         } else {
             sys::SDL_StopTextInput();
         }
-    }
-}
-
-/// Start SDL's joystick subsystem and report the joysticks' names.
-pub fn init_joysticks() -> Result<Vec<String>, String> {
-    // SAFETY: SDL's joystick calls are made on the thread that owns SDL, after
-    // the video subsystem start-up; the names SDL returns are terminated strings.
-    unsafe {
-        let names = (0..sys::SDL_NumJoysticks())
-            .map(|index| {
-                CStr::from_ptr(sys::SDL_JoystickNameForIndex(index))
-                    .to_string_lossy()
-                    .into_owned()
-            })
-            .collect::<Vec<_>>();
-        if !names.is_empty() {
-            sys::SDL_JoystickEventState(sys::SDL_ENABLE as i32);
-        }
-        Ok(names)
     }
 }
 
@@ -293,6 +275,6 @@ mod tests {
         set_text_input(false);
         assert!(poll().iter().all(|event| !matches!(event, HostEvent::Quit)));
         let _joysticks = sdl.joystick().unwrap();
-        assert!(init_joysticks().is_ok());
+        assert!(super::super::joystick::start().is_ok());
     }
 }

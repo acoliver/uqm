@@ -46,7 +46,7 @@ fn supplied_day_passage_and_tick_dispatch_with_real_status_drawing() {
     )) {
         return;
     }
-    let mut game = Game::new();
+    let mut game = crate::test_support::native_game();
     let display =
         uqm_engine::test_support::campaign_display::CampaignDisplay::install(&mut game).unwrap();
     game.world = world();

@@ -11,7 +11,6 @@ pub mod live {
     };
     use uqm_engine::sound::heart_ffi::fade_music as FadeMusic;
     use uqm_engine::sound::heart_ffi::wait_for_sound_end;
-    use uqm_engine::time::counter_abi::get_time_counter;
     use uqm_engine::world::activity::activity_flags::CHECK_ABORT;
     use uqm_engine::world::activity::activity_kinds::SUPER_MELEE;
     use uqm_engine::Kernel as KernelOwner;
@@ -158,7 +157,7 @@ pub mod live {
                     usize::from(side),
                 );
                 redraw(cx, state);
-                state.last_input_time = get_time_counter();
+                state.last_input_time = input.now().0;
                 if confirmed {
                     state.initialized = 0;
                     state.phase = crate::supermelee::session::MenuPhase::Connecting;
@@ -183,7 +182,7 @@ pub mod live {
         crate::ui::settings::play_loaded_music(cx.world, state.h_music.as_ref(), 1, 1);
         init_screen(cx, state);
         screen_context(cx.kernel).fade_screen(FADE_ALL_TO_COLOR, 840 / 2);
-        state.last_input_time = get_time_counter();
+        state.last_input_time = cx.kernel.input_runtime().input().now().0;
     }
 
     /// State and its graphics remain live through this synchronous menu frame.
@@ -193,7 +192,7 @@ pub mod live {
         io: &mut uqm_engine::observe::Io<'_>,
         input: &uqm_engine::input::InputSession,
     ) -> u32 {
-        let time = get_time_counter();
+        let time = input.now().0;
         input.set_paused(false);
         if cx.world.activity() & CHECK_ABORT != 0 {
             return 0;
@@ -205,7 +204,7 @@ pub mod live {
         }
         poll_menu(state, cx, io, 0);
         if key(input, KEY_MENU_CANCEL) || key(input, KEY_MENU_LEFT) {
-            state.last_input_time = get_time_counter();
+            state.last_input_time = input.now().0;
             highlight(cx, state, state.melee_option, false);
             state.melee_option = 10;
             state.initialized = 0;
@@ -222,15 +221,15 @@ pub mod live {
             let mut next = state.melee_option;
             let mut force = false;
             if key(input, KEY_MENU_UP) {
-                state.last_input_time = get_time_counter();
+                state.last_input_time = input.now().0;
                 next = super::rules::next_option(next, true, false);
             } else if key(input, KEY_MENU_DOWN) {
-                state.last_input_time = get_time_counter();
+                state.last_input_time = input.now().0;
                 next = super::rules::next_option(next, false, true);
             }
             let controls = cx.kernel.player_control;
             if controls[0] & controls[1] & PSYTRON_CONTROL != 0
-                && get_time_counter().wrapping_sub(state.last_input_time) > 840 * 10
+                && input.now().0.wrapping_sub(state.last_input_time) > 840 * 10
             {
                 force = true;
                 next = 4;
@@ -296,7 +295,7 @@ pub mod live {
         state.files = Some(crate::supermelee::session::MeleeFiles { config, teams });
         let offscreen = admit_menu_rendering(&mut state, cx.kernel);
         state.phase = crate::supermelee::session::MenuPhase::Menu;
-        let fallback = get_time_counter();
+        let fallback = input.now().0;
         // Seed admission is part of the recorded input sequence.
         io.observer.input_admitted(
             &uqm_engine::observe::InputView::Seed {

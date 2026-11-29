@@ -61,7 +61,7 @@ fn unblocked_ui_adapters_initialize_with_supplied_campaign_owners(
         Spathi, Starbas, Supox, Syreen, Talkpet, Thradd, Umgah, Urquan, Utwig, Vux, Zoqfot, Druuge,
         Melnorm, Slyland,
     ];
-    let mut game = Game::new();
+    let mut game = crate::test_support::native_game();
     let display = uqm_engine::test_support::campaign_display::CampaignDisplay::install(&mut game)?;
     for kind in adapters {
         let name = format!("{kind:?}");

@@ -5,13 +5,11 @@ mod battle_context;
 use uqm_engine::input_port::frames::Target;
 use uqm_engine::save::slots::SlotPreview;
 use uqm_modes::front_end::gameopt::{picker_action, PickerAction};
+use uqm_modes::input::{flush_input, update_input_state};
 use uqm_rust::{
-    mainloop::{
-        input_abi::{flush_input, update_input_state},
-        restart_menu::{
-            do_restart::{do_restart_frame, DoRestartState},
-            restart_ops::{RestartHost, RestartMenu, RestartMenuOps},
-        },
+    mainloop::restart_menu::{
+        do_restart::{do_restart_frame, DoRestartState},
+        restart_ops::{RestartHost, RestartMenu, RestartMenuOps},
     },
     savegame::live::load::load_game_descriptions,
     savegame::{decode_save, SaveSlots},
@@ -177,7 +175,14 @@ fn first_load_entry_flushes_held_keys_and_enumeration_cannot_exit_the_picker() {
         {
             uqm_engine::graphics::state::init_headless(Default::default());
             input.set_default_menu_repeat(uqm_engine::time::counter_abi::get_time_counter());
-            uqm_engine::input_port::sdl_input::attach_controls(input.controls());
+            uqm_engine::input_port::sdl_input::init_input(
+                uqm_engine::host::platform(),
+                input,
+                &mut Default::default(),
+                None,
+                None,
+            )
+            .unwrap();
             input.vcontrol(|vc| {
                 vc.init();
                 assert!(vc.add_key_binding(RETURN, Target::Menu(SELECT)));
@@ -253,7 +258,7 @@ fn first_load_entry_flushes_held_keys_and_enumeration_cannot_exit_the_picker() {
                 picker_action(false, false, true, true, false),
                 PickerAction::Select
             );
-            uqm_engine::input_port::sdl_input::uninit_input();
+            uqm_engine::input_port::sdl_input::uninit_input(input, uqm_engine::host::platform());
             uqm_engine::graphics::state::uninit_headless();
         }
     });

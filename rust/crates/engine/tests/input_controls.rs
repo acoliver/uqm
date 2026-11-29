@@ -72,15 +72,13 @@ fn retained_handles_share_callback_installation_and_restoration() {
     let input = uqm_engine::input_port::session::InputSession::default();
     let retained = input.clone();
     let other = uqm_engine::input_port::session::InputSession::default();
-    assert!(input
-        .replace_callback(Some(uqm_engine::input::InputFrameHook::new(hook)))
-        .is_none());
+    input.install_callback(uqm_engine::input::InputFrameHook::new(hook));
     assert!(retained.callback().is_some());
     assert!(other.callback().is_none());
-    let saved = retained.replace_callback(None);
-    assert!(saved.is_some());
-    assert!(input.callback().is_none());
-    assert!(input.replace_callback(saved).is_none());
+    {
+        let _scope = retained.scoped_callback(None);
+        assert!(input.callback().is_none());
+    }
     assert!(retained.callback().is_some());
 }
 

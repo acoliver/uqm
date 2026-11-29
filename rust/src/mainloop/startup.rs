@@ -234,7 +234,7 @@ fn start_media(
         .unwrap_or_else(|| panic!("launch directories not prepared"));
     if let Err(error) = uqm_engine::input_port::sdl_input::init_input(
         services.platform,
-        input.controls(),
+        input,
         &mut prepared.bindings,
         Some(&prepared.content),
         Some(&prepared.config),

@@ -8,6 +8,7 @@ use uqm_engine::graphics::{
 
 pub(super) struct Display {
     pub context: ContextLease,
+    pub input: InputSession,
     pub frame: ContextFrame,
     font: FontLease,
     dimensions: (i32, i32),
@@ -17,6 +18,7 @@ impl Display {
     pub fn new(kernel: &Kernel, dimensions: (i32, i32)) -> Self {
         Self {
             context: ContextLease::require(kernel.space_context),
+            input: kernel.input_runtime().input().clone(),
             frame: ContextFrame::retain(kernel.misc_data_frame).indexed_frame(48),
             font: kernel
                 .tiny_font_lease()
@@ -234,7 +236,7 @@ impl StarMap {
             self.draw_stars(world, space);
             self.draw_autopilot(world, race);
             if self.transition {
-                context.transition(Some(context.clip_rect()));
+                context.transition(&self.display.input, Some(context.clip_rect()));
                 self.transition = false;
             }
         });

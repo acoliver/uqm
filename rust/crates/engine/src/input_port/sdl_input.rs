@@ -6,8 +6,9 @@
 
 use std::ffi::{CStr, CString};
 
+use super::session::InputSession;
+use super::text::CharacterBuffer;
 use crate::host::HostEvent;
-use parking_lot::Mutex;
 
 use super::controls::InputControls;
 use super::frames::{Target, FLIGHT_KEYS, MENU_KEYS, TEMPLATES};
@@ -16,8 +17,8 @@ use super::keynames::{key_name, sdl2_keys};
 use super::templates::bounded_template_name;
 use crate::{io::Dir, resource::settings::Bindings};
 
-const ALTERNATES: usize = 2;
-const MENU_NAMES: &[&str] = &[
+pub(super) const ALTERNATES: usize = 2;
+const MENU_NAMES: [&str; MENU_KEYS] = [
     "pause",
     "exit",
     "abort",
@@ -41,105 +42,48 @@ const MENU_NAMES: &[&str] = &[
     "editcancel",
     "search",
     "next",
+    "any",
 ];
-const FLIGHT_NAMES: &[&str] = &["up", "down", "left", "right", "weapon", "special", "escape"];
+const FLIGHT_NAMES: [&str; FLIGHT_KEYS] =
+    ["up", "down", "left", "right", "weapon", "special", "escape"];
 
 /// The longest gesture text a resource value holds.
 const GESTURE_TEXT_MAX: usize = 38;
 
-pub fn input_templates() -> [CString; 6] {
-    INPUT
-        .lock()
+pub fn input_templates(input: &InputSession) -> [CString; TEMPLATES] {
+    input
+        .driver
+        .borrow()
         .names
         .clone()
         .map(|name| CString::new(name).unwrap_or_else(|_| unreachable!("template NUL")))
 }
 
-pub fn rename_template(index: usize, name: &CStr) -> CString {
+pub fn rename_template(input: &InputSession, index: usize, name: &CStr) -> CString {
     let name = bounded_template_name(name);
-    INPUT.lock().names[index] = name.to_string_lossy().into_owned();
+    input.driver.borrow_mut().names[index] = name.to_string_lossy().into_owned();
     name
 }
 
-struct CharacterBuffer {
-    data: [u32; 256],
-    head: usize,
-    tail: usize,
-    last: u32,
-}
-
-impl CharacterBuffer {
-    const fn new() -> Self {
-        Self {
-            data: [0; 256],
-            head: 0,
-            tail: 0,
-            last: 0,
-        }
-    }
-
-    fn clear(&mut self) {
-        self.head = 0;
-        self.tail = 0;
-        self.last = 0;
-    }
-
-    fn next(&mut self) -> u32 {
-        if self.head == self.tail {
-            return 0;
-        }
-        let result = self.data[self.head];
-        self.head = (self.head + 1) & 255;
-        result
-    }
-
-    fn text_input(&mut self, text: &[u8]) {
-        let mut i = 0;
-        while i < text.len() && text[i] != 0 {
-            let mut ch = u32::from(text[i]);
-            i += 1;
-            if (0xc0..0xe0).contains(&ch) {
-                ch = ((ch & 0x1f) << 6) | u32::from(text[i] & 0x3f);
-                i += 1;
-            } else if (0xe0..0xf0).contains(&ch) {
-                ch = ((ch & 0x0f) << 6) | u32::from(text[i] & 0x3f);
-                i += 1;
-                ch = (ch << 6) | u32::from(text[i] & 0x3f);
-                i += 1;
-            } else if ch >= 0xf0 {
-                ch = 0xfffd;
-                // The original driver skips every following high byte, including
-                // any adjacent non-ASCII character, after an out-of-BMP sequence.
-                while i < text.len() && text[i] > 0x7f {
-                    i += 1;
-                }
-            }
-            if ch == 0 {
-                return;
-            }
-            let tail = (self.tail + 1) & 255;
-            if tail != self.head {
-                self.data[self.tail] = ch;
-                self.tail = tail;
-                self.last = ch;
-            }
-        }
-    }
-}
-
-struct DriverState {
+pub(super) struct DriverState {
     /// The controls the SDL events drive; set between init and uninit.
-    controls: Option<InputControls>,
+    initialized: bool,
     /// The gesture configured for each template, control and alternate.
-    configured: Vec<Option<Gesture>>,
-    names: [String; 6],
+    pub(super) configured: Vec<Option<Gesture>>,
+    pub(super) devices: super::devices::Devices,
+    pub(super) menu: super::menu_binding::MenuBindings,
+    names: [String; TEMPLATES],
     mouse_button_down: bool,
     character_mode: bool,
     applied_character_mode: bool,
     characters: CharacterBuffer,
 }
 
-static INPUT: Mutex<DriverState> = Mutex::new(DriverState::new());
+impl Default for DriverState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 fn flight_target(template: usize, control: usize) -> Target {
     Target::Flight {
@@ -164,11 +108,13 @@ fn resource_gesture(bindings: &Bindings, key: &CStr) -> Option<Option<Gesture>> 
 }
 
 impl DriverState {
-    const fn new() -> Self {
+    fn new() -> Self {
         Self {
-            controls: None,
+            initialized: false,
             configured: Vec::new(),
-            names: [const { String::new() }; 6],
+            menu: Default::default(),
+            devices: Default::default(),
+            names: [const { String::new() }; TEMPLATES],
             mouse_button_down: false,
             character_mode: false,
             applied_character_mode: false,
@@ -186,26 +132,12 @@ impl DriverState {
         )
     }
 
-    fn register_menu_controls(&self, bindings: &Bindings, controls: &InputControls) {
-        for (index, name) in MENU_NAMES.iter().take(MENU_KEYS).enumerate() {
-            for alternate in 1.. {
-                let key = resource_key(format!("menu.{name}.{alternate}"));
-                let Some(gesture) = resource_gesture(bindings, &key) else {
-                    break;
-                };
-                if let Some(gesture) = gesture {
-                    controls.vcontrol(|vc| vc.bind(gesture, Target::Menu(index)));
-                }
-            }
-        }
-    }
-
     fn register_flight_controls(&mut self, bindings: &Bindings, controls: &InputControls) {
         for template in 0..TEMPLATES {
             let key = resource_key(format!("keys.{}.name", template + 1));
             let name = resource_gesture_name(bindings, &key);
             self.names[template] = bounded_template_name(&name).to_string_lossy().into_owned();
-            for (control, name) in FLIGHT_NAMES.iter().take(FLIGHT_KEYS).enumerate() {
+            for (control, name) in FLIGHT_NAMES.iter().enumerate() {
                 for alternate in 0..ALTERNATES {
                     let key = flight_key(template, name, alternate);
                     let index = (template * FLIGHT_KEYS + control) * ALTERNATES + alternate;
@@ -249,62 +181,51 @@ impl std::error::Error for InputInitError {}
 /// gestures and bind them to `controls`.
 pub fn init_input(
     platform: &dyn crate::host::Platform,
-    controls: &InputControls,
+    input: &InputSession,
     bindings: &mut Bindings,
     content: Option<&Dir>,
     config: Option<&Dir>,
 ) -> Result<(), InputInitError> {
-    init_joysticks(platform)?;
-    install_controls(controls, bindings, content, config);
+    assert!(
+        !input.driver.borrow().initialized,
+        "input session already initialized"
+    );
+    let devices = platform.joysticks().map_err(InputInitError)?;
+    let names = devices.names().map_err(InputInitError)?;
+    install_controls(input, bindings, content, config);
+    input.driver.borrow_mut().devices.subsystem = Some(devices);
+    for index in 0..names.len() {
+        if let Err(error) = input.attach_device(index as u32) {
+            uninit_input(input, platform);
+            return Err(error);
+        }
+    }
     Ok(())
 }
 
 fn install_controls(
-    controls: &InputControls,
+    input: &InputSession,
     bindings: &mut Bindings,
     content: Option<&Dir>,
     config: Option<&Dir>,
 ) {
-    let mut state = INPUT.lock();
+    input.start_callbacks();
+    let controls = input.controls();
+    let mut state = input.driver.borrow_mut();
     state.character_mode = false;
     controls.vcontrol(|vc| vc.init());
     state.configured = vec![None; TEMPLATES * FLIGHT_KEYS * ALTERNATES];
     load_index(bindings, content, c"menu.key", c"menu.");
     load_index(bindings, config, c"override.cfg", c"menu.");
-    state.register_menu_controls(bindings, controls);
+    state.menu = super::menu_binding::MenuBindings::load(bindings, &MENU_NAMES);
+    state.menu.register(controls);
     load_index(bindings, config, c"flight.cfg", c"keys.");
     if !bindings.has_key("keys.1.name") {
         load_index(bindings, content, c"uqm.key", c"keys.");
     }
     state.register_flight_controls(bindings, controls);
     controls.vcontrol(|vc| vc.reset_states());
-    state.controls = Some(controls.clone());
-}
-
-/// Send the SDL events and control resets to `controls` without loading the
-/// configured bindings, for hosts that bind controls themselves.
-pub fn attach_controls(controls: &InputControls) {
-    INPUT.lock().controls = Some(controls.clone());
-}
-
-fn init_joysticks(platform: &dyn crate::host::Platform) -> Result<(), InputInitError> {
-    let names = platform.init_joysticks().map_err(|error| {
-        InputInitError(format!("Couldn't initialize joystick subsystem: {error}"))
-    })?;
-    crate::log_abi::log_message(
-        crate::logging::LogLevel::Info,
-        &format!("{} joysticks were found.", names.len()),
-    );
-    if !names.is_empty() {
-        crate::log_abi::log_message(
-            crate::logging::LogLevel::Info,
-            "The names of the joysticks are:",
-        );
-        for name in names {
-            crate::log_abi::log_message(crate::logging::LogLevel::Info, &format!("    {name}"));
-        }
-    }
-    Ok(())
+    state.initialized = true;
 }
 
 /// Load a resource index from `dir`; an absent directory loads nothing.
@@ -314,57 +235,49 @@ fn load_index(bindings: &mut Bindings, dir: Option<&Dir>, file: &CStr, prefix: &
     }
 }
 
-pub fn uninit_input() {
-    let mut state = INPUT.lock();
-    if let Some(controls) = state.controls.take() {
-        controls.vcontrol(|vc| vc.uninit());
+pub fn uninit_input(input: &InputSession, platform: &dyn crate::host::Platform) {
+    input.retire_callbacks();
+    if input.driver.borrow().applied_character_mode {
+        platform.set_text_input(false);
     }
-    state.configured = Vec::new();
+    input.reset_controls();
+    input.controls().retire();
+    *input.pacing_stats.borrow_mut() = Default::default();
+    *input.driver.borrow_mut() = DriverState::new();
 }
 
-pub fn enter_character_mode() {
-    let mut state = INPUT.lock();
-    state.characters.clear();
-    state.character_mode = true;
-    reset_bound_controls(&state);
-}
-
-pub fn exit_character_mode() {
-    let mut state = INPUT.lock();
-    reset_bound_controls(&state);
-    state.character_mode = false;
-    state.characters.clear();
-}
-
-pub fn next_character() -> u32 {
-    INPUT.lock().characters.next()
-}
-
-pub fn last_character() -> u32 {
-    INPUT.lock().characters.last
-}
-
-pub fn mouse_button_down() -> bool {
-    INPUT.lock().mouse_button_down
-}
-
-fn reset_bound_controls(state: &DriverState) {
-    if let Some(controls) = &state.controls {
-        controls.vcontrol(|vc| vc.reset_states());
+impl InputSession {
+    pub fn enter_character_mode(&self) {
+        let mut state = self.driver.borrow_mut();
+        state.characters.clear();
+        state.character_mode = true;
+        self.vcontrol(|vc| vc.reset_states());
     }
-}
 
-/// Release every control and drop the typed characters.
-pub fn reset_controls() {
-    let mut state = INPUT.lock();
-    reset_bound_controls(&state);
-    state.characters.clear();
-}
+    pub fn exit_character_mode(&self) {
+        self.vcontrol(|vc| vc.reset_states());
+        let mut state = self.driver.borrow_mut();
+        state.character_mode = false;
+        state.characters.clear();
+    }
 
-/// Start a frame: the start bits of the last frame's presses are cleared.
-pub fn begin_input_frame() {
-    if let Some(controls) = &INPUT.lock().controls {
-        controls.vcontrol(|vc| vc.begin_frame());
+    pub fn next_character(&self) -> u32 {
+        self.driver.borrow_mut().characters.next()
+    }
+    pub fn last_character(&self) -> u32 {
+        self.driver.borrow().characters.last
+    }
+    pub fn mouse_button_down(&self) -> bool {
+        self.driver.borrow().mouse_button_down
+    }
+
+    pub fn reset_controls(&self) {
+        self.vcontrol(|vc| vc.reset_states());
+        self.driver.borrow_mut().characters.clear();
+    }
+
+    pub fn begin_input_frame(&self) {
+        self.vcontrol(|vc| vc.begin_frame());
     }
 }
 
@@ -381,27 +294,36 @@ fn is_numpad_character(event: &HostEvent, character_mode: bool) -> bool {
     }
 }
 
-fn sync_text_input(state: &mut DriverState) {
+fn sync_text_input(state: &mut DriverState, platform: &dyn crate::host::Platform) {
     if state.character_mode && !state.applied_character_mode {
         state.applied_character_mode = true;
-        crate::host::platform().set_text_input(true);
+        platform.set_text_input(true);
     }
     if !state.character_mode && state.applied_character_mode {
         state.applied_character_mode = false;
-        crate::host::platform().set_text_input(false);
+        platform.set_text_input(false);
     }
 }
 
 /// Deliver one platform event to the registered controls.
-pub fn process_input_event(event: &HostEvent) {
-    let mut state = INPUT.lock();
-    let Some(controls) = state.controls.clone() else {
+pub fn process_input_event(
+    input: &InputSession,
+    platform: &dyn crate::host::Platform,
+    event: &HostEvent,
+) {
+    if !input.driver.borrow().initialized {
+        return;
+    }
+    let Some(event) = input.route_device_event(event) else {
         return;
     };
+    let event = &event;
+    let mut state = input.driver.borrow_mut();
+    let controls = input.controls();
     if let HostEvent::MouseButton { down } = *event {
         state.mouse_button_down = down;
     }
-    sync_text_input(&mut state);
+    sync_text_input(&mut state, platform);
     if !is_numpad_character(event, state.character_mode) {
         controls.vcontrol(|vc| apply_event(vc, event));
     }
@@ -457,8 +379,8 @@ fn apply_event(vc: &mut super::vcontrol::VControl, event: &HostEvent) {
 }
 
 /// The text the setup menu shows for a configured control.
-pub fn control_name(template: i32, control: i32, alternate: i32) -> String {
-    let state = INPUT.lock();
+pub fn control_name(input: &InputSession, template: i32, control: i32, alternate: i32) -> String {
+    let state = input.driver.borrow_mut();
     let Some(index) = DriverState::control_index(template, control, alternate) else {
         crate::log_abi::log_message(
             crate::logging::LogLevel::Warning,
@@ -485,8 +407,14 @@ pub fn control_name(template: i32, control: i32, alternate: i32) -> String {
 }
 
 /// Unbind a flight control alternate and forget its configured resource.
-pub fn remove_input_state(bindings: &mut Bindings, template: i32, control: i32, alternate: i32) {
-    let mut state = INPUT.lock();
+pub fn remove_input_state(
+    input: &InputSession,
+    bindings: &mut Bindings,
+    template: i32,
+    control: i32,
+    alternate: i32,
+) {
+    let mut state = input.driver.borrow_mut();
     let Some(index) = DriverState::control_index(template, control, alternate) else {
         crate::log_abi::log_message(
             crate::logging::LogLevel::Warning,
@@ -495,7 +423,8 @@ pub fn remove_input_state(bindings: &mut Bindings, template: i32, control: i32, 
         return;
     };
     let (template, control, alternate) = (template as usize, control as usize, alternate as usize);
-    if let (Some(controls), Some(gesture)) = (&state.controls, state.configured[index]) {
+    if let Some(gesture) = state.configured[index] {
+        let controls = input.controls();
         controls.vcontrol(|vc| vc.unbind(gesture, flight_target(template, control)));
     }
     state.configured[index] = None;
@@ -505,37 +434,48 @@ pub fn remove_input_state(bindings: &mut Bindings, template: i32, control: i32, 
 /// Wait for the player to make a gesture and bind it to a flight control
 /// alternate. `poll` runs one frame of the caller's loop between checks.
 pub fn rebind_input_state(
+    input: &InputSession,
     bindings: &mut Bindings,
     template: i32,
     control: i32,
     alternate: i32,
-    mut poll: impl FnMut(),
-) {
+    mut poll: impl FnMut() -> bool,
+) -> bool {
     let Some(index) = DriverState::control_index(template, control, alternate) else {
-        crate::log_abi::log_message(
-            crate::logging::LogLevel::Warning,
-            "RebindInputState(): invalid control index",
-        );
-        return;
+        return false;
     };
-    remove_input_state(bindings, template, control, alternate);
-    let Some(controls) = INPUT.lock().controls.clone() else {
-        return;
-    };
+    let controls = input.controls();
     controls.vcontrol(|vc| vc.clear_gesture());
     let gesture = loop {
         if let Some(gesture) = controls.vcontrol(|vc| vc.last_gesture()) {
             break gesture;
         }
-        poll();
+        if !poll() {
+            return false;
+        }
     };
     let (template, control, alternate) = (template as usize, control as usize, alternate as usize);
-    controls.vcontrol(|vc| vc.bind(gesture, flight_target(template, control)));
-    INPUT.lock().configured[index] = Some(gesture);
+    let previous = input.driver.borrow().configured[index];
+    if previous != Some(gesture) {
+        if !controls.vcontrol(|vc| vc.bind(gesture, flight_target(template, control))) {
+            return false;
+        }
+        // Release the prompt gesture and any held old binding before forgetting it.
+        input.reset_controls();
+        if let Some(previous) = previous {
+            controls.vcontrol(|vc| vc.unbind(previous, flight_target(template, control)));
+        }
+    }
+    input.driver.borrow_mut().configured[index] = Some(gesture);
     let key = flight_key(template, FLIGHT_NAMES[control], alternate);
     bindings.put_string(&key.to_string_lossy(), &gesture.to_string());
+    true
 }
 
 #[cfg(test)]
 #[path = "sdl_input_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "session_input_tests.rs"]
+mod session_input_tests;

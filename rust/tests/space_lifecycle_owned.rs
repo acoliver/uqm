@@ -1,4 +1,7 @@
 #![forbid(unsafe_code)]
+#[path = "support/native_game.rs"]
+mod native_game;
+
 use uqm_engine::test_support::campaign_display;
 
 use uqm_engine::world::activity::activity_flags::IN_BATTLE;
@@ -20,7 +23,7 @@ fn battle_entry_has_no_application_lifecycle_dependency() {
 
 #[test]
 fn battle_ship_lifecycle_uses_the_unpublished_owner_even_when_resources_fail() {
-    let mut first = Game::new();
+    let mut first = native_game::game();
     let mut second = Game::new();
     let display = campaign_display::CampaignDisplay::install(&mut first).unwrap();
     first

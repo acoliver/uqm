@@ -171,7 +171,7 @@ mod api {
                 crate::ui::sis::clear_sis_rect(cx.kernel, cx.world, dimensions, 1 << 3)
             }
             fn now(&mut self) -> u32 {
-                uqm_engine::time::counter_abi::get_time_counter()
+                self.cx.borrow().kernel.input_runtime().input().now().0
             }
             fn sleep(&mut self, ticks: u32) {
                 let runtime = self.cx.borrow().kernel.input_runtime();

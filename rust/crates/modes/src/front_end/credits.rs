@@ -24,8 +24,8 @@ pub(crate) mod runtime {
     use uqm_engine::sound::music;
     use uqm_engine::sound::music::MusicRequest;
     use uqm_engine::sound::resource_types::LoadedMusic;
+    use uqm_engine::species::conv;
     use uqm_engine::world::activity::activity_flags::CHECK_ABORT;
-    use uqm_engine::{species::conv, time::counter_abi::get_time_counter};
 
     fn outtakes(cx: &mut Cx<'_>, io: &mut Io<'_>, window: &Rc<Cell<CRect>>) {
         const CONVERSATIONS: [u32; 15] = [
@@ -123,7 +123,7 @@ pub(crate) mod runtime {
                 let keep = session.borrow_mut().controls.input(
                     CreditsKeys::read(input),
                     cx.world.activity() & CHECK_ABORT != 0,
-                    get_time_counter(),
+                    input.now().0,
                 );
                 if keep {
                     runtime.sleep(cx, ONE_SECOND / CREDITS_FRAME_RATE as u32);

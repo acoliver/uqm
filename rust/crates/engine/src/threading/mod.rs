@@ -3,7 +3,7 @@
 pub mod affinity;
 mod game_thread;
 pub mod pacing;
-pub use game_thread::{init_game_thread, uninit_game_thread, yield_game_thread, yield_task};
+pub use game_thread::{init_game_thread, uninit_game_thread, yield_task};
 
 use std::time::Duration;
 

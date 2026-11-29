@@ -53,7 +53,6 @@ pub(crate) mod live {
         context::BatchGuard, context::ContextLease, drawable::ContextFrame, font::FontLease,
         geometry::Color, geometry::Point,
     };
-    use uqm_engine::time::counter_abi::get_time_counter;
     use uqm_engine::{battle::Cx, observe::Io, strings::owned_table::TextEntry};
 
     const GREEN: Color = Color {
@@ -218,7 +217,8 @@ pub(crate) mod live {
                 if i32::from(col) <= columns {
                     remaining = remaining.wrapping_sub(word_chars);
                     remaining = remaining.saturating_sub(1);
-                    printer.draw_word(cx, io, &mut t, word_chars, get_time_counter());
+                    let now = cx.kernel.input_runtime().input().now().0;
+                    printer.draw_word(cx, io, &mut t, word_chars, now);
                     col += 1;
                     next = t.string;
                     last_c = take_character(&mut next);

@@ -5,7 +5,7 @@ use uqm_engine::graphics::{
     font::FontLease, geometry::Color, geometry::Point, geometry::TextAlign, highlight::Overlay,
 };
 use uqm_engine::sound::resource_types::LoadedMusic;
-use uqm_engine::time::counter_abi::{get_time_counter, ONE_SECOND};
+use uqm_engine::time::counter_abi::ONE_SECOND;
 use uqm_engine::{
     battle::Cx,
     input::{self, frames::*},
@@ -188,11 +188,11 @@ impl RestartMenuOps for Operations<'_, '_, '_> {
             down: menu[KEY_MENU_DOWN as usize] != 0,
             left: menu[KEY_MENU_LEFT as usize] != 0,
             right: menu[KEY_MENU_RIGHT as usize] != 0,
-            mouse_down: uqm_engine::input_port::sdl_input::mouse_button_down(),
+            mouse_down: self.cx.kernel.input_runtime().input().mouse_button_down(),
         }
     }
     fn get_time_counter(&mut self) -> u32 {
-        get_time_counter()
+        self.cx.kernel.input_runtime().input().now().0
     }
     fn get_utwig_bomb_on_ship(&mut self) -> u8 {
         self.cx.world.story_state(StoryKey::UTWIG_BOMB_ON_SHIP) as u8
@@ -253,7 +253,9 @@ impl RestartMenuOps for Operations<'_, '_, '_> {
     }
     fn screen_transition(&mut self, kind: i32) {
         assert_eq!(kind, 3);
-        self.menu.context().transition(None);
+        self.menu
+            .context()
+            .transition(self.cx.kernel.input_runtime().input(), None);
     }
     fn set_bg_color(&mut self, color: Color) {
         self.menu.context().set_background(color);
@@ -266,7 +268,7 @@ impl RestartMenuOps for Operations<'_, '_, '_> {
             })
             .seed
             .unwrap_or(0);
-        let seed = new_campaign_seed(seed, get_time_counter);
+        let seed = new_campaign_seed(seed, || self.cx.kernel.input_runtime().input().now().0);
         self.cx.world.random.reseed(seed);
     }
     fn load_menu_graphic(&mut self) {
@@ -344,7 +346,7 @@ impl RestartMenuOps for Operations<'_, '_, '_> {
             ONE_SECOND / 2,
             ONE_SECOND / 12,
             false,
-            get_time_counter(),
+            self.cx.kernel.input_runtime().input().now().0,
         );
     }
     fn set_transition_source_null(&mut self) {

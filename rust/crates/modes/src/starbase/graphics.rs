@@ -10,6 +10,7 @@ use uqm_engine::Kernel;
 
 pub struct Graphics {
     dimensions: (i32, i32),
+    input: uqm_engine::input::InputSession,
     contexts: [Option<ContextLease>; 3],
     fonts: [Option<FontLease>; 3],
     off_screen: Option<ContextLease>,
@@ -28,6 +29,7 @@ impl Graphics {
         let fonts = [kernel.star_con_font, kernel.tiny_font, kernel.micro_font];
         Self {
             dimensions,
+            input: kernel.input_runtime().input().clone(),
             saved_fonts: Default::default(),
             saved_effects: Default::default(),
             saved_contexts: Default::default(),
@@ -248,7 +250,7 @@ impl Gfx for Graphics {
         draw::transition_source();
     }
     fn screen_transition(&self, _kind: i32) {
-        draw::transition();
+        draw::transition(&self.input);
     }
     fn set_flash(&self, target: FlashTarget) {
         if matches!(target, FlashTarget::Off) || (target == FlashTarget::Menu3do && self.pc_menu) {

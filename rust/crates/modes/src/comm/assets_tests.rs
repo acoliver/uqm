@@ -28,7 +28,7 @@ fn with_game_options(
     if !uqm_engine::test_support::native_process::own_graphics_process(name) {
         return;
     }
-    let mut game = Game::new();
+    let mut game = crate::test_support::native_game();
     game.world.story = Some(uqm_engine::state::game_state::StoryState::new());
     let fixture =
         uqm_engine::test_support::campaign_display::CampaignDisplay::install_prepared_with_options(

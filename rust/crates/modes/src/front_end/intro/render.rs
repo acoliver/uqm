@@ -41,11 +41,16 @@ pub(super) fn text_lines(state: &PresentationState, fore: Color, back: Color) {
     }
 }
 
-pub(super) fn text_transition(state: &PresentationState, fore: Color, back: Color) {
+pub(super) fn text_transition(
+    input: &InputSession,
+    state: &PresentationState,
+    fore: Color,
+    back: Color,
+) {
     state.context.transition_source(Some(state.fade));
     let batch = state.context.batch();
     text_lines(state, fore, back);
-    state.context.transition(Some(state.fade));
+    state.context.transition(input, Some(state.fade));
     drop(batch);
 }
 

@@ -30,7 +30,9 @@ impl InputFrameHook {
 #[derive(Clone, Default)]
 pub struct InputSession {
     controls: InputControls,
-    callback: Rc<RefCell<Option<InputFrameHook>>>,
+    pub(crate) pacing_stats: Rc<RefCell<crate::threading::pacing::PacingStats>>,
+    pub(super) driver: Rc<RefCell<super::sdl_input::DriverState>>,
+    callback: Rc<RefCell<super::hooks::Hooks>>,
     pub configuration: Configuration,
 }
 
@@ -38,22 +40,49 @@ impl InputSession {
     pub fn new(controls: InputControls, configuration: Configuration) -> Self {
         Self {
             controls,
+            driver: Rc::default(),
+            pacing_stats: Rc::default(),
             callback: Rc::default(),
             configuration,
         }
     }
 
     pub fn callback(&self) -> Option<InputFrameHook> {
-        self.callback.borrow().clone()
+        self.callback.borrow().current()
+    }
+    pub fn install_callback(&self, callback: InputFrameHook) {
+        self.callback.borrow_mut().install(callback);
+    }
+    pub fn clear_callback(&self) {
+        self.callback.borrow_mut().clear();
+    }
+    pub fn scoped_callback(&self, callback: Option<InputFrameHook>) -> super::hooks::CallbackScope {
+        super::hooks::CallbackScope::enter(&self.callback, callback)
+    }
+    pub(super) fn start_callbacks(&self) {
+        self.callback.borrow_mut().start();
+    }
+    pub(super) fn retire_callbacks(&self) {
+        self.callback.borrow_mut().retire();
     }
 
-    pub fn replace_callback(&self, callback: Option<InputFrameHook>) -> Option<InputFrameHook> {
-        let mut callback_slot = self.callback.borrow_mut();
-        assert!(
-            callback_slot.is_none() || callback.is_none(),
-            "input callback already installed"
-        );
-        std::mem::replace(&mut *callback_slot, callback)
+    pub fn assert_live(&self) {
+        let state = self.callback.borrow();
+        assert!(state.is_live(state.generation()), "input session retired");
+    }
+
+    pub fn now(&self) -> crate::time::units::GameTickDeadline {
+        self.assert_live();
+        crate::time::units::GameTickDeadline(crate::host::now_ticks())
+    }
+
+    pub fn character_mode(&self) -> CharacterMode {
+        self.assert_live();
+        self.enter_character_mode();
+        CharacterMode {
+            input: self.clone(),
+            generation: self.callback.borrow().generation(),
+        }
     }
 
     pub fn controls(&self) -> &InputControls {
@@ -62,6 +91,19 @@ impl InputSession {
 
     pub fn preferences(&self) -> Preferences {
         self.configuration.preferences()
+    }
+}
+
+#[must_use]
+pub struct CharacterMode {
+    input: InputSession,
+    generation: u64,
+}
+impl Drop for CharacterMode {
+    fn drop(&mut self) {
+        if self.input.callback.borrow().is_live(self.generation) {
+            self.input.exit_character_mode();
+        }
     }
 }
 
@@ -80,79 +122,5 @@ impl std::fmt::Debug for InputSession {
 }
 
 #[cfg(test)]
-mod owned_callback_tests {
-    use super::*;
-    use std::{cell::Cell, rc::Rc};
-
-    #[test]
-    fn captured_callbacks_belong_to_each_input_owner_and_do_not_hold_the_state_lock() {
-        let first = InputSession::default();
-        let second = InputSession::default();
-        let first_phase = Rc::new(Cell::new(0));
-        let second_phase = Rc::new(Cell::new(40));
-        for (input, phase) in [
-            (&first, first_phase.clone()),
-            (&second, second_phase.clone()),
-        ] {
-            input.replace_callback(Some(InputFrameHook::new(move |checkpoint, controls| {
-                phase.set(phase.get() + 1);
-                controls.set_paused(true);
-                checkpoint(crate::observe_port::CheckpointView::InputSampled(
-                    phase.get(),
-                ));
-            })));
-        }
-        let mut observed = Vec::new();
-        let mut checkpoint = |view: crate::observe_port::CheckpointView<'_>| {
-            if let crate::observe_port::CheckpointView::InputSampled(phase) = view {
-                observed.push(phase);
-            }
-        };
-        first.callback().unwrap().call(&mut checkpoint, &first);
-        assert_eq!((first_phase.get(), second_phase.get()), (1, 40));
-        assert!(first.paused());
-        assert!(!second.paused());
-        second.callback().unwrap().call(&mut checkpoint, &second);
-        assert_eq!((first_phase.get(), second_phase.get()), (1, 41));
-        assert_eq!(observed, [1, 41]);
-    }
-
-    #[test]
-    fn suspended_callbacks_retain_their_capture_until_removed() {
-        let input = InputSession::default();
-        let resource = Rc::new(Cell::new(0));
-        let retained = Rc::downgrade(&resource);
-        input.replace_callback(Some(InputFrameHook::new(move |_, _| {
-            resource.set(resource.get() + 1);
-        })));
-        let suspended = input.replace_callback(None);
-        assert!(input.callback().is_none());
-        assert_eq!(retained.upgrade().unwrap().get(), 0);
-        input.replace_callback(suspended);
-        input.clone().callback().unwrap().call(&mut |_| {}, &input);
-        assert_eq!(retained.upgrade().unwrap().get(), 1);
-        drop(input.replace_callback(None));
-        assert!(retained.upgrade().is_none());
-    }
-
-    #[test]
-    fn a_callback_can_remove_itself_before_a_nested_input_loop() {
-        let input = InputSession::default();
-        let retained = input.clone();
-        input.replace_callback(Some(InputFrameHook::new(move |_, controls| {
-            assert!(retained.replace_callback(None).is_some());
-            controls.set_paused(true);
-        })));
-        input.callback().unwrap().call(&mut |_| {}, &input);
-        assert!(input.callback().is_none());
-        assert!(input.paused());
-    }
-
-    #[test]
-    #[should_panic(expected = "input callback already installed")]
-    fn a_live_callback_cannot_be_overwritten() {
-        let input = InputSession::default();
-        input.replace_callback(Some(InputFrameHook::new(|_, _| {})));
-        input.replace_callback(Some(InputFrameHook::new(|_, _| {})));
-    }
-}
+#[path = "session_tests.rs"]
+mod tests;

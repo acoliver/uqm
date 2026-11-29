@@ -2979,11 +2979,10 @@ mod tests {
             uqm_engine::input::InputControls::default(),
             Default::default(),
         );
-        let application = crate::app::Application::new(game, Some(observer.clone()));
+        let mut application = crate::app::Application::new(game, Some(observer.clone()));
+        application.install_input(Default::default());
         assert!(Arc::ptr_eq(application.observer().unwrap(), &observer));
-        use uqm_engine::observe::Observer;
-        let mut handle =
-            crate::automation::observer::Handle(application.observer().unwrap().clone());
+        let mut handle = application.game.kernel.input_runtime().observer();
         handle.checkpoint(&uqm_engine::observe::CheckpointView::FlagshipDestroyed);
         drop(handle);
         assert!(observer.flagship_destroyed.load(Ordering::SeqCst));

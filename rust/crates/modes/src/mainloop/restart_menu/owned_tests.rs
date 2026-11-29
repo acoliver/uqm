@@ -148,7 +148,7 @@ fn retained_production_menu_draws_centered_pixels_after_campaign_resources_are_d
         context::ContextLease, drawable::ContextFrame, geometry::Color, geometry::Extent,
         geometry::Point, geometry::Rect,
     };
-    let mut game = Game::new();
+    let mut game = crate::test_support::native_game();
     let mut menu = RestartMenu::default();
     let mut host = NoLifecycle;
     let mut observer = Unobserved;
@@ -200,7 +200,7 @@ fn retained_production_menu_draws_centered_pixels_after_campaign_resources_are_d
                 "the version label must render with the retained tiny font"
             );
             let content = game.kernel.content();
-            drop(std::mem::replace(game, Game::new()));
+            drop(std::mem::replace(game, crate::test_support::native_game()));
             game.kernel.admit_content(content);
             let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
             let mut ops = menu.operations(&mut cx, &mut io, &mut host);

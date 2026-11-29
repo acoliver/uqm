@@ -13,6 +13,11 @@
 //!
 //! @plan PLAN-20260314-COMM.P09
 
+mod intro;
+use intro::comm_intro_transition;
+#[cfg(test)]
+use intro::sis_space_rect;
+
 use super::response::ResponseFunc;
 use super::response_ui::{refresh_responses, select_conversation_summary};
 use super::state::Comm;
@@ -525,7 +530,11 @@ pub fn do_talk_segue(
     // Matches C DoTalkSegue: SleepThreadUntil(NextTime) with ONE_SECOND/60 rate.
     #[cfg(not(test))]
     {
-        uqm_engine::threading::pacing::GameThreadPacer::new(comm.animation_context()).sleep_for(14);
+        uqm_engine::threading::pacing::GameThreadPacer::new(
+            comm.animation_context(),
+            input.clone(),
+        )
+        .sleep_for(14);
         // ONE_SECOND / 60
     }
 
@@ -623,12 +632,16 @@ pub fn alien_talk_segue(input: &InputSession, cx: &mut Cx<'_>, comm: &mut Comm, 
             set_colormap(comm);
             draw_alien_frame(comm);
             update_speech_graphics(comm);
-            comm_intro_transition(comm);
+            comm_intro_transition(comm, input);
 
             play_alien_music(comm, music_enabled);
             set_music_background_vol(comm);
 
-            super::commanim_abi::runtime::init_comm_animations(comm, &mut cx.world.random);
+            super::commanim_abi::runtime::init_comm_animations(
+                comm,
+                input.now().0,
+                &mut cx.world.random,
+            );
         };
         cx.world.last_activity &= !0x1000;
     }
@@ -764,10 +777,14 @@ pub fn alien_talk_first_call_init(comm: &mut Comm, cx: &mut Cx<'_>) {
         c_bridge::set_color_map_from_comm_data(comm);
         c_bridge::draw_alien_frame(comm, 0, 1);
         rust_update_speech_graphics(comm);
-        comm_intro_transition(comm);
+        comm_intro_transition(comm, cx.kernel.input_runtime().input());
         c_bridge::play_alien_music(comm, enabled);
         c_bridge::FadeMusic((c_bridge::music_volume::BACKGROUND) as u8, 0i16);
-        c_bridge::init_comm_animations(comm, &mut cx.world.random);
+        c_bridge::init_comm_animations(
+            comm,
+            cx.kernel.input_runtime().input().now().0,
+            &mut cx.world.random,
+        );
     };
     cx.world.last_activity &= !0x1000;
 }
@@ -1158,7 +1175,13 @@ fn do_update_animations(comm: &mut Comm, input: &InputSession, seeking: bool, rn
     let context = comm.animation_context();
     context.with_selected(|| {
         context.with_batch(|| {
-            let change = c_bridge::process_comm_animations(comm, do_clear, i32::from(seeking), rng);
+            let change = c_bridge::process_comm_animations(
+                comm,
+                do_clear,
+                i32::from(seeking),
+                input.now().0,
+                rng,
+            );
             if change != 0 || do_clear != 0 {
                 c_bridge::comm_redraw_subtitles(comm, input.preferences().subtitles != 0);
             }
@@ -1171,7 +1194,7 @@ fn do_update_animations(comm: &mut Comm, input: &InputSession, seeking: bool, rn
 ///
 fn do_run_comm_anim_frame(comm: &mut Comm, input: &InputSession, rng: &mut Stream) {
     do_update_animations(comm, input, false, rng);
-    uqm_engine::threading::pacing::GameThreadPacer::new(comm.animation_context())
+    uqm_engine::threading::pacing::GameThreadPacer::new(comm.animation_context(), input.clone())
         .sleep_for(840 / 40);
 }
 
@@ -1328,72 +1351,6 @@ fn intro_transition(mode: u32, fade_time: u32) -> IntroTransition {
                 .unwrap_or_else(|_| panic!("comm fade time does not fit a SIZE: {fade_time}")),
         },
         _ => panic!("Unknown comm intro transition: {mode}"),
-    }
-}
-
-/// The `CIM_CROSSFADE_SPACE` clip: the whole SIS space window
-/// (`SIS_ORG_X`, `SIS_ORG_Y`, `SIS_SCREEN_WIDTH`, `SIS_SCREEN_HEIGHT`).
-fn sis_space_rect() -> uqm_engine::graphics::geometry::Rect {
-    use crate::starbase::ids::{RadarLayout, SIS_ORG_X, SIS_ORG_Y};
-    use uqm_engine::graphics::state::{SCREEN_HEIGHT, SCREEN_WIDTH};
-    let layout = RadarLayout::for_screen(SCREEN_WIDTH, SCREEN_HEIGHT);
-    uqm_engine::graphics::geometry::Rect::new(
-        SIS_ORG_X,
-        SIS_ORG_Y as i16,
-        layout.sis_screen_width as i16,
-        layout.sis_screen_height as i16,
-    )
-}
-
-fn comm_intro_transition(_comm: &mut Comm) {
-    #[cfg(not(test))]
-    {
-        use std::ffi::c_uint;
-        const FADE_ALL_TO_COLOR: u32 = 253;
-
-        // Ported from c_CommIntroTransition in rust_comm.c
-        let mode = _comm.intro_mode() as u32;
-        let fade_time = _comm.fade_time();
-
-        // CIM_DEFAULT from comm.h
-        const CIM_DEFAULT: c_uint = 0;
-
-        let context = _comm.animation_context();
-        let intro_batch = _comm
-            .display
-            .assets
-            .as_mut()
-            .unwrap_or_else(|| panic!("conversation assets not loaded"))
-            .intro_batch
-            .take()
-            .unwrap_or_else(|| panic!("conversation intro batch not started"));
-        match intro_transition(mode, fade_time) {
-            IntroTransition::CrossfadeScreen => {
-                context.transition(None);
-                drop(intro_batch);
-            }
-            IntroTransition::CrossfadeSpace => {
-                context.transition(Some(sis_space_rect()));
-                drop(intro_batch);
-            }
-            IntroTransition::CrossfadeWindow => {
-                let window = _comm.display.window;
-                context.transition(Some(uqm_engine::graphics::geometry::Rect {
-                    corner: window.corner,
-                    extent: uqm_engine::graphics::geometry::Extent {
-                        width: window.width,
-                        height: window.height,
-                    },
-                }));
-                drop(intro_batch);
-            }
-            IntroTransition::FadeInScreen { fade_time } => {
-                drop(intro_batch);
-                context.fade_screen(FADE_ALL_TO_COLOR, fade_time);
-            }
-        }
-
-        _comm.set_intro_mode(crate::comm::CommIntroMode::from(CIM_DEFAULT));
     }
 }
 

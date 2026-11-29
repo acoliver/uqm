@@ -206,7 +206,7 @@ mod tests {
             Some("required context is absent")
         );
 
-        let mut game = Game::new();
+        let mut game = crate::test_support::native_game();
         let display = campaign_display::CampaignDisplay::install(&mut game)
             .unwrap_or_else(|error| panic!("campaign panel fixture failed: {error}"));
         game.kernel.screen_context = game.kernel.off_screen_context;

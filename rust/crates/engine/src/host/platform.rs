@@ -39,8 +39,10 @@ pub trait Platform: Send + Sync {
     fn poll_input(&self) -> Vec<super::HostEvent>;
     /// Turn the window system's text input (and its on-screen keyboard) on or off.
     fn set_text_input(&self, on: bool);
-    /// Start the joystick subsystem and name the joysticks found.
-    fn init_joysticks(&self) -> Result<Vec<String>, String>;
+    /// Acquire this session's game-thread joystick subsystem.
+    fn joysticks(&self) -> Result<Box<dyn super::Joysticks>, String> {
+        Ok(Box::new(super::joystick::NoJoysticks))
+    }
     /// Real time, sleeping, threads and process exit.
     fn system(&self) -> &dyn System;
     /// A new network endpoint.

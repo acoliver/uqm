@@ -155,13 +155,9 @@ impl NativeInput {
         content: Option<&Dir>,
         config: Option<&Dir>,
     ) -> Self {
-        if let Err(error) = sdl_input::init_input(
-            crate::host::platform(),
-            input.controls(),
-            bindings,
-            content,
-            config,
-        ) {
+        if let Err(error) =
+            sdl_input::init_input(crate::host::platform(), input, bindings, content, config)
+        {
             panic!("native input did not start: {error}");
         }
         Self(input.clone())
@@ -170,23 +166,31 @@ impl NativeInput {
 
 impl Drop for NativeInput {
     fn drop(&mut self) {
-        sdl_input::uninit_input();
+        sdl_input::uninit_input(&self.0, crate::host::platform());
         self.0.clear_menu_state();
     }
 }
 
 /// Deliver a key-down for ASCII `key` to the initialized native provider.
-pub fn key_down(key: u8) {
-    sdl_input::process_input_event(&crate::host::HostEvent::KeyDown {
-        key: i32::from(key),
-        numlock: false,
-        repeat: false,
-    });
+pub fn key_down(input: &InputSession, key: u8) {
+    sdl_input::process_input_event(
+        input,
+        crate::host::platform(),
+        &crate::host::HostEvent::KeyDown {
+            key: i32::from(key),
+            numlock: false,
+            repeat: false,
+        },
+    );
 }
 
 /// Deliver one text-input event carrying `text`.
-pub fn text_input(text: &str) {
-    sdl_input::process_input_event(&crate::host::HostEvent::TextInput(text.to_owned()));
+pub fn text_input(input: &InputSession, text: &str) {
+    sdl_input::process_input_event(
+        input,
+        crate::host::platform(),
+        &crate::host::HostEvent::TextInput(text.to_owned()),
+    );
 }
 
 /// Import a repaired fixture revision into only the supplied kernel.

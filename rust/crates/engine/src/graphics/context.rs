@@ -206,8 +206,8 @@ impl ContextLease {
         super::screen::set_transition_source(rect);
     }
 
-    pub fn transition(&self, rect: Option<Rect>) {
-        super::screen::screen_transition(rect);
+    pub fn transition(&self, input: &crate::input::InputSession, rect: Option<Rect>) {
+        super::screen::screen_transition(input, rect);
     }
 
     pub fn scale_mode(&self, mode: i32) {

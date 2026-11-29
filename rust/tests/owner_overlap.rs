@@ -1,5 +1,8 @@
 //! Legacy callers may borrow disjoint fields without reacquiring their owner.
 #![forbid(unsafe_code)]
+#[path = "support/native_game.rs"]
+mod native_game;
+
 use uqm_engine::test_support::campaign_display;
 use uqm_engine::test_support::native_process;
 #[test]
@@ -84,7 +87,7 @@ fn sis_slot_snapshot_releases_world_before_support_ship_drawing() {
     ) {
         return;
     }
-    let mut game = Game::new();
+    let mut game = native_game::game();
     let display = campaign_display::CampaignDisplay::install(&mut game).unwrap();
     let frames = uqm_engine::graphics::drawable::LoadedDrawable::create(8, 64, 140, 100).unwrap();
     game.kernel.flag_stat_frame = frames.lease().frame(0).unwrap();
@@ -235,14 +238,7 @@ fn starbase_releases_world_before_communication_and_cleanup() {
         }
         fn presented(&mut self, _: &mut Presented) {}
     }
-    let mut game = Game::new();
-    game.kernel.install_input_runtime(std::rc::Rc::new(
-        uqm_rust::mainloop::input_abi::NativeInputRuntime::new(
-            None,
-            Default::default(),
-            game.kernel.configuration.clone(),
-        ),
-    ));
+    let mut game = native_game::game();
     game.world.story = Some(uqm_engine::state::game_state::StoryState::new());
     game.world.set_activity(CHECK_ABORT);
     let mut observer = Recording(Vec::new());
@@ -414,7 +410,7 @@ fn lander_status_releases_world_before_gauge_and_lander_drawing() {
     use uqm_modes::planet_side::{
         adapters::CffiShipStatus, runtime::ShipStatusPort, session::ShipDelta,
     };
-    let mut game = Game::new();
+    let mut game = native_game::game();
     let display = campaign_display::CampaignDisplay::install(&mut game).unwrap();
     let frames = uqm_engine::graphics::drawable::LoadedDrawable::create(8, 64, 140, 100).unwrap();
     game.kernel.flag_stat_frame = frames.lease().frame(0).unwrap();
@@ -512,7 +508,7 @@ fn campaign_events_schedule_and_dispatch_using_the_existing_world() {
         events::{dispatch_event, EventServices},
         hyper_units::Geometry,
     };
-    let mut game = Game::new();
+    let mut game = native_game::game();
     let display = campaign_display::CampaignDisplay::install(&mut game).unwrap();
     game.world.story = Some(uqm_engine::state::game_state::StoryState::new());
     game.world.clock.init();

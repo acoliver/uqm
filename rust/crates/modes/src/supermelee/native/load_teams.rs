@@ -49,7 +49,6 @@ pub(crate) mod live {
         KEY_MENU_CANCEL, KEY_MENU_DOWN, KEY_MENU_PAGE_DOWN, KEY_MENU_PAGE_UP, KEY_MENU_SELECT,
         KEY_MENU_UP,
     };
-    use uqm_engine::time::counter_abi::get_time_counter;
     use uqm_engine::world::activity::activity_flags::CHECK_ABORT;
 
     fn draw_entry(
@@ -182,8 +181,7 @@ pub(crate) mod live {
             }
         });
     }
-    fn flash(state: &mut MeleeSession) {
-        let now = uqm_engine::time::counter_abi::get_time_counter();
+    fn flash(state: &mut MeleeSession, now: u32) {
         if now >= state.load.next_flash {
             state.load.next_flash = now.wrapping_add(840 / 9);
             state.load.highlighted = !state.load.highlighted;
@@ -196,7 +194,7 @@ pub(crate) mod live {
         cx: &mut uqm_engine::battle::Cx<'_>,
         input: &uqm_engine::input::InputSession,
     ) -> u32 {
-        let time = get_time_counter();
+        let time = input.now().0;
         input.set_paused(false);
         if cx.world.activity() & CHECK_ABORT != 0 {
             return 0;
@@ -218,7 +216,7 @@ pub(crate) mod live {
                 local_change_team(cx, state, state.side as usize, &team);
             }
             state.phase = crate::supermelee::session::MenuPhase::Menu;
-            state.last_input_time = get_time_counter();
+            state.last_input_time = input.now().0;
             {
                 let bounds = state.menu_frames().frame_rect(28);
                 let rect = Rect {
@@ -257,7 +255,7 @@ pub(crate) mod live {
             state.load.current = index;
         }
         {
-            flash(state);
+            flash(state, input.now().0);
         };
         cx.kernel
             .input_runtime()

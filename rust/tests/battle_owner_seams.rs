@@ -48,7 +48,7 @@ fn unthrottled_runtime_processes_callbacks_without_sampling_or_flushing_input() 
     controls.set_menu_key(KEY_MENU_SELECT as usize, false);
     let current = controls.current();
     let pulsed = controls.pulsed();
-    let runtime = std::rc::Rc::new(uqm_rust::mainloop::input_abi::NativeInputRuntime::new(
+    let runtime = std::rc::Rc::new(uqm_modes::input::NativeInputRuntime::new(
         None,
         controls.clone(),
         game.kernel.configuration.clone(),

@@ -487,7 +487,7 @@ pub(super) fn highlight(
 /// Call on the graphics thread with loaded melee resources. Pointer arguments
 /// must be valid for the call, and player, row, column and ship indices must be in range.
 pub fn flash_selection(cx: &mut uqm_engine::battle::Cx<'_>, state: &mut MeleeSession) {
-    let now = get_time_counter();
+    let now = cx.kernel.input_runtime().input().now().0;
     if let Some(selected) = state.selection_flash(now) {
         let context = state
             .menu_context

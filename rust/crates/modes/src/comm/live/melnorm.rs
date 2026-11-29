@@ -124,7 +124,7 @@ mod api {
                 runtime.sleep(&mut self.cx.borrow_mut(), ticks);
             }
             fn now(&mut self) -> u32 {
-                uqm_engine::time::counter_abi::get_time_counter()
+                self.cx.borrow().kernel.input_runtime().input().now().0
             }
             fn skip_sale(&mut self) -> bool {
                 let runtime = self.cx.borrow().kernel.input_runtime();

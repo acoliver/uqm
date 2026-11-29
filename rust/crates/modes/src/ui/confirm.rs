@@ -240,14 +240,14 @@ pub fn do_popup_window(cx: &mut Cx<'_>, io: &mut Io<'_>, message: &CStr) {
             context.system_rect(Some(rect));
             let sounds = input.menu_sounds();
             input.set_menu_sounds(0, 0);
-            let old_callback = input.replace_callback(None);
+            let old_callback = input.scoped_callback(None);
             cx.run_input(io, true, |cx, _| {
                 runtime.sleep(cx, ONE_SECOND / 20);
                 input.pulsed().menu[KEY_MENU_SELECT as usize] == 0
                     && input.pulsed().menu[KEY_MENU_CANCEL as usize] == 0
                     && cx.world.activity() & 0x4000 == 0
             });
-            input.replace_callback(old_callback);
+            drop(old_callback);
             context.system_rect(None);
             saved.restore();
             drop(saved);

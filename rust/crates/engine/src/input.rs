@@ -1,6 +1,7 @@
 //! The input driver supplied by the application and owned by the kernel.
 
 use super::{battle::input::InputContext, battle::Cx, observe::Io};
+pub use crate::input_port::hooks::CallbackScope;
 pub use crate::input_port::session::InputFrameHook;
 pub use crate::input_port::*;
 pub use crate::input_port::{controls::InputControls, session::InputSession};
@@ -40,6 +41,10 @@ pub fn admit_observer(
 pub trait InputRuntime {
     fn input(&self) -> &InputSession;
     fn observer(&self) -> Box<dyn crate::observe::Observer>;
+    fn process_async(&self) {
+        self.input().assert_live();
+        crate::host::process_async();
+    }
     fn yield_poll(&self, cx: &mut Cx<'_>);
     fn yield_task(&self, _cx: &mut Cx<'_>) {
         crate::threading::yield_task();

@@ -73,9 +73,6 @@ impl Platform for TestPlatform {
     fn audio_output(&self, _fill: super::FillAudio) -> Option<Box<dyn super::AudioOutput>> {
         None
     }
-    fn init_joysticks(&self) -> Result<Vec<String>, String> {
-        Ok(Vec::new())
-    }
     fn system(&self) -> &dyn System {
         &self.system
     }

@@ -144,7 +144,6 @@ pub(crate) mod engine {
     use uqm_engine::graphics::geometry::Point;
     use uqm_engine::graphics::geometry::Rect;
     use uqm_engine::sound::heart_ffi::stop_sound;
-    use uqm_engine::time::counter_abi::get_time_counter;
     use uqm_engine::time::counter_abi::ONE_SECOND;
     use uqm_engine::world::activity::activity_flags::{CHECK_ABORT, CHECK_LOAD, IN_BATTLE};
     use uqm_engine::world::activity::activity_kinds::SUPER_MELEE;
@@ -357,7 +356,7 @@ pub(crate) mod engine {
             redraw_queue(cx, true);
             if session.first_time {
                 session.first_time = false;
-                context.transition(Some(rect));
+                context.transition(cx.kernel.input_runtime().input(), Some(rect));
             }
         });
         if cx.world.activity() & IN_BATTLE == 0
@@ -371,7 +370,7 @@ pub(crate) mod engine {
                 cx.kernel
                     .input_runtime()
                     .sleep_until(cx, session.next_time.wrapping_add(interval));
-                session.next_time = get_time_counter();
+                session.next_time = cx.kernel.input_runtime().input().now().0;
             }
         }
         if cx.world.activity() & IN_BATTLE == 0 {
@@ -421,10 +420,11 @@ pub(crate) mod engine {
         activity: u8,
         campaign_domain: u32,
         current: u32,
+        now: u32,
         seed_value: impl FnOnce(u32, u32) -> u32,
     ) -> u32 {
         if activity != SUPER_MELEE as u8 {
-            seed_value(campaign_domain, get_time_counter())
+            seed_value(campaign_domain, now)
         } else {
             match seed_value(2, 0) {
                 0 => current,
@@ -441,7 +441,8 @@ pub(crate) mod engine {
         let (net, had_net) = initialize_battle(cx);
         let activity = cx.world.activity() as u8;
         let current = cx.world.random.seed();
-        let installed = battle_seed(activity, 4, current, |domain, fallback| {
+        let now = cx.kernel.input_runtime().input().now().0;
+        let installed = battle_seed(activity, 4, current, now, |domain, fallback| {
             seed(cx, io, domain, fallback)
         });
         cx.world.random.reseed(installed);

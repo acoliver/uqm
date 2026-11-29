@@ -234,13 +234,6 @@ fn production_site_presents_and_consumes_an_empty_report_with_supplied_owners() 
             junk: LoadedDrawable::create(8, 1, 1, 22).unwrap(),
             music: None,
         });
-    game.kernel.install_input_runtime(std::rc::Rc::new(
-        uqm_rust::mainloop::input_abi::NativeInputRuntime::new(
-            None,
-            Default::default(),
-            game.kernel.configuration.clone(),
-        ),
-    ));
     {
         let mut battle = Battle::new();
         let owner = Cx::new(&mut battle, &mut game.world, &mut game.kernel);

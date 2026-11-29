@@ -4,16 +4,13 @@ use crate::ui::settings::{pause_music, resume_music};
 use uqm_engine::graphics::{geometry::Extent, geometry::Point, geometry::Rect};
 use uqm_engine::save::slots::SlotPreview;
 use uqm_engine::sound::heart_ffi::{fade_music, stop_sound};
-use uqm_engine::time::counter_abi::get_time_counter;
 
-struct RestoreInput<'a> {
-    input: &'a InputSession,
-    callback: Option<uqm_engine::input::InputFrameHook>,
+struct RestoreInput {
+    _scope: uqm_engine::input::CallbackScope,
 }
-impl Drop for RestoreInput<'_> {
+impl Drop for RestoreInput {
     fn drop(&mut self) {
         resume_music();
-        self.input.replace_callback(self.callback.take());
     }
 }
 
@@ -62,7 +59,7 @@ fn picker_frame(
     state: &mut PickerState,
 ) -> bool {
     let activity = cx.world.activity();
-    let time_in = get_time_counter();
+    let time_in = input.now().0;
     let action = state.action(
         activity & CHECK_ABORT != 0,
         key(input, KEY_MENU_CANCEL),
@@ -122,8 +119,7 @@ pub(super) fn pick_game(
     let display = PickerDisplay::new(cx.kernel);
     let time_out = fade_music(0, (ONE_SECOND / 2) as i16);
     let restore = RestoreInput {
-        input,
-        callback: input.replace_callback(None),
+        _scope: input.scoped_callback(None),
     };
     let summaries = cx.kernel.save_slots().describe();
     let mut state = PickerState::new(summaries, saving != 0, cx.kernel.last_save_slot);
@@ -142,9 +138,10 @@ pub(super) fn pick_game(
                 display.redraw(cx.kernel, cx.world, cx.screen_dimensions(), &state);
                 display.header(state.saving);
                 if from_main_menu == 0 {
-                    display
-                        .context
-                        .transition(Some(display.context.clip_rect()));
+                    display.context.transition(
+                        cx.kernel.input_runtime().input(),
+                        Some(display.context.clip_rect()),
+                    );
                 }
             });
             if from_main_menu != 0 {
@@ -166,7 +163,9 @@ pub(super) fn pick_game(
                 display.context.transition_source(Some(rect));
                 display.context.with_batch(|| {
                     saved.restore();
-                    display.context.transition(Some(rect));
+                    display
+                        .context
+                        .transition(cx.kernel.input_runtime().input(), Some(rect));
                 });
             }
         })

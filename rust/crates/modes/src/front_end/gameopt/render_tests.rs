@@ -3,14 +3,14 @@ use uqm_engine::graphics::{
     context::ContextLease, context::LoadedContext, drawable::ContextFrame, geometry::Extent,
     geometry::Point, geometry::Rect,
 };
-use uqm_engine::{save::slots::SlotPreview, Game};
+use uqm_engine::save::slots::SlotPreview;
 
 #[test]
 #[serial_test::serial]
 fn prepared_picker_draws_empty_and_populated_pages_without_published_owners() {
     if !uqm_engine::test_support::native_process::own_graphics_process("front_end::gameopt::render_tests::prepared_picker_draws_empty_and_populated_pages_without_published_owners") { return; }
     use uqm_engine::graphics::drawable::LoadedDrawable;
-    let mut game = Game::new();
+    let mut game = crate::test_support::native_game();
     let fixture =
         uqm_engine::test_support::campaign_display::CampaignDisplay::install(&mut game).unwrap();
     game.kernel.space_context = game.kernel.status_context;

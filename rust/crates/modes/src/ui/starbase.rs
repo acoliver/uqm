@@ -117,10 +117,10 @@ fn update_starbase_screen(
             &graphics,
             &mut menu.animation,
             Some(frame.bits()),
-            uqm_engine::host::now_ticks(),
+            input.now().0,
         );
         draw_base_state_strings(&graphics, None, menu.state);
-        draw::transition();
+        draw::transition(input);
         crate::ui::settings::play_loaded_music(cx.world, menu.music.as_ref(), 1, 1);
         draw::unbatch();
     } else if input.pulsed().menu[KEY_MENU_SELECT as usize] != 0 {
@@ -143,12 +143,7 @@ fn update_starbase_screen(
             draw_base_state_strings(&graphics, Some(menu.state), state);
             menu.state = state;
         }
-        rotate_starbase(
-            &graphics,
-            &mut menu.animation,
-            None,
-            uqm_engine::host::now_ticks(),
-        );
+        rotate_starbase(&graphics, &mut menu.animation, None, input.now().0);
         draw::unbatch();
         cx.kernel.input_runtime().sleep(cx, ONE_SECOND / 30);
     }

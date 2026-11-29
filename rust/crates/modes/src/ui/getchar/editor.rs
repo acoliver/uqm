@@ -1,8 +1,5 @@
 //! Bounded UTF-8 editing with synchronous borrowed callbacks.
 use std::ffi::CStr;
-use uqm_engine::input_port::sdl_input::{
-    enter_character_mode, exit_character_mode, last_character, next_character,
-};
 use uqm_engine::{
     battle::Cx,
     input::{frames::*, InputSession},
@@ -296,9 +293,9 @@ impl<'a> Editor<'a> {
         let pressed = |key| pulse.menu[key as usize] != 0;
         self.save();
         let mut changed = false;
-        let mut code = next_character();
+        let mut code = input.next_character();
         if code == 0 && pressed(KEY_MENU_ANY) {
-            code = last_character();
+            code = input.last_character();
         }
         while code != 0 {
             self.joystick = false;
@@ -311,7 +308,7 @@ impl<'a> Editor<'a> {
                     }
                 }
             }
-            code = next_character();
+            code = input.next_character();
         }
         changed |= self.cursor_keys(&pulse);
         if [
@@ -370,11 +367,10 @@ pub fn edit_text(
         .kernel
         .admitted_content()
         .map_or_else(Alphabet::default, |content| Alphabet::load(&content));
-    enter_character_mode();
+    let _text_mode = input.character_mode();
     cx.run_input(io, true, |cx, io| {
         editor.frame(cx, io, input, &alphabet, callbacks)
     });
-    exit_character_mode();
     editor.success()
 }
 

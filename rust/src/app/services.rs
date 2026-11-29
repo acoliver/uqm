@@ -62,7 +62,10 @@ impl<'a> Services<'a> {
             self.platform.audio().shutdown()
         };
         if std::mem::take(&mut self.input) {
-            uqm_engine::input_port::sdl_input::uninit_input();
+            uqm_engine::input_port::sdl_input::uninit_input(
+                self.game.kernel.input_runtime().input(),
+                self.platform,
+            );
             #[cfg(test)]
             crate::mainloop::launch_probe::record(
                 crate::mainloop::launch_probe::Event::InputUninitReturned,

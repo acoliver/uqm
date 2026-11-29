@@ -77,6 +77,16 @@ fn read_player_one_input(input: &InputControls, activity: &ActivityControl) -> F
 
 /// Main-thread clock adapter preserving the established pump-and-flush sleep path.
 pub struct CffiPlanetSideClock(pub uqm_engine::threading::pacing::GameThreadPacer);
+impl CffiPlanetSideClock {
+    pub fn new(
+        context: uqm_engine::graphics::context::ContextLease,
+        input: uqm_engine::input::InputSession,
+    ) -> Self {
+        Self(uqm_engine::threading::pacing::GameThreadPacer::new(
+            context, input,
+        ))
+    }
+}
 impl PlanetSideClock for CffiPlanetSideClock {
     fn now(&self) -> Tick {
         Tick(self.0.now())
@@ -191,7 +201,10 @@ mod tests {
             return;
         }
         let owner = uqm_engine::graphics::context::LoadedContext::create(c"uninitialized pacing");
-        let mut pacer = uqm_engine::threading::pacing::GameThreadPacer::new(owner.lease());
+        let mut pacer = uqm_engine::threading::pacing::GameThreadPacer::new(
+            owner.lease(),
+            uqm_engine::input::InputSession::default(),
+        );
         assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             pacer.sleep_until(0);
         }))
@@ -326,14 +339,16 @@ mod tests {
         let io = &mut uqm_engine::observe::Io {
             observer: &mut observer,
         };
-        let mut game = uqm_engine::Game::new();
+        let mut game = crate::test_support::native_game();
         let display =
             uqm_engine::test_support::campaign_display::CampaignDisplay::install(&mut game)
                 .unwrap();
         let context =
             uqm_engine::graphics::context::ContextLease::require(game.kernel.status_context);
-        let mut clock =
-            CffiPlanetSideClock(uqm_engine::threading::pacing::GameThreadPacer::new(context));
+        let mut clock = CffiPlanetSideClock(uqm_engine::threading::pacing::GameThreadPacer::new(
+            context,
+            uqm_engine::input::InputSession::default(),
+        ));
         let before = uqm_engine::time::counter_abi::get_time_counter();
         assert!(clock.now().0 >= before);
         clock.sleep_until(io, Tick(before)).unwrap();
