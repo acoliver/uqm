@@ -11,6 +11,7 @@ mod battle_context;
 use battle::{Battle, PoolElement, Ship};
 use std::cell::RefCell;
 use uqm_engine::battle::flags::{CREW_OBJECT, PLAYER_SHIP};
+use uqm_engine::battle::record::ShipInfoRecord;
 use uqm_engine::battle::services::PrimitiveServices;
 use uqm_engine::battle::views::FrameSelection;
 use uqm_engine::battle::{CollisionHook, Cx, ElementId, RaceDesc, ShipId};
@@ -28,7 +29,7 @@ thread_local! {
 /// A HUD that draws nothing.
 struct SilentHud;
 impl PrimitiveServices for SilentHud {
-    fn draw_statistics(&self, _: &mut Cx<'_>, _: ShipId, _: i16, _: i16) {}
+    fn draw_statistics(&self, _: &Cx<'_>, _: ShipId, _: ShipInfoRecord, _: (i16, i16)) {}
     fn init_ship_status(&self, _: &mut Cx<'_>, _: ShipId, _: Option<Rect>) {}
     fn silhouette_at(&self, _: &mut Cx<'_>, _: ElementId, _: Point, _: FrameSelection, _: u8) {}
 }
@@ -36,8 +37,8 @@ impl PrimitiveServices for SilentHud {
 /// A HUD that records each crew/energy delta it is asked to show.
 struct RecordingHud;
 impl PrimitiveServices for RecordingHud {
-    fn draw_statistics(&self, _: &mut Cx<'_>, _: ShipId, crew: i16, energy: i16) {
-        PRESENTED.with(|presented| presented.borrow_mut().push((crew, energy)));
+    fn draw_statistics(&self, _: &Cx<'_>, _: ShipId, _: ShipInfoRecord, deltas: (i16, i16)) {
+        PRESENTED.with(|presented| presented.borrow_mut().push(deltas));
     }
     fn init_ship_status(&self, _: &mut Cx<'_>, _: ShipId, _: Option<Rect>) {}
     fn silhouette_at(&self, _: &mut Cx<'_>, _: ElementId, _: Point, _: FrameSelection, _: u8) {}
@@ -121,40 +122,26 @@ fn stats_with(hud: Option<&'static dyn PrimitiveServices>) -> (Stats, Vec<(i16, 
 }
 
 #[test]
-fn hud_presenter_decides_the_committed_crew_and_energy() {
+fn silent_recording_and_production_huds_leave_the_same_stats() {
     let (production, _) = stats_with(None);
     let (silent, _) = stats_with(Some(&SILENT_HUD));
     let (recorded, deltas) = stats_with(Some(&RECORDING_HUD));
     println!("U12 HUD production={production:?}");
     println!("U12 HUD silent={silent:?}");
     println!("U12 HUD recording={recorded:?} deltas={deltas:?}");
-    // The production HUD writes the drawn levels back into the descriptor.
-    assert_eq!(
-        production,
-        Stats {
-            accepted: vec![true, false, true, true, false],
-            hits: 0,
-            crew_level: 0,
-            energy_level: 20,
-            low_on_energy: true,
-            energy_counter: 7,
-        }
-    );
-    // Defect: a HUD that does not write back leaves the levels where they were,
-    // and the overheal clamp then reads the stale crew level.
-    assert_eq!(silent, recorded);
-    assert_eq!(
-        recorded,
-        Stats {
-            accepted: vec![true, false, true, true, false],
-            hits: 0,
-            crew_level: 10,
-            energy_level: 12,
-            low_on_energy: true,
-            energy_counter: 7,
-        }
-    );
-    assert_eq!(deltas, [(0, 8), (-3, 0), (0, 0), (-10, 0)]);
+    // The combatant commits each change once; no presenter decides the levels.
+    let expected = Stats {
+        accepted: vec![true, false, true, true, false],
+        hits: 0,
+        crew_level: 0,
+        energy_level: 20,
+        low_on_energy: true,
+        energy_counter: 7,
+    };
+    assert_eq!(production, expected);
+    assert_eq!(silent, expected);
+    assert_eq!(recorded, expected);
+    assert_eq!(deltas, [(0, 8), (-3, 0), (3, 0), (-10, 0)]);
 }
 
 #[test]

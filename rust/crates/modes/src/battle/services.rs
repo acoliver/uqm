@@ -1,5 +1,6 @@
 //! Battle-mode presentation supplied explicitly by application composition.
 use crate::ui::settings::OPT_PC;
+use uqm_engine::battle::record::ShipInfoRecord;
 use uqm_engine::battle::services::PrimitiveServices;
 use uqm_engine::battle::views::FrameSelection;
 use uqm_engine::battle::{Cx, ElementId, ShipId};
@@ -11,14 +12,20 @@ pub fn install(kernel: &mut uqm_engine::Kernel) {
 }
 pub(super) struct ModeServices;
 impl PrimitiveServices for ModeServices {
-    fn draw_statistics(&self, cx: &mut Cx<'_>, ship: ShipId, crew: i16, energy: i16) {
-        if crew == 0 && energy == 0 {
+    fn draw_statistics(
+        &self,
+        cx: &Cx<'_>,
+        ship: ShipId,
+        before: ShipInfoRecord,
+        deltas: (i16, i16),
+    ) {
+        if deltas == (0, 0) {
             return;
         }
         let y = cx.status_offset(ship);
         let context = cx.queue_drawing_context();
         let font = cx.kernel.battle_font();
-        let mut info = cx.desc(ship).stats.ship_info;
+        let mut info = before;
         crate::ui::shipstat::update_statistics(
             context.as_ref(),
             true,
@@ -26,11 +33,8 @@ impl PrimitiveServices for ModeServices {
             font.as_ref(),
             &mut info,
             y,
-            (crew, energy),
+            deltas,
         );
-        let stats = cx.race_stats_mut(ship);
-        stats.ship_info.crew_level = info.crew_level;
-        stats.ship_info.energy_level = info.energy_level;
     }
     fn init_ship_status(&self, cx: &mut Cx<'_>, ship: ShipId, clip: Option<Rect>) {
         crate::ui::shipstat::draw_battle_status(cx, ship, clip);

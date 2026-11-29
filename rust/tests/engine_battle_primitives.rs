@@ -295,9 +295,10 @@ fn dispatch_rejects_an_uninstalled_race() {
 #[serial_test::serial]
 fn primitive_effects_require_explicit_installation_on_the_supplied_owner() {
     with_context(0, "status must not draw RNG", |cx| {
-        let (ship, _) = owner(cx, 0, Point { x: 0, y: 0 });
+        let (ship, element) = owner(cx, 0, Point { x: 0, y: 0 });
+        cx.element_mut(element).hits = 10;
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            cx.draw_statistics(ship, -1, 0);
+            cx.delta_crew(element, -1);
         }));
         let Err(error) = result else {
             panic!("uninstalled services must fail");
@@ -306,10 +307,14 @@ fn primitive_effects_require_explicit_installation_on_the_supplied_owner() {
             error.downcast_ref::<&str>(),
             Some(&"battle primitive services were not installed")
         );
-        assert_eq!(cx.race_stats(ship).ship_info.crew_level, 10);
-        uqm_modes::battle::services::install(cx.kernel);
-        cx.draw_statistics(ship, -1, 0);
+        // The change committed before the missing presenter was reached.
         assert_eq!(cx.race_stats(ship).ship_info.crew_level, 9);
+        uqm_modes::battle::services::install(cx.kernel);
+        let before = cx.race_stats(ship).ship_info;
+        cx.draw_statistics(ship, before, (-1, 0));
+        assert_eq!(cx.race_stats(ship).ship_info.crew_level, 9);
+        assert!(cx.delta_crew(element, -1));
+        assert_eq!(cx.race_stats(ship).ship_info.crew_level, 8);
     });
 }
 

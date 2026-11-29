@@ -688,7 +688,7 @@ impl Cx<'_> {
 }
 
 impl Cx<'_> {
-    pub fn status_offset(&mut self, ship: ShipId) -> i16 {
+    pub fn status_offset(&self, ship: ShipId) -> i16 {
         self.kernel.status_offsets[self.ship_state(ship).player as usize]
     }
     pub fn winner(&mut self) -> Option<ShipId> {

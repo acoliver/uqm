@@ -1,6 +1,7 @@
-//! Crew and energy record changes before the supplied presentation effect.
+//! Crew and energy changes, committed on the combatant before the HUD draws them.
 use super::flags::{IN_LAST_BATTLE, LOW_ON_ENERGY, NPC_PLAYER_NUM};
-use super::{Cx, ElementId};
+use super::record::ShipInfoRecord;
+use super::{Cx, ElementId, ShipId};
 
 fn energy_delta(current: u8, maximum: u8, delta: i16) -> (bool, i16) {
     if delta >= 0 {
@@ -31,6 +32,14 @@ fn crew_delta(current: u16, original: u16, maximum: u16, delta: i16) -> (bool, u
         (true, current, 0)
     }
 }
+/// Commit an accepted HUD change on the live combatant, then hand the levels
+/// it replaced and the deltas to the presenter, which only draws them.
+fn commit_levels(cx: &mut Cx<'_>, ship: ShipId, before: ShipInfoRecord, deltas: (i16, i16)) {
+    let info = &mut cx.race_stats_mut(ship).ship_info;
+    info.crew_level = before.crew_level.wrapping_add(deltas.0 as u16);
+    info.energy_level = before.energy_level.wrapping_add(deltas.1 as u8);
+    cx.draw_statistics(ship, before, deltas);
+}
 pub fn delta_energy(cx: &mut Cx<'_>, e: ElementId, delta: i16) -> bool {
     let ship = cx.owner(e);
     let info = cx.race_stats(ship).ship_info;
@@ -40,7 +49,7 @@ pub fn delta_energy(cx: &mut Cx<'_>, e: ElementId, delta: i16) -> bool {
     } else {
         cx.ship_state_mut(ship).status &= !(LOW_ON_ENERGY as u16);
         cx.ship_state_mut(ship).energy_counter = cx.race_stats(ship).characteristics.energy_wait;
-        cx.draw_statistics(ship, 0, adjusted);
+        commit_levels(cx, ship, info, (0, adjusted));
     }
     success
 }
@@ -55,7 +64,7 @@ pub fn delta_crew(cx: &mut Cx<'_>, e: ElementId, delta: i16) -> bool {
     let (success, updated, adjusted) =
         crew_delta(cx.element(e).hits, info.crew_level, info.max_crew, delta);
     cx.element_mut(e).hits = updated;
-    cx.draw_statistics(ship, adjusted, 0);
+    commit_levels(cx, ship, info, (adjusted, 0));
     success
 }
 #[cfg(test)]
