@@ -5,9 +5,9 @@
 //! live screen size, so they are translated here with the same `int`/COUNT
 //! /COORD conversions the C macros perform.
 
+use uqm_engine::math::battle_types::ONE_SHIFT;
 #[cfg(test)]
-use uqm_engine::math::battle_types::SIN_SHIFT;
-use uqm_engine::math::battle_types::{CIRCLE_SHIFT, ONE_SHIFT};
+use uqm_engine::math::battle_types::{CIRCLE_SHIFT, SIN_SHIFT};
 use uqm_engine::math::{facing_to_angle, normalize_facing};
 
 /// `MAX_REDUCTION` from `units.h`: how far the battle view can zoom out.
