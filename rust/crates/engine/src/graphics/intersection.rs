@@ -680,7 +680,7 @@ mod tests {
             sweep(
                 &mut a.control,
                 &mut b.control,
-                (Some(fa), Some(fb)),
+                (Some(fa.clone()), Some(fb.clone())),
                 257,
                 true,
                 &mut |_, _, _, _, _| {
@@ -706,7 +706,7 @@ mod tests {
                 sweep(
                     &mut a.control,
                     &mut b.control,
-                    (Some(fa), Some(fb)),
+                    (Some(fa.clone()), Some(fb.clone())),
                     257,
                     true,
                     &mut |_, _, _, _, _| panic!("disjoint swept boxes")
