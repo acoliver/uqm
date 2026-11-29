@@ -131,3 +131,28 @@ impl Cx<'_> {
         );
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn pkunk_insult_history_and_draws_belong_to_each_game() {
+        let (mut first, mut second) = (crate::Game::new(), crate::Game::new());
+        first.world.random.reseed(7);
+        second.world.random.reseed(7);
+        let drawn = first.with_context(|cx| {
+            cx.set_last_pkunk_sound(3);
+            cx.random()
+        });
+        second.with_context(|cx| {
+            assert_eq!(cx.last_pkunk_sound(), 0, "another game's taunt leaked");
+            assert_eq!(
+                cx.random(),
+                drawn,
+                "another game's draw advanced this stream"
+            );
+            cx.set_last_pkunk_sound(2);
+        });
+        assert_eq!(first.with_context(|cx| cx.last_pkunk_sound()), 3);
+        assert_eq!(second.world.last_pkunk_sound, 2);
+    }
+}
