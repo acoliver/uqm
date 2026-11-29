@@ -42,9 +42,11 @@ fn decode(path: &Path) -> (i16, i16, Vec<u8>) {
     let grey =
         |r: u8, g: u8, b: u8| ((u32::from(r) * 2 + u32::from(g) * 4 + u32::from(b)) / 7) as u8;
     let alpha: Vec<u8> = match info.color_type {
-        png::ColorType::Rgba => pixels.chunks_exact(4).map(|p| p[3]).collect(),
+        png::ColorType::Rgba => pixels.as_chunks::<4>().0.iter().map(|p| p[3]).collect(),
         png::ColorType::Rgb => pixels
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .map(|p| grey(p[0], p[1], p[2]))
             .collect(),
         png::ColorType::Grayscale => pixels.iter().map(|&v| grey(v, v, v)).collect(),
