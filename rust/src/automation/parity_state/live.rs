@@ -197,8 +197,8 @@ mod tests {
         let views = [uqm_engine::graphics::drawable::FrameId::from_bits(7 << 16)];
         let mut elements = ElementTable::with_capacity(1);
         let id = elements.alloc().unwrap();
-        elements.fixture_record_mut(id).current.image.frame = observed_frame(views[0]);
-        elements.fixture_record_mut(id).current.image.frames = observed_set(&views);
+        elements.fixture_record_mut(id).state.current.image.frame = observed_frame(views[0]);
+        elements.fixture_record_mut(id).state.current.image.frames = observed_set(&views);
         journal.register_frame(views[0].bits(), 0, 7);
         journal.allocate(Some(id.slot_key()));
         let mut fields = Fields::new();
@@ -216,8 +216,8 @@ mod tests {
         let views = [pointer];
         let mut elements = ElementTable::with_capacity(1);
         let id = elements.alloc().unwrap();
-        elements.fixture_record_mut(id).current.image.frame = observed_frame(pointer);
-        elements.fixture_record_mut(id).current.image.frames = observed_set(&views);
+        elements.fixture_record_mut(id).state.current.image.frame = observed_frame(pointer);
+        elements.fixture_record_mut(id).state.current.image.frames = observed_set(&views);
         journal.allocate(Some(id.slot_key()));
         let owner = journal.register_resource(100, "drawable");
         journal.register_frame(pointer.bits(), 100, 7);
@@ -279,7 +279,8 @@ mod tests {
                     owners.push(owner);
                 }
                 observe_views(&views, "engine-global:test-animation", |frame| frame.bits());
-                elements.fixture_record_mut(id).current.image.frame = observed_frame(views[0]);
+                elements.fixture_record_mut(id).state.current.image.frame =
+                    observed_frame(views[0]);
                 observation::record(|| Event::ElementFrame {
                     element: key,
                     image: ElementImage::CurrentFrame,
@@ -293,7 +294,7 @@ mod tests {
                         frames: set.raw() as usize,
                         single: None,
                     });
-                    elements.fixture_record_mut(id).current.image.frames = set;
+                    elements.fixture_record_mut(id).state.current.image.frames = set;
                 }
                 journal.drain_events(&[]);
                 assert_eq!(journal.identity(Some(key)), generation);

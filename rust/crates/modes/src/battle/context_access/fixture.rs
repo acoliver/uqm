@@ -89,9 +89,8 @@ impl Descriptor {
 #[cfg(any(test, feature = "test-support"))]
 impl Element {
     pub fn new() -> Self {
-        let record = uqm_engine::battle::record::ElementRecord::default();
         Self {
-            state: uqm_engine::battle::access::fixture_element_state(&record),
+            state: uqm_engine::battle::views::ElementState::default(),
             parent: Parent::None,
             target: None,
             pred: None,
@@ -108,7 +107,7 @@ impl Default for Element {
 impl Ship {
     pub fn for_test(s: &ShipRecord, d: &RaceDescriptor, element: ElementId) -> Self {
         Self {
-            state: uqm_engine::battle::access::observe_ship_record(s),
+            state: s.state,
             species: s.species_id,
             index: s.index,
             element: Some(element),

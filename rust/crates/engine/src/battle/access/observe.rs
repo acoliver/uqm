@@ -45,7 +45,7 @@ pub fn element(table: &ElementTable, id: ElementId, parent: Option<SlotKey>) -> 
         target.slot_key()
     });
     ElementObservation {
-        state: crate::battle::access::observe_element_record(record),
+        state: record.state.clone(),
         identity: id.slot_key(),
         pred: table.pred(id).map(ElementId::slot_key),
         succ: table.succ(id).map(ElementId::slot_key),
@@ -71,7 +71,7 @@ pub fn ship_record(
     let ships = LinkQueue::<Starship>::borrow(pool);
     let s = ships.record(id);
     ShipRecordObservation {
-        state: ShipState::decode(s),
+        state: s.state,
         pick: ships.get(id),
         identity: id.slot_key(),
         pred: ships.pred(id).map(LinkId::slot_key),
@@ -143,8 +143,8 @@ mod owner_tests {
         let mut ships = game.kernel.ships(0);
         let link = ships.alloc().unwrap();
         let record = ships.record_mut(link);
-        record.ship_facing = 9;
-        record.crew_level = 42;
+        record.state.facing = 9;
+        record.state.crew = 42;
         let mut descriptor = crate::battle::record::RaceDescriptor::EMPTY;
         descriptor.ship_info.icons = crate::graphics::drawable::FrameId::from_bits(0x1234 << 16);
         descriptor.ship_info.race_strings =

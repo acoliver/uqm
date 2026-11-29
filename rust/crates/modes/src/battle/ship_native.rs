@@ -78,8 +78,8 @@ pub(crate) mod engine {
     pub fn ship_preprocess(cx: &mut Cx<'_>, e: ElementId) {
         let ship = cx.owner(e);
         let mut flags = input_flags(
-            cx.ship(ship).cur_status_flags,
-            cx.ship(ship).ship_input_state,
+            cx.ship(ship).state.status,
+            cx.ship(ship).state.input,
             cx.element(e).flags & APPEARING as u16 != 0,
         );
         if cx.element(e).flags & APPEARING as u16 != 0 {
@@ -113,7 +113,7 @@ pub(crate) mod engine {
             }
         }
         cx.ship_state_mut(ship).status = flags;
-        if cx.ship(ship).energy_counter != 0 {
+        if cx.ship(ship).state.energy_counter != 0 {
             cx.ship_state_mut(ship).energy_counter -= 1;
         } else if cx.desc(ship).ship_info.energy_level < cx.desc(ship).ship_info.max_energy
             || (cx.desc(ship).characteristics.energy_regeneration as i8) < 0
@@ -122,14 +122,14 @@ pub(crate) mod engine {
             cx.delta_energy(e, delta);
         }
         if cx.invoke_ship_process(ship, false) {
-            flags = cx.ship(ship).cur_status_flags;
+            flags = cx.ship(ship).state.status;
         }
         if cx.element(e).turn_wait() != 0 {
             let wait = cx.element(e).turn_wait() - 1;
             cx.element_mut(e).set_turn_wait(wait);
         } else if flags & (LEFT | RIGHT) as u16 != 0 {
             let facing = normalize_facing(
-                i32::from(cx.ship(ship).ship_facing)
+                i32::from(cx.ship(ship).state.facing)
                     + if flags & LEFT as u16 != 0 { -1 } else { 1 },
             );
             cx.ship_state_mut(ship).facing = facing;
@@ -143,8 +143,8 @@ pub(crate) mod engine {
             let wait = cx.element(e).thrust_wait() - 1;
             cx.element_mut(e).set_thrust_wait(wait);
         } else if flags & THRUST as u16 != 0 {
-            let facing = cx.ship(ship).ship_facing;
-            let status = cx.ship(ship).cur_status_flags;
+            let facing = cx.ship(ship).state.facing;
+            let status = cx.ship(ship).state.status;
             let characteristics = cx.desc(ship).characteristics;
             let result = uqm_engine::battle::motion::thrust(
                 &mut cx.element_mut(e).velocity,
@@ -171,9 +171,9 @@ pub(crate) mod engine {
             return;
         }
         let ship = cx.owner(e);
-        if cx.ship(ship).weapon_counter != 0 {
+        if cx.ship(ship).state.weapon_counter != 0 {
             cx.ship_state_mut(ship).weapon_counter -= 1;
-        } else if cx.ship(ship).cur_status_flags & WEAPON as u16 != 0
+        } else if cx.ship(ship).state.status & WEAPON as u16 != 0
             && cx.delta_energy(
                 e,
                 -i16::from(cx.desc(ship).characteristics.weapon_energy_cost),
@@ -196,7 +196,7 @@ pub(crate) mod engine {
             }
             cx.ship_state_mut(ship).weapon_counter = cx.desc(ship).characteristics.weapon_wait;
         }
-        if cx.ship(ship).special_counter != 0 {
+        if cx.ship(ship).state.special_counter != 0 {
             cx.ship_state_mut(ship).special_counter -= 1;
         }
         cx.invoke_ship_process(ship, true);

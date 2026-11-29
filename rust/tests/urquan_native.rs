@@ -54,7 +54,7 @@ fn descriptor_and_fusion_match_c() {
                     (5750, 6000)
                 );
             }
-            ship.ship_mut().ship_facing = 11;
+            ship.ship_mut().state.facing = 11;
             let h = with_rng(8, 0, || {
                 ship.weapon(1)
                     .into_iter()
@@ -64,19 +64,19 @@ fn descriptor_and_fusion_match_c() {
             let e = h;
             assert_eq!(
                 (
-                    battle::get(e).life,
-                    battle::get(e).hits,
-                    battle::get(e).mass
+                    battle::get(e).state.life,
+                    battle::get(e).state.hits,
+                    battle::get(e).state.mass
                 ),
                 (20, 10, 6)
             );
-            assert_eq!(battle::get(e).thrust, 8);
-            assert_eq!((battle::get(e).current.image.frame.raw()).index(), 11);
+            assert_eq!(battle::get(e).state.thrust, 8);
+            assert_eq!((battle::get(e).state.current.image.frame.raw()).index(), 11);
             assert_eq!(
-                velocity(&battle::get(e).velocity),
+                velocity(&battle::get(e).state.velocity),
                 toward(20 << ONE_SHIFT, 11)
             );
-            assert!(battle::get(e).preprocess_func.is_none());
+            assert!(battle::get(e).state.pre.is_none());
             battle_context::dispose(h);
         }
     })
@@ -87,52 +87,55 @@ fn fighters_launch_left_then_right_and_return_crew() {
         let _battle = Battle::new(64);
         {
             let mut ship = Ship::new(&_battle, SPECIES_ID_UR_QUAN_ID, 0);
-            ship.ship_mut().cur_status_flags = SPECIAL as u16;
+            ship.ship_mut().state.status = SPECIAL as u16;
             with_rng(7, 0, || ship.postprocess());
             assert_eq!(ship.descriptor_mut().ship_info.crew_level, 40);
             assert_eq!(ship.descriptor_mut().ship_info.energy_level, 34);
-            assert_eq!(ship.ship_mut().special_counter, 9);
+            assert_eq!(ship.ship_mut().state.special_counter, 9);
             let all = queued();
             assert_eq!(all.len(), 3);
             for (i, &h) in all[1..].iter().enumerate() {
                 let e = h;
                 let face = if i == 0 { 10 } else { 6 };
                 assert_eq!(
-                    battle::get(e).state_flags,
+                    battle::get(e).state.flags,
                     (APPEARING | FINITE_LIFE | CREW_OBJECT | IGNORE_SIMILAR) as u16
                 );
                 assert_eq!(
                     (
-                        battle::get(e).life,
-                        battle::get(e).hits,
-                        battle::get(e).mass
+                        battle::get(e).state.life,
+                        battle::get(e).state.hits,
+                        battle::get(e).state.mass
                     ),
                     (400, 1, 0)
                 );
-                assert_eq!(battle::get(e).thrust, 7);
+                assert_eq!(battle::get(e).state.thrust, 7);
                 assert_eq!(
-                    battle::get(e).turn,
+                    battle::get(e).state.turn,
                     if i == 0 { LEFT as u8 } else { RIGHT as u8 }
                 );
-                assert_eq!((battle::get(e).current.image.frame.raw()).index(), face);
                 assert_eq!(
-                    velocity(&battle::get(e).velocity),
+                    (battle::get(e).state.current.image.frame.raw()).index(),
+                    face
+                );
+                assert_eq!(
+                    velocity(&battle::get(e).state.velocity),
                     toward(8 << ONE_SHIFT, face)
                 );
-                battle::get_mut(e).next = battle::get(e).current.clone();
+                battle::get_mut(e).state.next = battle::get(e).state.current.clone();
                 with_rng(7, 0, || {
                     hooks::invoke_collision(
-                        battle::get(e).collision_func.unwrap(),
+                        battle::get(e).state.collide.unwrap(),
                         e,
                         &mut Point { x: 0, y: 0 },
                         ship.id,
                         &mut Point { x: 0, y: 0 },
                     )
                 });
-                assert_eq!(battle::get(e).life, 0);
-                assert_eq!(battle::get(e).hits, 0);
-                assert_ne!(battle::get(e).state_flags & NONSOLID as u16, 0);
-                assert_eq!(battle::get(e).state_flags & DISAPPEARING as u16, 0);
+                assert_eq!(battle::get(e).state.life, 0);
+                assert_eq!(battle::get(e).state.hits, 0);
+                assert_ne!(battle::get(e).state.flags & NONSOLID as u16, 0);
+                assert_eq!(battle::get(e).state.flags & DISAPPEARING as u16, 0);
             }
             assert_eq!(ship.descriptor_mut().ship_info.crew_level, 42);
         }
@@ -145,18 +148,18 @@ fn two_crew_launches_one_right_fighter_and_allocation_failure_keeps_crew() {
             let _battle = Battle::new(capacity);
             {
                 let mut ship = Ship::new(&_battle, SPECIES_ID_UR_QUAN_ID, 0);
-                ship.ship_mut().cur_status_flags = SPECIAL as u16;
+                ship.ship_mut().state.status = SPECIAL as u16;
                 ship.descriptor_mut().ship_info.crew_level = 2;
-                battle::get_mut(ship.id).hits = 2;
+                battle::get_mut(ship.id).state.hits = 2;
                 ship.postprocess();
                 assert_eq!(ship.descriptor_mut().ship_info.energy_level, 34);
-                assert_eq!(ship.ship_mut().special_counter, 9);
+                assert_eq!(ship.ship_mut().state.special_counter, 9);
                 assert_eq!(
                     ship.descriptor_mut().ship_info.crew_level,
                     if capacity == 1 { 2 } else { 1 }
                 );
                 if capacity == 2 {
-                    assert_eq!(battle::get(battle::tail().unwrap()).turn, RIGHT as u8);
+                    assert_eq!(battle::get(battle::tail().unwrap()).state.turn, RIGHT as u8);
                 }
             }
         }
@@ -169,40 +172,40 @@ fn fighter_tracking_delay_then_return_and_fire_use_exact_ranges() {
         {
             let mut ship = Ship::new(&_battle, SPECIES_ID_UR_QUAN_ID, 0);
             let enemy = Ship::new(&_battle, SPECIES_ID_UR_QUAN_ID, 1);
-            ship.ship_mut().cur_status_flags = SPECIAL as u16;
+            ship.ship_mut().state.status = SPECIAL as u16;
             ship.postprocess();
             let fighter = battle::tail().unwrap();
-            battle::get_mut(fighter).next = battle::get(fighter).current.clone();
-            let initial = velocity(&battle::get(fighter).velocity);
-            battle::get_mut(fighter).life = 394;
+            battle::get_mut(fighter).state.next = battle::get(fighter).state.current.clone();
+            let initial = velocity(&battle::get(fighter).state.velocity);
+            battle::get_mut(fighter).state.life = 394;
             with_rng(17, 0, || {
-                hooks::invoke_element(battle::get(fighter).preprocess_func.unwrap(), fighter)
+                hooks::invoke_element(battle::get(fighter).state.pre.unwrap(), fighter)
             });
-            assert_eq!(velocity(&battle::get(fighter).velocity), initial);
-            assert_eq!(battle::get(fighter).thrust, 7);
-            battle::get_mut(fighter).life = 392;
+            assert_eq!(velocity(&battle::get(fighter).state.velocity), initial);
+            assert_eq!(battle::get(fighter).state.thrust, 7);
+            battle::get_mut(fighter).state.life = 392;
             battle::get_mut(fighter).target = Some(enemy.id);
-            battle::get_mut(fighter).current.location = Point { x: 4000, y: 4100 };
-            battle::get_mut(fighter).thrust = 1;
+            battle::get_mut(fighter).state.current.location = Point { x: 4000, y: 4100 };
+            battle::get_mut(fighter).state.thrust = 1;
             with_rng(17, 0, || {
-                hooks::invoke_element(battle::get(fighter).preprocess_func.unwrap(), fighter)
+                hooks::invoke_element(battle::get(fighter).state.pre.unwrap(), fighter)
             });
-            assert!(battle::get(fighter).postprocess_func.is_some());
-            assert_eq!(battle::get(fighter).thrust, 0);
-            hooks::invoke_element(battle::get(fighter).postprocess_func.unwrap(), fighter);
-            assert_eq!(battle::get(fighter).thrust, 8);
-            assert!(battle::get(fighter).postprocess_func.is_none());
+            assert!(battle::get(fighter).state.post.is_some());
+            assert_eq!(battle::get(fighter).state.thrust, 0);
+            hooks::invoke_element(battle::get(fighter).state.post.unwrap(), fighter);
+            assert_eq!(battle::get(fighter).state.thrust, 8);
+            assert!(battle::get(fighter).state.post.is_none());
             let laser = battle::tail().unwrap();
             assert_eq!(
                 battle::get(laser).parent,
                 uqm_engine::battle::Parent::Ship(ship.ship_id)
             );
-            assert_eq!(battle::get(laser).mass, 1);
+            assert_eq!(battle::get(laser).state.mass, 1);
             // On the return leg the ship becomes collidable with its own fighters.
-            battle::get_mut(fighter).state_flags &= !(CHANGING as u16);
-            battle::get_mut(fighter).life = 124;
-            hooks::invoke_element(battle::get(fighter).preprocess_func.unwrap(), fighter);
-            assert_eq!(battle::get(fighter).state_flags & IGNORE_SIMILAR as u16, 0);
+            battle::get_mut(fighter).state.flags &= !(CHANGING as u16);
+            battle::get_mut(fighter).state.life = 124;
+            hooks::invoke_element(battle::get(fighter).state.pre.unwrap(), fighter);
+            assert_eq!(battle::get(fighter).state.flags & IGNORE_SIMILAR as u16, 0);
         }
     })
 }
@@ -212,23 +215,23 @@ fn fighter_planet_collision_clones_and_deflects_without_rng() {
         let _battle = Battle::new(64);
         {
             let mut ship = Ship::new(&_battle, SPECIES_ID_UR_QUAN_ID, 0);
-            ship.ship_mut().cur_status_flags = SPECIAL as u16;
+            ship.ship_mut().state.status = SPECIAL as u16;
             ship.postprocess();
             let e = battle::tail().unwrap();
-            battle::get_mut(e).next = battle::get(e).current.clone();
+            battle::get_mut(e).state.next = battle::get(e).state.current.clone();
             uqm_modes::battle::velocity::set_velocity_vector(
-                &mut battle::get_mut(e).velocity,
+                &mut battle::get_mut(e).state.velocity,
                 8 << ONE_SHIFT,
                 0,
             );
             let planet_fixture = Object::new(&_battle);
             let planet = planet_fixture.id;
-            battle::get_mut(planet).mass = 101;
+            battle::get_mut(planet).state.mass = 101;
             let mut pa = Point { x: 0, y: 0 };
             let mut pb = Point { x: 0, y: -10 };
             with_rng(18, 0, || {
                 hooks::invoke_collision(
-                    battle::get(e).collision_func.unwrap(),
+                    battle::get(e).state.collide.unwrap(),
                     e,
                     &mut pa,
                     planet,
@@ -237,13 +240,13 @@ fn fighter_planet_collision_clones_and_deflects_without_rng() {
             });
             let clone = battle::tail().unwrap();
             assert_ne!(clone, e);
-            assert_eq!(battle::get(e).life, 0);
-            assert_eq!((battle::get(clone).next.image.frame.raw()).index(), 4);
+            assert_eq!(battle::get(e).state.life, 0);
+            assert_eq!((battle::get(clone).state.next.image.frame.raw()).index(), 4);
             assert_eq!(
-                velocity(&battle::get(clone).velocity),
+                velocity(&battle::get(clone).state.velocity),
                 toward(8 << ONE_SHIFT, 4)
             );
-            assert_ne!(battle::get(clone).state_flags & CHANGING as u16, 0);
+            assert_ne!(battle::get(clone).state.flags & CHANGING as u16, 0);
         }
     })
 }
@@ -254,7 +257,7 @@ fn ai_fighter_budget_point_defense_and_crew_boundaries() {
         {
             let mut ship = Ship::new(&_battle, SPECIES_ID_UR_QUAN_ID, 0);
             let mut enemy = Ship::new(&_battle, SPECIES_ID_UR_QUAN_ID, 1);
-            ship.ship_mut().weapon_counter = 1;
+            ship.ship_mut().state.weapon_counter = 1;
             enemy.descriptor_mut().cyborg_control.maneuverability_index = 100;
             for crew in [10, 11] {
                 for fighters in [5, 6] {
@@ -268,7 +271,7 @@ fn ai_fighter_budget_point_defense_and_crew_boundaries() {
                         concerns[ENEMY_SHIP_INDEX as usize].which_turn = 20;
                         with_rng(12, 0, || ship.think(ship.id, &mut concerns, 0));
                         assert_eq!(
-                            ship.ship_mut().ship_input_state & SPECIAL as u8 != 0,
+                            ship.ship_mut().state.input & SPECIAL as u8 != 0,
                             crew > 10 && fighters < 6 && !defense
                         );
                         assert_eq!(ship.descriptor_mut().characteristics.special_wait, 0);

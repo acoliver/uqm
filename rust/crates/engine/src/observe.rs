@@ -58,7 +58,7 @@ impl CampaignView {
                 .and_then(|ship| ships.element_handle(ship))
                 .is_some_and(|element| {
                     use crate::battle::flags::{APPEARING, DISAPPEARING, NONSOLID, PLAYER_SHIP};
-                    kernel.elements[element].state_flags
+                    kernel.elements[element].state.flags
                         & (PLAYER_SHIP | APPEARING | DISAPPEARING | NONSOLID) as u16
                         == PLAYER_SHIP as u16
                 });
@@ -157,7 +157,7 @@ mod tests {
         kernel.elements.fixture_record_mut(element).parent = crate::battle::Parent::Ship(owner);
         kernel.elements.put(element);
         for flags in [0, APPEARING, NONSOLID, DISAPPEARING] {
-            kernel.elements.fixture_record_mut(element).state_flags = (PLAYER_SHIP | flags) as u16;
+            kernel.elements.fixture_record_mut(element).state.flags = (PLAYER_SHIP | flags) as u16;
             let view = CampaignView::capture_owners(&world, &kernel, [0; 2]);
             assert_eq!(view.velocity, (0, 0));
             assert_eq!(view.hyperspace_ready, flags == 0);
@@ -165,7 +165,7 @@ mod tests {
         world.set_activity(512);
         assert!(!CampaignView::capture_owners(&world, &kernel, [0; 2]).hyperspace_ready);
         world.set_activity(515);
-        kernel.elements.fixture_record_mut(element).state_flags = 0;
+        kernel.elements.fixture_record_mut(element).state.flags = 0;
         assert!(!CampaignView::capture_owners(&world, &kernel, [0; 2]).hyperspace_ready);
         assert!(!CampaignView::from_world(&world).hyperspace_ready);
     }
@@ -189,7 +189,7 @@ mod tests {
             .ship_state_mut(owner)
             .facing = 9;
         let record = kernel.elements.fixture_record_mut(element);
-        record.state_flags = 1 << 2;
+        record.state.flags = 1 << 2;
         record.parent = super::super::battle::Parent::Ship(owner);
         kernel.elements.put(element);
         let captured = CampaignView::capture_owners(&world, &kernel, [0; 2]);

@@ -36,44 +36,44 @@ fn encounter_transition_preserves_frame_cadence_and_completion() {
         let mut element = Object::new(&owner);
         {
             let mut record = element.element_mut();
-            record.state_flags = DISAPPEARING as u16;
-            record.current.image.frames = uqm_engine::battle::frames::Frames::shared(
+            record.state.flags = DISAPPEARING as u16;
+            record.state.current.image.frames = uqm_engine::battle::frames::Frames::shared(
                 uqm_engine::battle::frames::SharedFrames::Fixture(0),
                 frames.array(),
             );
-            record.current.image.frame = frames.selection(10);
-            record.next = record.current.clone();
-            record.set_turn_wait(1);
-            record.death_func = Some(transition_hook());
+            record.state.current.image.frame = frames.selection(10);
+            record.state.next = record.state.current.clone();
+            record.state.set_turn_wait(1);
+            record.state.death = Some(transition_hook());
         }
         call_transition(element.id);
         {
             let record = element.element_mut();
-            assert_eq!(record.state_flags & DISAPPEARING as u16, 0);
-            assert_eq!(record.life_span(), 1);
-            assert_eq!(record.turn_wait(), 0);
-            assert_eq!(record.next.image.frame.raw(), frames.frame(10));
+            assert_eq!(record.state.flags & DISAPPEARING as u16, 0);
+            assert_eq!(record.state.life_span(), 1);
+            assert_eq!(record.state.turn_wait(), 0);
+            assert_eq!(record.state.next.image.frame.raw(), frames.frame(10));
         }
         call_transition(element.id);
         {
             let mut record = element.element_mut();
-            assert_eq!(record.turn_wait(), 1);
-            assert_eq!(record.next.image.frame.raw(), frames.frame(11));
-            record.current = record.next.clone();
-            record.set_turn_wait(0);
+            assert_eq!(record.state.turn_wait(), 1);
+            assert_eq!(record.state.next.image.frame.raw(), frames.frame(11));
+            record.state.current = record.state.next.clone();
+            record.state.set_turn_wait(0);
         }
         call_transition(element.id);
         {
             let mut record = element.element_mut();
-            assert!(record.death_func.is_none());
-            record.set_hit_points(1);
-            record.set_turn_wait(0);
-            record.current.image.frame = frames.selection(0);
+            assert!(record.state.death.is_none());
+            record.state.set_hit_points(1);
+            record.state.set_turn_wait(0);
+            record.state.current.image.frame = frames.selection(0);
         }
         call_transition(element.id);
         {
             assert_eq!(
-                element.element_mut().next.image.frame.raw(),
+                element.element_mut().state.next.image.frame.raw(),
                 frames.frame(11)
             );
         }

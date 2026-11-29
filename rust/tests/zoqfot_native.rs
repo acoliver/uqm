@@ -59,42 +59,42 @@ fn descriptor_and_spit_animation_preserve_jitter_rng_and_speed() {
             let e = h;
             assert_eq!(
                 (
-                    battle::get(e).life,
-                    battle::get(e).hits,
-                    battle::get(e).mass
+                    battle::get(e).state.life,
+                    battle::get(e).state.hits,
+                    battle::get(e).state.mass
                 ),
                 (10, 1, 1)
             );
             assert_eq!(
-                velocity(&battle::get(e).velocity),
+                velocity(&battle::get(e).state.velocity),
                 toward(16 << ONE_SHIFT << 1, 0)
             );
             seed_random(19);
             let angle = ((random() as u16) % 3).wrapping_sub(1);
             with_rng(19, 1, || {
-                hooks::invoke_element(battle::get(e).preprocess_func.unwrap(), e)
+                hooks::invoke_element(battle::get(e).state.pre.unwrap(), e)
             });
-            assert_eq!((battle::get(e).next.image.frame.raw()).index(), 1);
-            assert_eq!(battle::get(e).turn, 2);
+            assert_eq!((battle::get(e).state.next.image.frame.raw()).index(), 1);
+            assert_eq!(battle::get(e).state.turn, 2);
             let mut v: VelocityDesc = VelocityDesc::new();
             let speed = (15 << ONE_SHIFT) << 1 << VELOCITY_SHIFT;
             (v).set_components(
                 i32::from(cosine(i32::from(angle), speed)),
                 i32::from(sine(i32::from(angle), speed)),
             );
-            assert_eq!(velocity(&battle::get(e).velocity), velocity(&v));
+            assert_eq!(velocity(&battle::get(e).state.velocity), velocity(&v));
             for expected in [1, 0] {
                 with_rng(19, 0, || {
-                    hooks::invoke_element(battle::get(e).preprocess_func.unwrap(), e)
+                    hooks::invoke_element(battle::get(e).state.pre.unwrap(), e)
                 });
-                assert_eq!(battle::get(e).turn, expected);
-                assert_eq!((battle::get(e).next.image.frame.raw()).index(), 1);
+                assert_eq!(battle::get(e).state.turn, expected);
+                assert_eq!((battle::get(e).state.next.image.frame.raw()).index(), 1);
             }
             with_rng(19, 0, || {
-                hooks::invoke_element(battle::get(e).preprocess_func.unwrap(), e)
+                hooks::invoke_element(battle::get(e).state.pre.unwrap(), e)
             });
-            assert_eq!((battle::get(e).next.image.frame.raw()).index(), 2);
-            assert_eq!(battle::get(e).turn, 2);
+            assert_eq!((battle::get(e).state.next.image.frame.raw()).index(), 2);
+            assert_eq!(battle::get(e).state.turn, 2);
             battle_context::dispose(h);
         }
     })
@@ -105,28 +105,31 @@ fn tongue_chain_extends_in_facing_direction_and_stops_at_zero() {
         let _battle = Battle::new(64);
         {
             let mut ship = Ship::new(&_battle, SPECIES_ID_ZOQFOTPIK_ID, 0);
-            ship.ship_mut().ship_facing = 0;
-            ship.ship_mut().cur_status_flags = SPECIAL as u16;
+            ship.ship_mut().state.facing = 0;
+            ship.ship_mut().state.status = SPECIAL as u16;
             with_rng(3, 0, || ship.postprocess());
             assert_eq!(ship.descriptor_mut().ship_info.energy_level, 3);
-            assert_eq!(ship.ship_mut().special_counter, 6);
+            assert_eq!(ship.ship_mut().state.special_counter, 6);
             let mut e = battle::tail().unwrap();
-            assert_eq!(battle::get(e).turn, 6);
+            assert_eq!(battle::get(e).state.turn, 6);
             for remaining in (0..6).rev() {
-                battle::get_mut(e).next = battle::get(e).current.clone();
-                let y = battle::get(e).next.location.y;
+                battle::get_mut(e).state.next = battle::get(e).state.current.clone();
+                let y = battle::get(e).state.next.location.y;
                 with_rng(3, 0, || {
-                    hooks::invoke_element(battle::get(e).postprocess_func.unwrap(), e)
+                    hooks::invoke_element(battle::get(e).state.post.unwrap(), e)
                 });
                 e = battle::tail().unwrap();
-                assert_eq!(battle::get(e).turn, remaining);
-                assert_eq!(battle::get(e).current.location.y, y - 8);
-                assert_eq!((battle::get(e).life, battle::get(e).mass), (1, 12));
-                assert_eq!(velocity(&battle::get(e).velocity), [0; 9]);
+                assert_eq!(battle::get(e).state.turn, remaining);
+                assert_eq!(battle::get(e).state.current.location.y, y - 8);
+                assert_eq!(
+                    (battle::get(e).state.life, battle::get(e).state.mass),
+                    (1, 12)
+                );
+                assert_eq!(velocity(&battle::get(e).state.velocity), [0; 9]);
             }
             let all = queued();
             assert_eq!(all.len(), 8);
-            hooks::invoke_element(battle::get(e).postprocess_func.unwrap(), e);
+            hooks::invoke_element(battle::get(e).state.post.unwrap(), e);
             assert_eq!(queued(), all);
         }
     })
@@ -138,14 +141,14 @@ fn first_tongue_collision_damages_but_later_frames_only_cancel_extension() {
         {
             let mut ship = Ship::new(&_battle, SPECIES_ID_ZOQFOTPIK_ID, 0);
             let mut enemy = Ship::new(&_battle, SPECIES_ID_ZOQFOTPIK_ID, 1);
-            ship.ship_mut().cur_status_flags = SPECIAL as u16;
+            ship.ship_mut().state.status = SPECIAL as u16;
             ship.postprocess();
             let tongue = battle::tail().unwrap();
             let mut a = Point { x: 100, y: 100 };
             let mut b = Point { x: 110, y: 100 };
             with_rng(7, 0, || {
                 hooks::invoke_collision(
-                    battle::get(tongue).collision_func.unwrap(),
+                    battle::get(tongue).state.collide.unwrap(),
                     tongue,
                     &mut a,
                     enemy.id,
@@ -153,24 +156,24 @@ fn first_tongue_collision_damages_but_later_frames_only_cancel_extension() {
                 )
             });
             assert_eq!(enemy.descriptor_mut().ship_info.crew_level, 0);
-            assert_eq!(ship.ship_mut().special_counter, 0);
-            assert_eq!(battle::get(tongue).turn, 0);
-            assert_ne!(battle::get(tongue).state_flags & NONSOLID as u16, 0);
+            assert_eq!(ship.ship_mut().state.special_counter, 0);
+            assert_eq!(battle::get(tongue).state.turn, 0);
+            assert_ne!(battle::get(tongue).state.flags & NONSOLID as u16, 0);
             // A later frame has no damage window even if it still has mass 12.
-            ship.ship_mut().special_counter = 5;
+            ship.ship_mut().state.special_counter = 5;
             let target_fixture = Object::new(&_battle);
             let target = target_fixture.id;
-            battle::get_mut(target).life = 1;
-            battle::get_mut(tongue).turn = 4;
+            battle::get_mut(target).state.life = 1;
+            battle::get_mut(tongue).state.turn = 4;
             let before = queued();
             hooks::invoke_collision(
-                battle::get(tongue).collision_func.unwrap(),
+                battle::get(tongue).state.collide.unwrap(),
                 tongue,
                 &mut a,
                 target,
                 &mut b,
             );
-            assert_eq!(ship.ship_mut().special_counter, 1);
+            assert_eq!(ship.ship_mut().state.special_counter, 1);
             assert_eq!(queued(), before);
         }
     })
@@ -181,10 +184,10 @@ fn tongue_allocation_failure_still_spends_energy_and_sets_counter() {
         let _battle = Battle::new(1);
         {
             let mut ship = Ship::new(&_battle, SPECIES_ID_ZOQFOTPIK_ID, 0);
-            ship.ship_mut().cur_status_flags = SPECIAL as u16;
+            ship.ship_mut().state.status = SPECIAL as u16;
             ship.postprocess();
             assert_eq!(ship.descriptor_mut().ship_info.energy_level, 3);
-            assert_eq!(ship.ship_mut().special_counter, 6);
+            assert_eq!(ship.ship_mut().state.special_counter, 6);
             assert_eq!(queued(), vec![ship.id]);
         }
     })
@@ -196,7 +199,7 @@ fn ai_tongue_range_and_facing_suppress_spit_without_energy_gate() {
         {
             let mut ship = Ship::new(&_battle, SPECIES_ID_ZOQFOTPIK_ID, 0);
             let enemy = Ship::new(&_battle, SPECIES_ID_ZOQFOTPIK_ID, 1);
-            battle::get_mut(enemy.id).next.location = Point { x: 4000, y: 3900 };
+            battle::get_mut(enemy.id).state.next.location = Point { x: 4000, y: 3900 };
             ship.descriptor_mut().ship_info.energy_level = 0;
             for (turn, face, tongue) in [(4, 0, true), (4, 1, false), (5, 0, false)] {
                 let mut concerns: [Concern; 4] = [Concern::default(); 4];
@@ -206,15 +209,12 @@ fn ai_tongue_range_and_facing_suppress_spit_without_energy_gate() {
                     which_turn: turn,
                     movement: MOVEMENT_STATE_ENTICE,
                 };
-                ship.ship_mut().ship_facing = face;
-                ship.ship_mut().ship_input_state = WEAPON as u8;
+                ship.ship_mut().state.facing = face;
+                ship.ship_mut().state.input = WEAPON as u8;
                 with_rng(5, 0, || ship.think(ship.id, &mut concerns, 0));
-                assert_eq!(
-                    ship.ship_mut().ship_input_state & SPECIAL as u8 != 0,
-                    tongue
-                );
-                assert_eq!(ship.ship_mut().ship_input_state & WEAPON as u8, 0);
-                assert_eq!(ship.ship_mut().weapon_counter, 0);
+                assert_eq!(ship.ship_mut().state.input & SPECIAL as u8 != 0, tongue);
+                assert_eq!(ship.ship_mut().state.input & WEAPON as u8, 0);
+                assert_eq!(ship.ship_mut().state.weapon_counter, 0);
                 assert_eq!(
                     concerns[ENEMY_SHIP_INDEX as usize].movement,
                     if turn <= 4 {

@@ -36,24 +36,23 @@ pub(super) fn elements_and_fighters(observer: &AutomationObserver, directory: &P
     let [first, second, neutral] = &mut pool;
     let mut owner = battle::PoolShip::new(0);
     owner.record().species_id = SPECIES_ID_EARTHLING_ID;
-    owner.record().ship_facing = 31;
-    first.record().player_nr = 0;
-    first.record().state_flags = ElementFlags::PLAYER_SHIP.bits();
+    owner.record().state.facing = 31;
+    first.record().state.player = 0;
+    first.record().state.flags = ElementFlags::PLAYER_SHIP.bits();
     first.record().parent = uqm_engine::battle::Parent::Ship(owner.ship_id);
-    first.record().current.location.x = 17;
-    first.record().hits = 11;
+    first.record().state.current.location.x = 17;
+    first.record().state.hits = 11;
 
-    second.record().player_nr = 0;
-    second.record().state_flags =
+    second.record().state.player = 0;
+    second.record().state.flags =
         (ElementFlags::PLAYER_SHIP | ElementFlags::BACKGROUND_OBJECT).bits();
     second.record().parent = first.get().parent;
-    second.record().current.location.x = -91;
-    second.record().current.location.y = 43;
-    second.record().hits = 7;
-    second.record().preprocess_func =
-        Some(uqm_engine::battle::ElementHook::Native(unregistered_hook));
+    second.record().state.current.location.x = -91;
+    second.record().state.current.location.y = 43;
+    second.record().state.hits = 7;
+    second.record().state.pre = Some(uqm_engine::battle::ElementHook::Native(unregistered_hook));
 
-    neutral.record().player_nr = -1;
+    neutral.record().state.player = -1;
     crate::battle_context::with(|cx| cx.set_target(neutral.id, Some(first.id)));
     let campaign = {
         install_ship(&mut owner);
@@ -73,7 +72,7 @@ pub(super) fn elements_and_fighters(observer: &AutomationObserver, directory: &P
     assert_eq!(player.facing, 15);
     assert_eq!(player.crew, 7);
     assert!(fighters.enemy.is_none());
-    second.record().preprocess_func = None;
+    second.record().state.pre = None;
     for element in [&*first, &*second, &*neutral] {
         observation::record(|| Event::Allocate(Some(element.key())));
     }
@@ -115,28 +114,28 @@ pub(super) fn element_mutations(
     neutral: &mut ElementRecord,
     before: &Fields,
 ) {
-    first.record().life = 19;
-    first.record().mass = 3;
-    first.record().turn = 4;
-    first.record().thrust = 5;
-    first.record().color_cycle_index = 6;
+    first.record().state.life = 19;
+    first.record().state.mass = 3;
+    first.record().state.turn = 4;
+    first.record().state.thrust = 5;
+    first.record().state.color_cycle = 6;
     first.record().prim_index = 7;
-    first.record().next.location.x = -13;
-    first.record().next.location.y = 29;
+    first.record().state.next.location.x = -13;
+    first.record().state.next.location.y = 29;
     first.record().intersect_control.last_time_val = 17;
     first.record().intersect_control.intersect_stamp.origin.x = -23;
     first.record().intersect_control.intersect_stamp.origin.y = 31;
     first.record().intersect_control.end_point.x = -37;
     first.record().intersect_control.end_point.y = 41;
-    first.record().velocity.travel_angle = 43;
-    first.record().velocity.vector.width = -47;
-    first.record().velocity.vector.height = 53;
-    first.record().velocity.fract.width = -59;
-    first.record().velocity.fract.height = 61;
-    first.record().velocity.error.width = -67;
-    first.record().velocity.error.height = 71;
-    first.record().velocity.incr.width = -73;
-    first.record().velocity.incr.height = 79;
+    first.record().state.velocity.travel_angle = 43;
+    first.record().state.velocity.vector.width = -47;
+    first.record().state.velocity.vector.height = 53;
+    first.record().state.velocity.fract.width = -59;
+    first.record().state.velocity.fract.height = 61;
+    first.record().state.velocity.error.width = -67;
+    first.record().state.velocity.error.height = 71;
+    first.record().state.velocity.incr.width = -73;
+    first.record().state.velocity.incr.height = 79;
     let (after, _) = snapshot(observer, directory);
     assert_eq!(changed(before, &after).len(), 22);
     assert_eq!(after["elements.0.velocity.incr.width"], "-73");
@@ -210,14 +209,13 @@ pub(super) fn fighters_without_journal(directory: &Path) {
     let mut element = ElementRecord::new();
     let mut ship = battle::PoolShip::new(0);
     ship.record().descriptor = Some(Box::new(RaceDescriptor::EMPTY));
-    ship.record().ship_facing = 31;
-    element.record().state_flags = ElementFlags::PLAYER_SHIP.bits();
-    element.record().player_nr = 0;
-    element.record().hits = 19;
-    element.record().current.location.x = -9;
+    ship.record().state.facing = 31;
+    element.record().state.flags = ElementFlags::PLAYER_SHIP.bits();
+    element.record().state.player = 0;
+    element.record().state.hits = 19;
+    element.record().state.current.location.x = -9;
     element.record().parent = uqm_engine::battle::Parent::Ship(ship.ship_id);
-    element.record().preprocess_func =
-        Some(uqm_engine::battle::ElementHook::Native(unregistered_hook));
+    element.record().state.pre = Some(uqm_engine::battle::ElementHook::Native(unregistered_hook));
     let campaign = {
         let campaign = crate::battle_context::with(|cx| {
             let world = &mut cx.world;
@@ -243,7 +241,7 @@ pub(super) fn fighters_without_journal(directory: &Path) {
     assert!(!directory.join("parity.fields").exists());
     let element = &mut element;
     for side in [-1, 2, i16::MAX] {
-        element.record().player_nr = side;
+        element.record().state.player = side;
         element.record().parent = uqm_engine::battle::Parent::Ship(ship.ship_id);
         let snapshot = crate::battle_context::with(|cx| BattleSnapshot::live(cx, &campaign));
         assert!(snapshot.player.is_none());
@@ -274,7 +272,7 @@ impl ElementRecord {
         let mut record = battle::get_mut(id);
         let primitive = record.prim_index;
         *record = uqm_engine::battle::record::ElementRecord::default();
-        record.player_nr = -1;
+        record.state.player = -1;
         record.prim_index = primitive;
         Self { id, primitive }
     }

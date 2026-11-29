@@ -305,7 +305,7 @@ pub mod engine {
             panic!("Pkunk state missing");
         };
         {
-            let mut state = cx.element_mut(e);
+            let state = cx.element_mut(e);
             state.flags = (APPEARING | PLAYER_SHIP | IGNORE_SIMILAR) as u16;
             state.mass = SHIP_MASS;
             state.pre = saved_pre;
@@ -324,7 +324,7 @@ pub mod engine {
             desc.characteristics.special_wait = 0;
         }
         {
-            let mut state = cx.ship_state_mut(ss);
+            let state = cx.ship_state_mut(ss);
             state.input = 0;
             state.status &= PLAY_VICTORY_DITTY;
             state.old_status = 0;
@@ -333,7 +333,7 @@ pub mod engine {
             state.special_counter = 0;
         }
         {
-            let mut state = cx.element_mut(e);
+            let state = cx.element_mut(e);
             state.hits = 0;
             state.turn = 0;
             state.thrust = 0;

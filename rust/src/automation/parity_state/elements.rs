@@ -110,7 +110,12 @@ mod tests {
         let owner = uqm_engine::collections::observation::SlotKey::fixture(u64::MAX, 3);
         journal.register_parent(owner, "ship:0:3:5".into());
         elements.fixture_record_mut(first).target = Some(second);
-        elements.fixture_record_mut(first).velocity.error.width = -23;
+        elements
+            .fixture_record_mut(first)
+            .state
+            .velocity
+            .error
+            .width = -23;
         elements
             .fixture_record_mut(first)
             .intersect_control

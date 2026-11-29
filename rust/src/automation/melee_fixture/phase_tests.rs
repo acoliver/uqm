@@ -26,7 +26,7 @@ fn world(
     races: &mut [RaceDescriptor; 2],
 ) -> World {
     let mut world = World::new(SUPER_MELEE | IN_BATTLE, [2; 2], None);
-    for (side, ((element, state), race)) in elements.iter_mut().zip(states).zip(races).enumerate() {
+    for (side, ((element, ship), race)) in elements.iter_mut().zip(states).zip(races).enumerate() {
         let id = ElementId::fixture(side as u8, 0);
         let owner = uqm_engine::battle::ShipId::fixture(side as u8, 0, 0);
         element.parent = Parent::Ship(owner);
@@ -34,11 +34,11 @@ fn world(
         element.flags = ElementFlags::PLAYER_SHIP.bits();
         element.life = 1;
         element.hits = 10;
-        state.player_nr = side as i16;
+        ship.state.player = side as i16;
         world.order.push(id);
         world.elements.insert(id, element.clone());
         world.ship_order.push(owner);
-        world.ships.insert(owner, Ship::for_test(state, race, id));
+        world.ships.insert(owner, Ship::for_test(ship, race, id));
     }
     world
 }

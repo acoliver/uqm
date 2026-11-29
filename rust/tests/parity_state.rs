@@ -271,18 +271,18 @@ fn update_descriptor(ship: &mut battle::PoolShip) {
     drop(descriptor);
     let mut ship = ship.record();
     ship.captains_name_index = 7;
-    ship.crew_level = 11;
+    ship.state.crew = 11;
     ship.max_crew = 41;
     ship.ship_cost = 5;
     ship.index = 3;
-    ship.weapon_counter = 2;
-    ship.special_counter = 4;
-    ship.energy_counter = 6;
-    ship.ship_input_state = 8;
-    ship.cur_status_flags = 10;
-    ship.old_status_flags = 12;
-    ship.ship_facing = 14;
-    ship.control = 16;
+    ship.state.weapon_counter = 2;
+    ship.state.special_counter = 4;
+    ship.state.energy_counter = 6;
+    ship.state.input = 8;
+    ship.state.status = 10;
+    ship.state.old_status = 12;
+    ship.state.facing = 14;
+    ship.state.control = 16;
 }
 
 fn sample_characteristics() -> CharacteristicRecord {
@@ -337,7 +337,7 @@ fn install_ship(ship: &mut battle::PoolShip) {
     let record = ship.record();
     observation::record(|| Event::Spawn {
         ship: key,
-        side: record.player_nr,
+        side: record.state.player,
         species: record.species_id,
     });
 }
@@ -830,10 +830,10 @@ fn retired_space_does_not_borrow_released_frames(observer: &AutomationObserver, 
     let mut element = graph::ElementRecord::new();
     let native = battle::NativeFrameSet::new(24);
     let frame = FrameSelection::retain(native.frame(23));
-    element.record().current.image.frame = frame.clone();
-    element.record().next.image.frame = frame;
+    element.record().state.current.image.frame = frame.clone();
+    element.record().state.next.image.frame = frame;
     drop(native);
-    element.record().current.image.frames = uqm_engine::battle::frames::Frames::ABSENT;
+    element.record().state.current.image.frames = uqm_engine::battle::frames::Frames::ABSENT;
     // The retired journal graph must not be traversed by the observer.
     {
         attach_elements(std::slice::from_mut(&mut element));
@@ -841,7 +841,7 @@ fn retired_space_does_not_borrow_released_frames(observer: &AutomationObserver, 
     observation::record(|| Event::Allocate(Some(element.key())));
     observation::record(|| Event::Drawable(17));
     observation::record(|| Event::Frame {
-        address: (element.record().current.image.frame.raw()).bits(),
+        address: (element.record().state.current.image.frame.raw()).bits(),
         owner: 17,
         index: 23,
     });
@@ -854,7 +854,7 @@ fn retired_space_does_not_borrow_released_frames(observer: &AutomationObserver, 
     assert_eq!(fields["elements.0.current.frame.retired"], "true");
     assert_eq!(
         fields["elements.0.flags"],
-        element.record().state_flags.to_string()
+        element.record().state.flags.to_string()
     );
     {
         clear_queues();

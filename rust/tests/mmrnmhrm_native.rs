@@ -86,32 +86,41 @@ fn special_transform_checks_appearance_energy_and_cooldown() {
         {
             let mut fixture = Ship::bare(&_battle, SPECIES_ID_MMRNMHRM_ID, 0);
             let ship = fixture.id;
-            fixture.ship_mut().cur_status_flags = SPECIAL as u16;
-            battle::get_mut(ship).next.image.frames = fixture.frame_set(0);
+            fixture.ship_mut().state.status = SPECIAL as u16;
+            battle::get_mut(ship).state.next.image.frames = fixture.frame_set(0);
             let value = fixture.descriptor_mut().ship_data.ship.view(0).to_owned();
-            battle::get_mut(ship).next.image.frame = value;
+            battle::get_mut(ship).state.next.image.frame = value;
 
             // Exactly enough energy is consumed, switching to Y form.
             observation::enable();
             observation::drain();
             fixture.preprocess();
             assert_eq!(special_hooks::count(&observation::drain(), "mmrnmhrm"), 1);
-            assert_eq!(battle::get(ship).next.image.frames, fixture.frame_set(2));
-            assert_ne!(battle::get(ship).state_flags & CHANGING as u16, 0);
-            assert_eq!(fixture.ship_mut().special_counter, 0);
+            assert_eq!(
+                battle::get(ship).state.next.image.frames,
+                fixture.frame_set(2)
+            );
+            assert_ne!(battle::get(ship).state.flags & CHANGING as u16, 0);
+            assert_eq!(fixture.ship_mut().state.special_counter, 0);
 
             // Cooldown and appearing state preserve the selected form and energy.
-            fixture.ship_mut().special_counter = 1;
-            battle::get_mut(ship).next.image.frames = fixture.frame_set(2);
+            fixture.ship_mut().state.special_counter = 1;
+            battle::get_mut(ship).state.next.image.frames = fixture.frame_set(2);
             assert_eq!(fixture.descriptor_mut().ship_info.energy_level, 0);
             fixture.preprocess();
             assert_eq!(special_hooks::count(&observation::drain(), "mmrnmhrm"), 0);
-            assert_eq!(battle::get(ship).next.image.frames, fixture.frame_set(2));
-            fixture.ship_mut().special_counter = 0;
-            battle::get_mut(ship).state_flags |= APPEARING as u16;
+            assert_eq!(
+                battle::get(ship).state.next.image.frames,
+                fixture.frame_set(2)
+            );
+            fixture.ship_mut().state.special_counter = 0;
+            battle::get_mut(ship).state.flags |= APPEARING as u16;
             fixture.preprocess();
             assert_eq!(special_hooks::count(&observation::drain(), "mmrnmhrm"), 0);
-            assert_eq!(battle::get(ship).next.image.frames, fixture.frame_set(2));
+            assert_eq!(
+                battle::get(ship).state.next.image.frames,
+                fixture.frame_set(2)
+            );
             fixture.uninit();
         }
     })
@@ -124,8 +133,8 @@ fn missile_mode_returns_two_missiles_with_c_boundary_values() {
         {
             let mut fixture = Ship::bare(&_battle, SPECIES_ID_MMRNMHRM_ID, 0);
             let ship = fixture.id;
-            battle::get_mut(ship).next.location = Point { x: 1200, y: -900 };
-            battle::get_mut(ship).next.image.frames = fixture.frame_set(2);
+            battle::get_mut(ship).state.next.location = Point { x: 1200, y: -900 };
+            battle::get_mut(ship).state.next.image.frames = fixture.frame_set(2);
             let slots = fixture.weapon(2);
             let handles = slots
                 .into_iter()
@@ -135,12 +144,12 @@ fn missile_mode_returns_two_missiles_with_c_boundary_values() {
             // asserted after the linked queue has allocated the handles.
             for handle in handles {
                 let missile = handle;
-                assert_eq!(battle::get(missile).life, 40);
-                assert_eq!(battle::get(missile).hits, 1);
-                assert_eq!(battle::get(missile).mass, 1);
-                assert_eq!(battle::get(missile).thrust, 0);
-                assert_ne!(battle::get(missile).state_flags & IGNORE_SIMILAR as u16, 0);
-                assert_eq!(battle::get(missile).turn, 5);
+                assert_eq!(battle::get(missile).state.life, 40);
+                assert_eq!(battle::get(missile).state.hits, 1);
+                assert_eq!(battle::get(missile).state.mass, 1);
+                assert_eq!(battle::get(missile).state.thrust, 0);
+                assert_ne!(battle::get(missile).state.flags & IGNORE_SIMILAR as u16, 0);
+                assert_eq!(battle::get(missile).state.turn, 5);
                 battle_context::dispose(handle);
             }
             fixture.uninit();
@@ -168,11 +177,11 @@ fn transforming_swaps_characteristics_and_each_ship_owns_its_alternate_form() {
             let second_descriptor = std::ptr::from_ref(&*second_fixture.descriptor_mut());
             assert_ne!(first_descriptor, second_descriptor);
             let ship = first_fixture.id;
-            battle::get_mut(ship).current.image.frames = first_fixture.frame_set(0);
-            battle::get_mut(ship).next.image.frames = first_fixture.frame_set(2);
-            first_fixture.ship_mut().cur_status_flags =
+            battle::get_mut(ship).state.current.image.frames = first_fixture.frame_set(0);
+            battle::get_mut(ship).state.next.image.frames = first_fixture.frame_set(2);
+            first_fixture.ship_mut().state.status =
                 (SHIP_AT_MAX_SPEED | SHIP_BEYOND_MAX_SPEED) as u16;
-            first_fixture.ship_mut().weapon_counter = 7;
+            first_fixture.ship_mut().state.weapon_counter = 7;
             first_fixture.postprocess();
             assert_eq!(
                 first_fixture.descriptor_mut().characteristics.max_thrust,
@@ -209,9 +218,9 @@ fn transforming_swaps_characteristics_and_each_ship_owns_its_alternate_form() {
                 first_fixture.descriptor_mut().ship_info.ship_flags & IMMEDIATE_WEAPON as u16,
                 0
             );
-            assert_eq!(first_fixture.ship_mut().weapon_counter, 0);
+            assert_eq!(first_fixture.ship_mut().state.weapon_counter, 0);
             assert_eq!(
-                first_fixture.ship_mut().cur_status_flags
+                first_fixture.ship_mut().state.status
                     & (SHIP_AT_MAX_SPEED | SHIP_BEYOND_MAX_SPEED) as u16,
                 0
             );
@@ -224,9 +233,9 @@ fn transforming_swaps_characteristics_and_each_ship_owns_its_alternate_form() {
             assert_eq!(sound_index(&mut second_fixture), Some(0));
 
             first_fixture.descriptor_mut().characteristics.turn_wait = 17;
-            battle::get_mut(ship).current.image.frames = first_fixture.frame_set(2);
-            battle::get_mut(ship).next.image.frames = first_fixture.frame_set(0);
-            first_fixture.ship_mut().cur_status_flags = SHIP_AT_MAX_SPEED as u16;
+            battle::get_mut(ship).state.current.image.frames = first_fixture.frame_set(2);
+            battle::get_mut(ship).state.next.image.frames = first_fixture.frame_set(0);
+            first_fixture.ship_mut().state.status = SHIP_AT_MAX_SPEED as u16;
             first_fixture.postprocess();
             assert_eq!(
                 first_fixture.descriptor_mut().characteristics.max_thrust,
@@ -247,7 +256,7 @@ fn transforming_swaps_characteristics_and_each_ship_owns_its_alternate_form() {
                 0
             );
             assert_eq!(
-                first_fixture.ship_mut().cur_status_flags
+                first_fixture.ship_mut().state.status
                     & (SHIP_AT_MAX_SPEED | SHIP_BEYOND_MAX_SPEED) as u16,
                 (SHIP_AT_MAX_SPEED | SHIP_BEYOND_MAX_SPEED) as u16
             );
@@ -273,8 +282,8 @@ fn xwing_launches_two_lasers_and_preserves_friendly_ships() {
         {
             let mut fixture = Ship::bare(&_battle, SPECIES_ID_MMRNMHRM_ID, 0);
             let ship = fixture.id;
-            battle::get_mut(ship).next.image.frames = fixture.frame_set(0);
-            battle::get_mut(ship).next.location = Point { x: 1000, y: 1000 };
+            battle::get_mut(ship).state.next.image.frames = fixture.frame_set(0);
+            battle::get_mut(ship).state.next.location = Point { x: 1000, y: 1000 };
             let slots = fixture.weapon(2);
             let handles = slots
                 .into_iter()
@@ -283,29 +292,30 @@ fn xwing_launches_two_lasers_and_preserves_friendly_ships() {
             let first = handles[0];
             let second = handles[1];
             assert_eq!(
-                battle::get(first).current.location.x + battle::get(second).current.location.x,
+                battle::get(first).state.current.location.x
+                    + battle::get(second).state.current.location.x,
                 2000
             );
             assert_eq!(
-                battle::get(first).current.location.y,
-                battle::get(second).current.location.y
+                battle::get(first).state.current.location.y,
+                battle::get(second).state.current.location.y
             );
             let target_fixture = Object::new(&_battle);
             let target = target_fixture.id;
-            battle::get_mut(target).state_flags = PLAYER_SHIP as u16;
-            battle::get_mut(target).player_nr = battle::get(first).player_nr;
-            battle::get_mut(target).hits = 20;
+            battle::get_mut(target).state.flags = PLAYER_SHIP as u16;
+            battle::get_mut(target).state.player = battle::get(first).state.player;
+            battle::get_mut(target).state.hits = 20;
             let mut point = Point { x: 0, y: 0 };
             let mut other_point = point;
             hooks::invoke_collision(
-                battle::get(first).collision_func.unwrap(),
+                battle::get(first).state.collide.unwrap(),
                 first,
                 &mut point,
                 target,
                 &mut other_point,
             );
-            assert_eq!(battle::get(target).hits, 20);
-            assert_eq!(battle::get(first).hits, 1);
+            assert_eq!(battle::get(target).state.hits, 20);
+            assert_eq!(battle::get(first).state.hits, 1);
             for handle in handles {
                 battle_context::dispose(handle);
             }

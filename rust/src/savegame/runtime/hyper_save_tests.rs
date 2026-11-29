@@ -56,20 +56,21 @@ fn push_element(elements: &mut ElementTable, value: ElementRecord) -> ElementId 
 
 fn starship(facing: u16, element: Option<ElementId>) -> ShipRecord {
     let mut ship = ShipRecord::default();
-    ship.ship_facing = facing;
+    ship.state.facing = facing;
     ship.ship_element = element;
     ship.captains_name_index = 1;
-    ship.crew_level = 42;
+    ship.state.crew = 42;
     ship
 }
 
 fn element(flags: u16, owner: Parent) -> ElementRecord {
-    ElementRecord {
-        state_flags: flags,
+    let mut element = ElementRecord {
         parent: owner,
-        player_nr: 0,
         ..ElementRecord::default()
-    }
+    };
+    element.state.flags = flags;
+    element.state.player = 0;
+    element
 }
 
 /// The two queues of a hyperspace flight with nothing queued yet.
@@ -259,7 +260,7 @@ fn the_owner_is_the_elements_parent_even_when_it_is_not_the_queue_head() {
     let mut queues = Queues::flight(3);
     push(&mut queues.ships, starship(11, None));
     queues.flagship_element().parent = Parent::Ship(queue_ship(&queues.ships, 1));
-    assert_eq!(queues.head_ship().ship_facing, 3);
+    assert_eq!(queues.head_ship().state.facing, 3);
 
     let mut game = game();
     assert_eq!(queues.save(&mut game), Ok(HyperFlagship::Facing(12)));
@@ -348,7 +349,7 @@ fn a_stale_generation_or_slot_outside_the_pool_is_refused() {
 #[test]
 fn an_element_without_player_ship_is_refused() {
     let mut queues = Queues::flight(5);
-    queues.flagship_element().state_flags = APPEARING_BIT;
+    queues.flagship_element().state.flags = APPEARING_BIT;
     let mut game = game();
     assert_eq!(
         queues.save(&mut game),

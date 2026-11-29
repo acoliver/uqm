@@ -179,27 +179,28 @@ impl From<&uqm_engine::battle::record::ElementRecord> for Element {
         fn point(p: uqm_engine::graphics::geometry::Point) -> Point {
             Point::new(p.x, p.y)
         }
-        fn visual(s: &uqm_engine::battle::record::ElementVisual) -> ElementVisualState {
+        fn visual(s: &uqm_engine::battle::views::Visual) -> ElementVisualState {
             ElementVisualState {
                 location: point(s.location),
                 frame: s.image.frame.clone(),
                 frames: s.image.frames.clone(),
             }
         }
+        let state = &record.state;
         Self {
-            preprocess_func: record.preprocess_func,
-            postprocess_func: record.postprocess_func,
-            collision_func: record.collision_func,
-            death_func: record.death_func,
-            player_nr: record.player_nr,
-            state_flags: ElementFlags::from_bits_retain(record.state_flags),
-            life_span: record.life,
-            crew_or_hp: record.hits,
-            mass_points: record.mass,
-            turn_wait: record.turn,
-            thrust_or_blast: record.thrust,
-            color_cycle_index: record.color_cycle_index,
-            velocity: record.velocity,
+            preprocess_func: state.pre,
+            postprocess_func: state.post,
+            collision_func: state.collide,
+            death_func: state.death,
+            player_nr: state.player,
+            state_flags: ElementFlags::from_bits_retain(state.flags),
+            life_span: state.life,
+            crew_or_hp: state.hits,
+            mass_points: state.mass,
+            turn_wait: state.turn,
+            thrust_or_blast: state.thrust,
+            color_cycle_index: state.color_cycle,
+            velocity: state.velocity,
             intersect_control: IntersectControl {
                 last_time_val: record.intersect_control.last_time_val,
                 end_point: point(record.intersect_control.end_point),
@@ -209,8 +210,8 @@ impl From<&uqm_engine::battle::record::ElementRecord> for Element {
                 },
             },
             prim_index: record.prim_index,
-            current: visual(&record.current),
-            next: visual(&record.next),
+            current: visual(&state.current),
+            next: visual(&state.next),
             parent: record.parent,
             target: record.target,
             intersect_frame: record.intersect_frame.clone(),
@@ -984,14 +985,14 @@ mod tests {
 
     #[test]
     fn snapshot_preserves_native_state_without_layout_aliasing() {
-        let native = uqm_engine::battle::record::ElementRecord {
-            player_nr: 1,
-            state_flags: 0x1234,
-            life: 12,
-            hits: 9,
+        let mut native = uqm_engine::battle::record::ElementRecord {
             prim_index: 17,
             ..Default::default()
         };
+        native.state.player = 1;
+        native.state.flags = 0x1234;
+        native.state.life = 12;
+        native.state.hits = 9;
         let model = Element::from(&native);
         assert_eq!(
             (

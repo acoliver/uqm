@@ -237,26 +237,26 @@ impl LinkQueue<'_, Starship> {
         PickShip {
             species: s.species_id,
             captain: s.captains_name_index,
-            crew: s.crew_level,
+            crew: s.state.crew,
             max_crew: s.max_crew,
             cost: s.ship_cost,
             index: s.index,
-            energy_counter: s.energy_counter,
-            player: s.player_nr,
-            control: s.control,
+            energy_counter: s.state.energy_counter,
+            player: s.state.player,
+            control: s.state.control,
         }
     }
     pub fn set(&mut self, id: LinkId<Starship>, value: PickShip) {
         let s = self.record_mut(id);
         s.species_id = value.species;
         s.captains_name_index = value.captain;
-        s.crew_level = value.crew;
+        s.state.crew = value.crew;
         s.max_crew = value.max_crew;
         s.ship_cost = value.cost;
         s.index = value.index;
-        s.energy_counter = value.energy_counter;
-        s.player_nr = value.player;
-        s.control = value.control;
+        s.state.energy_counter = value.energy_counter;
+        s.state.player = value.player;
+        s.state.control = value.control;
     }
     pub fn edit(&mut self, id: LinkId<Starship>, edit: impl FnOnce(&mut PickShip)) {
         let mut value = self.get(id);
@@ -406,7 +406,7 @@ impl<'a, T: QueueRecord, const N: usize> LinkQueue<'a, T, N> {
 
 impl LinkQueue<'_, Starship> {
     pub fn facing(&self, id: LinkId<Starship>) -> u16 {
-        self.record(id).ship_facing
+        self.record(id).state.facing
     }
     pub fn element_handle(
         &self,

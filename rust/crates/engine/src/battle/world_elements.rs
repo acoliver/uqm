@@ -370,23 +370,23 @@ mod tests {
 
     #[test]
     fn damage_preserves_gravity_objects_and_byte_truncation() {
-        let mut e = crate::battle::record::ElementRecord {
+        let mut e = crate::battle::views::ElementState {
             hits: 200,
             mass: 100,
             life: 7,
-            ..crate::battle::record::ElementRecord::default()
+            ..crate::battle::views::ElementState::default()
         };
-        damage_object(e.mass, &mut e.hits, &mut e.life, &mut e.state_flags, 257);
+        damage_object(e.mass, &mut e.hits, &mut e.life, &mut e.flags, 257);
         assert_eq!(e.hits, 199);
         e.mass = 101;
-        damage_object(e.mass, &mut e.hits, &mut e.life, &mut e.state_flags, 255);
+        damage_object(e.mass, &mut e.hits, &mut e.life, &mut e.flags, 255);
         assert_eq!(e.hits, 199);
         assert_eq!(e.life, 7);
         e.mass = 3;
-        damage_object(e.mass, &mut e.hits, &mut e.life, &mut e.state_flags, 199);
+        damage_object(e.mass, &mut e.hits, &mut e.life, &mut e.flags, 199);
         assert_eq!(e.hits, 0);
         assert_eq!(e.life, 0);
-        assert_eq!(e.state_flags, NONSOLID as u16);
+        assert_eq!(e.flags, NONSOLID as u16);
     }
 
     #[test]

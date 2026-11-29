@@ -155,14 +155,20 @@ impl Cx<'_> {
         observe_frame(id, image, frame.raw());
         let record = self.kernel.elements.record_mut(id);
         if next {
-            record.next.image.frame = frame;
+            record.state.next.image.frame = frame;
         } else {
-            record.current.image.frame = frame;
+            record.state.current.image.frame = frame;
         }
     }
     pub fn set_single_frames(&mut self, id: ElementId, frames: Frames, frame: FrameSelection) {
         observe_frames(id, ElementImage::CurrentFrames, &frames, Some(frame.raw()));
-        self.kernel.elements.record_mut(id).current.image.frames = frames;
+        self.kernel
+            .elements
+            .record_mut(id)
+            .state
+            .current
+            .image
+            .frames = frames;
     }
 
     pub fn set_frames(&mut self, id: ElementId, next: bool, frames: Frames) {
@@ -174,9 +180,9 @@ impl Cx<'_> {
         observe_frames(id, image, &frames, None);
         let record = self.kernel.elements.record_mut(id);
         if next {
-            record.next.image.frames = frames;
+            record.state.next.image.frames = frames;
         } else {
-            record.current.image.frames = frames;
+            record.state.current.image.frames = frames;
         }
     }
 }
@@ -212,16 +218,16 @@ fn observe_copy(target: ElementId, source: ElementId, images: ImageCopy) {
 impl Cx<'_> {
     #[inline]
     pub fn copy_visual_to_next(&mut self, id: ElementId, visual: Visual) {
-        self.kernel.elements.record_mut(id).next.location = visual.location;
+        self.kernel.elements.record_mut(id).state.next.location = visual.location;
         self.set_frame(id, true, visual.image.frame);
         self.set_frames(id, true, visual.image.frames);
     }
     pub fn element_frame_set_first(&self, id: ElementId, next: bool) -> FrameRef<'_> {
         let record = &self.kernel.elements[id];
         let image = if next {
-            &record.next.image
+            &record.state.next.image
         } else {
-            &record.current.image
+            &record.state.current.image
         };
         image.frames.view(0)
     }
@@ -260,11 +266,11 @@ impl Cx<'_> {
 impl Cx<'_> {
     #[inline]
     pub fn element(&self, id: ElementId) -> ElementState {
-        ElementState::decode(&self.kernel.elements[id])
+        self.kernel.elements[id].state.clone()
     }
     #[inline]
     pub fn ship_state(&self, id: ShipId) -> ShipState {
-        ShipState::decode(self.ship(id))
+        self.ship(id).state
     }
     #[inline]
     pub fn race_stats(&self, id: ShipId) -> RaceStats {
@@ -357,37 +363,22 @@ impl Cx<'_> {
     #[inline]
     pub fn init_intersect_start(&mut self, id: ElementId) {
         let e = self.kernel.elements.record_mut(id);
-        e.intersect_control.intersect_stamp.origin.x = e.current.location.x >> 2;
-        e.intersect_control.intersect_stamp.origin.y = e.current.location.y >> 2;
+        e.intersect_control.intersect_stamp.origin.x = e.state.current.location.x >> 2;
+        e.intersect_control.intersect_stamp.origin.y = e.state.current.location.y >> 2;
     }
 
     #[inline]
     pub fn init_intersect_end(&mut self, id: ElementId) {
         let e = self.kernel.elements.record_mut(id);
-        e.intersect_control.end_point.x = e.next.location.x >> 2;
-        e.intersect_control.end_point.y = e.next.location.y >> 2;
+        e.intersect_control.end_point.x = e.state.next.location.x >> 2;
+        e.intersect_control.end_point.y = e.state.next.location.y >> 2;
     }
 }
 
 impl Cx<'_> {
-    pub fn primitive_style_mut(
-        &mut self,
-        id: ElementId,
-    ) -> impl std::ops::DerefMut<Target = PrimitiveStyle> + '_ {
-        fn apply(p: &mut super::display::DisplayPrimitive, v: PrimitiveStyle) {
-            p.kind = v.kind;
-            p.color = v.color;
-        }
-        let record = self.primitive(id);
-        let value = PrimitiveStyle {
-            kind: record.kind,
-            color: record.color,
-        };
-        Edit {
-            value,
-            record,
-            commit: apply,
-        }
+    /// The element's display primitive; only its kind and colour are public.
+    pub fn primitive_style_mut(&mut self, id: ElementId) -> &mut super::display::DisplayPrimitive {
+        self.primitive(id)
     }
 }
 
@@ -566,7 +557,7 @@ impl Cx<'_> {
         self.kernel
             .display
             .get_mut(element.prim_index)
-            .set_image(origin, element.next.image.frame.clone());
+            .set_image(origin, element.state.next.image.frame.clone());
     }
 
     pub fn set_primitive_stamp(
@@ -580,13 +571,13 @@ impl Cx<'_> {
     pub fn copy_current_to_next(&mut self, id: ElementId) {
         observe_copy(id, id, ImageCopy::CurrentToNext);
         let record = self.kernel.elements.record_mut(id);
-        record.next = record.current.clone();
+        record.state.next = record.state.current.clone();
     }
 
     pub fn copy_next_to_current(&mut self, id: ElementId) {
         observe_copy(id, id, ImageCopy::NextToCurrent);
         let record = self.kernel.elements.record_mut(id);
-        record.current = record.next.clone();
+        record.state.current = record.state.next.clone();
     }
 }
 
@@ -594,15 +585,6 @@ impl Cx<'_> {
     pub fn has_descriptor(&self, ship: ShipId) -> bool {
         !self.ship(ship).descriptor.is_none()
     }
-}
-
-fn observe_element_record(record: &super::record::ElementRecord) -> ElementState {
-    ElementState::decode(record)
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn observe_ship_record(record: &super::record::ShipRecord) -> ShipState {
-    ShipState::decode(record)
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -617,11 +599,12 @@ impl Cx<'_> {
     }
 
     pub fn copy_next_frame_set(&mut self, destination: ElementId, source: ElementId) {
-        let frames = self.kernel.elements[source].next.image.frames.clone();
+        let frames = self.kernel.elements[source].state.next.image.frames.clone();
         observe_copy(destination, source, ImageCopy::NextFramesToCurrent);
         self.kernel
             .elements
             .record_mut(destination)
+            .state
             .current
             .image
             .frames = frames;
@@ -672,8 +655,8 @@ impl Cx<'_> {
 impl Cx<'_> {
     pub fn refresh_intersect_frame(&mut self, id: ElementId) {
         let e = self.kernel.elements.record_mut(id);
-        let first = e.next.image.frames.view(0).to_owned();
-        let raw = first.raw().equal_index(e.next.image.frame.raw());
+        let first = e.state.next.image.frames.view(0).to_owned();
+        let raw = first.raw().equal_index(e.state.next.image.frame.raw());
         e.intersect_frame = first.with_raw(raw);
         e.intersect_control.intersect_stamp.frame = raw;
         observe_frame(id, ElementImage::IntersectFrame, raw);
@@ -711,15 +694,16 @@ mod intersection_projection_tests {
             let mut kernel = KernelOwner::new();
             kernel.elements.reset_capacity(1);
             let id = kernel.elements.alloc().unwrap();
-            kernel.elements.record_mut(id).current.location = Point { x: 44, y: 52 };
-            kernel.elements.record_mut(id).next.location = Point { x: 60, y: 68 };
-            kernel.elements.record_mut(id).next.image.frames = crate::battle::views::Frames::shared(
-                crate::battle::frames::SharedFrames::Fixture(0),
-                crate::battle::frames::FrameArray::fixture(
-                    [crate::graphics::drawable::FrameId::NULL; 3],
-                    (),
-                ),
-            );
+            kernel.elements.record_mut(id).state.current.location = Point { x: 44, y: 52 };
+            kernel.elements.record_mut(id).state.next.location = Point { x: 60, y: 68 };
+            kernel.elements.record_mut(id).state.next.image.frames =
+                crate::battle::views::Frames::shared(
+                    crate::battle::frames::SharedFrames::Fixture(0),
+                    crate::battle::frames::FrameArray::fixture(
+                        [crate::graphics::drawable::FrameId::NULL; 3],
+                        (),
+                    ),
+                );
             let mut world = World::new();
             let mut cx = Cx::new(&mut battle, &mut world, &mut kernel);
             cx.init_intersect_start(id);
@@ -807,11 +791,6 @@ pub mod template;
 pub mod views;
 #[path = "vux_template.rs"]
 pub mod vux_template;
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn fixture_element_state(record: &super::record::ElementRecord) -> ElementState {
-    observe_element_record(record)
-}
 
 #[path = "access/processing.rs"]
 mod processing;

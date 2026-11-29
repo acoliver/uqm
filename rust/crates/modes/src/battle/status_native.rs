@@ -333,7 +333,7 @@ pub mod engine {
                 uqm_engine::graphics::drawable::ContextFrame::retain(captain.background);
             context.draw_stamp(&background, Point { x: 4, y: cy });
             if cx.ship(ship).captains_name_index == 0
-                && cx.ship(ship).player_nr == RPG_PLAYER_NUM as i16
+                && cx.ship(ship).state.player == RPG_PLAYER_NUM as i16
             {
                 let font = cx.kernel.tiny_font_lease().unwrap_or_else(|| {
                     panic!("captain name display requires the loaded tiny font")
@@ -382,9 +382,9 @@ pub mod engine {
     pub fn post_process_status(cx: &mut Cx<'_>, e: ElementId) {
         let ship = cx.owner(e);
         if cx.ship(ship).captains_name_index != 0
-            || cx.ship(ship).player_nr == RPG_PLAYER_NUM as i16
+            || cx.ship(ship).state.player == RPG_PLAYER_NUM as i16
         {
-            let current = cx.ship(ship).cur_status_flags;
+            let current = cx.ship(ship).state.status;
             let y = cx.status_offset(ship);
             if cx.element(e).hit_points() == 0 {
                 cx.ship_state_mut(ship).status &=
@@ -393,7 +393,7 @@ pub mod engine {
                     cx.draw_explosion_flash(cx.element(e).life_span(), y);
                 }
             }
-            let mut delta = (cx.ship(ship).old_status_flags ^ current)
+            let mut delta = (cx.ship(ship).state.old_status ^ current)
                 & (LEFT | RIGHT | THRUST | WEAPON | SPECIAL | LOW_ON_ENERGY) as u16;
             if delta != 0 {
                 if delta & LOW_ON_ENERGY as u16 != 0 {

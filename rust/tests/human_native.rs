@@ -47,28 +47,28 @@ fn cruiser_descriptor_and_registered_weapon_and_defense_callbacks() {
             assert_ne!(desc.callbacks()[3], 0);
             assert_ne!(desc.callbacks()[4], 0);
 
-            ship.element_mut().next.location = Point { x: 1000, y: 2000 };
+            ship.element_mut().state.next.location = Point { x: 1000, y: 2000 };
             let weapons = ship.weapon(1);
             let nuke = weapons[0].expect("allocated weapon");
-            assert_eq!(battle::get(nuke).life, 60);
-            assert_eq!(battle::get(nuke).hits, 1);
-            assert_eq!(battle::get(nuke).mass, 4);
-            assert_eq!(battle::get(nuke).turn, 3);
-            assert_eq!(battle::get(nuke).thrust, 8);
+            assert_eq!(battle::get(nuke).state.life, 60);
+            assert_eq!(battle::get(nuke).state.hits, 1);
+            assert_eq!(battle::get(nuke).state.mass, 4);
+            assert_eq!(battle::get(nuke).state.turn, 3);
+            assert_eq!(battle::get(nuke).state.thrust, 8);
             for expected_wait in [2, 1, 0, 3] {
                 call_element("ships::races::human_native::nuke_preprocess", nuke);
-                assert_eq!(battle::get(nuke).turn, expected_wait);
+                assert_eq!(battle::get(nuke).state.turn, expected_wait);
             }
-            battle::get_mut(nuke).life = 50;
+            battle::get_mut(nuke).state.life = 50;
             call_element("ships::races::human_native::nuke_preprocess", nuke);
             let mut expected: VelocityDesc = VelocityDesc::new();
             uqm_modes::battle::velocity::set_velocity_vector(&mut expected, 80, 0);
             assert_eq!(
-                battle::get(nuke).velocity.vector.width,
+                battle::get(nuke).state.velocity.vector.width,
                 expected.vector.width
             );
             assert_eq!(
-                battle::get(nuke).velocity.vector.height,
+                battle::get(nuke).state.velocity.vector.height,
                 expected.vector.height
             );
             battle_context::dispose(nuke);
@@ -77,27 +77,27 @@ fn cruiser_descriptor_and_registered_weapon_and_defense_callbacks() {
             let before = queued();
             ship.postprocess();
             assert_eq!(queued(), before);
-            ship.ship_mut().cur_status_flags = SPECIAL as u16;
-            ship.ship_mut().special_counter = 1;
+            ship.ship_mut().state.status = SPECIAL as u16;
+            ship.ship_mut().state.special_counter = 1;
             ship.postprocess();
             assert_eq!(queued(), before);
-            ship.ship_mut().special_counter = 0;
+            ship.ship_mut().state.special_counter = 0;
             ship.postprocess();
             let defense = battle::tail().unwrap();
             assert_ne!(defense, ship.id);
             assert_eq!(
-                battle::get(defense).state_flags,
+                battle::get(defense).state.flags,
                 (APPEARING | NONSOLID | FINITE_LIFE) as u16
             );
             assert_eq!(battle::get(defense).parent, battle::get(ship.id).parent);
-            assert!(battle::get(defense).death_func.is_some());
+            assert!(battle::get(defense).state.death.is_some());
             call_element("ships::races::human_native::spawn_point_defense", defense);
             assert_eq!(
                 ship.descriptor_mut().ship_info.energy_level,
                 18,
                 "no targets, no energy payment"
             );
-            assert_eq!(ship.ship_mut().special_counter, 0);
+            assert_eq!(ship.ship_mut().state.special_counter, 0);
         }
     })
 }

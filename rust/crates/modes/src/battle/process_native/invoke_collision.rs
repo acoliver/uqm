@@ -30,7 +30,8 @@ pub fn invoke_pair(
     for index in super::dispatch::collision_order(test_is_player) {
         let (first, second) = if index == 0 { (a, b) } else { (b, a) };
         let hook = cx.elements()[first]
-            .collision_func
+            .state
+            .collide
             .unwrap_or_else(|| panic!("{}", "solid element has no collision hook"));
         if index == 0 {
             invoke_collision(cx, hook, first, pa, second, pb);

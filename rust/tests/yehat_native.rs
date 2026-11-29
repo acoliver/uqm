@@ -60,18 +60,18 @@ fn descriptor_and_twin_missile_launch() {
                 let e = h;
                 assert_eq!(
                     (
-                        battle::get(e).life,
-                        battle::get(e).hits,
-                        battle::get(e).mass
+                        battle::get(e).state.life,
+                        battle::get(e).state.hits,
+                        battle::get(e).state.mass
                     ),
                     (10, 1, 1)
                 );
                 assert_eq!(
-                    battle::get(e).current.location.x,
+                    battle::get(e).state.current.location.x,
                     4000 + if i == 0 { 32 } else { -32 }
                 );
-                assert_eq!(battle::get(e).current.location.y, 4000 - 64 + 80);
-                assert_eq!(velocity(&battle::get(e).velocity), toward(80, 0));
+                assert_eq!(battle::get(e).state.current.location.y, 4000 - 64 + 80);
+                assert_eq!(velocity(&battle::get(e).state.velocity), toward(80, 0));
                 battle_context::dispose(h);
             }
         }
@@ -84,35 +84,35 @@ fn shield_uses_equivalent_facing_expires_and_recharges_on_postprocess() {
         {
             let mut ship = Ship::new(&_battle, SPECIES_ID_YEHAT_ID, 0);
             let e = ship.id;
-            battle::get_mut(e).next.image.frame = ship.frame(0, 7);
-            ship.ship_mut().cur_status_flags = SPECIAL as u16;
+            battle::get_mut(e).state.next.image.frame = ship.frame(0, 7);
+            ship.ship_mut().state.status = SPECIAL as u16;
             observation::enable();
             observation::drain();
             with_rng(2, 0, || ship.preprocess());
             assert_eq!(special_hooks::count(&observation::drain(), "yehat"), 1);
-            assert_eq!(battle::get(e).life, 11);
-            assert_eq!(ship.ship_mut().special_counter, 2);
+            assert_eq!(battle::get(e).state.life, 11);
+            assert_eq!(ship.ship_mut().state.special_counter, 2);
             assert_eq!(ship.descriptor_mut().ship_info.energy_level, 10);
-            assert_eq!(battle::get(e).next.image.frames, ship.frame_set(2));
-            assert_eq!((battle::get(e).next.image.frame.raw()).index(), 7);
+            assert_eq!(battle::get(e).state.next.image.frames, ship.frame_set(2));
+            assert_eq!((battle::get(e).state.next.image.frame.raw()).index(), 7);
             ship.postprocess();
             assert_eq!(ship.descriptor_mut().ship_info.energy_level, 7);
-            ship.ship_mut().special_counter = 0;
+            ship.ship_mut().state.special_counter = 0;
             ship.preprocess();
             assert_eq!(special_hooks::count(&observation::drain(), "yehat"), 1);
-            assert_eq!(battle::get(e).life, 11);
-            assert_eq!(ship.ship_mut().special_counter, 2);
+            assert_eq!(battle::get(e).state.life, 11);
+            assert_eq!(ship.ship_mut().state.special_counter, 2);
             ship.postprocess();
             assert_eq!(ship.descriptor_mut().ship_info.energy_level, 4);
-            ship.ship_mut().cur_status_flags = 0;
+            ship.ship_mut().state.status = 0;
             for _ in 0..10 {
                 ship.preprocess();
             }
-            assert_eq!(battle::get(e).life, 1);
-            assert_eq!(battle::get(e).next.image.frames, ship.frame_set(0));
-            assert_eq!((battle::get(e).next.image.frame.raw()).index(), 7);
+            assert_eq!(battle::get(e).state.life, 1);
+            assert_eq!(battle::get(e).state.next.image.frames, ship.frame_set(0));
+            assert_eq!((battle::get(e).state.next.image.frame.raw()).index(), 7);
             ship.postprocess();
-            assert_eq!(ship.ship_mut().special_counter, 0);
+            assert_eq!(ship.ship_mut().state.special_counter, 0);
             assert_eq!(ship.descriptor_mut().ship_info.energy_level, 4);
         }
     })
@@ -124,23 +124,23 @@ fn low_energy_flashes_without_shield_and_appearing_or_nonsolid_skips_callbacks()
         {
             let mut ship = Ship::new(&_battle, SPECIES_ID_YEHAT_ID, 0);
             ship.descriptor_mut().ship_info.energy_level = 2;
-            ship.ship_mut().cur_status_flags = SPECIAL as u16;
+            ship.ship_mut().state.status = SPECIAL as u16;
             observation::enable();
             observation::drain();
             ship.preprocess();
-            assert_eq!(battle::get(ship.id).life, 1);
-            assert_eq!(ship.ship_mut().special_counter, 0);
-            assert_ne!(ship.ship_mut().cur_status_flags & (1 << 5), 0);
+            assert_eq!(battle::get(ship.id).state.life, 1);
+            assert_eq!(ship.ship_mut().state.special_counter, 0);
+            assert_ne!(ship.ship_mut().state.status & (1 << 5), 0);
             ship.descriptor_mut().ship_info.energy_level = 10;
-            battle::get_mut(ship.id).state_flags |= APPEARING as u16;
+            battle::get_mut(ship.id).state.flags |= APPEARING as u16;
             ship.preprocess();
             // Low energy only flashes, and an appearing ship skips the shield.
             assert_eq!(special_hooks::count(&observation::drain(), "yehat"), 0);
-            assert_eq!(ship.ship_mut().special_counter, 0);
-            ship.ship_mut().special_counter = 2;
-            battle::get_mut(ship.id).state_flags |= NONSOLID as u16;
+            assert_eq!(ship.ship_mut().state.special_counter, 0);
+            ship.ship_mut().state.special_counter = 2;
+            battle::get_mut(ship.id).state.flags |= NONSOLID as u16;
             ship.postprocess();
-            assert_eq!(ship.ship_mut().special_counter, 2);
+            assert_eq!(ship.ship_mut().state.special_counter, 2);
             assert_eq!(ship.descriptor_mut().ship_info.energy_level, 10);
         }
     })
@@ -157,7 +157,7 @@ fn ai_doubles_nonfinite_crew_turns_halves_finite_turns_and_obeys_life_boundary()
                 for life in [2, 3] {
                     for turn in [0, 1, 2, 4, 6] {
                         for seed in 1..5 {
-                            battle::get_mut(threat).state_flags =
+                            battle::get_mut(threat).state.flags =
                                 (CREW_OBJECT | if finite { FINITE_LIFE } else { 0 }) as u16;
                             let mut concerns: [Concern; 4] = [Concern::default(); 4];
                             concerns[ENEMY_WEAPON_INDEX as usize] = Concern {
@@ -166,8 +166,8 @@ fn ai_doubles_nonfinite_crew_turns_halves_finite_turns_and_obeys_life_boundary()
                                 which_turn: turn,
                                 movement: MOVEMENT_STATE_ENTICE,
                             };
-                            battle::get_mut(ship.id).life = life;
-                            ship.ship_mut().ship_input_state = 0;
+                            battle::get_mut(ship.id).state.life = life;
+                            ship.ship_mut().state.input = 0;
                             let transformed = if finite { (turn >> 1).max(1) } else { turn * 2 };
                             seed_random(seed);
                             let shield = random() & 3 != 0;
@@ -180,7 +180,7 @@ fn ai_doubles_nonfinite_crew_turns_halves_finite_turns_and_obeys_life_boundary()
                             );
                             assert!(!concerns[ENEMY_WEAPON_INDEX as usize].object.is_none());
                             assert_eq!(
-                                ship.ship_mut().ship_input_state & SPECIAL as u8 != 0,
+                                ship.ship_mut().state.input & SPECIAL as u8 != 0,
                                 life <= 2 && transformed <= 2 && shield
                             );
                         }

@@ -48,7 +48,7 @@ pub fn read_flagship_facing(
         return Err(HyperSaveError::ElementNotInDisplayList);
     }
     let record = &elements[element];
-    if record.state_flags & PLAYER_SHIP == 0 {
+    if record.state.flags & PLAYER_SHIP == 0 {
         return Err(HyperSaveError::ElementIsNotAPlayerShip);
     }
     if record.parent == Parent::None {

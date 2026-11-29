@@ -245,9 +245,9 @@ mod tests {
         let a = elements.alloc().unwrap();
         let b = elements.alloc().unwrap();
         let (right, left) = elements.pair_mut(b, a);
-        right.hits = 7;
-        left.hits = 9;
-        assert_eq!((elements[a].hits, elements[b].hits), (9, 7));
+        right.state.hits = 7;
+        left.state.hits = 9;
+        assert_eq!((elements[a].state.hits, elements[b].state.hits), (9, 7));
     }
 
     #[test]

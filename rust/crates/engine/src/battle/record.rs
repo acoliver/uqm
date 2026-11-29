@@ -6,35 +6,14 @@ use crate::strings::owned_table::EntryRef;
 #[cfg(test)]
 use crate::World as WorldOwner;
 
-#[derive(Debug, Clone)]
-pub struct ElementVisual {
-    pub location: Point,
-    pub image: ElementImage,
-}
-#[derive(Debug, Clone)]
-pub struct ElementImage {
-    pub frame: crate::battle::frames::FrameSelection,
-    pub frames: crate::battle::frames::Frames,
-}
+/// One element slot: the state races and modes edit through
+/// `Cx::element_mut`, and the display, collision and ownership fields the
+/// engine assigns through checked operations.
 #[derive(Debug, Clone)]
 pub struct ElementRecord {
-    pub preprocess_func: Option<crate::battle::hooks::ElementHook>,
-    pub postprocess_func: Option<crate::battle::hooks::ElementHook>,
-    pub collision_func: Option<crate::battle::CollisionHook>,
-    pub death_func: Option<crate::battle::ElementHook>,
-    pub player_nr: i16,
-    pub state_flags: u16,
-    pub life: u16,
-    pub hits: u16,
-    pub mass: u8,
-    pub turn: u8,
-    pub thrust: u8,
-    pub color_cycle_index: u8,
-    pub velocity: VelocityDesc,
+    pub state: ElementState,
     pub intersect_control: IntersectControl,
     pub prim_index: u16,
-    pub current: ElementVisual,
-    pub next: ElementVisual,
     pub parent: crate::battle::Parent,
     pub target: Option<crate::battle::ElementId>,
     pub intersect_frame: crate::battle::frames::FrameSelection,
@@ -45,21 +24,13 @@ pub struct ShipRecord {
     pub species_id: u32,
     pub captains_name_index: u8,
     pub descriptor: Option<Box<RaceDescriptor>>,
-    pub crew_level: u16,
+    /// The combat state races and modes edit through `Cx::ship_state_mut`.
+    pub state: ShipState,
     pub max_crew: u16,
     pub ship_cost: u8,
     pub index: u16,
     pub(in crate::battle) picker_resources: Option<crate::battle::link_queue::ShipPickerResources>,
-    pub weapon_counter: u8,
-    pub special_counter: u8,
-    pub energy_counter: u8,
-    pub ship_input_state: u8,
-    pub cur_status_flags: u16,
-    pub old_status_flags: u16,
     pub ship_element: Option<crate::battle::ElementId>,
-    pub ship_facing: u16,
-    pub player_nr: i16,
-    pub control: u8,
 }
 
 #[derive(Debug, Copy, Clone)]
@@ -139,29 +110,39 @@ pub struct DataRecord {
 
 pub const MAX_DISPLAY_PRIMS: u32 = 330;
 
-impl Default for ElementRecord {
+impl Default for ElementState {
     fn default() -> Self {
-        let visual = ElementVisual {
+        let visual = Visual {
             location: Point { x: 0, y: 0 },
-            image: ElementImage {
+            image: Image {
                 frame: FrameSelection::ABSENT,
                 frames: crate::battle::frames::Frames::ABSENT,
             },
         };
         Self {
-            preprocess_func: None,
-            postprocess_func: None,
-            collision_func: None,
-            death_func: None,
-            player_nr: 0,
-            state_flags: 0,
+            player: 0,
+            flags: 0,
             life: 0,
             hits: 0,
             mass: 0,
             turn: 0,
             thrust: 0,
-            color_cycle_index: 0,
+            color_cycle: 0,
             velocity: VelocityDesc::new(),
+            current: visual.clone(),
+            next: visual,
+            pre: None,
+            post: None,
+            collide: None,
+            death: None,
+        }
+    }
+}
+
+impl Default for ElementRecord {
+    fn default() -> Self {
+        Self {
+            state: ElementState::default(),
             intersect_control: IntersectControl {
                 intersect_stamp: crate::graphics::intersection::Stamp {
                     origin: Point { x: 0, y: 0 },
@@ -171,129 +152,10 @@ impl Default for ElementRecord {
                 last_time_val: 0,
             },
             prim_index: 0,
-            current: visual.clone(),
-            next: visual,
             parent: Parent::None,
             target: None,
             intersect_frame: FrameSelection::ABSENT,
         }
-    }
-}
-
-impl ElementRecord {
-    pub fn life_span(&self) -> u16 {
-        self.life
-    }
-    pub fn set_life_span(&mut self, value: u16) {
-        self.life = value;
-    }
-    pub fn hit_points(&self) -> u16 {
-        self.hits
-    }
-    pub fn set_hit_points(&mut self, value: u16) {
-        self.hits = value;
-    }
-    pub fn mass_points(&self) -> u8 {
-        self.mass
-    }
-    pub fn set_mass_points(&mut self, value: u8) {
-        self.mass = value;
-    }
-    pub fn turn_wait(&self) -> u8 {
-        self.turn
-    }
-    pub fn set_turn_wait(&mut self, value: u8) {
-        self.turn = value;
-    }
-    pub fn thrust_wait(&self) -> u8 {
-        self.thrust
-    }
-    pub fn set_thrust_wait(&mut self, value: u8) {
-        self.thrust = value;
-    }
-}
-
-impl ElementState {
-    pub(super) fn decode(e: &ElementRecord) -> Self {
-        Self {
-            player: e.player_nr,
-            flags: e.state_flags,
-            life: e.life_span(),
-            hits: e.hit_points(),
-            mass: e.mass_points(),
-            turn: e.turn_wait(),
-            thrust: e.thrust_wait(),
-            color_cycle: e.color_cycle_index,
-            velocity: e.velocity,
-            current: Visual {
-                location: e.current.location,
-                image: Image {
-                    frame: e.current.image.frame.clone(),
-                    frames: e.current.image.frames.clone(),
-                },
-            },
-            next: Visual {
-                location: e.next.location,
-                image: Image {
-                    frame: e.next.image.frame.clone(),
-                    frames: e.next.image.frames.clone(),
-                },
-            },
-            pre: e.preprocess_func,
-            post: e.postprocess_func,
-            collide: e.collision_func,
-            death: e.death_func,
-        }
-    }
-    pub(super) fn apply(e: &mut ElementRecord, value: Self) {
-        e.player_nr = value.player;
-        e.state_flags = value.flags;
-        e.set_life_span(value.life);
-        e.set_hit_points(value.hits);
-        e.set_mass_points(value.mass);
-        e.set_turn_wait(value.turn);
-        e.set_thrust_wait(value.thrust);
-        e.color_cycle_index = value.color_cycle;
-        e.velocity = value.velocity;
-        e.current.location = value.current.location;
-        e.next.location = value.next.location;
-        e.current.image.frame = value.current.image.frame;
-        e.current.image.frames = value.current.image.frames;
-        e.next.image.frame = value.next.image.frame;
-        e.next.image.frames = value.next.image.frames;
-        e.preprocess_func = value.pre;
-        e.postprocess_func = value.post;
-        e.collision_func = value.collide;
-        e.death_func = value.death;
-    }
-}
-
-impl ShipState {
-    pub(super) fn decode(s: &ShipRecord) -> Self {
-        Self {
-            facing: s.ship_facing,
-            control: s.control,
-            player: s.player_nr,
-            input: s.ship_input_state,
-            status: s.cur_status_flags,
-            old_status: s.old_status_flags,
-            weapon_counter: s.weapon_counter,
-            special_counter: s.special_counter,
-            energy_counter: s.energy_counter,
-            crew: s.crew_level,
-        }
-    }
-    fn apply(s: &mut ShipRecord, v: Self) {
-        s.ship_facing = v.facing;
-        s.control = v.control;
-        s.player_nr = v.player;
-        s.ship_input_state = v.input;
-        s.cur_status_flags = v.status;
-        s.old_status_flags = v.old_status;
-        s.weapon_counter = v.weapon_counter;
-        s.special_counter = v.special_counter;
-        s.energy_counter = v.energy_counter;
-        s.crew_level = v.crew;
     }
 }
 
@@ -365,24 +227,11 @@ impl Cx<'_> {
 }
 
 impl Cx<'_> {
-    pub fn element_mut(&mut self, id: ElementId) -> Edit<'_, ElementState, ElementRecord> {
-        let value = self.element(id);
-        Edit {
-            value,
-            record: self.kernel.elements.record_mut(id),
-            commit: ElementState::apply,
-        }
+    pub fn element_mut(&mut self, id: ElementId) -> &mut ElementState {
+        &mut self.kernel.elements.record_mut(id).state
     }
-}
-
-impl Cx<'_> {
-    pub fn ship_state_mut(&mut self, id: ShipId) -> Edit<'_, ShipState, ShipRecord> {
-        let value = self.ship_state(id);
-        Edit {
-            value,
-            record: self.ship_mut(id),
-            commit: ShipState::apply,
-        }
+    pub fn ship_state_mut(&mut self, id: ShipId) -> &mut ShipState {
+        &mut self.ship_mut(id).state
     }
 }
 
@@ -467,56 +316,10 @@ impl RaceDescriptor {
     }
 }
 
-impl ElementState {
-    fn encode(self) -> ElementRecord {
-        ElementRecord {
-            preprocess_func: self.pre,
-            postprocess_func: self.post,
-            collision_func: self.collide,
-            death_func: self.death,
-            player_nr: self.player,
-            state_flags: self.flags,
-            life: self.life,
-            hits: self.hits,
-            mass: self.mass,
-            turn: self.turn,
-            thrust: self.thrust,
-            color_cycle_index: self.color_cycle,
-            velocity: self.velocity,
-            intersect_control: IntersectControl {
-                intersect_stamp: crate::graphics::intersection::Stamp {
-                    origin: Point { x: 0, y: 0 },
-                    frame: FrameId::NULL,
-                },
-                end_point: Point { x: 0, y: 0 },
-                last_time_val: 0,
-            },
-            prim_index: 0,
-            current: ElementVisual {
-                location: self.current.location,
-                image: ElementImage {
-                    frame: self.current.image.frame,
-                    frames: self.current.image.frames,
-                },
-            },
-            next: ElementVisual {
-                location: self.next.location,
-                image: ElementImage {
-                    frame: self.next.image.frame,
-                    frames: self.next.image.frames,
-                },
-            },
-            parent: Parent::None,
-            target: None,
-            intersect_frame: FrameSelection::ABSENT,
-        }
-    }
-}
-
 impl Subject {
     pub(super) fn decode(record: &ElementRecord) -> Self {
         Self {
-            state: ElementState::decode(record),
+            state: record.state.clone(),
             target: record.target,
             parent: record.parent,
             intersect: record.intersect_control,
@@ -528,13 +331,14 @@ impl Subject {
 
 impl From<Subject> for ElementRecord {
     fn from(subject: Subject) -> Self {
-        let mut record = subject.state.encode();
-        record.target = subject.target;
-        record.parent = subject.parent;
-        record.intersect_control = subject.intersect;
-        record.intersect_frame = subject.intersect_frame;
-        record.prim_index = subject.primitive;
-        record
+        Self {
+            state: subject.state,
+            intersect_control: subject.intersect,
+            prim_index: subject.primitive,
+            parent: subject.parent,
+            target: subject.target,
+            intersect_frame: subject.intersect_frame,
+        }
     }
 }
 
@@ -551,12 +355,12 @@ mod projection_tests {
         let id = {
             let mut ships = LinkQueue::<Starship>::new(&mut kernel.races[0]);
             let link = ships.alloc().unwrap();
-            ships.record_mut(link).crew_level = 7;
+            ships.record_mut(link).state.crew = 7;
             ships.ship_id(link)
         };
         let mut world = WorldOwner::new();
         let cx = Cx::new(&mut battle, &mut world, &mut kernel);
-        assert_eq!(cx.ship(id).crew_level, 7);
+        assert_eq!(cx.ship(id).state.crew, 7);
         let replacement = {
             let mut ships = LinkQueue::<Starship>::new(&mut cx.kernel.races[0]);
             let link = ships.link(id);
@@ -567,7 +371,7 @@ mod projection_tests {
         assert_ne!(replacement.generation(), id.generation());
         assert_eq!(replacement.slot_key(), id.slot_key());
         assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| cx.ship(id))).is_err());
-        assert_eq!(cx.ship(replacement).crew_level, 0);
+        assert_eq!(cx.ship(replacement).state.crew, 0);
     }
     #[test]
     fn ip_group_parent_keeps_identity_across_slot_reuse() {
@@ -588,19 +392,19 @@ mod projection_tests {
     #[serial_test::serial]
     fn pointer_free_values_roundtrip_record_scalars_and_subject_metadata() {
         let mut raw = ElementRecord {
-            state_flags: 513,
-            player_nr: 1,
-            color_cycle_index: 9,
             prim_index: 17,
             ..ElementRecord::default()
         };
-        raw.set_life_span(21);
-        raw.set_hit_points(7);
-        raw.set_mass_points(5);
-        raw.set_turn_wait(12);
-        raw.set_thrust_wait(13);
-        raw.current.location = Point { x: 11, y: 12 };
-        raw.next.location = Point { x: 21, y: 22 };
+        raw.state.flags = 513;
+        raw.state.player = 1;
+        raw.state.color_cycle = 9;
+        raw.state.set_life_span(21);
+        raw.state.set_hit_points(7);
+        raw.state.set_mass_points(5);
+        raw.state.set_turn_wait(12);
+        raw.state.set_thrust_wait(13);
+        raw.state.current.location = Point { x: 11, y: 12 };
+        raw.state.next.location = Point { x: 21, y: 22 };
         raw.intersect_control.last_time_val = 31;
         let mut subject = Subject::decode(&raw);
         assert_eq!(subject.life_span(), 21);
@@ -620,44 +424,56 @@ mod projection_tests {
         assert_eq!(Subject::decode(&encoded).parent, Parent::IpGroup(group));
         assert_eq!(encoded.prim_index, 17);
         assert_eq!(encoded.intersect_control.last_time_val, 31);
-        assert_eq!(encoded.current.location.x, 11);
-        assert_eq!(encoded.next.location.y, 22);
-        assert_eq!(encoded.state_flags, 513);
-        assert_eq!(encoded.color_cycle_index, 9);
-        assert_eq!(encoded.life_span(), 44);
-        assert_eq!(encoded.hit_points(), 8);
-        assert_eq!(encoded.mass_points(), 6);
-        assert_eq!(encoded.turn_wait(), 14);
-        assert_eq!(encoded.thrust_wait(), 15);
-        let mut decoded = ElementState::decode(&encoded);
-        decoded.life = 55;
-        {
-            let mut edit = Edit {
-                value: decoded,
-                record: &mut raw,
-                commit: ElementState::apply,
-            };
-            assert_eq!(edit.life, 55);
-            edit.hits = 2;
-        }
-        assert_eq!(raw.life_span(), 55);
-        assert_eq!(raw.hit_points(), 2);
+        assert_eq!(encoded.state.current.location.x, 11);
+        assert_eq!(encoded.state.next.location.y, 22);
+        assert_eq!(encoded.state.flags, 513);
+        assert_eq!(encoded.state.player, 1);
+        assert_eq!(encoded.state.color_cycle, 9);
         assert_eq!(
-            (raw.life, raw.hits, raw.mass, raw.turn, raw.thrust),
-            (55, 2, 6, 14, 15)
+            (
+                encoded.state.life_span(),
+                encoded.state.hit_points(),
+                encoded.state.mass_points(),
+                encoded.state.turn_wait(),
+                encoded.state.thrust_wait()
+            ),
+            (44, 8, 6, 14, 15)
         );
     }
     #[test]
-    fn ship_and_descriptor_values_preserve_resources_while_updating_stats() {
-        let mut ship = ShipRecord::default();
-        let mut state = ShipState::decode(&ship);
-        state.facing = 7;
-        state.energy_counter = 9;
-        state.weapon_counter = 4;
-        ShipState::apply(&mut ship, state);
-        assert_eq!(ship.ship_facing, 7);
-        assert_eq!(ship.energy_counter, 9);
-        assert_eq!(ship.weapon_counter, 4);
+    fn element_and_ship_edits_write_the_record_in_place() {
+        let mut battle = crate::battle::Battle::new();
+        let mut kernel = Kernel::new();
+        kernel.elements.reset_capacity(1);
+        kernel.races[0].reset_capacity(1);
+        let element = kernel.elements.alloc().unwrap();
+        kernel.elements.record_mut(element).prim_index = 5;
+        let ship = {
+            let mut ships = crate::battle::link_queue::LinkQueue::<
+                crate::battle::link_queue::Starship,
+            >::new(&mut kernel.races[0]);
+            let link = ships.alloc().unwrap();
+            ships.record_mut(link).species_id = 3;
+            ships.ship_id(link)
+        };
+        let mut world = WorldOwner::new();
+        let mut cx = Cx::new(&mut battle, &mut world, &mut kernel);
+        let state = cx.element_mut(element);
+        state.life = 55;
+        state.hits = 2;
+        cx.ship_state_mut(ship).facing = 7;
+        cx.ship_state_mut(ship).energy_counter = 9;
+        assert_eq!(
+            (cx.element(element).life, cx.element(element).hits),
+            (55, 2)
+        );
+        assert_eq!(cx.elements()[element].prim_index, 5);
+        assert_eq!(cx.ship_state(ship).facing, 7);
+        assert_eq!(cx.ship(ship).state.energy_counter, 9);
+        assert_eq!(cx.ship(ship).species_id, 3);
+    }
+    #[test]
+    fn descriptor_values_preserve_resources_while_updating_stats() {
         let mut descriptor = RaceDescriptor::EMPTY;
         descriptor.ship_data.ship_rsc[0] = Some(c"retained");
         let mut stats = RaceStats::decode(&descriptor);
@@ -711,21 +527,24 @@ mod kernel_tests {
         let mut kernel = Kernel::new();
         kernel.races[0].reset_capacity(1);
         let ship = kernel.races[0].pool.alloc(ShipRecord::default()).unwrap();
-        kernel.races[0].pool.get_mut(ship).special_counter = 7;
+        kernel.races[0].pool.get_mut(ship).state.special_counter = 7;
         kernel.races[0].pool.put(ship);
         kernel.begin_battle();
         kernel.request_ship_reset();
         assert!(kernel.races[0].pool.head().is_none());
-        assert_eq!(kernel.races[0].pool.get(ship).special_counter, 7);
-        kernel.races[0].pool.get_mut(ship).special_counter = 10;
+        assert_eq!(kernel.races[0].pool.get(ship).state.special_counter, 7);
+        kernel.races[0].pool.get_mut(ship).state.special_counter = 10;
         kernel.finish_battle();
-        assert_eq!(kernel.races[0].pool.get(ship).special_counter, 10);
+        assert_eq!(kernel.races[0].pool.get(ship).state.special_counter, 10);
         kernel.complete_ship_reset();
         assert!(!kernel.races[0].pool.contains(ship));
         let replacement = kernel.races[0].pool.alloc(ShipRecord::default()).unwrap();
         assert_eq!(replacement.index(), ship.index());
         assert_ne!(replacement.generation(), ship.generation());
-        assert_eq!(kernel.races[0].pool.get(replacement).special_counter, 0);
+        assert_eq!(
+            kernel.races[0].pool.get(replacement).state.special_counter,
+            0
+        );
     }
     #[test]
     fn separate_lifecycles_reset_state_and_keep_parallax_backing_stable_when_moved() {

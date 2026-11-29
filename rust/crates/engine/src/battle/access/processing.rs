@@ -20,7 +20,7 @@ impl Cx<'_> {
             crate::collections::observation::ImageCopy::CurrentToNext,
         );
         let record = self.kernel.elements.record_mut(id);
-        record.next.image = record.current.image.clone();
+        record.state.next.image = record.state.current.image.clone();
     }
 
     pub fn reset_elements(&mut self) {

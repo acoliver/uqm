@@ -58,40 +58,41 @@ fn descriptor_laser_and_limpet_launch() {
                     (4412, 1558)
                 );
             }
-            ship.ship_mut().ship_facing = 4;
+            ship.ship_mut().state.facing = 4;
             let h = with_rng(11, 0, || ship.weapon(1))[0];
             let laser = h.expect("allocated weapon");
             assert_eq!(battle::prim(laser).kind, LINE_PRIMITIVE);
-            assert_eq!(battle::get(laser).mass, 1);
-            assert_eq!(battle::get(laser).current.location.x, 4000 + 48);
-            let (velocity_x, velocity_y) = (battle::get(laser).velocity).get_current_components();
+            assert_eq!(battle::get(laser).state.mass, 1);
+            assert_eq!(battle::get(laser).state.current.location.x, 4000 + 48);
+            let (velocity_x, velocity_y) =
+                (battle::get(laser).state.velocity).get_current_components();
             let (dx, dy) = (velocity_x as i16, velocity_y as i16);
             assert_eq!((dx, dy), (600 << VELOCITY_SHIFT, 0));
             battle_context::dispose(laser);
-            ship.ship_mut().cur_status_flags = SPECIAL as u16;
+            ship.ship_mut().state.status = SPECIAL as u16;
             with_rng(11, 0, || ship.postprocess());
             assert_eq!(ship.descriptor_mut().ship_info.energy_level, 38);
-            assert_eq!(ship.ship_mut().special_counter, 7);
+            assert_eq!(ship.ship_mut().state.special_counter, 7);
             let e = battle::tail().unwrap();
             assert_eq!(
                 (
-                    battle::get(e).life,
-                    battle::get(e).hits,
-                    battle::get(e).mass
+                    battle::get(e).state.life,
+                    battle::get(e).state.hits,
+                    battle::get(e).state.mass
                 ),
                 (80, 1, 0)
             );
             // HALF_CIRCLE is 32, added directly to facing 4 in the C code.
-            assert_eq!(velocity(&battle::get(e).velocity), toward(25, 36));
+            assert_eq!(velocity(&battle::get(e).state.velocity), toward(25, 36));
             assert_eq!(
                 battle::get(e).parent,
                 uqm_engine::battle::Parent::Ship(ship.ship_id)
             );
-            battle::get_mut(e).next = battle::get(e).current.clone();
+            battle::get_mut(e).state.next = battle::get(e).state.current.clone();
             with_rng(11, 0, || {
-                hooks::invoke_element(battle::get(e).preprocess_func.unwrap(), e)
+                hooks::invoke_element(battle::get(e).state.pre.unwrap(), e)
             });
-            assert_eq!((battle::get(e).next.image.frame.raw()).index(), 1);
+            assert_eq!((battle::get(e).state.next.image.frame.raw()).index(), 1);
         }
     })
 }
@@ -102,7 +103,7 @@ fn limpets_saturate_waits_and_reduce_thrust_without_rng_for_nonships() {
         {
             let mut ship = Ship::new(&_battle, SPECIES_ID_VUX_ID, 0);
             let mut enemy = Ship::new(&_battle, SPECIES_ID_VUX_ID, 1);
-            ship.ship_mut().cur_status_flags = SPECIAL as u16;
+            ship.ship_mut().state.status = SPECIAL as u16;
             ship.postprocess();
             let e = battle::tail().unwrap();
             for (increment, max, expected_inc, expected_max) in
@@ -137,10 +138,10 @@ fn limpets_saturate_waits_and_reduce_thrust_without_rng_for_nonships() {
                     enemy.descriptor_mut().cyborg_control.maneuverability_index,
                     0
                 );
-                assert_eq!(battle::get(e).life, 0);
-                assert_eq!(battle::get(e).hits, 0);
+                assert_eq!(battle::get(e).state.life, 0);
+                assert_eq!(battle::get(e).state.hits, 0);
                 assert_eq!(
-                    battle::get(e).state_flags & (COLLISION | DISAPPEARING) as u16,
+                    battle::get(e).state.flags & (COLLISION | DISAPPEARING) as u16,
                     (COLLISION | DISAPPEARING) as u16
                 );
             }
@@ -164,13 +165,13 @@ fn warp_in_is_disabled_in_encounters_and_one_shot_in_melee() {
         {
             let mut ship = Ship::new(&_battle, SPECIES_ID_VUX_ID, 0);
             let enemy = Ship::new(&_battle, SPECIES_ID_VUX_ID, 1);
-            battle::get_mut(enemy.id).current.location = Point { x: 5000, y: 5000 };
-            battle::get_mut(enemy.id).next = battle::get(enemy.id).current.clone();
-            battle::get_mut(ship.id).state_flags |= APPEARING as u16;
+            battle::get_mut(enemy.id).state.current.location = Point { x: 5000, y: 5000 };
+            battle::get_mut(enemy.id).state.next = battle::get(enemy.id).state.current.clone();
+            battle::get_mut(ship.id).state.flags |= APPEARING as u16;
             let previous = crate::battle_context::with(|cx| cx.world.activity());
             crate::battle_context::with(|cx| cx.world.set_activity(IN_ENCOUNTER as _));
             with_rng(42, 0, || ship.preprocess());
-            assert_eq!(battle::get(ship.id).current.location.x, 4000);
+            assert_eq!(battle::get(ship.id).state.current.location.x, 4000);
             assert_eq!(ship.descriptor_mut().callbacks()[1], 0);
             ship.descriptor_mut().race_callbacks.pre = uqm_engine::battle::Selection::Default;
             crate::battle_context::with(|cx| cx.world.set_activity(0));
@@ -182,8 +183,8 @@ fn warp_in_is_disabled_in_encounters_and_one_shot_in_melee() {
             with_rng(42, 2, || ship.preprocess());
             assert_eq!(
                 (
-                    battle::get(ship.id).current.location.x,
-                    battle::get(ship.id).current.location.y
+                    battle::get(ship.id).state.current.location.x,
+                    battle::get(ship.id).state.current.location.y
                 ),
                 (x as i16, y as i16)
             );
@@ -191,9 +192,9 @@ fn warp_in_is_disabled_in_encounters_and_one_shot_in_melee() {
                 (5000 - i32::from(raw_x)) as i16,
                 (5000 - i32::from(raw_y)) as i16,
             ))));
-            assert_eq!(ship.ship_mut().ship_facing, face);
+            assert_eq!(ship.ship_mut().state.facing, face);
             assert_eq!(
-                (battle::get(ship.id).current.image.frame.raw()).index(),
+                (battle::get(ship.id).state.current.image.frame.raw()).index(),
                 face
             );
             assert!(battle::get(ship.id).target.is_none());
@@ -214,12 +215,12 @@ fn ai_changes_threat_state_and_uses_turning_energy_threshold() {
             let mut ship = Ship::new(&_battle, SPECIES_ID_VUX_ID, 0);
             let enemy = Ship::new(&_battle, SPECIES_ID_VUX_ID, 1);
             let mut threat = Object::new(&_battle);
-            ship.ship_mut().weapon_counter = 1;
+            ship.ship_mut().state.weapon_counter = 1;
             for flags in [0, FINITE_LIFE, FINITE_LIFE | CREW_OBJECT] {
                 for energy in [19, 20] {
-                    threat.element_mut().state_flags = flags as u16;
+                    threat.element_mut().state.flags = flags as u16;
                     ship.descriptor_mut().ship_info.energy_level = energy;
-                    ship.ship_mut().ship_input_state = LEFT as u8;
+                    ship.ship_mut().state.input = LEFT as u8;
                     let mut concerns: [Concern; 4] = [Concern::default(); 4];
                     concerns[ENEMY_SHIP_INDEX as usize] = Concern {
                         object: Some(enemy.id),
@@ -243,7 +244,7 @@ fn ai_changes_threat_state_and_uses_turning_energy_threshold() {
                         }
                     );
                     assert_eq!(
-                        ship.ship_mut().ship_input_state & SPECIAL as u8 != 0,
+                        ship.ship_mut().state.input & SPECIAL as u8 != 0,
                         energy >= 20
                     );
                 }

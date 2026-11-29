@@ -599,7 +599,7 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                         descriptor.ship_info.ship_cost = 7;
                         let record = cx.kernel.fixture_ship_mut(id);
                         record.descriptor = Some(descriptor);
-                        record.player_nr = 0;
+                        record.state.player = 0;
                         SetContext(previous);
                         uqm_modes::ui::shipstat::draw_battle_status(cx, id, None);
                         let selected = native_probe::selected_context();

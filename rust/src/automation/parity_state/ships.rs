@@ -220,13 +220,13 @@ mod tests {
 
     #[test]
     fn checked_ship_pool_serializes_the_borrowed_ship() {
-        let mut state = ShipRecord::default();
-        state.species_id = SPECIES_ID_EARTHLING_ID;
-        state.player_nr = 1;
-        state.ship_facing = 31;
-        state.crew_level = 17;
+        let mut record = ShipRecord::default();
+        record.species_id = SPECIES_ID_EARTHLING_ID;
+        record.state.player = 1;
+        record.state.facing = 31;
+        record.state.crew = 17;
         let mut queue = uqm_engine::battle::link_queue::RacePool::with_capacity(1, 1);
-        let id = queue.fixture_pool().alloc(state).unwrap();
+        let id = queue.fixture_pool().alloc(record).unwrap();
         queue.fixture_pool().put(id);
         let ships = Ship::queue(&queue);
         let ship = &ships[0];
