@@ -298,17 +298,7 @@ fn live_callbacks_keep_the_supplied_session_and_phrase_owner(
     Ok(())
 }
 
-#[test]
-#[serial_test::serial]
-fn production_intro_modes_release_the_batch_reset_mode_and_complete_the_selected_effect() {
-    if !native_process::own_graphics_process(
-        "production_intro_modes_release_the_batch_reset_mode_and_complete_the_selected_effect",
-    ) {
-        return;
-    }
-    engine::host::install_test(true);
-    let mut game = native_game::game();
-    let display = campaign_display_test::CampaignDisplay::install(&mut game).unwrap();
+fn run_production_intro_modes(game: &mut Game) {
     game.kernel.space_context = game.kernel.status_context;
     game.kernel.radar_context = game.kernel.status_context;
     let activity = graphics::drawable::LoadedDrawable::create(6, 8, 6, 10).unwrap();
@@ -373,5 +363,25 @@ fn production_intro_modes_release_the_batch_reset_mode_and_complete_the_selected
     }
     drop(space);
     drop(activity);
+}
+
+#[test]
+#[serial_test::serial]
+fn production_intro_modes_release_the_batch_reset_mode_and_complete_the_selected_effect() {
+    if !native_process::own_graphics_process(
+        "production_intro_modes_release_the_batch_reset_mode_and_complete_the_selected_effect",
+    ) {
+        return;
+    }
+    engine::host::install_test(true);
+    let mut game = native_game::game();
+    // The fixture content directory only exists while the display is being
+    // prepared, so the player and alien fonts must be admitted inside it.
+    let display = campaign_display_test::CampaignDisplay::install_prepared(
+        &mut game,
+        |_content| {},
+        run_production_intro_modes,
+    )
+    .unwrap();
     display.finish(game);
 }
