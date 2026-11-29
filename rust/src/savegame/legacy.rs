@@ -1,241 +1,32 @@
-//! Pre-UMS save layout, including its 32-bit pointer padding and packed groups.
-use super::format::*;
-use super::{decode_save, decode_summary_from, SaveFile, Summary, GAME_STATE_BYTES};
-use std::io::{self, Read};
-use uqm_engine::state::game_state::{copy_state_bits_raw, get_state_32_raw, set_state_32_raw};
+//! Pre-UMS `starcon2.NN` slot files: the compressed payload behind the
+//! summary, decoded by the save codec.
+use super::SaveSlots;
+use std::io::Read;
+use uqm_engine::host::FileStream;
+use uqm_save::legacy::{
+    decode_legacy_payload, decode_legacy_summary, LegacySave, LEGACY_SUMMARY_BYTES,
+};
+use uqm_save::lzh::Decoder;
+use uqm_save::Summary;
 
-struct Reader<R> {
-    input: R,
-    left: u32,
-}
-impl<R: Read> Reader<R> {
-    fn bytes(&mut self, n: usize) -> io::Result<Vec<u8>> {
-        if n as u64 > u64::from(self.left) {
-            return Err(io::ErrorKind::UnexpectedEof.into());
-        }
-        let mut bytes = vec![0; n];
-        self.input.read_exact(&mut bytes)?;
-        self.left -= n as u32;
-        Ok(bytes)
-    }
-    fn skip(&mut self, n: usize) -> io::Result<()> {
-        self.bytes(n).map(|_| ())
-    }
-    fn byte(&mut self) -> io::Result<u8> {
-        Ok(self.bytes(1)?[0])
-    }
-    fn count(&mut self) -> io::Result<u16> {
-        Ok(u16::from_le_bytes(self.array_of()?))
-    }
-    fn word(&mut self) -> io::Result<u32> {
-        Ok(u32::from_le_bytes(self.array_of()?))
-    }
-    fn array_of<const N: usize>(&mut self) -> io::Result<[u8; N]> {
-        self.bytes(N)?
-            .try_into()
-            .map_err(|_| io::ErrorKind::UnexpectedEof.into())
-    }
-    fn array(&mut self) -> io::Result<Vec<u8>> {
-        let n = self.word()?;
-        self.bytes(n as usize)
-    }
-}
-fn chunk(wire: &mut Vec<u8>, tag: u32, body: &[u8]) {
-    wire.extend(tag.to_le_bytes());
-    wire.extend((body.len() as u32).to_le_bytes());
-    wire.extend(body);
+fn open_legacy_slot(slots: &SaveSlots, slot: u16) -> anyhow::Result<(FileStream, Summary)> {
+    let mut stream = slots.open_legacy(slot)?;
+    let mut header = [0; LEGACY_SUMMARY_BYTES];
+    stream.read_exact(&mut header)?;
+    let summary = decode_legacy_summary(&header)?;
+    Ok((stream, summary))
 }
 
-pub fn decode_legacy_summary(bytes: &[u8; 164]) -> Result<Summary, super::SaveFormatError> {
-    let mut wire = SAVEFILE_TAG.to_le_bytes().to_vec();
-    let mut body = bytes[..122].to_vec();
-    body.extend(&bytes[124..162]);
-    chunk(&mut wire, SUMMARY_TAG, &body);
-    decode_summary_from(wire.as_slice(), wire.len() as u64)
+pub fn read_legacy_summary(slots: &SaveSlots, slot: u16) -> anyhow::Result<Summary> {
+    open_legacy_slot(slots, slot).map(|(_, summary)| summary)
 }
 
-pub fn transpose_state(old: &[u8]) -> [u8; GAME_STATE_BYTES] {
-    let mut result = [0; GAME_STATE_BYTES];
-    for (start, end, target) in [
-        (0, 51, 0),
-        (404, 450, 52),
-        (483, 878, 99),
-        (911, 930, 495),
-        (963, 1237, 515),
-    ] {
-        copy_state_bits_raw(&mut result, target, old, start, end);
+pub fn read_legacy_game(slots: &SaveSlots, slot: u16) -> anyhow::Result<LegacySave> {
+    let (stream, summary) = open_legacy_slot(slots, slot)?;
+    if !(2155..2186).contains(&summary.year_index) {
+        anyhow::bail!("legacy save is corrupt or from an incompatible platform");
     }
-    for (i, offset) in [
-        52, 84, 116, 148, 180, 212, 244, 276, 308, 340, 372, 451, 879, 931,
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        set_state_32_raw(&mut result, 790 + 32 * i, get_state_32_raw(old, offset));
-    }
-    result
+    let decoder = Decoder::new(std::io::BufReader::new(stream))?;
+    let len = decoder.len();
+    Ok(decode_legacy_payload(&summary, decoder, len)?)
 }
-
-pub struct LegacySave {
-    pub save: SaveFile,
-    pub battle_group_ref: u32,
-    /// STARINFO, DEFGRPINFO, RANDGRPINFO, in the original stream order.
-    pub state_files: [Vec<u8>; 3],
-}
-
-fn ship<R: Read>(r: &mut Reader<R>, out: &mut Vec<u8>) -> io::Result<()> {
-    r.skip(2)?;
-    out.push(r.byte()?);
-    r.skip(3)?;
-    out.extend(r.bytes(2)?);
-    out.extend(u16::from(r.byte()?).to_le_bytes());
-    out.extend(u16::from(r.byte()?).to_le_bytes());
-    out.extend(r.bytes(2)?);
-    r.skip(4)
-}
-fn ships<R: Read>(r: &mut Reader<R>, wire: &mut Vec<u8>, tag: u32) -> io::Result<()> {
-    let count = r.count()?;
-    let mut out = Vec::new();
-    for _ in 0..count {
-        out.extend(r.bytes(2)?);
-        ship(r, &mut out)?;
-    }
-    chunk(wire, tag, &out);
-    Ok(())
-}
-
-fn encounters<R: Read>(r: &mut Reader<R>, wire: &mut Vec<u8>) -> io::Result<()> {
-    let count = r.count()?;
-    let mut encounters = Vec::new();
-    for _ in 0..count {
-        r.skip(12)?;
-        encounters.extend(r.bytes(13)?);
-        let packed = r.byte()?;
-        encounters.extend([packed & 15, packed & 0xf0]);
-        r.skip(2)?;
-        for _ in 0..7 {
-            r.skip(2)?;
-            encounters.push(r.byte()?);
-            r.skip(1)?;
-            encounters.extend(u16::from(r.byte()?).to_le_bytes());
-            encounters.extend(u16::from(r.byte()?).to_le_bytes());
-            r.skip(1)?;
-            encounters.push(r.byte()?);
-            r.skip(16)?;
-        }
-        encounters.extend(r.bytes(8)?);
-    }
-    chunk(wire, ENCOUNTERS_TAG, &encounters);
-    Ok(())
-}
-
-pub fn decode_legacy_payload<R: Read>(
-    summary: &Summary,
-    input: R,
-    len: u32,
-) -> anyhow::Result<LegacySave> {
-    let mut r = Reader { input, left: len };
-    let mut wire = SAVEFILE_TAG.to_le_bytes().to_vec();
-    // The existing encoder supplies the summary representation without another
-    // copy of its field order in the legacy reader.
-    let summary_wire = super::encode::encode_summary(summary)?;
-    wire.extend(summary_wire);
-    r.skip(1)?;
-    let mut global = r.bytes(31)?;
-    r.skip(4)?;
-    let activity = r.count()?;
-    global.extend(activity.to_le_bytes());
-    r.skip(2)?;
-    global.extend(r.bytes(8)?);
-    r.skip(12 + 24)?;
-    global.extend(r.bytes(34)?);
-    r.skip(2)?;
-    let battle_group_ref = r.word()?;
-    r.skip(4 * 24)?;
-    let state = transpose_state(&r.bytes(155)?);
-    r.skip(1)?;
-    chunk(&mut wire, GLOBAL_STATE_TAG, &global);
-    chunk(&mut wire, GAME_STATE_TAG, &state);
-
-    let count = r.count()?;
-    let mut races = Vec::new();
-    for _ in 0..count {
-        races.extend(r.bytes(6)?);
-        races.extend(u16::from(r.byte()?).to_le_bytes());
-        races.extend(u16::from(r.byte()?).to_le_bytes());
-        races.extend(r.bytes(20)?);
-        r.skip(2)?;
-    }
-    chunk(&mut wire, RACE_Q_TAG, &races);
-    if activity & 0x800 == 0 {
-        if activity & 0x400 != 0 {
-            ships(&mut r, &mut wire, NPC_SHIP_Q_TAG)?;
-        } else if activity & 0xff == 4 {
-            let count = r.count()?;
-            let mut groups = Vec::new();
-            for _ in 0..count {
-                r.skip(6)?;
-                groups.extend(r.bytes(3)?);
-                let packed = r.byte()?;
-                groups.extend([packed & 15, packed >> 4]);
-                groups.push(r.byte()?);
-                r.skip(1)?;
-                let packed = r.byte()?;
-                groups.extend([packed & 15, packed >> 4]);
-                groups.push(r.byte()?);
-                groups.extend(r.bytes(4)?);
-            }
-            chunk(&mut wire, IP_GRP_Q_TAG, &groups);
-        } else if r.count()? != 0 {
-            anyhow::bail!("legacy save's unused queue is not empty");
-        }
-    }
-    ships(&mut r, &mut wire, SHIP_Q_TAG)?;
-    let count = r.count()?;
-    let mut events = Vec::new();
-    for _ in 0..count {
-        r.skip(8)?;
-        events.extend(r.bytes(5)?);
-        r.skip(3)?;
-    }
-    chunk(&mut wire, EVENTS_TAG, &events);
-    encounters(&mut r, &mut wire)?;
-    let state_files = [r.array()?, r.array()?, r.array()?];
-    chunk(&mut wire, STAR_TAG, &r.bytes(8)?);
-    Ok(LegacySave {
-        save: decode_save(&wire)?,
-        battle_group_ref,
-        state_files,
-    })
-}
-
-mod live {
-    use super::*;
-
-    use crate::savegame::slots::SaveSlots;
-    use uqm_engine::host::FileStream;
-    use uqm_save::lzh::Decoder;
-
-    fn open_legacy_slot(slots: &SaveSlots, slot: u16) -> anyhow::Result<(FileStream, Summary)> {
-        let mut stream = slots.open_legacy(slot)?;
-        let mut header = [0; 164];
-        stream.read_exact(&mut header)?;
-        let summary = decode_legacy_summary(&header)?;
-        Ok((stream, summary))
-    }
-
-    pub fn read_legacy_summary(slots: &SaveSlots, slot: u16) -> anyhow::Result<Summary> {
-        open_legacy_slot(slots, slot).map(|(_, summary)| summary)
-    }
-
-    pub fn read_legacy_game(slots: &SaveSlots, slot: u16) -> anyhow::Result<LegacySave> {
-        let (stream, summary) = open_legacy_slot(slots, slot)?;
-        if !(2155..2186).contains(&summary.year_index) {
-            anyhow::bail!("legacy save is corrupt or from an incompatible platform");
-        }
-        let decoder = Decoder::new(std::io::BufReader::new(stream))?;
-        let len = decoder.len();
-        decode_legacy_payload(&summary, decoder, len)
-    }
-}
-pub use live::{read_legacy_game, read_legacy_summary};

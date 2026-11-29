@@ -1,17 +1,23 @@
 use super::legacy::*;
 use super::*;
+use uqm_save::legacy::*;
+
+const FIXTURE: &[u8] = include_bytes!("../../scripts/saves/spindle-pkunk.sav");
 
 fn summary() -> Summary {
-    decode_save(include_bytes!("../../scripts/saves/spindle-pkunk.sav"))
-        .unwrap()
-        .summary
+    decode_save(FIXTURE).unwrap().summary
+}
+
+/// The fixed summary fields as the fixture wrote them, after the file magic
+/// and the `Summ` chunk header.
+fn summary_body() -> &'static [u8] {
+    &FIXTURE[12..172]
 }
 
 #[test]
 fn legacy_summary_skips_both_alignment_words_and_has_no_name() {
     let s = summary();
-    let bytes = super::encode::encode_summary(&s).unwrap();
-    let body = &bytes[8..];
+    let body = summary_body();
     let mut old = [0xa5; 164];
     old[..122].copy_from_slice(&body[..122]);
     old[124..162].copy_from_slice(&body[122..160]);
@@ -179,8 +185,7 @@ fn legacy_slot_reads_summary_and_compressed_payload_through_files() {
     }
     plain.extend([0; 8]);
     let expected = decode_legacy_payload(&summary, plain.as_slice(), plain.len() as u32).unwrap();
-    let body = super::encode::encode_summary(&summary).unwrap();
-    let body = &body[8..];
+    let body = summary_body();
     let mut header = [0xa5; 164];
     header[..122].copy_from_slice(&body[..122]);
     header[124..162].copy_from_slice(&body[122..160]);

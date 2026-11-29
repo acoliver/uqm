@@ -227,8 +227,13 @@ fn read_summary<R: Read>(src: &mut Source<R>) -> Result<Summary> {
     let kept = name_len.min(SaveName::MAX_BYTES as u64);
     let name = src.bytes(kept as usize, at)?;
     src.skip(name_len - kept, at)?;
+    summary_from_fixed(size, &fixed, &name)
+}
 
-    let mut body = Body::new(SUMMARY_TAG, size, &fixed);
+/// The summary in a `Summ` body of `size` bytes: its fixed fields, then the
+/// save name already cut to fit.
+pub(crate) fn summary_from_fixed(size: u32, fixed: &[u8], name: &[u8]) -> Result<Summary> {
+    let mut body = Body::new(SUMMARY_TAG, size, fixed);
     let sis = SisState {
         log_x: body.i32()?,
         log_y: body.i32()?,
@@ -265,7 +270,7 @@ fn read_summary<R: Read>(src: &mut Source<R>) -> Result<Summary> {
         num_devices: body.u8()?,
         ship_list: body.array()?,
         device_list: body.array()?,
-        save_name: SaveName::from_c_bytes(&name),
+        save_name: SaveName::from_c_bytes(name),
     };
     body.finish()?;
     Ok(summary)

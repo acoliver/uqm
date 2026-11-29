@@ -106,30 +106,6 @@ pub fn set_state_32_raw(state: &mut [u8], start_bit: usize, value: u32) {
     }
 }
 
-pub fn copy_state_bits_raw(dest: &mut [u8], target: usize, src: &[u8], begin: usize, end: usize) {
-    assert!(begin <= end);
-    if begin == end {
-        return;
-    }
-
-    assert!(end < src.len() * 8);
-    assert!(target + (end - begin) < dest.len() * 8);
-
-    let mut begin = begin;
-    let mut target = target;
-
-    while begin < end {
-        let mut delta = 7;
-        if begin + delta > end {
-            delta = end - begin;
-        }
-        let value = get_state_bits_raw(src, begin, begin + delta);
-        set_state_bits_raw(dest, target, target + delta, value);
-        begin += 8;
-        target += 8;
-    }
-}
-
 mod storage;
 pub use storage::{StoryState, StoryWordKey};
 
@@ -178,22 +154,6 @@ mod tests {
         assert_eq!(get_state_bits_raw(&bytes, 0, 2), 0b101);
         assert_eq!(get_state_bits_raw(&bytes, 12, 12), 1);
         assert_eq!(get_state_32_raw(&bytes, 32), 0xDEADBEEF);
-    }
-
-    #[test]
-    fn test_copy_state_bits_raw_matches_c_helper_semantics() {
-        let mut src = [0u8; NUM_GAME_STATE_BYTES];
-        let mut dest = [0u8; NUM_GAME_STATE_BYTES];
-
-        set_state_bits_raw(&mut src, 0, 7, 0xAB);
-        set_state_bits_raw(&mut src, 8, 15, 0xCD);
-
-        copy_state_bits_raw(&mut dest, 32, &src, 0, 15);
-        copy_state_bits_raw(&mut dest, 80, &src, 0, 0);
-
-        assert_eq!(get_state_bits_raw(&dest, 32, 39), 0xAB);
-        assert_eq!(get_state_bits_raw(&dest, 40, 47), 0xCD);
-        assert_eq!(get_state_bits_raw(&dest, 80, 80), 0);
     }
 
     #[test]
@@ -254,22 +214,6 @@ mod tests {
 
         state.set_word(StoryWordKey::new(64), 0xCAFEBABE);
         assert_eq!(state.word(StoryWordKey::new(64)), 0xCAFEBABE);
-    }
-
-    #[test]
-    fn test_copy_state() {
-        let mut src = StoryState::new();
-        let mut dest = StoryState::new();
-
-        src.set(crate::StoryKey::new(0, 7), 0xAB);
-        src.set(crate::StoryKey::new(8, 15), 0xCD);
-
-        let mut bytes = dest.packed();
-        copy_state_bits_raw(&mut bytes, 32, &src.packed(), 0, 15);
-        dest = StoryState::from_bytes(&bytes);
-
-        assert_eq!(dest.get(crate::StoryKey::new(32, 39)), 0xAB);
-        assert_eq!(dest.get(crate::StoryKey::new(40, 47)), 0xCD);
     }
 
     #[test]
