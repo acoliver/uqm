@@ -347,11 +347,11 @@ fn install_ship(ship: &mut battle::PoolShip) {
         ships.put(link);
     });
     let key = ship_key(ship);
-    let record = ship.record();
+    let ship_record = ship.record();
     record(|| Event::Spawn {
         ship: key,
-        side: record.state.player,
-        species: record.species_id,
+        side: ship_record.state.player,
+        species: ship_record.species_id,
     });
 }
 
