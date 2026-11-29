@@ -6,6 +6,7 @@ use std::io::{BufWriter, Write};
 use std::path::Path;
 
 use sha2::{Digest, Sha256};
+use uqm_engine::collections::observation::SlotKey;
 mod bindings;
 mod frames;
 
@@ -23,12 +24,12 @@ pub struct Journal {
     fields: BufWriter<File>,
     step: u64,
     jitter: Option<u64>,
-    slots: BTreeMap<usize, (u64, u64)>,
+    slots: BTreeMap<SlotKey, (u64, u64)>,
     next_slot: u64,
     events: Vec<String>,
     generations: Vec<u64>,
-    owners: BTreeMap<usize, (i16, u32)>,
-    parents: BTreeMap<usize, String>,
+    owners: BTreeMap<SlotKey, (i16, u32)>,
+    parents: BTreeMap<SlotKey, String>,
     resources: BTreeMap<usize, String>,
     resource_groups: BTreeMap<usize, [usize; 3]>,
     next_resource: u64,
@@ -89,13 +90,14 @@ impl Journal {
         }
     }
 
-    pub fn allocate(&mut self, address: usize) {
-        self.forget_element_images(address);
-        if address == 0 {
+    /// Count an allocation in a slot; `None` means the element table was full.
+    pub fn allocate(&mut self, element: Option<SlotKey>) {
+        let Some(element) = element else {
             self.events.push("pool-full".into());
             return;
-        }
-        if let Some((slot, generation)) = self.slots.get_mut(&address) {
+        };
+        self.forget_element_images(element);
+        if let Some((slot, generation)) = self.slots.get_mut(&element) {
             self.generations[*slot as usize] += 1;
             *generation = self.generations[*slot as usize];
         } else {
@@ -106,7 +108,7 @@ impl Journal {
             }
             self.generations[slot as usize] += 1;
             self.slots
-                .insert(address, (slot, self.generations[slot as usize]));
+                .insert(element, (slot, self.generations[slot as usize]));
         }
     }
 
@@ -116,12 +118,12 @@ impl Journal {
         self.next_slot = 0;
     }
 
-    pub fn identity(&self, address: usize) -> String {
-        if address == 0 {
+    pub fn identity(&self, element: Option<SlotKey>) -> String {
+        let Some(element) = element else {
             return "none".into();
-        }
-        let Some((slot, generation)) = self.slots.get(&address) else {
-            panic!("unobserved element allocation at {address:#x}");
+        };
+        let Some((slot, generation)) = self.slots.get(&element) else {
+            panic!("unobserved element allocation {element:?}");
         };
         format!("{slot}:{generation}")
     }
@@ -130,20 +132,20 @@ impl Journal {
         self.events.push(event);
     }
 
-    pub fn parent(&self, address: usize) -> String {
-        if address == 0 {
+    pub fn parent(&self, parent: Option<SlotKey>) -> String {
+        let Some(parent) = parent else {
             return "none".into();
-        }
-        match self.parents.get(&address) {
+        };
+        match self.parents.get(&parent) {
             Some(name) => name.clone(),
-            None => panic!("unregistered logical parent at {address:#x}"),
+            None => panic!("unregistered logical parent {parent:?}"),
         }
     }
-    pub fn register_parent(&mut self, address: usize, name: String) {
+    pub fn register_parent(&mut self, parent: SlotKey, name: String) {
         if name.starts_with("group:") || name.starts_with("frame-set:") {
-            self.parents.insert(address, name);
+            self.parents.insert(parent, name);
         } else {
-            self.parents.entry(address).or_insert(name);
+            self.parents.entry(parent).or_insert(name);
         }
     }
     pub fn resource(&self, address: usize) -> String {
@@ -185,18 +187,19 @@ impl Journal {
             .clone()
     }
 
-    pub fn owner(&mut self, address: usize, side: i16, species: u32) {
-        self.owners.entry(address).or_insert((side, species));
+    pub fn owner(&mut self, parent: SlotKey, side: i16, species: u32) {
+        self.owners.entry(parent).or_insert((side, species));
     }
 
     pub fn drain_events(&mut self, registry: &[(usize, &'static str)]) {
         use uqm_engine::collections::observation::{drain, Event};
         for event in drain() {
             match event {
-                Event::Allocate(address) => self.allocate(address),
-                Event::Free(address) => {
-                    self.events.push(format!("free {}", self.identity(address)));
-                    self.forget_element_images(address);
+                Event::Allocate(element) => self.allocate(element),
+                Event::Free(element) => {
+                    self.events
+                        .push(format!("free {}", self.identity(Some(element))));
+                    self.forget_element_images(element);
                 }
                 Event::ResetPool => self.reset_pool(),
                 Event::SpaceActive(active) => {
@@ -217,8 +220,9 @@ impl Journal {
                 } => self.register_frame(address, owner, index),
                 event @ (Event::FrameSet { .. }
                 | Event::ImageFrame { .. }
-                | Event::ImageSet { .. }
-                | Event::ImageCopy { .. }) => self.observe_image_event(event),
+                | Event::ElementFrame { .. }
+                | Event::ElementSet { .. }
+                | Event::ElementCopy { .. }) => self.observe_image_event(event),
                 Event::DrawableFree(address) => self.retire_drawable(address),
                 Event::Drawable(address) => {
                     if address != 0 {
@@ -228,11 +232,11 @@ impl Journal {
                     }
                 }
                 Event::Spawn {
-                    address,
+                    ship,
                     side,
                     species,
                 } => {
-                    self.owners.insert(address, (side, species));
+                    self.owners.insert(ship, (side, species));
                     let side_index = match side {
                         0 => 0,
                         1 => 1,
@@ -241,7 +245,7 @@ impl Journal {
                     let count = &mut self.spawn_count[side_index];
                     *count += 1;
                     self.parents
-                        .insert(address, format!("ship:{side}:{count}:{species}"));
+                        .insert(ship, format!("ship:{side}:{count}:{species}"));
                     self.event(format!("spawn {side} {species}"));
                 }
                 Event::Hook { parent, callback } => {
@@ -261,18 +265,19 @@ impl Journal {
         }
     }
 
-    pub fn species(&self, parent: usize) -> u32 {
-        self.owners.get(&parent).map_or(0, |owner| owner.1)
+    pub fn species(&self, parent: Option<SlotKey>) -> u32 {
+        parent
+            .and_then(|parent| self.owners.get(&parent))
+            .map_or(0, |owner| owner.1)
     }
 
-    fn owner_species(&self, parent: usize) -> (i16, u32) {
-        if parent == 0 {
-            (-1, 0)
-        } else {
-            match self.owners.get(&parent) {
-                Some(owner) => *owner,
-                None => panic!("hook owner was not observed at {parent:#x}"),
-            }
+    fn owner_species(&self, parent: Option<SlotKey>) -> (i16, u32) {
+        let Some(parent) = parent else {
+            return (-1, 0);
+        };
+        match self.owners.get(&parent) {
+            Some(owner) => *owner,
+            None => panic!("hook owner was not observed {parent:?}"),
         }
     }
 
@@ -327,6 +332,10 @@ impl Journal {
 mod tests {
     use super::*;
 
+    fn key(slot: u16) -> SlotKey {
+        SlotKey::fixture(u64::MAX, slot)
+    }
+
     #[test]
     fn retired_descriptor_resources_do_not_depend_on_allocator_reuse(
     ) -> Result<(), Box<dyn std::error::Error>> {
@@ -371,13 +380,14 @@ mod tests {
     ) -> Result<(), Box<dyn std::error::Error>> {
         let directory = tempfile::tempdir()?;
         let mut journal = Journal::create(directory.path())?;
-        journal.allocate(0x1234);
-        journal.allocate(0x5678);
-        assert_eq!(journal.identity(0), "none");
-        assert_eq!(journal.identity(0x1234), "0:1");
-        journal.allocate(0x1234);
-        assert_eq!(journal.identity(0x1234), "0:2");
-        assert_eq!(journal.identity(0x5678), "1:1");
+        let (first, second) = (Some(key(4)), Some(key(9)));
+        journal.allocate(first);
+        journal.allocate(second);
+        assert_eq!(journal.identity(None), "none");
+        assert_eq!(journal.identity(first), "0:1");
+        journal.allocate(first);
+        assert_eq!(journal.identity(first), "0:2");
+        assert_eq!(journal.identity(second), "1:1");
         let fields = Fields::from([("crew".into(), "12".into())]);
         journal.input(1, 512, "weapon")?;
         journal.event("spawn 0 7".into());
@@ -407,20 +417,22 @@ mod tests {
     }
 
     #[test]
-    fn pool_reinitialization_does_not_depend_on_heap_address_reuse(
+    fn pool_reinitialization_numbers_slots_by_allocation_order_not_pool_slot(
     ) -> Result<(), Box<dyn std::error::Error>> {
         let left = tempfile::tempdir()?;
         let right = tempfile::tempdir()?;
         let mut a = Journal::create(left.path())?;
         let mut b = Journal::create(right.path())?;
-        a.allocate(100);
-        b.allocate(200);
+        a.allocate(Some(key(1)));
+        b.allocate(Some(key(2)));
         a.reset_pool();
         b.reset_pool();
-        a.allocate(100);
-        b.allocate(300);
-        assert_eq!(a.identity(100), "0:2");
-        assert_eq!(a.identity(100), b.identity(300));
+        a.allocate(Some(key(1)));
+        b.allocate(Some(key(3)));
+        assert_eq!(a.identity(Some(key(1))), "0:2");
+        assert_eq!(a.identity(Some(key(1))), b.identity(Some(key(3))));
+        a.allocate(None);
+        assert_eq!(a.events, ["pool-full"]);
         Ok(())
     }
 
@@ -428,7 +440,9 @@ mod tests {
     #[should_panic(expected = "unobserved element allocation")]
     fn unknown_identity_fails() {
         let directory = tempfile::tempdir().unwrap();
-        Journal::create(directory.path()).unwrap().identity(1);
+        Journal::create(directory.path())
+            .unwrap()
+            .identity(Some(key(1)));
     }
 
     #[test]
@@ -454,9 +468,10 @@ mod tests {
     ) -> Result<(), Box<dyn std::error::Error>> {
         let directory = tempfile::tempdir()?;
         let mut journal = Journal::create(directory.path())?;
-        journal.owner(17, 0, 3);
-        journal.owner(17, 1, 8);
-        assert_eq!(journal.owner_species(17), (0, 3));
+        journal.owner(key(17), 0, 3);
+        journal.owner(key(17), 1, 8);
+        assert_eq!(journal.owner_species(Some(key(17))), (0, 3));
+        assert_eq!(journal.owner_species(None), (-1, 0));
         Ok(())
     }
 
@@ -465,16 +480,17 @@ mod tests {
     ) -> Result<(), Box<dyn std::error::Error>> {
         let directory = tempfile::tempdir()?;
         let mut journal = Journal::create(directory.path())?;
-        journal.register_parent(17, "group:31".into());
-        journal.register_parent(17, "group:32".into());
-        assert_eq!(journal.parent(17), "group:32");
-        journal.parents.insert(18, "ship:0:2:5".into());
-        journal.register_parent(18, "ships.0.0".into());
-        assert_eq!(journal.parent(18), "ship:0:2:5");
-        journal.register_parent(19, "frame-set:ship:0:1:5:ship".into());
-        journal.register_parent(19, "frame-set:ship:0:2:5:ship".into());
-        journal.register_parent(19, "frame-single:fallback".into());
-        assert_eq!(journal.parent(19), "frame-set:ship:0:2:5:ship");
+        journal.register_parent(key(17), "group:31".into());
+        journal.register_parent(key(17), "group:32".into());
+        assert_eq!(journal.parent(Some(key(17))), "group:32");
+        journal.parents.insert(key(18), "ship:0:2:5".into());
+        journal.register_parent(key(18), "ships.0.0".into());
+        assert_eq!(journal.parent(Some(key(18))), "ship:0:2:5");
+        journal.register_parent(key(19), "frame-set:ship:0:1:5:ship".into());
+        journal.register_parent(key(19), "frame-set:ship:0:2:5:ship".into());
+        journal.register_parent(key(19), "frame-single:fallback".into());
+        assert_eq!(journal.parent(Some(key(19))), "frame-set:ship:0:2:5:ship");
+        assert_eq!(journal.parent(None), "none");
         Ok(())
     }
 }

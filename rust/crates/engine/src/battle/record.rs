@@ -335,9 +335,6 @@ use crate::battle::views::*;
 use crate::battle::{Cx, ElementId, Parent, ShipId};
 
 impl Cx<'_> {
-    pub fn ship_pointer(&self, id: ShipId) -> *mut ShipRecord {
-        std::ptr::from_ref(self.ship(id)).cast_mut()
-    }
     pub fn ship(&self, id: ShipId) -> &ShipRecord {
         self.kernel.races[usize::from(id.side)].ship(id)
     }
@@ -545,34 +542,32 @@ impl From<Subject> for ElementRecord {
 mod projection_tests {
     use super::*;
     #[test]
-    fn ship_projection_retains_its_address_and_rejects_reused_generations() {
+    fn ship_ids_reject_reused_generations_and_keep_their_journal_key() {
         use crate::battle::link_queue::{LinkQueue, Starship};
         let mut battle = crate::battle::Battle::new();
         let mut kernel = crate::battle::record::Kernel::new();
         kernel.elements.reset_capacity(1);
         kernel.races[0].reset_capacity(1);
-        let (id, pointer) = {
+        let id = {
             let mut ships = LinkQueue::<Starship>::new(&mut kernel.races[0]);
             let link = ships.alloc().unwrap();
-            (ships.ship_id(link), ships.raw(link).cast::<ShipRecord>())
+            ships.record_mut(link).crew_level = 7;
+            ships.ship_id(link)
         };
-        // SAFETY: this test retains both local world authorities for the context's lifetime.
-        let mut world = { WorldOwner::new() };
+        let mut world = WorldOwner::new();
         let cx = Cx::new(&mut battle, &mut world, &mut kernel);
-        assert_eq!(cx.ship_pointer(id), pointer);
+        assert_eq!(cx.ship(id).crew_level, 7);
         let replacement = {
             let mut ships = LinkQueue::<Starship>::new(&mut cx.kernel.races[0]);
             let link = ships.link(id);
             ships.free(link);
             let next = ships.alloc().unwrap();
-            assert_eq!(ships.raw(next).cast::<ShipRecord>(), pointer);
             ships.ship_id(next)
         };
         assert_ne!(replacement.generation(), id.generation());
-        assert!(
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| cx.ship_pointer(id))).is_err()
-        );
-        assert_eq!(cx.ship_pointer(replacement), pointer);
+        assert_eq!(replacement.slot_key(), id.slot_key());
+        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| cx.ship(id))).is_err());
+        assert_eq!(cx.ship(replacement).crew_level, 0);
     }
     #[test]
     fn ip_group_parent_keeps_identity_across_slot_reuse() {

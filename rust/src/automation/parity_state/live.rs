@@ -16,9 +16,9 @@ pub fn checkpoint(
     let mut fields = Fields::new();
     value(&mut fields, "mode", "boundary", boundary);
     let (queues, elements) = (
-        std::array::from_fn::<_, 2, _>(|side| Ship::queue(cx.race_pool(side), cx.elements())),
+        std::array::from_fn::<_, 2, _>(|side| Ship::queue(cx.race_pool(side))),
         uqm_modes::battle::context_access::observe::elements(cx.elements(), |id| {
-            cx.element_parent_address(id) as usize
+            cx.element_parent_key(id)
         }),
     );
     crate::automation::parity_mode::capture(&mut fields, cx.world, journal);
@@ -31,8 +31,8 @@ pub fn checkpoint(
     });
     for side in &ships {
         for (prefix, ship) in side {
-            journal.register_parent(ship.address(), prefix.clone());
-            journal.owner(ship.address(), ship.side(), ship.species());
+            journal.register_parent(ship.identity(), prefix.clone());
+            journal.owner(ship.identity(), ship.side(), ship.species());
         }
     }
     journal.drain_events(&hooks);
@@ -42,7 +42,7 @@ pub fn checkpoint(
         for (prefix, ship) in side {
             ship.write(&mut fields, prefix, journal);
             let resources = ship.resources();
-            resources.register(journal, &journal.parent(ship.address()));
+            resources.register(journal, &journal.parent(Some(ship.identity())));
             resources.write(&mut fields, prefix, journal, &hooks);
         }
     }
@@ -91,23 +91,43 @@ pub(in crate::automation) fn fighters(
 }
 
 fn visuals(fields: &mut Fields, prefix: &str, element: &ElementObservation, journal: &mut Journal) {
-    let identity = journal.identity(element.address);
-    for (name, pointer) in [
-        ("current.frame", element.current.image.frame.raw()),
-        ("next.frame", element.next.image.frame.raw()),
-        ("intersect.frame", element.intersect.intersect_stamp.frame),
+    use uqm_engine::collections::observation::ElementImage;
+    for (name, image, pointer) in [
+        (
+            "current.frame",
+            ElementImage::CurrentFrame,
+            element.current.image.frame.raw(),
+        ),
+        (
+            "next.frame",
+            ElementImage::NextFrame,
+            element.next.image.frame.raw(),
+        ),
+        (
+            "intersect.frame",
+            ElementImage::IntersectFrame,
+            element.intersect.intersect_stamp.frame,
+        ),
     ] {
         journal.write_element_frame(
-            &identity,
-            name,
+            element.identity,
+            image,
             pointer.bits(),
             fields,
             &format!("{prefix}.{name}"),
         );
     }
-    for (name, array) in [
-        ("current.farray", &element.current.image.frames),
-        ("next.farray", &element.next.image.frames),
+    for (name, image, array) in [
+        (
+            "current.farray",
+            ElementImage::CurrentFrames,
+            &element.current.image.frames,
+        ),
+        (
+            "next.farray",
+            ElementImage::NextFrames,
+            &element.next.image.frames,
+        ),
     ] {
         let address = array.raw() as usize;
         if address != 0 && journal.frame_set(address).is_none() {
@@ -121,8 +141,8 @@ fn visuals(fields: &mut Fields, prefix: &str, element: &ElementObservation, jour
             );
         }
         journal.write_element_frame_set(
-            &identity,
-            name,
+            element.identity,
+            image,
             address,
             fields,
             &format!("{prefix}.{name}"),
@@ -133,7 +153,8 @@ fn visuals(fields: &mut Fields, prefix: &str, element: &ElementObservation, jour
 #[cfg(test)]
 mod tests {
     use super::*;
-    use uqm_engine::battle::record::ElementRecord as Element;
+    use uqm_engine::battle::{ElementId, ElementTable};
+    use uqm_engine::collections::observation::{self, ElementImage, Event};
 
     fn observed_set(
         views: &[uqm_engine::graphics::drawable::FrameId],
@@ -149,8 +170,14 @@ mod tests {
         )
     }
 
-    fn visuals(fields: &mut Fields, prefix: &str, element: &Element, journal: &mut Journal) {
-        let observation = ElementObservation::decode(element, 0, 0);
+    fn visuals(
+        fields: &mut Fields,
+        prefix: &str,
+        elements: &ElementTable,
+        id: ElementId,
+        journal: &mut Journal,
+    ) {
+        let observation = uqm_engine::battle::access::observe::element(elements, id, None);
         super::visuals(fields, prefix, &observation, journal);
     }
 
@@ -168,28 +195,30 @@ mod tests {
         let mut journal = Journal::create(directory.path())
             .unwrap_or_else(|error| panic!("create visual test journal: {error}"));
         let views = [uqm_engine::graphics::drawable::FrameId::from_bits(7 << 16)];
-        let mut element = Element::default();
-        element.current.image.frame = observed_frame(views[0]);
-        element.current.image.frames = observed_set(&views);
+        let mut elements = ElementTable::with_capacity(1);
+        let id = elements.alloc().unwrap();
+        elements.fixture_record_mut(id).current.image.frame = observed_frame(views[0]);
+        elements.fixture_record_mut(id).current.image.frames = observed_set(&views);
         journal.register_frame(views[0].bits(), 0, 7);
-        journal.allocate(std::ptr::from_ref(&element) as usize);
+        journal.allocate(Some(id.slot_key()));
         let mut fields = Fields::new();
-        visuals(&mut fields, "element", &element, &mut journal);
+        visuals(&mut fields, "element", &elements, id, &mut journal);
         assert_eq!(fields["element.current.frame.index"], "7");
         assert_eq!(fields["element.current.farray.0.index"], "7");
         assert_eq!(fields["element.next.frame.owner"], "none");
     }
 
     #[test]
-    fn linked_element_keeps_retired_frame_binding_when_allocator_reuses_address() {
+    fn linked_element_keeps_retired_frame_binding_until_its_slot_is_reallocated() {
         let directory = super::super::test_directory();
         let mut journal = Journal::create(directory.path()).expect("journal");
         let pointer = uqm_engine::graphics::drawable::FrameId::from_bits(9 << 16);
         let views = [pointer];
-        let mut element = Element::default();
-        element.current.image.frame = observed_frame(pointer);
-        element.current.image.frames = observed_set(&views);
-        journal.allocate(std::ptr::from_ref(&element) as usize);
+        let mut elements = ElementTable::with_capacity(1);
+        let id = elements.alloc().unwrap();
+        elements.fixture_record_mut(id).current.image.frame = observed_frame(pointer);
+        elements.fixture_record_mut(id).current.image.frames = observed_set(&views);
+        journal.allocate(Some(id.slot_key()));
         let owner = journal.register_resource(100, "drawable");
         journal.register_frame(pointer.bits(), 100, 7);
         journal.register_frame_set(
@@ -198,7 +227,7 @@ mod tests {
             "old-set".into(),
         );
         let mut fields = Fields::new();
-        visuals(&mut fields, "element", &element, &mut journal);
+        visuals(&mut fields, "element", &elements, id, &mut journal);
         journal.retire_drawable(100);
         journal.register_resource(100, "drawable");
         journal.register_frame(pointer.bits(), 100, 99);
@@ -207,14 +236,14 @@ mod tests {
             vec![pointer.bits()],
             "new-set".into(),
         );
-        visuals(&mut fields, "element", &element, &mut journal);
+        visuals(&mut fields, "element", &elements, id, &mut journal);
         assert_eq!(fields["element.current.frame.owner"], owner);
         assert_eq!(fields["element.current.frame.index"], "7");
         assert_eq!(fields["element.current.frame.retired"], "true");
         assert_eq!(fields["element.current.farray.0.owner"], owner);
         assert_eq!(fields["element.current.farray.role"], "old-set");
-        journal.allocate(std::ptr::from_ref(&element) as usize);
-        visuals(&mut fields, "element", &element, &mut journal);
+        journal.allocate(Some(id.slot_key()));
+        visuals(&mut fields, "element", &elements, id, &mut journal);
         assert_eq!(fields["element.current.frame.index"], "99");
         assert_eq!(fields["element.current.frame.retired"], "false");
         assert_eq!(fields["element.current.farray.role"], "new-set");
@@ -224,23 +253,24 @@ mod tests {
     #[serial_test::serial]
     fn space_arrays_reload_all_views_with_fresh_and_reused_storage() {
         use uqm_engine::collections::observation::observe_views;
-        use uqm_engine::collections::observation::{self, Event};
         observation::enable();
         observation::drain();
         for reuse in [false, true] {
             let directory = super::super::test_directory();
             let mut journal = Journal::create(directory.path()).expect("journal");
             let mut views = [uqm_engine::graphics::drawable::FrameId::NULL; 3];
-            let mut element = Element::default();
-            journal.allocate(std::ptr::from_ref(&element) as usize);
-            let generation = journal.identity(std::ptr::from_ref(&element) as usize);
+            let mut elements = ElementTable::with_capacity(1);
+            let id = elements.alloc().unwrap();
+            let key = id.slot_key();
+            journal.allocate(Some(key));
+            let generation = journal.identity(Some(key));
             for cycle in 0..2 {
                 let mut owners = Vec::new();
                 for (view, frame) in views.iter_mut().enumerate() {
                     let owner = 100 + view + if reuse { 0 } else { cycle * 10 };
                     let address = (200 + view + if reuse { 0 } else { cycle * 10 }) << 16;
-                    observation::record(Event::Drawable(owner));
-                    observation::record(Event::Frame {
+                    observation::record(|| Event::Drawable(owner));
+                    observation::record(|| Event::Frame {
                         address,
                         owner,
                         index: 0,
@@ -249,24 +279,26 @@ mod tests {
                     owners.push(owner);
                 }
                 observe_views(&views, "engine-global:test-animation", |frame| frame.bits());
-                observation::assign_frame(
-                    &mut element.current.image.frame,
-                    observed_frame(views[0]),
-                );
+                elements.fixture_record_mut(id).current.image.frame = observed_frame(views[0]);
+                observation::record(|| Event::ElementFrame {
+                    element: key,
+                    image: ElementImage::CurrentFrame,
+                    frame: views[0].bits(),
+                });
                 if cycle == 0 {
-                    observation::assign_set(
-                        &mut element.current.image.frames,
-                        observed_set(&views),
-                        None,
-                    );
+                    let set = observed_set(&views);
+                    observation::record(|| Event::ElementSet {
+                        element: key,
+                        image: ElementImage::CurrentFrames,
+                        frames: set.raw() as usize,
+                        single: None,
+                    });
+                    elements.fixture_record_mut(id).current.image.frames = set;
                 }
                 journal.drain_events(&[]);
-                assert_eq!(
-                    journal.identity(std::ptr::from_ref(&element) as usize),
-                    generation
-                );
+                assert_eq!(journal.identity(Some(key)), generation);
                 let mut fields = Fields::new();
-                visuals(&mut fields, "element", &element, &mut journal);
+                visuals(&mut fields, "element", &elements, id, &mut journal);
                 for (view, owner) in owners.into_iter().enumerate() {
                     assert_eq!(
                         fields[&format!("element.current.farray.{view}.owner")],
@@ -276,12 +308,12 @@ mod tests {
                         fields[&format!("element.current.farray.{view}.retired")],
                         "false"
                     );
-                    observation::record(Event::DrawableFree(owner));
+                    observation::record(|| Event::DrawableFree(owner));
                 }
                 views.fill(uqm_engine::graphics::drawable::FrameId::NULL);
                 observe_views(&views, "engine-global:test-animation", |frame| frame.bits());
                 journal.drain_events(&[]);
-                visuals(&mut fields, "element", &element, &mut journal);
+                visuals(&mut fields, "element", &elements, id, &mut journal);
                 assert_eq!(fields["element.current.frame.retired"], "true");
                 for view in 0..3 {
                     assert_eq!(
@@ -298,18 +330,18 @@ mod tests {
     }
 
     #[test]
-    fn checked_display_pool_preserves_link_order() {
-        let mut elements = uqm_engine::battle::ElementTable::with_capacity(3);
+    fn element_observations_follow_link_order_by_journal_key() {
+        let mut elements = ElementTable::with_capacity(3);
         let ids = std::array::from_fn::<_, 3, _>(|_| elements.alloc().unwrap());
-        for id in ids {
+        for id in [ids[1], ids[0], ids[2]] {
             elements.put(id);
         }
-        let addresses: Vec<_> =
-            uqm_modes::battle::context_access::observe::elements(&elements, |_| 0)
+        let keys: Vec<_> =
+            uqm_modes::battle::context_access::observe::elements(&elements, |_| None)
                 .into_iter()
-                .map(|e| e.address)
+                .map(|e| e.identity)
                 .collect();
-        assert_eq!(addresses, ids.map(|id| elements.raw(id) as usize));
+        assert_eq!(keys, [ids[1], ids[0], ids[2]].map(ElementId::slot_key));
     }
 
     #[test]

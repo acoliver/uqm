@@ -152,7 +152,7 @@ fn intelligence(cx: &mut Cx<'_>, ship: ShipId, concerns: &mut uqm_engine::battle
         assert!(events.iter().any(|event| matches!(event,
             Event::Hook { callback, parent }
             if *callback == intelligence as *const () as usize
-                && *parent == cx.ship_pointer(ship) as usize)));
+                && *parent == Some(ship.slot_key()))));
     });
     concerns.subject.turn = 7;
     concerns.objects[4].which_turn = 19;

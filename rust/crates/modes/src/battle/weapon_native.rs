@@ -9,7 +9,6 @@ const MODIFY_SWAP: u32 = 2;
 pub(crate) mod engine {
     use super::*;
     use uqm_engine::battle::{Cx, ElementId};
-    use uqm_engine::collections::observation::image;
 
     pub fn modify_silhouette(
         cx: &mut Cx<'_>,
@@ -42,7 +41,7 @@ pub(crate) mod engine {
                 end_point: Point { x: 0, y: 0 },
                 last_time_val: 0,
             };
-            image!(frame; ship_intersect.intersect_stamp.frame, silhouette.raw());
+            ship_intersect.intersect_stamp.frame = silhouette.raw();
             if silhouette.is_absent() {
                 return;
             }

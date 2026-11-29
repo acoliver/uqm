@@ -17,7 +17,7 @@ pub(super) struct Run {
 
 struct Observations {
     coverage: CorpusCoverage,
-    parents: BTreeMap<usize, usize>,
+    parents: BTreeMap<uqm_engine::collections::observation::SlotKey, usize>,
     registry: Vec<(usize, &'static str)>,
     seen_pending: usize,
 }
@@ -28,15 +28,15 @@ impl Observations {
             for event in &events[self.seen_pending..] {
                 match event {
                     Event::Spawn {
-                        address,
+                        ship,
                         side,
                         species,
                     } => {
                         self.coverage.spawn(*side, *species)?;
-                        self.parents.insert(*address, *side as usize);
+                        self.parents.insert(*ship, *side as usize);
                     }
                     Event::Hook { parent, callback } => {
-                        if let Some(side) = self.parents.get(parent) {
+                        if let Some(side) = parent.and_then(|parent| self.parents.get(&parent)) {
                             self.coverage.hook(
                                 *side,
                                 uqm_modes::battle::hook_registry::name(&self.registry, *callback),
@@ -51,8 +51,9 @@ impl Observations {
                     | Event::Frame { .. }
                     | Event::FrameSet { .. }
                     | Event::ImageFrame { .. }
-                    | Event::ImageSet { .. }
-                    | Event::ImageCopy { .. }
+                    | Event::ElementFrame { .. }
+                    | Event::ElementSet { .. }
+                    | Event::ElementCopy { .. }
                     | Event::DrawableFree(_)
                     | Event::ResourcesFree { .. } => {}
                 }

@@ -1,8 +1,7 @@
 //! Fixed-capacity element ownership and queue order on the game thread.
 
 use super::super::super::battle::record::ElementRecord;
-use crate::collections::pool::{Id, OrderedPool};
-use std::ffi::c_void;
+use crate::collections::pool::{Id, OrderedPool, SlotKey};
 use std::ops::Index;
 
 const CAPACITY: usize = 150;
@@ -19,12 +18,11 @@ impl PartialOrd for ElementId {
 }
 impl Ord for ElementId {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        (self.id.index(), self.id.generation(), self.id.owner()).cmp(&(
-            other.id.index(),
-            other.id.generation(),
-            other.id.owner(),
-        ))
+        slot_order(self.id).cmp(&slot_order(other.id))
     }
+}
+fn slot_order<T>(id: Id<T>) -> (usize, u32, u64) {
+    (id.index(), id.generation(), id.owner())
 }
 impl std::fmt::Debug for ElementId {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -35,10 +33,21 @@ impl std::fmt::Debug for ElementId {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+/// A live ship of one side. IDs compare by side, slot, then generation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ShipId {
     pub(super) side: u8,
     pub(super) id: Id<super::record::ShipRecord>,
+}
+impl PartialOrd for ShipId {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+impl Ord for ShipId {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        (self.side, slot_order(self.id)).cmp(&(other.side, slot_order(other.id)))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,22 +84,6 @@ impl ElementTable {
     #[inline]
     pub fn contains(&self, id: ElementId) -> bool {
         self.pool.contains(id.id)
-    }
-
-    #[inline]
-    pub fn raw(&self, id: ElementId) -> *mut c_void {
-        std::ptr::from_ref(self.pool.get(id.id)).cast_mut().cast()
-    }
-
-    /// A stable journal identity after retirement or reuse, not a live record handle.
-    #[inline]
-    pub fn journal_address(&self, id: ElementId) -> usize {
-        assert_eq!(
-            id.id.owner(),
-            self.pool.storage_identity(),
-            "foreign element owner"
-        );
-        self.pool.retired_address(id.id.index())
     }
 
     #[inline]
@@ -176,6 +169,10 @@ impl ElementId {
     pub fn generation(self) -> u32 {
         self.id.generation()
     }
+    /// The journal key of this element's slot; it outlives the element.
+    pub fn slot_key(self) -> SlotKey {
+        self.id.slot_key()
+    }
     /// The handle the audio adapter stores for a positional source; zero is none.
     pub fn sound_token(self) -> usize {
         let owner = self.id.owner();
@@ -208,6 +205,10 @@ impl ShipId {
     #[inline]
     pub fn generation(self) -> u32 {
         self.id.generation()
+    }
+    /// The journal key of this ship's slot; it outlives the ship.
+    pub fn slot_key(self) -> SlotKey {
+        self.id.slot_key()
     }
     #[cfg(any(test, feature = "test-support"))]
     pub fn fixture(side: u8, slot: u8, gen: u32) -> Self {
@@ -261,18 +262,20 @@ mod tests {
     }
 
     #[test]
-    fn retired_observation_addresses_survive_retirement_and_slot_reuse() {
-        let mut elements = ElementTable::with_capacity(1);
+    fn journal_keys_name_the_slot_across_retirement_reuse_and_reset() {
+        let mut elements = ElementTable::with_capacity(2);
         let retired = elements.alloc().unwrap();
-        let address = elements.raw(retired) as usize;
+        let other = elements.alloc().unwrap();
+        let key = retired.slot_key();
+        assert_ne!(key, other.slot_key());
         elements.free(retired);
-        assert_eq!(elements.journal_address(retired), address);
         let replacement = elements.alloc().unwrap();
         assert_ne!(retired, replacement);
-        assert_eq!(elements.journal_address(retired), address);
-        assert_eq!(elements.journal_address(replacement), address);
+        assert_eq!(replacement.slot_key(), key);
         elements.reinit();
-        assert_eq!(elements.journal_address(replacement), address);
+        assert_eq!(elements.alloc().unwrap().slot_key(), key);
+        let mut foreign = ElementTable::with_capacity(1);
+        assert_ne!(foreign.alloc().unwrap().slot_key(), key);
     }
 
     #[test]
@@ -327,9 +330,6 @@ mod owner_tests {
         assert!(!b.contains(foreign));
         assert_eq!(b.sound_source(foreign.sound_token()), None);
         assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| &b[foreign])).is_err());
-        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(
-            || b.journal_address(foreign)
-        ))
-        .is_err());
+        assert_ne!(foreign.slot_key(), local.slot_key());
     }
 }

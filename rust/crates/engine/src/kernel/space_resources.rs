@@ -75,7 +75,7 @@ impl Kernel {
                 return false;
             }
         }
-        record(Event::SpaceActive(true));
+        record(|| Event::SpaceActive(true));
         true
     }
 
@@ -90,7 +90,7 @@ impl Kernel {
         if self.space_init_count != 0 {
             return;
         }
-        record(Event::SpaceActive(false));
+        record(|| Event::SpaceActive(false));
         free_image(&mut self.blast, "engine-global:blast");
         free_image(&mut self.explosion, "engine-global:explosion");
         free_image(&mut self.asteroid, "engine-global:asteroid");

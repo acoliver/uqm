@@ -25,10 +25,13 @@ static BATTLE_FRAME_COUNT: Observation = Observation {
     events: parking_lot::Mutex::new(Vec::new()),
     saves: parking_lot::Mutex::new(Vec::new()),
 };
+pub use super::pool::SlotKey;
+
 #[derive(Debug)]
 pub enum Event {
-    Allocate(usize),
-    Free(usize),
+    /// An element was allocated; `None` when its table was full.
+    Allocate(Option<SlotKey>),
+    Free(SlotKey),
     ResetPool,
     SpaceActive(bool),
     DrawableFree(usize),
@@ -48,33 +51,78 @@ pub enum Event {
         frames: Vec<usize>,
         role: String,
     },
+    /// A frame stored in engine-global storage or in a frame array's view.
     ImageFrame {
         slot: usize,
         address: usize,
         source_view: bool,
     },
-    ImageSet {
-        slot: usize,
-        address: usize,
+    ElementFrame {
+        element: SlotKey,
+        image: ElementImage,
+        frame: usize,
+    },
+    ElementSet {
+        element: SlotKey,
+        image: ElementImage,
+        frames: usize,
         single: Option<usize>,
     },
-    ImageCopy {
-        target: usize,
-        source: usize,
-        bytes: usize,
+    /// Image bindings follow a copy of image fields between elements.
+    ElementCopy {
+        target: SlotKey,
+        source: SlotKey,
+        images: ImageCopy,
     },
     Spawn {
-        address: usize,
+        ship: SlotKey,
         side: i16,
         species: u32,
     },
     Hook {
-        parent: usize,
+        parent: Option<SlotKey>,
         callback: usize,
     },
 }
+
+/// The image fields of an element record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ElementImage {
+    CurrentFrame,
+    CurrentFrames,
+    NextFrame,
+    NextFrames,
+    IntersectFrame,
+}
+
+/// Which image fields a record copy carries, as (source, target) pairs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ImageCopy {
+    CurrentToNext,
+    NextToCurrent,
+    NextFramesToCurrent,
+    Whole,
+}
+impl ImageCopy {
+    pub fn pairs(self) -> &'static [(ElementImage, ElementImage)] {
+        use ElementImage::*;
+        match self {
+            Self::CurrentToNext => &[(CurrentFrame, NextFrame), (CurrentFrames, NextFrames)],
+            Self::NextToCurrent => &[(NextFrame, CurrentFrame), (NextFrames, CurrentFrames)],
+            Self::NextFramesToCurrent => &[(NextFrames, CurrentFrames)],
+            Self::Whole => &[
+                (CurrentFrame, CurrentFrame),
+                (CurrentFrames, CurrentFrames),
+                (NextFrame, NextFrame),
+                (NextFrames, NextFrames),
+                (IntersectFrame, IntersectFrame),
+            ],
+        }
+    }
+}
+
 pub fn observe_views<T>(frames: &[T], role: &str, address: impl Fn(&T) -> usize) {
-    crate::collections::observation::record(crate::collections::observation::Event::FrameSet {
+    record(|| Event::FrameSet {
         address: frames.as_ptr() as usize,
         frames: frames.iter().map(address).collect(),
         role: role.into(),
@@ -84,13 +132,14 @@ pub fn observe_views<T>(frames: &[T], role: &str, address: impl Fn(&T) -> usize)
 pub fn enable() {
     BATTLE_FRAME_COUNT.enabled.store(true, Ordering::Release);
 }
-pub fn record(event: Event) {
+/// Record an event; it is built only while observation is enabled.
+pub fn record(event: impl FnOnce() -> Event) {
     if BATTLE_FRAME_COUNT.enabled.load(Ordering::Acquire) {
-        BATTLE_FRAME_COUNT.events.lock().push(event);
+        BATTLE_FRAME_COUNT.events.lock().push(event());
     }
 }
-pub fn observe(callback: usize, parent: usize) {
-    record(Event::Hook { parent, callback });
+pub fn observe(callback: usize, parent: Option<SlotKey>) {
+    record(|| Event::Hook { parent, callback });
 }
 pub fn record_save(slot: u16, loading: bool) {
     if BATTLE_FRAME_COUNT.enabled.load(Ordering::Acquire) {
@@ -118,91 +167,29 @@ pub fn reset() {
     BATTLE_FRAME_COUNT.frames.store(0, Ordering::Release);
 }
 
-pub trait ImagePointer: Clone {
-    fn address(&self) -> usize;
-}
-impl<T> ImagePointer for *mut T {
-    fn address(&self) -> usize {
-        *self as usize
-    }
-}
-impl ImagePointer for crate::graphics::drawable::FrameId {
-    fn address(&self) -> usize {
-        self.bits()
-    }
+/// Move a global view into the ambient slot and the ambient frame into the
+/// view; both assignments are observed even when the frame does not change.
+pub fn swap_image_view(
+    ambient: &mut crate::graphics::drawable::FrameId,
+    view: &mut crate::graphics::drawable::FrameId,
+) {
+    let previous = *ambient;
+    assign_frame(ambient, *view, false);
+    assign_frame(view, previous, true);
 }
 
-/// Assignments are observed even when the numeric pointer does not change.
-pub fn assign_frame<T: ImagePointer>(slot: &mut T, frame: T) {
-    assign_frame_slot(slot, frame, false);
-}
-
-pub fn assign_view<T: ImagePointer>(slot: &mut T, frame: T) {
-    assign_frame_slot(slot, frame, true);
-}
-
-fn assign_frame_slot<T: ImagePointer>(slot: &mut T, frame: T, source_view: bool) {
-    record(Event::ImageFrame {
+fn assign_frame(
+    slot: &mut crate::graphics::drawable::FrameId,
+    frame: crate::graphics::drawable::FrameId,
+    source_view: bool,
+) {
+    record(|| Event::ImageFrame {
         slot: std::ptr::from_mut(slot) as usize,
-        address: frame.address(),
+        address: frame.bits(),
         source_view,
     });
     *slot = frame;
 }
-
-pub fn assign_set<T: ImagePointer>(slot: &mut T, array: T, single: Option<usize>) {
-    record(Event::ImageSet {
-        slot: std::ptr::from_mut(slot) as usize,
-        address: array.address(),
-        single,
-    });
-    *slot = array;
-}
-
-pub fn swap_image_view<T: ImagePointer>(ambient: &mut T, view: &mut T) {
-    let previous = ambient.clone();
-    assign_frame(ambient, view.clone());
-    assign_view(view, previous);
-}
-
-/// Copy provenance with the value, without resolving its pointers again.
-pub fn copy_image<T>(slot: &mut T, value: T, source: usize) {
-    record(Event::ImageCopy {
-        target: std::ptr::from_mut(slot) as usize,
-        source,
-        bytes: std::mem::size_of::<T>(),
-    });
-    *slot = value;
-}
-
-// Evaluate the RHS before borrowing the destination, as an ordinary assignment does.
-#[macro_export]
-macro_rules! image {
-    (frame; $slot:expr, $value:expr) => {{
-        let value = $value;
-        $crate::collections::observation::assign_frame(&mut $slot, value);
-    }};
-    (view; $slot:expr, $value:expr) => {{
-        let value = $value;
-        $crate::collections::observation::assign_view(&mut $slot, value);
-    }};
-    (set; $slot:expr, $value:expr) => {{
-        let value = $value;
-        $crate::collections::observation::assign_set(&mut $slot, value, None);
-    }};
-    (single; $slot:expr, $value:expr, $frame:expr) => {{
-        let value = $value;
-        let frame = $crate::collections::observation::ImagePointer::address(&$frame);
-        $crate::collections::observation::assign_set(&mut $slot, value, Some(frame));
-    }};
-    (copy; $slot:expr, $source:expr) => {{
-        let source = &$source;
-        let value = (*source).clone();
-        let address = std::ptr::from_ref(source) as usize;
-        $crate::collections::observation::copy_image(&mut $slot, value, address);
-    }};
-}
-pub use crate::image;
 
 /// Advance the battle-frame counter by one.
 ///
@@ -245,36 +232,26 @@ pub fn assert_progress(min_frames: u64) -> Result<u64, String> {
 mod tests {
     #[test]
     #[serial]
-    fn image_copy_retains_non_copy_resource_handles() {
-        let source = std::rc::Rc::new(7u8);
-        let mut target = std::rc::Rc::new(3u8);
-        image!(copy; target, source);
-        assert!(std::rc::Rc::ptr_eq(&target, &source));
-        assert_eq!(std::rc::Rc::strong_count(&target), 2);
-        drop(source);
-        assert_eq!(std::rc::Rc::strong_count(&target), 1);
-        assert_eq!(*target, 7);
-    }
-
-    #[test]
-    #[serial]
-    fn swapping_views_retains_both_non_copy_resource_handles() {
-        #[derive(Clone)]
-        struct Retained(std::rc::Rc<u8>);
-        impl super::ImagePointer for Retained {
-            fn address(&self) -> usize {
-                std::rc::Rc::as_ptr(&self.0) as usize
-            }
-        }
-        let first = std::rc::Rc::new(1);
-        let second = std::rc::Rc::new(2);
-        let mut ambient = Retained(first.clone());
-        let mut view = Retained(second.clone());
-        super::swap_image_view(&mut ambient, &mut view);
-        assert!(std::rc::Rc::ptr_eq(&ambient.0, &second));
-        assert!(std::rc::Rc::ptr_eq(&view.0, &first));
-        assert_eq!(std::rc::Rc::strong_count(&first), 2);
-        assert_eq!(std::rc::Rc::strong_count(&second), 2);
+    fn swapping_views_observes_both_assignments_and_exchanges_the_frames() {
+        use crate::graphics::drawable::FrameId;
+        enable();
+        drain();
+        let mut ambient = FrameId::from_bits(1 << 16);
+        let mut view = FrameId::from_bits(2 << 16);
+        let (ambient_slot, view_slot) = (
+            std::ptr::from_ref(&ambient) as usize,
+            std::ptr::from_ref(&view) as usize,
+        );
+        swap_image_view(&mut ambient, &mut view);
+        assert_eq!((ambient.bits(), view.bits()), (2 << 16, 1 << 16));
+        let events = drain();
+        assert!(matches!(
+            events.as_slice(),
+            [
+                Event::ImageFrame { slot: a, address: 0x2_0000, source_view: false },
+                Event::ImageFrame { slot: v, address: 0x1_0000, source_view: true },
+            ] if *a == ambient_slot && *v == view_slot
+        ));
     }
 
     use super::*;

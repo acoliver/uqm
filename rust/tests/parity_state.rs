@@ -58,7 +58,7 @@ fn release_descriptor(ship: &mut battle::PoolShip) {
     let owned = ship.record().descriptor.take();
     if let Some(owned) = owned {
         // Fixture resources are local records; retire their identities before dropping the box.
-        observation::record(Event::ResourcesFree {
+        observation::record(|| Event::ResourcesFree {
             descriptor: std::ptr::from_ref(&*owned) as usize,
             icons: true,
             battle: true,
@@ -66,9 +66,9 @@ fn release_descriptor(ship: &mut battle::PoolShip) {
     }
 }
 
-/// The pool address the parity observer identifies this ship by.
-fn ship_address(ship: &mut battle::PoolShip) -> usize {
-    std::ptr::from_ref(&*ship.record()) as usize
+/// The journal key the parity observer identifies this ship by.
+fn ship_key(ship: &battle::PoolShip) -> uqm_engine::collections::observation::SlotKey {
+    ship.ship_id.slot_key()
 }
 
 type Fields = BTreeMap<String, String>;
@@ -151,7 +151,7 @@ fn exercise_live_callers(directory: &Path) {
         .unwrap_or_else(|| panic!("state test application has no observer"))
         .as_ref();
     crate::battle_context::with(|cx| uqm_engine::state::ffi::rust_init_game_state(cx.world));
-    observation::record(Event::SpaceActive(true));
+    observation::record(|| Event::SpaceActive(true));
     descriptor_fields(observer, directory);
     elements_and_fighters(observer, directory);
     descriptor_assets(observer, directory);
@@ -333,10 +333,10 @@ fn install_ship(ship: &mut battle::PoolShip) {
         let link = ships.link(id);
         ships.put(link);
     });
-    let address = ship_address(ship);
+    let key = ship_key(ship);
     let record = ship.record();
-    observation::record(Event::Spawn {
-        address,
+    observation::record(|| Event::Spawn {
+        ship: key,
         side: record.player_nr,
         species: record.species_id,
     });
@@ -351,9 +351,9 @@ fn race_custom_fields(observer: &AutomationObserver, directory: &Path) {
         let descriptor: RaceDescriptor = RaceDescriptor::EMPTY;
         {
             let pool = battle::Battle::new(8);
-            let mut phoenix_object = battle::Object::new(&pool);
-            let phoenix = std::ptr::from_ref(&*phoenix_object.element_mut()) as usize;
-            observation::record(Event::Allocate(phoenix));
+            let phoenix_object = battle::Object::new(&pool);
+            let phoenix = phoenix_object.id.slot_key();
+            observation::record(|| Event::Allocate(Some(phoenix)));
             let mut owner = battle::Ship::bare(&pool, SPECIES_ID_PKUNK_ID, 0);
             owner.descriptor_mut().race_state = uqm_engine::battle::RaceState::Pkunk {
                 phoenix: Some(phoenix_object.id),
@@ -361,14 +361,14 @@ fn race_custom_fields(observer: &AutomationObserver, directory: &Path) {
                 saved_post: human,
                 saved_death: human,
             };
-            let ship = std::ptr::from_ref(&*owner.ship_mut()) as usize;
+            let ship = owner.ship_id.slot_key();
             crate::battle_context::with(|cx| {
                 let mut ships = cx.kernel_mut().ships(0);
                 let link = ships.link(owner.ship_id);
                 ships.put(link);
             });
-            observation::record(Event::Spawn {
-                address: ship,
+            observation::record(|| Event::Spawn {
+                ship,
                 side: 0,
                 species: SPECIES_ID_PKUNK_ID,
             });
@@ -418,7 +418,7 @@ fn race_custom_fields(observer: &AutomationObserver, directory: &Path) {
             }
             // The fixture drops its descriptor directly rather than through the loader.
             // Retire its observation before a later descriptor can reuse this allocation.
-            observation::record(Event::ResourcesFree {
+            observation::record(|| Event::ResourcesFree {
                 descriptor: std::ptr::from_ref(&*owner.descriptor_mut()) as usize,
                 icons: true,
                 battle: true,
@@ -614,8 +614,8 @@ fn descriptor_assets(observer: &AutomationObserver, directory: &Path) {
     let drawable = frame_pointer
         .drawable()
         .map_or(0, |drawable| drawable.bits());
-    observation::record(Event::Drawable(drawable));
-    observation::record(Event::Frame {
+    observation::record(|| Event::Drawable(drawable));
+    observation::record(|| Event::Frame {
         address: frame_pointer.bits(),
         owner: drawable,
         index: frame_pointer.index(),
@@ -679,18 +679,18 @@ fn reused_owner_and_group_identities(observer: &AutomationObserver, directory: &
     }
     let _ = snapshot(observer, directory);
     let callback = known_collision() as usize;
-    observation::record(Event::Hook {
-        parent: ship_address(&mut ship),
+    observation::record(|| Event::Hook {
+        parent: Some(ship_key(&ship)),
         callback,
     });
     ship.record().species_id = SPECIES_ID_UMGAH_ID;
-    observation::record(Event::Spawn {
-        address: ship_address(&mut ship),
+    observation::record(|| Event::Spawn {
+        ship: ship_key(&ship),
         side: 0,
         species: SPECIES_ID_UMGAH_ID,
     });
-    observation::record(Event::Hook {
-        parent: ship_address(&mut ship),
+    observation::record(|| Event::Hook {
+        parent: Some(ship_key(&ship)),
         callback,
     });
     let (_, line) = snapshot(observer, directory);
@@ -710,7 +710,7 @@ fn reused_owner_and_group_identities(observer: &AutomationObserver, directory: &
 }
 
 fn observe_test_frames(views: &FrameArray, role: &str) {
-    observation::record(Event::FrameSet {
+    observation::record(|| Event::FrameSet {
         address: views.as_ptr() as usize,
         frames: views
             .views()
@@ -737,10 +737,10 @@ fn frameset_and_media_identity(observer: &AutomationObserver, directory: &Path) 
         attach_elements(std::slice::from_mut(&mut element));
         install_ship(&mut ship);
     }
-    observation::record(Event::Allocate(element.address()));
-    observation::record(Event::Drawable(drawable));
+    observation::record(|| Event::Allocate(Some(element.key())));
+    observation::record(|| Event::Drawable(drawable));
     for frame in [first, second] {
-        observation::record(Event::Frame {
+        observation::record(|| Event::Frame {
             address: frame.bits(),
             owner: drawable,
             index: frame.index(),
@@ -748,14 +748,11 @@ fn frameset_and_media_identity(observer: &AutomationObserver, directory: &Path) 
     }
     let ship_frames = descriptor_mut(&mut ship).ship_data.ship.clone();
     observe_test_frames(&ship_frames, "test-ship");
-    observation::assign_set(
-        &mut element.record().current.image.frames,
-        uqm_engine::battle::frames::Frames::shared(
-            uqm_engine::battle::frames::SharedFrames::Fixture(0),
-            ship_frames.clone(),
-        ),
-        None,
+    let frames = uqm_engine::battle::frames::Frames::shared(
+        uqm_engine::battle::frames::SharedFrames::Fixture(0),
+        ship_frames.clone(),
     );
+    crate::battle_context::with(|cx| cx.set_frames(element.id, false, frames));
     let (before, _) = snapshot(observer, directory);
     let second_view = FrameSelection::retain(second);
     ship_frames.replace_view(1, second_view.view());
@@ -774,14 +771,11 @@ fn frameset_and_media_identity(observer: &AutomationObserver, directory: &Path) 
     install_descriptor(&mut ship, replacement);
     let replacement_frames = descriptor_mut(&mut ship).ship_data.ship.clone();
     observe_test_frames(&replacement_frames, "replacement-ship");
-    observation::assign_set(
-        &mut element.record().next.image.frames,
-        uqm_engine::battle::frames::Frames::shared(
-            uqm_engine::battle::frames::SharedFrames::Fixture(0),
-            replacement_frames,
-        ),
-        None,
+    let frames = uqm_engine::battle::frames::Frames::shared(
+        uqm_engine::battle::frames::SharedFrames::Fixture(0),
+        replacement_frames,
     );
+    crate::battle_context::with(|cx| cx.set_frames(element.id, true, frames));
     let (outgoing, _) = snapshot(observer, directory);
     assert_eq!(
         outgoing["elements.0.current.farray.role"],
@@ -794,7 +788,7 @@ fn frameset_and_media_identity(observer: &AutomationObserver, directory: &Path) 
     media_identity(observer, directory, &mut ship);
     {
         release_descriptor(&mut ship);
-        observation::record(Event::ResourcesFree {
+        observation::record(|| Event::ResourcesFree {
             descriptor: std::ptr::from_ref(&*_outgoing_descriptor) as usize,
             icons: true,
             battle: true,
@@ -844,15 +838,15 @@ fn retired_space_does_not_borrow_released_frames(observer: &AutomationObserver, 
     {
         attach_elements(std::slice::from_mut(&mut element));
     }
-    observation::record(Event::Allocate(element.address()));
-    observation::record(Event::Drawable(17));
-    observation::record(Event::Frame {
+    observation::record(|| Event::Allocate(Some(element.key())));
+    observation::record(|| Event::Drawable(17));
+    observation::record(|| Event::Frame {
         address: (element.record().current.image.frame.raw()).bits(),
         owner: 17,
         index: 23,
     });
-    observation::record(Event::DrawableFree(17));
-    observation::record(Event::SpaceActive(false));
+    observation::record(|| Event::DrawableFree(17));
+    observation::record(|| Event::SpaceActive(false));
     let (fields, _) = snapshot(observer, directory);
     assert_eq!(fields["mode.space_active"], "false");
     assert_eq!(fields["elements.0.current.frame.index"], "23");

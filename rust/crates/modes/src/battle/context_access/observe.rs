@@ -6,30 +6,25 @@ use uqm_engine::battle::{
     views::*,
 };
 
+use uqm_engine::collections::observation::SlotKey;
+
 pub fn elements(
     elements: &uqm_engine::battle::ElementTable,
-    parent_address: impl Fn(uqm_engine::battle::ElementId) -> usize,
+    parent: impl Fn(uqm_engine::battle::ElementId) -> Option<SlotKey>,
 ) -> Vec<ElementObservation> {
-    let mut result = Vec::new();
-    let mut next = elements.head();
-    while let Some(id) = next {
-        next = elements.succ(id);
-        result.push(uqm_engine::battle::access::observe::element(
-            elements,
-            id,
-            parent_address(id),
-        ));
-    }
-    result
+    elements
+        .ids()
+        .map(|id| uqm_engine::battle::access::observe::element(elements, id, parent(id)))
+        .collect()
 }
 
 pub struct ShipObservation<'a> {
     pub state: ShipState,
     pub pick: uqm_engine::battle::link_queue::PickShip,
-    pub address: usize,
-    pub pred: usize,
-    pub succ: usize,
-    pub element: usize,
+    pub identity: SlotKey,
+    pub pred: Option<SlotKey>,
+    pub succ: Option<SlotKey>,
+    pub element: Option<SlotKey>,
     #[cfg(test)]
     lifetime: std::marker::PhantomData<&'a ()>,
     pub icons: uqm_engine::graphics::drawable::FrameId,
@@ -51,7 +46,7 @@ pub enum CustomData<'a> {
     None,
     Androsynth(Option<uqm_engine::battle::CollisionHook>),
     NativePkunk {
-        phoenix: usize,
+        phoenix: Option<SlotKey>,
         saved: [Option<uqm_engine::battle::ElementHook>; 3],
     },
     NativeUmgah(u16),
@@ -59,10 +54,7 @@ pub enum CustomData<'a> {
     Sis(&'a uqm_engine::battle::race::SisState),
 }
 impl<'a> CustomData<'a> {
-    fn decode(
-        state: &'a uqm_engine::battle::RaceState,
-        elements: &uqm_engine::battle::ElementTable,
-    ) -> Self {
+    fn decode(state: &'a uqm_engine::battle::RaceState) -> Self {
         use uqm_engine::battle::RaceState;
         match state {
             RaceState::Androsynth { collision } => return Self::Androsynth(*collision),
@@ -73,9 +65,8 @@ impl<'a> CustomData<'a> {
                 saved_post,
                 saved_death,
             } => {
-                let address = phoenix.map_or(0, |id| elements.journal_address(id));
                 return Self::NativePkunk {
-                    phoenix: address,
+                    phoenix: phoenix.map(uqm_engine::battle::ElementId::slot_key),
                     saved: [*saved_pre, *saved_post, *saved_death],
                 };
             }
@@ -88,15 +79,12 @@ impl<'a> CustomData<'a> {
         Self::None
     }
 }
-pub fn ships<'a>(
-    queue: &'a uqm_engine::battle::link_queue::RacePool,
-    elements: &uqm_engine::battle::ElementTable,
-) -> Vec<ShipObservation<'a>> {
+pub fn ships(queue: &uqm_engine::battle::link_queue::RacePool) -> Vec<ShipObservation<'_>> {
     let ships = LinkQueue::<Starship>::borrow(queue);
     let mut result = Vec::new();
     let mut next = ships.head();
     while let Some(id) = next {
-        let s = uqm_engine::battle::access::observe::ship_record(queue, id, elements);
+        let s = uqm_engine::battle::access::observe::ship_record(queue, id);
         next = ships.succ(id);
         let (race, icons, strings) = {
             let resources = uqm_engine::battle::access::observe::ship_resources(queue, id);
@@ -109,14 +97,14 @@ pub fn ships<'a>(
                 intel: d.intel,
                 callbacks: d.callbacks,
                 code_loaded: d.code_loaded,
-                custom: CustomData::decode(d.state, elements),
+                custom: CustomData::decode(d.state),
             });
             (race, resources.icons, resources.strings)
         };
         result.push(ShipObservation {
             state: s.state,
             pick: s.pick,
-            address: s.address,
+            identity: s.identity,
             pred: s.pred,
             succ: s.succ,
             element: s.element,

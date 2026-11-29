@@ -67,7 +67,6 @@ mod engine {
     use crate::battle::views::SharedFrames;
     use crate::battle::{CollisionHook, ElementHook};
     use crate::battle::{Cx, ElementId, Parent};
-    use crate::collections::observation::image;
     use crate::math::{angle_to_facing, cosine, normalize_facing, sine};
 
     pub fn gravity_postprocess(cx: &mut Cx<'_>, e: ElementId) {
@@ -322,7 +321,7 @@ mod engine {
             let mut crew_intersect = intersect;
             crew_intersect.last_time_val = 0;
             crew_intersect.intersect_stamp.origin = Point { x: 0, y: 0 };
-            image!(frame; crew_intersect.intersect_stamp.frame, frame.raw());
+            crew_intersect.intersect_stamp.frame = frame.raw();
             if dx == 0 && dy == 0 {
                 crew_intersect.end_point.x = crew_intersect
                     .end_point

@@ -57,12 +57,10 @@ mod tests {
         let frame = FrameId::from_bits(7 << 16 | 4);
         journal.register_resource(7 << 16 | 0xffff, "drawable");
         let views = [frame, FrameId::NULL];
-        journal.register_parent(views.as_ptr() as usize, "test-views".into());
         let mut fields = Fields::new();
         for (index, view) in views.iter().enumerate() {
             Frame(*view).write(&mut fields, &format!("views.{index}"), &journal);
         }
-        assert_eq!(journal.parent(views.as_ptr() as usize), "test-views");
         assert_eq!(fields["views.0.index"], "4");
         assert_eq!(fields["views.1.index"], "0");
     }

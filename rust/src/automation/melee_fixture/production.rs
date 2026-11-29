@@ -263,10 +263,9 @@ fn apply(cx: &mut Cx<'_>, effect: Effect, checkpoint: &dyn Fn(&Cx<'_>)) -> Resul
                 }
                 Effect::NativeShip(callback, id) => {
                     let ship = cx.owner(id);
-                    let parent = cx.ship_address(ship);
                     uqm_modes::battle::process_native::dispatch::invoke(
                         callback as usize,
-                        parent,
+                        Some(ship.slot_key()),
                         || callback(cx, ship),
                     );
                 }

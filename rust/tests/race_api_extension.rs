@@ -295,7 +295,6 @@ mod battle_context;
 use battle::{Battle, Ship};
 use uqm_engine::battle::ai_constants::{IGNORE_SIMILAR, PLAY_VICTORY_DITTY, WEAPON};
 use uqm_engine::battle::flags::CREW_OBJECT;
-use uqm_engine::battle::record::ElementRecord;
 use uqm_engine::battle::LINE_PRIMITIVE;
 use uqm_engine::battle::STAMP_PRIMITIVE;
 use uqm_engine::battle::{race::*, views::*, *};
@@ -423,10 +422,8 @@ fn allocated_copy_keeps_primitive_identity_parent_target_and_observations() {
                 assert_eq!(cx.primitive_style(dest).color.g, 2);
                 let events = uqm_engine::collections::observation::drain();
                 assert!(
-                    matches!(events.as_slice(), [uqm_engine::collections::observation::Event::ImageCopy { target, source, bytes }]
-                    if *target == cx.elements().raw(dest) as usize
-                        && *source == cx.elements().raw(ship.id) as usize
-                        && *bytes == std::mem::size_of::<ElementRecord>())
+                    matches!(events.as_slice(), [uqm_engine::collections::observation::Event::ElementCopy { target, source, images: uqm_engine::collections::observation::ImageCopy::Whole }]
+                    if *target == dest.slot_key() && *source == ship.id.slot_key())
                 );
                 cx.put(dest);
                 uqm_modes::battle::sounds::engine::unlink(cx, dest);

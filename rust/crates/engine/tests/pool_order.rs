@@ -2,17 +2,19 @@
 fn retired_slot_identity_does_not_require_a_live_value() {
     let mut pool = uqm_engine::collections::pool::OrderedPool::<u32, 1>::new();
     let id = pool.alloc(7).unwrap();
-    let address = std::ptr::from_ref(pool.get(id)) as usize;
-    assert_eq!(pool.retired_address(id.index()), address);
+    let key = id.slot_key();
     pool.free(id);
     assert!(!pool.contains(id));
-    assert_eq!(pool.retired_address(id.index()), address);
+    assert_eq!(id.slot_key(), key);
     pool.reinit();
-    assert_eq!(pool.retired_address(id.index()), address);
     let replacement = pool.alloc(9).unwrap();
     assert_ne!(id, replacement);
-    assert_eq!(pool.retired_address(id.index()), address);
+    assert_eq!(replacement.slot_key(), key);
     assert!(std::panic::catch_unwind(|| pool.get(id)).is_err());
+    let other = uqm_engine::collections::pool::OrderedPool::<u32, 1>::new()
+        .alloc(1)
+        .unwrap();
+    assert_ne!(other.slot_key(), key);
 }
 
 use uqm_engine::collections::pool::OrderedPool;

@@ -12,17 +12,14 @@ pub(super) struct Ship<'a> {
     pub(super) observation: uqm_modes::battle::context_access::observe::ShipObservation<'a>,
 }
 impl<'a> Ship<'a> {
-    pub(super) fn queue(
-        queue: &'a uqm_engine::battle::link_queue::RacePool,
-        elements: &uqm_engine::battle::ElementTable,
-    ) -> Vec<Self> {
-        uqm_modes::battle::context_access::observe::ships(queue, elements)
+    pub(super) fn queue(queue: &'a uqm_engine::battle::link_queue::RacePool) -> Vec<Self> {
+        uqm_modes::battle::context_access::observe::ships(queue)
             .into_iter()
             .map(|observation| Self { observation })
             .collect()
     }
-    pub(super) fn address(&self) -> usize {
-        self.observation.address
+    pub(super) fn identity(&self) -> uqm_engine::collections::observation::SlotKey {
+        self.observation.identity
     }
     pub(super) fn side(&self) -> i16 {
         self.observation.state.player
@@ -55,19 +52,10 @@ impl<'a> Ship<'a> {
         ] {
             value(fields, prefix, name, number);
         }
-        value(fields, prefix, "identity", journal.parent(self.address()));
+        value(fields, prefix, "identity", journal.parent(Some(s.identity)));
         value(fields, prefix, "pred", journal.parent(s.pred));
         value(fields, prefix, "succ", journal.parent(s.succ));
-        value(
-            fields,
-            prefix,
-            "element",
-            if s.element == self.address() {
-                journal.parent(self.address())
-            } else {
-                journal.identity(s.element)
-            },
-        );
+        value(fields, prefix, "element", journal.identity(s.element));
     }
 
     pub(super) fn resources(&self) -> ShipResources<'_> {
@@ -240,7 +228,7 @@ mod tests {
         let mut queue = uqm_engine::battle::link_queue::RacePool::with_capacity(1, 1);
         let id = queue.fixture_pool().alloc(state).unwrap();
         queue.fixture_pool().put(id);
-        let ships = Ship::queue(&queue, &uqm_engine::battle::ElementTable::with_capacity(0));
+        let ships = Ship::queue(&queue);
         let ship = &ships[0];
         assert_eq!(ship.side(), 1);
         assert_eq!(ship.species(), SPECIES_ID_EARTHLING_ID);
@@ -248,7 +236,7 @@ mod tests {
         let directory = super::super::test_directory();
         let mut journal = Journal::create(directory.path())
             .unwrap_or_else(|error| panic!("create ship test journal: {error}"));
-        journal.register_parent(ship.address(), "ship:test".into());
+        journal.register_parent(ship.identity(), "ship:test".into());
         let mut fields = Fields::new();
         ship.write(&mut fields, "ship", &journal);
         assert_eq!(fields["ship.identity"], "ship:test");

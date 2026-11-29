@@ -71,13 +71,13 @@ impl FrameArray {
             .as_ref()
             .unwrap_or_else(|| panic!("absent frame array"));
         let view = &array.views[index];
-        crate::collections::observation::record(
+        crate::collections::observation::record(|| {
             crate::collections::observation::Event::ImageFrame {
                 slot: view.as_ptr() as usize,
                 address: frame.raw().bits(),
                 source_view: true,
-            },
-        );
+            }
+        });
         view.set(frame.raw());
     }
 
@@ -164,14 +164,16 @@ impl FrameArray {
         if self.is_absent() {
             return;
         }
-        crate::collections::observation::record(crate::collections::observation::Event::FrameSet {
-            address: self.as_ptr() as usize,
-            frames: self
-                .views()
-                .iter()
-                .map(|frame| frame.raw().bits())
-                .collect(),
-            role: role.into(),
+        crate::collections::observation::record(|| {
+            crate::collections::observation::Event::FrameSet {
+                address: self.as_ptr() as usize,
+                frames: self
+                    .views()
+                    .iter()
+                    .map(|frame| frame.raw().bits())
+                    .collect(),
+                role: role.into(),
+            }
         });
     }
 
@@ -179,10 +181,12 @@ impl FrameArray {
         if self.is_absent() {
             return;
         }
-        crate::collections::observation::record(crate::collections::observation::Event::FrameSet {
-            address: self.as_ptr() as usize,
-            frames: vec![0; 3],
-            role: "animation".into(),
+        crate::collections::observation::record(|| {
+            crate::collections::observation::Event::FrameSet {
+                address: self.as_ptr() as usize,
+                frames: vec![0; 3],
+                role: "animation".into(),
+            }
         });
     }
 
@@ -282,11 +286,6 @@ impl PartialEq for FrameSetRef {
     }
 }
 impl Eq for FrameSetRef {}
-impl crate::collections::observation::ImagePointer for Frames {
-    fn address(&self) -> usize {
-        self.raw() as usize
-    }
-}
 
 /// Optional image binding; a present set always owns its frame allocation lease.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -565,12 +564,6 @@ mod replacement_tests {
         assert_eq!(array.view(0), sibling);
         assert_eq!(selected.raw(), first.raw());
         assert_eq!(selected.with_raw(sibling.raw()).raw(), sibling.raw());
-    }
-}
-
-impl crate::collections::observation::ImagePointer for FrameSelection {
-    fn address(&self) -> usize {
-        self.raw().bits()
     }
 }
 

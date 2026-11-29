@@ -67,6 +67,12 @@ impl<T: QueueRecord> PartialEq for LinkId<T> {
     }
 }
 impl<T: QueueRecord> Eq for LinkId<T> {}
+impl<T: QueueRecord> LinkId<T> {
+    /// The journal key of this entry's slot; retired parents keep it.
+    pub fn slot_key(self) -> crate::collections::pool::SlotKey {
+        self.id.slot_key()
+    }
+}
 impl<T: QueueRecord> std::fmt::Debug for LinkId<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("LinkId")
@@ -128,15 +134,6 @@ impl<'a, T: QueueRecord, const N: usize> LinkQueue<'a, T, N> {
     pub fn slot(&self, id: LinkId<T>) -> u8 {
         assert!(self.contains(id), "stale queue link {id:?}");
         id.id.index() as u8
-    }
-    /// Retired parents retain their journal identity, without reading a freed record.
-    pub fn journal_address(&self, id: LinkId<T>) -> usize {
-        assert_eq!(
-            id.id.owner(),
-            self.queue.storage_identity(),
-            "foreign journal identity"
-        );
-        self.queue.retired_address(id.id.index())
     }
     pub fn into_record(self, id: LinkId<T>) -> &'a T::Record {
         match self.queue {
@@ -350,17 +347,16 @@ mod tests {
         assert_eq!(replacement.id.index(), id.id.index());
         assert_ne!(replacement.id.generation(), id.id.generation());
         assert!(!ships.contains(id));
-        assert!(catch_unwind(AssertUnwindSafe(|| ships.raw(id))).is_err());
+        assert!(catch_unwind(AssertUnwindSafe(|| ships.record(id))).is_err());
         assert_eq!(ships.get(replacement).species, 0);
         ships.clear_descriptor(replacement);
         let ship_id = ships.ship_id(replacement);
         assert_eq!(ships.link(ship_id), replacement);
         ships.reinit();
-        assert!(catch_unwind(AssertUnwindSafe(|| ships.raw(replacement))).is_err());
+        assert!(catch_unwind(AssertUnwindSafe(|| ships.record(replacement))).is_err());
     }
 }
 
-use std::ptr;
 impl<'a, T: QueueRecord, const N: usize> LinkQueue<'a, T, N> {
     pub fn from_pool(queue: &'a mut OrderedPool<T::Record, N>) -> Self {
         Self {
@@ -375,9 +371,6 @@ impl<'a, T: QueueRecord, const N: usize> LinkQueue<'a, T, N> {
             side: 0,
             marker: PhantomData,
         }
-    }
-    pub fn raw(&self, id: LinkId<T>) -> *mut std::ffi::c_void {
-        ptr::from_ref(self.record(id)).cast_mut().cast()
     }
     pub fn record(&self, id: LinkId<T>) -> &T::Record {
         self.queue.get(id.id)
@@ -583,8 +576,7 @@ mod pool_view_tests {
         let mut view = LinkQueue::<Value, 4>::from_pool(&mut pool);
         let id = view.alloc().unwrap();
         assert_eq!(view.slot(id), 0);
-        let address = view.raw(id) as usize;
-        assert_eq!(view.journal_address(id), address);
+        let key = id.slot_key();
         *view.into_record_mut(id) = 17;
         let shared = LinkQueue::<Value, 4>::borrow_pool(&pool);
         assert_eq!(*shared.into_record(id), 17);
@@ -600,14 +592,11 @@ mod pool_view_tests {
             LinkQueue::<Value, 4>::borrow_pool(&pool).into_record(foreign);
         }))
         .is_err());
-        assert!(catch_unwind(AssertUnwindSafe(|| {
-            LinkQueue::<Value, 4>::borrow_pool(&pool).journal_address(foreign);
-        }))
-        .is_err());
+        assert_ne!(foreign.slot_key(), key);
         LinkQueue::<Value, 4>::from_pool(&mut pool).free(id);
         let view = LinkQueue::<Value, 4>::borrow_pool(&pool);
         assert!(!view.contains(id));
-        assert_eq!(view.journal_address(id), address);
+        assert_eq!(id.slot_key(), key);
         assert!(catch_unwind(AssertUnwindSafe(|| {
             LinkQueue::<Value, 4>::from_pool(&mut pool).into_record_mut(id);
         }))

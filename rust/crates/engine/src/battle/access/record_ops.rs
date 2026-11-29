@@ -68,7 +68,7 @@ impl Cx<'_> {
         origin: WeaponOrigin,
     ) -> crate::battle::WeaponSpawn {
         let cx = self;
-        let parent = std::ptr::from_ref(cx.ship(ship)) as usize;
+        let parent = Some(ship.slot_key());
         if let Some(race) = cx.desc(ship).race {
             let Some(callback) = cx
                 .desc(ship)
@@ -93,8 +93,9 @@ impl Cx<'_> {
                 desc.race_callbacks.pre.resolve(race.preprocess)
             };
             if let Some(callback) = callback {
-                let parent = std::ptr::from_ref(cx.ship(ship)) as usize;
-                super::invoke(callback as usize, parent, || callback(cx, ship));
+                super::invoke(callback as usize, Some(ship.slot_key()), || {
+                    callback(cx, ship)
+                });
                 true
             } else {
                 false

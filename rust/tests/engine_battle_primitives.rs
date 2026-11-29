@@ -134,7 +134,7 @@ fn assert_dispatched(cx: &Cx<'_>, ship: ShipId, callback: usize) {
     observation::inspect_pending(|events| {
         assert!(events.iter().any(|event| matches!(
             event, Event::Hook { parent, callback: observed }
-            if *parent == cx.ship_pointer(ship) as usize && *observed == callback
+            if *parent == Some(ship.slot_key()) && *observed == callback
         )));
     });
 }
@@ -204,7 +204,7 @@ fn record_dispatch_observes_before_call_and_reloads_callback_selection() {
                 _ => None,
             })
             .collect();
-        let parent = cx.ship_pointer(ship) as usize;
+        let parent = Some(ship.slot_key());
         assert_eq!(
             callbacks,
             [

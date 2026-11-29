@@ -77,6 +77,13 @@ impl<T> Id<T> {
     pub fn owner(self) -> u64 {
         self.owner
     }
+    /// The journal key of this ID's slot, valid after the ID is retired.
+    pub fn slot_key(self) -> SlotKey {
+        SlotKey {
+            pool: self.owner,
+            slot: self.ix,
+        }
+    }
     /// An ID that no pool accepts, for value-only fixtures.
     #[cfg(any(test, feature = "test-support"))]
     pub fn detached(ix: u16, generation: u32) -> Self {
@@ -89,6 +96,20 @@ impl<T> Id<T> {
     }
 }
 
+/// Journal identity of one slot of one pool. It outlives each allocation in
+/// the slot, so an observer can count allocations without a live ID.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SlotKey {
+    pool: u64,
+    slot: SlotIx,
+}
+#[cfg(any(test, feature = "test-support"))]
+impl SlotKey {
+    pub fn fixture(pool: u64, slot: u16) -> Self {
+        Self { pool, slot }
+    }
+}
+
 #[derive(Clone)]
 struct Slot<T> {
     pred: Option<SlotIx>,
@@ -96,7 +117,6 @@ struct Slot<T> {
     generation: u32,
     value: Option<T>,
     linked: bool,
-    retired_address: usize,
 }
 
 /// A clone keeps every slot's generation, so a clone moved back into place
@@ -133,7 +153,6 @@ impl<T, const N: usize> OrderedPool<T, N> {
                 generation: 0,
                 value: None,
                 linked: false,
-                retired_address: 0,
             })
             .collect::<Vec<_>>()
             .into_boxed_slice()
@@ -152,13 +171,6 @@ impl<T, const N: usize> OrderedPool<T, N> {
 
     pub fn storage_identity(&self) -> u64 {
         self.identity
-    }
-
-    /// Identity only: a retired value must never be dereferenced through this address.
-    pub fn retired_address(&self, index: usize) -> usize {
-        let address = self.slots[index].retired_address;
-        assert_ne!(address, 0, "pool slot has never been allocated: {index}");
-        address
     }
 
     fn id(&self, ix: SlotIx) -> Id<T> {
@@ -228,7 +240,7 @@ impl<T, const N: usize> OrderedPool<T, N> {
         self.free = slot.succ;
         slot.pred = None;
         slot.succ = None;
-        slot.retired_address = std::ptr::from_mut(slot.value.insert(value)) as usize;
+        slot.value = Some(value);
         Some(self.id(ix))
     }
     /// Retire a value that is not linked; its ID and every copy become stale.

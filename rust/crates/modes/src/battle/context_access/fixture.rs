@@ -139,7 +139,6 @@ pub trait FixtureOps {
     fn fixture_element(&self, id: ElementId) -> Element;
     fn fixture_ship(&self, id: ShipId) -> Ship;
     fn apply_fixture_ship(&mut self, id: ShipId, ship: &Ship);
-    fn ship_address(&self, id: ShipId) -> usize;
     fn detach_descriptor(&mut self, id: ShipId) -> Descriptor;
     fn fixture_spawn(&mut self, id: ShipId) -> bool;
     fn fixture_damage(&mut self, id: ElementId, damage: i16);
@@ -212,9 +211,6 @@ impl FixtureOps for Cx<'_> {
         if let Some(data) = &ship.data {
             self.set_captain_special(id, data.captain_special.clone());
         }
-    }
-    fn ship_address(&self, id: ShipId) -> usize {
-        self.ship_pointer(id) as usize
     }
     fn detach_descriptor(&mut self, id: ShipId) -> Descriptor {
         Descriptor(self.take_descriptor(id))

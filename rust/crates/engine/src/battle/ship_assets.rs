@@ -244,13 +244,13 @@ impl RaceDesc {
 
     pub fn unload(mut self, world: &mut crate::World, battle: bool) {
         self.cleanup(world);
-        crate::collections::observation::record(
+        crate::collections::observation::record(|| {
             crate::collections::observation::Event::ResourcesFree {
                 descriptor: self.address(),
                 icons: true,
                 battle,
-            },
-        );
+            }
+        });
         if let Some(assets) = self.raw.assets.take() {
             assets.release(battle);
         }
@@ -258,13 +258,13 @@ impl RaceDesc {
 
     pub fn into_campaign_probe(mut self, world: &mut crate::World) -> CampaignProbeAssets {
         self.cleanup(world);
-        crate::collections::observation::record(
+        crate::collections::observation::record(|| {
             crate::collections::observation::Event::ResourcesFree {
                 descriptor: self.address(),
                 icons: false,
                 battle: false,
-            },
-        );
+            }
+        });
         let assets = self
             .raw
             .assets

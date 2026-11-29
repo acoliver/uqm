@@ -2,16 +2,13 @@
 impl Cx<'_> {
     pub fn alloc_element(&mut self) -> Option<ElementId> {
         let allocated = self.kernel.elements.alloc();
-        let address = if let Some(id) = allocated {
+        if let Some(id) = allocated {
             self.assign_primitive(id);
             self.primitive_style_mut(id).kind = 7;
-            self.kernel.elements.raw(id) as usize
-        } else {
-            0
-        };
-        crate::collections::observation::record(crate::collections::observation::Event::Allocate(
-            address,
-        ));
+        }
+        crate::collections::observation::record(|| {
+            crate::collections::observation::Event::Allocate(allocated.map(ElementId::slot_key))
+        });
         allocated
     }
 
@@ -20,12 +17,11 @@ impl Cx<'_> {
             !self.kernel.elements.linked(id),
             "dispose requires an unlinked element"
         );
-        let address = self.kernel.elements.raw(id) as usize;
         let index = self.kernel.elements[id].prim_index;
         self.release_primitive(index);
-        crate::collections::observation::record(crate::collections::observation::Event::Free(
-            address,
-        ));
+        crate::collections::observation::record(|| {
+            crate::collections::observation::Event::Free(id.slot_key())
+        });
         self.kernel.elements.free(id);
     }
 
@@ -151,25 +147,66 @@ impl Cx<'_> {
     }
 
     pub fn set_frame(&mut self, id: ElementId, next: bool, frame: FrameSelection) {
-        use crate::collections::observation::image;
-        if next {
-            image!(frame;self.kernel.elements.record_mut(id).next.image.frame,frame);
+        let image = if next {
+            ElementImage::NextFrame
         } else {
-            image!(frame;self.kernel.elements.record_mut(id).current.image.frame,frame);
+            ElementImage::CurrentFrame
+        };
+        observe_frame(id, image, frame.raw());
+        let record = self.kernel.elements.record_mut(id);
+        if next {
+            record.next.image.frame = frame;
+        } else {
+            record.current.image.frame = frame;
         }
     }
     pub fn set_single_frames(&mut self, id: ElementId, frames: Frames, frame: FrameSelection) {
-        crate::collections::observation::image!(single; self.kernel.elements.record_mut(id).current.image.frames, frames, frame.raw());
+        observe_frames(id, ElementImage::CurrentFrames, &frames, Some(frame.raw()));
+        self.kernel.elements.record_mut(id).current.image.frames = frames;
     }
 
     pub fn set_frames(&mut self, id: ElementId, next: bool, frames: Frames) {
-        use crate::collections::observation::image;
-        if next {
-            image!(set;self.kernel.elements.record_mut(id).next.image.frames,frames);
+        let image = if next {
+            ElementImage::NextFrames
         } else {
-            image!(set;self.kernel.elements.record_mut(id).current.image.frames,frames);
+            ElementImage::CurrentFrames
+        };
+        observe_frames(id, image, &frames, None);
+        let record = self.kernel.elements.record_mut(id);
+        if next {
+            record.next.image.frames = frames;
+        } else {
+            record.current.image.frames = frames;
         }
     }
+}
+
+use crate::collections::observation::{ElementImage, Event, ImageCopy};
+
+/// Assignments are observed even when the frame does not change.
+fn observe_frame(id: ElementId, image: ElementImage, frame: FrameId) {
+    crate::collections::observation::record(|| Event::ElementFrame {
+        element: id.slot_key(),
+        image,
+        frame: frame.bits(),
+    });
+}
+
+fn observe_frames(id: ElementId, image: ElementImage, frames: &Frames, single: Option<FrameId>) {
+    crate::collections::observation::record(|| Event::ElementSet {
+        element: id.slot_key(),
+        image,
+        frames: frames.raw() as usize,
+        single: single.map(FrameId::bits),
+    });
+}
+
+fn observe_copy(target: ElementId, source: ElementId, images: ImageCopy) {
+    crate::collections::observation::record(|| Event::ElementCopy {
+        target: target.slot_key(),
+        source: source.slot_key(),
+        images,
+    });
 }
 
 impl Cx<'_> {
@@ -189,9 +226,10 @@ impl Cx<'_> {
         image.frames.view(0)
     }
     pub fn set_intersect_frame(&mut self, id: ElementId, frame: FrameSelection) {
-        use crate::collections::observation::image;
-        image!(frame;self.kernel.elements.record_mut(id).intersect_control.intersect_stamp.frame,frame.raw());
-        self.kernel.elements.record_mut(id).intersect_frame = frame;
+        observe_frame(id, ElementImage::IntersectFrame, frame.raw());
+        let record = self.kernel.elements.record_mut(id);
+        record.intersect_control.intersect_stamp.frame = frame.raw();
+        record.intersect_frame = frame;
     }
 }
 
@@ -235,11 +273,16 @@ impl Cx<'_> {
     /// Records a SPECIAL activation that runs inline in a race callback under
     /// that race's `special` hook. `marker` only names the hook; it is not called.
     pub fn observe_special(&self, ship: ShipId, marker: fn(&mut Cx<'_>, ShipId)) {
-        crate::collections::observation::observe(marker as usize, self.ship_pointer(ship) as usize);
+        crate::collections::observation::observe(marker as usize, Some(ship.slot_key()));
     }
 }
 
-pub fn invoke<R>(callback: usize, parent: usize, call: impl FnOnce() -> R) -> R {
+/// Observe a hook call, then make it; `parent` is the journal key of its owner.
+pub fn invoke<R>(
+    callback: usize,
+    parent: Option<crate::collections::observation::SlotKey>,
+    call: impl FnOnce() -> R,
+) -> R {
     crate::collections::observation::observe(callback, parent);
     call()
 }
@@ -432,12 +475,8 @@ impl Cx<'_> {
         let source_index = usize::from(self.kernel.elements[source].prim_index);
         let primitive = self.kernel.display.get(source_index as u16).clone();
         let value = self.kernel.elements[source].clone();
-        let address = std::ptr::from_ref(&self.kernel.elements[source]) as usize;
-        crate::collections::observation::copy_image(
-            self.kernel.elements.record_mut(destination),
-            value,
-            address,
-        );
+        observe_copy(destination, source, ImageCopy::Whole);
+        *self.kernel.elements.record_mut(destination) = value;
         self.kernel.elements.record_mut(destination).prim_index = index;
         *self.primitive(destination) = primitive;
     }
@@ -539,13 +578,15 @@ impl Cx<'_> {
     }
 
     pub fn copy_current_to_next(&mut self, id: ElementId) {
+        observe_copy(id, id, ImageCopy::CurrentToNext);
         let record = self.kernel.elements.record_mut(id);
-        crate::collections::observation::image!(copy; record.next, record.current);
+        record.next = record.current.clone();
     }
 
     pub fn copy_next_to_current(&mut self, id: ElementId) {
+        observe_copy(id, id, ImageCopy::NextToCurrent);
         let record = self.kernel.elements.record_mut(id);
-        crate::collections::observation::image!(copy; record.current, record.next);
+        record.current = record.next.clone();
     }
 }
 
@@ -576,7 +617,14 @@ impl Cx<'_> {
     }
 
     pub fn copy_next_frame_set(&mut self, destination: ElementId, source: ElementId) {
-        crate::collections::observation::image!(copy; self.kernel.elements.record_mut(destination).current.image.frames, self.kernel.elements[source].next.image.frames);
+        let frames = self.kernel.elements[source].next.image.frames.clone();
+        observe_copy(destination, source, ImageCopy::NextFramesToCurrent);
+        self.kernel
+            .elements
+            .record_mut(destination)
+            .current
+            .image
+            .frames = frames;
     }
 }
 
@@ -627,7 +675,8 @@ impl Cx<'_> {
         let first = e.next.image.frames.view(0).to_owned();
         let raw = first.raw().equal_index(e.next.image.frame.raw());
         e.intersect_frame = first.with_raw(raw);
-        crate::collections::observation::image!(frame; e.intersect_control.intersect_stamp.frame, raw);
+        e.intersect_control.intersect_stamp.frame = raw;
+        observe_frame(id, ElementImage::IntersectFrame, raw);
     }
 }
 

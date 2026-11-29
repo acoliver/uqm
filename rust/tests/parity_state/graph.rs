@@ -75,7 +75,7 @@ pub(super) fn elements_and_fighters(observer: &AutomationObserver, directory: &P
     assert!(fighters.enemy.is_none());
     second.record().preprocess_func = None;
     for element in [&*first, &*second, &*neutral] {
-        observation::record(Event::Allocate(element.address()));
+        observation::record(|| Event::Allocate(Some(element.key())));
     }
     let (before, line) = snapshot(observer, directory);
     let mut expected = CrcState::new();
@@ -160,25 +160,25 @@ pub(super) fn frame_fields(
         uqm_engine::battle::frames::SharedFrames::Fixture(0),
         array.clone(),
     );
-    observation::record(Event::Drawable(drawable));
-    observation::record(Event::Frame {
+    observation::record(|| Event::Drawable(drawable));
+    observation::record(|| Event::Frame {
         address: pointer.bits(),
         owner: drawable,
         index: pointer.index(),
     });
-    observation::record(Event::FrameSet {
+    observation::record(|| Event::FrameSet {
         address: array.as_ptr() as usize,
         frames: vec![pointer.bits(); 3],
         role: "test-views".into(),
     });
-    observation::assign_frame(&mut first.record().current.image.frame, view.clone());
-    observation::assign_set(&mut first.record().current.image.frames, set.clone(), None);
-    observation::assign_frame(&mut first.record().next.image.frame, view.clone());
-    observation::assign_set(&mut first.record().next.image.frames, set.clone(), None);
-    observation::assign_frame(
-        &mut first.record().intersect_control.intersect_stamp.frame,
-        pointer,
-    );
+    let id = first.id;
+    crate::battle_context::with(|cx| {
+        for next in [false, true] {
+            cx.set_frame(id, next, view.clone());
+            cx.set_frames(id, next, set.clone());
+        }
+        cx.set_intersect_frame(id, view.clone());
+    });
     let (fields, _) = snapshot(observer, directory);
     for name in [
         "current.frame",
@@ -195,28 +195,14 @@ pub(super) fn frame_fields(
     }
     assert_eq!(fields["elements.1.current.frame.owner"], "none");
     assert_eq!(fields["elements.2.current.farray.index"], "0");
-    observation::assign_frame(
-        &mut first.record().current.image.frame,
-        uqm_engine::battle::frames::FrameSelection::ABSENT,
-    );
-    observation::assign_set(
-        &mut first.record().current.image.frames,
-        uqm_engine::battle::frames::Frames::ABSENT,
-        None,
-    );
-    observation::assign_frame(
-        &mut first.record().next.image.frame,
-        uqm_engine::battle::frames::FrameSelection::ABSENT,
-    );
-    observation::assign_set(
-        &mut first.record().next.image.frames,
-        uqm_engine::battle::frames::Frames::ABSENT,
-        None,
-    );
-    observation::assign_frame(
-        &mut first.record().intersect_control.intersect_stamp.frame,
-        uqm_engine::graphics::drawable::FrameId::NULL,
-    );
+    crate::battle_context::with(|cx| {
+        use uqm_engine::battle::frames::{FrameSelection, Frames};
+        for next in [false, true] {
+            cx.set_frame(id, next, FrameSelection::ABSENT);
+            cx.set_frames(id, next, Frames::ABSENT);
+        }
+        cx.set_intersect_frame(id, FrameSelection::ABSENT);
+    });
     assert_eq!(battle::succ(second.id), Some(neutral.id));
 }
 
@@ -301,9 +287,9 @@ impl ElementRecord {
     pub(super) fn get(&self) -> battle::Snapshot<uqm_engine::battle::record::ElementRecord> {
         battle::get(self.id)
     }
-    /// The pool address the parity observer identifies this element by.
-    pub(super) fn address(&self) -> usize {
-        std::ptr::from_ref(&*battle::get_mut(self.id)) as usize
+    /// The journal key the parity observer identifies this element by.
+    pub(super) fn key(&self) -> uqm_engine::collections::observation::SlotKey {
+        self.id.slot_key()
     }
 }
 impl Drop for ElementRecord {
@@ -371,18 +357,18 @@ pub(super) fn non_ship_parent_fields(observer: &AutomationObserver, directory: &
             group.loc.x = -71;
             group.task = 2;
             queue.put(id);
-            (id, queue.raw(id))
+            (id, id.slot_key())
         });
         element.record().parent = uqm_engine::battle::Parent::IpGroup(group_id);
         attach_elements(std::slice::from_mut(&mut element));
-        observation::record(Event::Allocate(element.address()));
+        observation::record(|| Event::Allocate(Some(element.key())));
         let callback = uqm_modes::battle::hook_registry::hooks()
             .into_iter()
             .find(|(_, name)| *name == "battle::ship_native::collision")
             .unwrap_or_else(|| panic!("collision callback is absent from the registry"))
             .0;
-        observation::record(Event::Hook {
-            parent: handle as usize,
+        observation::record(|| Event::Hook {
+            parent: Some(handle),
             callback,
         });
         let (fields, line) = snapshot(observer, directory);
