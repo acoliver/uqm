@@ -347,11 +347,15 @@ fn install_ship(ship: &mut battle::PoolShip) {
         ships.put(link);
     });
     let key = ship_key(ship);
-    let ship_record = ship.record();
+    // Read the record before recording: the sink borrows the same fixture.
+    let (side, species) = {
+        let ship_record = ship.record();
+        (ship_record.state.player, ship_record.species_id)
+    };
     record(|| Event::Spawn {
         ship: key,
-        side: ship_record.state.player,
-        species: ship_record.species_id,
+        side,
+        species,
     });
 }
 
