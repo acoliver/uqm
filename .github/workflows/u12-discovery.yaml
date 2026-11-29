@@ -1,0 +1,27 @@
+# Temporary U12 characterization discovery. Never ships: removed before ready.
+name: U12 discovery
+on:
+  pull_request:
+jobs:
+  battle-characterization:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust
+    env:
+      SDL_VIDEODRIVER: dummy
+      SDL_AUDIODRIVER: dummy
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install --yes libasound2-dev libsdl2-dev pkg-config
+        working-directory: .
+      - uses: dtolnay/rust-toolchain@1.98.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          key: u12-discovery
+      - name: Root battle characterization
+        run: cargo test --locked --no-default-features --features audio_heart,debug-process --test battle_characterization -- --test-threads=1 --nocapture
+      - name: Tick characterization
+        if: always()
+        run: cargo test --locked -p uqm-modes --no-default-features --features audio_heart,debug-process --lib process_native::engine::tick_tests -- --test-threads=1 --nocapture

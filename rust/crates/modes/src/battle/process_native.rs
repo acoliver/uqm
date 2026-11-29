@@ -816,6 +816,9 @@ pub mod engine {
         crate::battle::sounds::engine::flush_sounds(cx);
         cx.clear_display_order();
     }
+
+    #[cfg(test)]
+    mod tick_tests;
 }
 
 pub use engine::{init_display_list, process_collisions};
