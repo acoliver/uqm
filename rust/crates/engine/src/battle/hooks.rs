@@ -7,11 +7,18 @@ pub type ElementFn = fn(&mut Cx<'_>, ElementId);
 pub type CollisionFn = fn(&mut Cx<'_>, ElementId, &mut Point, ElementId, &mut Point);
 
 /// A stable-named element hook. Identity is the semantic ID, not the pointer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub struct ElementHook {
     pub id: &'static str,
     pub call: ElementFn,
 }
+
+impl PartialEq for ElementHook {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+impl Eq for ElementHook {}
 
 impl ElementHook {
     pub fn new(id: &'static str, call: ElementFn) -> Self {
@@ -20,11 +27,18 @@ impl ElementHook {
 }
 
 /// A stable-named collision hook. Identity is the semantic ID, not the pointer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub struct CollisionHook {
     pub id: &'static str,
     pub call: CollisionFn,
 }
+
+impl PartialEq for CollisionHook {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+impl Eq for CollisionHook {}
 
 impl CollisionHook {
     pub fn new(id: &'static str, call: CollisionFn) -> Self {

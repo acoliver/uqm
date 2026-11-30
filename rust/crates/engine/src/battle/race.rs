@@ -10,7 +10,7 @@ pub type UninitFn = fn(&mut super::World, &mut super::views::RaceStats);
 
 macro_rules! id_hook {
     ($name:ident, $ty:ty) => {
-        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        #[derive(Clone, Copy, Debug)]
         pub struct $name {
             pub id: &'static str,
             pub call: $ty,
@@ -20,6 +20,12 @@ macro_rules! id_hook {
                 Self { id, call }
             }
         }
+        impl PartialEq for $name {
+            fn eq(&self, other: &Self) -> bool {
+                self.id == other.id
+            }
+        }
+        impl Eq for $name {}
     };
 }
 
