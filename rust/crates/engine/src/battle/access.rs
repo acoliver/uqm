@@ -273,7 +273,11 @@ impl Cx<'_> {
     ) {
         self.desc_mut(ship).race_callbacks.post = selection;
     }
-    pub fn set_weapon(&mut self, ship: ShipId, selection: super::Selection<super::race::WeaponHook>) {
+    pub fn set_weapon(
+        &mut self,
+        ship: ShipId,
+        selection: super::Selection<super::race::WeaponHook>,
+    ) {
         self.desc_mut(ship).race_callbacks.weapon = selection;
     }
 }

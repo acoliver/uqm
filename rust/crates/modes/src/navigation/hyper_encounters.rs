@@ -73,7 +73,10 @@ pub(super) fn ambient(cx: &mut Cx<'_>) {
     cx.element_mut(element).player = NEUTRAL_PLAYER_NUM;
     cx.element_mut(element).flags = APPEARING | FINITE_LIFE | NONSOLID;
     cx.primitive_style_mut(element).kind = STAMP_PRIMITIVE;
-    cx.element_mut(element).pre = Some(ElementHook::new("battle::ship_native::animation_preprocess", animation_preprocess));
+    cx.element_mut(element).pre = Some(ElementHook::new(
+        "battle::ship_native::animation_preprocess",
+        animation_preprocess,
+    ));
     let random = cx.random();
     let dx = (random as u8 as i32 % geometry.space_width) - (geometry.space_width >> 1);
     let dy = ((random >> 8) as u8 as i32 % geometry.space_height) - (geometry.space_height >> 1);
@@ -230,7 +233,10 @@ fn add(cx: &mut Cx<'_>, encounter: &mut EncounterRecord, universe: Point) -> Opt
                 false,
                 cx.relative_frame(cx.element_frame_set_first(element, false), -i),
             );
-            cx.element_mut(element).death = Some(ElementHook::new("navigation::hyper_encounters::transition", transition));
+            cx.element_mut(element).death = Some(ElementHook::new(
+                "navigation::hyper_encounters::transition",
+                transition,
+            ));
         } else {
             cx.set_frame(
                 element,
@@ -241,7 +247,10 @@ fn add(cx: &mut Cx<'_>, encounter: &mut EncounterRecord, universe: Point) -> Opt
         cx.element_mut(element).turn = 1;
         cx.element_mut(element).pre = None;
         cx.element_mut(element).post = None;
-        cx.element_mut(element).collide = Some(CollisionHook::new("navigation::hyper_encounters::collision", collision));
+        cx.element_mut(element).collide = Some(CollisionHook::new(
+            "navigation::hyper_encounters::collision",
+            collision,
+        ));
         cx.setup_element(element);
         cx.set_intersect_frame(
             element,
@@ -343,7 +352,10 @@ fn process(
             cx.element_mut(element).flags |= NONSOLID;
             cx.element_mut(element).life = 0;
             if encounter.transition_state == 0 {
-                cx.element_mut(element).death = Some(ElementHook::new("navigation::hyper_encounters::transition", transition));
+                cx.element_mut(element).death = Some(ElementHook::new(
+                    "navigation::hyper_encounters::transition",
+                    transition,
+                ));
                 encounter.transition_state = -1;
                 cx.element_mut(element).hits = 1;
             } else {

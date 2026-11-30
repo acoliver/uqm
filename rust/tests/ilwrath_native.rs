@@ -253,7 +253,10 @@ fn flame_advances_its_animation_every_next_turn_frames() {
             battle::get_mut(flame).state.current.image.frame = flame_frames.selection(3);
             battle::get_mut(flame).state.turn = 0;
             hooks::invoke_element(step, flame);
-            assert_eq!(index_of(battle::get(flame).state.next.image.frame.raw()), "");
+            assert_eq!(
+                index_of(battle::get(flame).state.next.image.frame.raw()),
+                ""
+            );
         }
     })
 }

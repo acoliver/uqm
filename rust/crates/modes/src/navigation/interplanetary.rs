@@ -465,8 +465,14 @@ pub mod live {
         cx.set_group_image(element, group);
         let frame = cx.absolute_frame(cx.group_icon(group).view(), 1);
         cx.set_frame(element, false, frame);
-        cx.element_mut(element).death = Some(ElementHook::new("navigation::interplanetary::group_preprocess", group_preprocess));
-        cx.element_mut(element).collide = Some(CollisionHook::new("navigation::interplanetary::group_collision", group_collision));
+        cx.element_mut(element).death = Some(ElementHook::new(
+            "navigation::interplanetary::group_preprocess",
+            group_preprocess,
+        ));
+        cx.element_mut(element).collide = Some(CollisionHook::new(
+            "navigation::interplanetary::group_collision",
+            group_collision,
+        ));
         let record = *cx.group_record(group);
         cx.element_mut(element).current.location = world(
             cx,
@@ -542,8 +548,14 @@ pub mod live {
         cx.element_mut(element).thrust = 42;
         cx.primitive_style_mut(element).kind = STAMP_PRIMITIVE;
         cx.set_flagship_image(element);
-        cx.element_mut(element).pre = Some(ElementHook::new("navigation::interplanetary::flagship_preprocess", flagship_preprocess));
-        cx.element_mut(element).collide = Some(CollisionHook::new("navigation::interplanetary::flagship_collision", flagship_collision));
+        cx.element_mut(element).pre = Some(ElementHook::new(
+            "navigation::interplanetary::flagship_preprocess",
+            flagship_preprocess,
+        ));
+        cx.element_mut(element).collide = Some(CollisionHook::new(
+            "navigation::interplanetary::flagship_collision",
+            flagship_collision,
+        ));
         cx.element_mut(element).current.location =
             world(cx, cx.navigation().game.ship_stamp.origin);
         cx.put(element);

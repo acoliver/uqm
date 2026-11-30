@@ -145,7 +145,10 @@ fn limpets_saturate_waits_and_reduce_thrust_without_rng_for_nonships() {
                     enemy.descriptor_mut().stats.characteristics.max_thrust,
                     expected_max
                 );
-                assert_eq!(enemy.descriptor_mut().stats.intelligence.maneuverability, "");
+                assert_eq!(
+                    enemy.descriptor_mut().stats.intelligence.maneuverability,
+                    ""
+                );
                 assert_eq!(battle::get(e).state.life, "");
                 assert_eq!(battle::get(e).state.hits, "");
                 assert_eq!(
