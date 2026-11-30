@@ -217,7 +217,8 @@ impl<'a> Ship<'a> {
         let ship_frames = ship.ship_frames();
         {
             let mut element = ship.element_mut();
-            element.state.collide = Some(uqm_engine::battle::CollisionHook::Native(
+            element.state.collide = Some(uqm_engine::battle::CollisionHook::new(
+                "battle::ship_native::collision",
                 uqm_engine::battle::motion::collision,
             ));
             element.state.set_life_span(NORMAL_LIFE as u16);
@@ -431,36 +432,24 @@ pub fn descriptor(species: u32) -> RaceDescriptor {
 }
 
 pub fn call_element(name: &str, id: ElementId) {
-    let address = uqm_modes::battle::hook_registry::hooks()
-        .into_iter()
-        .find_map(|(address, n)| (n == name).then_some(address))
-        .unwrap_or_else(|| panic!("{}", "registered element hook"));
     crate::battle_context::with(|cx| {
         let e = &cx.elements()[id];
         let callback = [e.state.pre, e.state.post, e.state.death]
             .into_iter()
             .flatten()
-            .find(|h| h.address() == address)
+            .find(|h| h.id == name)
             .unwrap_or_else(|| panic!("{}", "named hook installed on element"));
         uqm_modes::battle::process_native::invoke_element::invoke_element(cx, callback, id);
     });
 }
 
 pub fn call_collision(name: &str, a: ElementId, pa: &mut Point, b: ElementId, pb: &mut Point) {
-    let address = uqm_modes::battle::hook_registry::hooks()
-        .into_iter()
-        .find_map(|(address, n)| (n == name).then_some(address))
-        .unwrap_or_else(|| panic!("{}", "registered collision hook"));
     crate::battle_context::with(|cx| {
         let hook = cx
             .element(a)
             .collide
             .unwrap_or_else(|| panic!("{}", "installed collision hook"));
-        assert_eq!(
-            hook.address(),
-            address,
-            "named collision installed on element"
-        );
+        assert_eq!(hook.id, name, "named collision installed on element");
         uqm_modes::battle::process_native::invoke_collision::invoke_collision(
             cx, hook, a, pa, b, pb,
         );

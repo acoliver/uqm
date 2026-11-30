@@ -34,7 +34,7 @@ pub(crate) mod live {
         if element.flags & uqm_engine::battle::flags::PLAYER_SHIP as u16 == 0
             && !element
                 .death
-                .is_some_and(|callback| callback.address() == replacement.address())
+                .is_some_and(|callback| callback.id == replacement.id)
         {
             return None;
         }
@@ -56,8 +56,10 @@ pub(crate) mod live {
         cx.kernel.uninit_space();
         let mut ships = [None; 2];
         let crew = remaining_battle_crew(cx);
-        let replacement =
-            uqm_engine::battle::ElementHook::Native(uqm_modes::battle::tactrans_native::new_ship);
+        let replacement = uqm_engine::battle::ElementHook::new(
+            "battle::tactrans_native::new_ship",
+            uqm_modes::battle::tactrans_native::new_ship,
+        );
         let mut next = cx.elements().head();
         while let Some(id) = next {
             next = cx.elements().succ(id);

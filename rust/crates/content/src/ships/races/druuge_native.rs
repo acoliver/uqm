@@ -82,14 +82,27 @@ pub mod engine {
     }
     use uqm_engine::battle::views::Missile;
     use uqm_engine::battle::{
-        Concerns, Cx, ElementId, Race, RaceTemplate, ShipId, WeaponOrigin, WeaponSpawn,
+        Concerns, Cx, ElementId, IntelligenceHook, Race, RaceTemplate, ShipHook, ShipId,
+        UninitHook, WeaponHook, WeaponOrigin, WeaponSpawn,
     };
     pub static DRUUGE: Race = Race {
         descriptor,
-        preprocess: Some(ShipHook::new("ships::races::druuge_native::druuge_preprocess", druuge_preprocess)),
-        postprocess: Some(ShipHook::new("ships::races::druuge_native::druuge_postprocess", druuge_postprocess)),
-        init_weapon: Some(WeaponHook::new("ships::races::druuge_native::initialize_cannon", initialize_cannon)),
-        intelligence: Some(IntelligenceHook::new("ships::races::druuge_native::druuge_intelligence", druuge_intelligence)),
+        preprocess: Some(ShipHook::new(
+            "ships::races::druuge_native::druuge_preprocess",
+            druuge_preprocess,
+        )),
+        postprocess: Some(ShipHook::new(
+            "ships::races::druuge_native::druuge_postprocess",
+            druuge_postprocess,
+        )),
+        init_weapon: Some(WeaponHook::new(
+            "ships::races::druuge_native::initialize_cannon",
+            initialize_cannon,
+        )),
+        intelligence: Some(IntelligenceHook::new(
+            "ships::races::druuge_native::druuge_intelligence",
+            druuge_intelligence,
+        )),
         uninit: None,
     };
     pub fn initialize_cannon(cx: &mut Cx<'_>, ss: ShipId, origin: WeaponOrigin) -> WeaponSpawn {
@@ -112,7 +125,10 @@ pub mod engine {
         };
         out.push(cx.missile(&mut block));
         if let Some(cannon) = out[0] {
-            cx.element_mut(cannon).collide = Some(CollisionHook::new("ships::races::druuge_native::cannon_collision", cannon_collision));
+            cx.element_mut(cannon).collide = Some(CollisionHook::new(
+                "ships::races::druuge_native::cannon_collision",
+                cannon_collision,
+            ));
         }
         out
     }
@@ -231,7 +247,6 @@ pub mod engine {
     }
 
     /// Names the crew burn in the parity trace; observed inline, never called.
-    pub fn special_hook(_cx: &mut Cx<'_>, _ss: ShipId) {}
 
     pub fn druuge_preprocess(cx: &mut Cx<'_>, ss: ShipId) {
         let ship = cx.ship_element(ss);
@@ -245,7 +260,7 @@ pub mod engine {
             cx.ship_state_mut(ss).status &= !(SPECIAL as u16);
             return;
         }
-        cx.observe_special(ss, special_hook);
+        cx.observe_special(ss, "ships::races::druuge_native::special");
         cx.process_ship_sound(ss, 1, ship);
         cx.delta_crew(ship, -1);
         cx.delta_energy(ship, i16::from(SPECIAL_ENERGY_COST));

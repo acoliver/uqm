@@ -94,14 +94,24 @@ pub mod engine {
     }
     use uqm_engine::battle::views::Missile;
     use uqm_engine::battle::{
-        Concerns, Cx, ElementId, Race, RaceTemplate, ShipId, WeaponOrigin, WeaponSpawn,
+        Concerns, Cx, ElementId, IntelligenceHook, Race, RaceTemplate, ShipHook, ShipId,
+        UninitHook, WeaponHook, WeaponOrigin, WeaponSpawn,
     };
     pub static SYREEN: Race = Race {
         descriptor,
         preprocess: None,
-        postprocess: Some(ShipHook::new("ships::races::syreen_native::syreen_postprocess", syreen_postprocess)),
-        init_weapon: Some(WeaponHook::new("ships::races::syreen_native::initialize_dagger", initialize_dagger)),
-        intelligence: Some(IntelligenceHook::new("ships::races::syreen_native::syreen_intelligence", syreen_intelligence)),
+        postprocess: Some(ShipHook::new(
+            "ships::races::syreen_native::syreen_postprocess",
+            syreen_postprocess,
+        )),
+        init_weapon: Some(WeaponHook::new(
+            "ships::races::syreen_native::initialize_dagger",
+            initialize_dagger,
+        )),
+        intelligence: Some(IntelligenceHook::new(
+            "ships::races::syreen_native::syreen_intelligence",
+            syreen_intelligence,
+        )),
         uninit: None,
     };
     pub fn initialize_dagger(cx: &mut Cx<'_>, ss: ShipId, origin: WeaponOrigin) -> WeaponSpawn {
@@ -136,7 +146,10 @@ pub mod engine {
                 cx.element_mut(crew).player = cx.element(source).player;
                 cx.element_mut(crew).flags = (APPEARING | NONSOLID | FINITE_LIFE) as u16;
                 cx.element_mut(crew).life = 0;
-                cx.element_mut(crew).death = Some(ElementHook::new("ships::races::syreen_native::spawn_crew", spawn_crew));
+                cx.element_mut(crew).death = Some(ElementHook::new(
+                    "ships::races::syreen_native::spawn_crew",
+                    spawn_crew,
+                ));
                 cx.set_parent(crew, Some(cx.owner(source)));
                 cx.set_target(crew, None);
 

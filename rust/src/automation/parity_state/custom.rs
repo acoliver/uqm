@@ -10,8 +10,7 @@ pub(super) fn write_custom(
     custom: &RaceData<'_>,
     fields: &mut Fields,
     prefix: &str,
-    _journal: &Journal,
-    _hooks: &[(usize, &'static str)],
+    journal: &Journal,
 ) {
     let prefix = format!("{prefix}.custom");
     value(
@@ -26,12 +25,11 @@ pub(super) fn write_custom(
             fields,
             &prefix,
             "collision",
-            data.map_or(0, |f| f.address()),
+            data.map_or("", |f| f.id),
             SPECIES_ID_ANDROSYNTH_ID,
-            _hooks,
         ),
         RaceData::NativePkunk { phoenix, saved } => {
-            value(fields, &prefix, "phoenix", _journal.identity(*phoenix));
+            value(fields, &prefix, "phoenix", journal.identity(*phoenix));
             for (name, callback) in ["saved_preprocess", "saved_postprocess", "saved_death"]
                 .into_iter()
                 .zip(saved)
@@ -40,9 +38,8 @@ pub(super) fn write_custom(
                     fields,
                     &prefix,
                     name,
-                    callback.map_or(0, |f| f.address()),
+                    callback.map_or("", |f| f.id),
                     SPECIES_ID_PKUNK_ID,
-                    _hooks,
                 );
             }
         }
@@ -58,8 +55,7 @@ pub(super) fn write_custom(
                     fields,
                     &format!("{prefix}.missiles.{index}"),
                     &missile.unwrap_or_default(),
-                    _journal,
-                    _hooks,
+                    journal,
                 );
             }
         }
@@ -70,20 +66,8 @@ pub(super) fn pkunk_sound(fields: &mut Fields, world: &uqm_engine::World) {
     value(fields, "race.pkunk", "last_sound", world.last_pkunk_sound);
 }
 
-fn hook(
-    fields: &mut Fields,
-    prefix: &str,
-    name: &str,
-    address: usize,
-    species: u32,
-    hooks: &[(usize, &'static str)],
-) {
-    value(
-        fields,
-        prefix,
-        name,
-        uqm_modes::battle::hook_registry::name_for_species(hooks, address, species),
-    );
+fn hook(fields: &mut Fields, prefix: &str, name: &str, id: &'static str, _species: u32) {
+    value(fields, prefix, name, id);
 }
 
 fn missile_fields(
@@ -91,7 +75,6 @@ fn missile_fields(
     prefix: &str,
     missile: &uqm_engine::battle::race::FlagshipWeapon,
     journal: &Journal,
-    hooks: &[(usize, &'static str)],
 ) {
     for (name, number) in [
         ("cx", 0),
@@ -113,9 +96,8 @@ fn missile_fields(
         fields,
         prefix,
         "preprocess",
-        missile.preprocess.map_or(0, |f| f as usize),
+        missile.preprocess.map_or("", |f| f.id),
         SPECIES_ID_SIS_SHIP_ID,
-        hooks,
     );
     // Module configuration has no loaded frame array, just as the original launch templates.
     Frame(uqm_engine::graphics::drawable::FrameId::NULL).write(
@@ -148,19 +130,13 @@ mod tests {
             ship_mass: 9,
         };
         let mut fields = Fields::new();
-        write_custom(
-            &RaceData::Mmrnmhrm(&saved),
-            &mut fields,
-            "ship",
-            &journal,
-            &[],
-        );
+        write_custom(&RaceData::Mmrnmhrm(&saved), &mut fields, "ship", &journal);
         assert_eq!(fields.len(), 12);
         assert_eq!(fields["ship.custom.present"], "true");
         assert_eq!(fields["ship.custom.characteristics.max_thrust"], "71");
         assert_eq!(fields["ship.custom.characteristics.mass"], "9");
         let mut absent = Fields::new();
-        write_custom(&RaceData::None, &mut absent, "ship", &journal, &[]);
+        write_custom(&RaceData::None, &mut absent, "ship", &journal);
         assert_eq!(
             absent,
             Fields::from([("ship.custom.present".into(), "false".into())])

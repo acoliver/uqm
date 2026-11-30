@@ -121,7 +121,7 @@ fn furnace_burns_one_crew_and_adds_sixteen_energy_at_boundaries() {
             ship.ship_mut().state.special_counter = 0;
             ship.preprocess();
             // Full energy ends the burn before it starts, so nothing activates.
-            assert_eq!(special_hooks::count(&battle_context::events(), "druuge"), "");
+            assert_eq!(special_hooks::count(&battle_context::events(), "druuge"), 0);
             assert_eq!(battle::get(ship.id).state.hits, 1);
             assert_eq!(ship.ship_mut().state.status & SPECIAL as u16, "");
         }

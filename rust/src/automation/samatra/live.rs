@@ -51,7 +51,7 @@ fn snapshot(cx: &Cx<'_>) -> (Events, Option<Snapshot>) {
                 result.remaining = cx.race_stats(owner).characteristics.max_thrust as u8;
             }
         }
-        if e.death.map(|f| f.address()) == Some(engine::generator_death as *const () as usize)
+        if e.death.map(|f| f.id) == Some(engine::generator_death as *const () as usize)
             && e.flags & FINITE_LIFE as u16 == 0
         {
             let RaceState::SaMatra(state) = cx.race_stats(cx.owner(id)).state else {
@@ -73,7 +73,7 @@ fn snapshot(cx: &Cx<'_>) -> (Events, Option<Snapshot>) {
             engine::comet_collision as *const () as usize,
             engine::sentinel_collision as *const () as usize,
         ]
-        .contains(&e.collide.map_or(0, |f| f.address()))
+        .contains(&e.collide.map_or(0, |f| f.id))
             && e.flags & DISAPPEARING as u16 == 0
         {
             let (vx, vy) = e.velocity.preview_next_components(1);
@@ -84,7 +84,7 @@ fn snapshot(cx: &Cx<'_>) -> (Events, Option<Snapshot>) {
                 velocity: (i32::from(vx as i16), i32::from(vy as i16)),
             });
         }
-        if e.collide.map(|f| f.address()) == Some(engine::gate_collision as *const () as usize) {
+        if e.collide.map(|f| f.id) == Some(engine::gate_collision as *const () as usize) {
             result.gate_open = cx.primitive_style(id).kind == STAMPFILL_PRIMITIVE;
             result.gate = (
                 i32::from(e.current.location.x),

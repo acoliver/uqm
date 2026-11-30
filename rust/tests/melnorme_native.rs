@@ -947,10 +947,7 @@ fn controller_follows_target_overrides_controls_wraps_animation_and_emits_one_fr
                     battle::get(controller).state.next.image.frame.raw()
                 );
                 assert_eq!(battle::prim(trail).kind, STAMP_PRIMITIVE);
-                assert_eq!(
-                    battle::get(trail).state.pre.unwrap().address(),
-                    (pre).address()
-                );
+                assert_eq!(battle::get(trail).state.pre.unwrap().id, (pre).id);
                 // The visible one-frame copy follows, but does not override inputs
                 // or emit another copy because its turn_wait is zero.
                 victim.ship_mut().state.input = SPECIAL as u8;
@@ -967,7 +964,10 @@ fn controller_follows_target_overrides_controls_wraps_animation_and_emits_one_fr
             let before = queue();
             hooks::invoke_element(pre, controller);
             assert_eq!(battle::get(controller).state.life, "");
-            assert_ne!(battle::get(controller).state.flags & DISAPPEARING as u16, "");
+            assert_ne!(
+                battle::get(controller).state.flags & DISAPPEARING as u16,
+                ""
+            );
             assert_eq!(queue(), before);
         }
     })

@@ -100,7 +100,7 @@ impl OrzFixture for Ship<'_> {
                 .state
                 .collide
                 .unwrap_or_else(|| panic!("marine has a collision hook"))
-                .address(),
+                .id,
             marine_collision as *const () as usize
         );
         battle::get_mut(marine).state.next = battle::get(marine).state.current.clone();
@@ -743,7 +743,7 @@ fn boarding_claims_first_unused_slot_and_immediately_kills_one_enemy_crew_withou
                     ship.raw_frame(2, 22 + slot as usize)
                 );
                 assert_eq!(
-                    battle::get(marine).state.pre.unwrap().address(),
+                    battle::get(marine).state.pre.unwrap().id,
                     intruder_preprocess as *const () as usize
                 );
                 assert_eq!(
@@ -821,7 +821,7 @@ fn marine_collision_handles_return_planets_nonships_and_last_enemy_crew() {
             assert_eq!(battle::get(enemy.id).state.life, 0);
             assert_eq!(battle::get(marine).state.flags & NONSOLID as u16, 0);
             assert_ne!(
-                battle::get(marine).state.pre.unwrap().address(),
+                battle::get(marine).state.pre.unwrap().id,
                 intruder_preprocess as *const () as usize
             );
             assert_eq!(battle::get(marine).state.turn & 15, 5);
@@ -906,7 +906,7 @@ fn intruder_rng_byte_boundaries_distinguish_death_damage_and_no_action() {
                     (-123, 456)
                 );
                 assert_eq!(
-                    battle::get(marine).state.pre.unwrap().address(),
+                    battle::get(marine).state.pre.unwrap().id,
                     intruder_preprocess as *const () as usize
                 );
             }
@@ -972,8 +972,10 @@ fn intruder_returns_when_enemy_is_dead_or_absent_and_randomizes_facing_once() {
                 for seed in 1..17 {
                     battle::get_mut(marine).state.flags = (IGNORE_SIMILAR | NONSOLID) as u16;
                     battle::get_mut(marine).state.thrust = 0;
-                    battle::get_mut(marine).state.pre =
-                        Some(uqm_engine::battle::ElementHook::Native(intruder_preprocess));
+                    battle::get_mut(marine).state.pre = Some(uqm_engine::battle::ElementHook::new(
+                        "ships::races::orz_native::engine::intruder_preprocess",
+                        intruder_preprocess,
+                    ));
                     battle::prim_mut(marine).kind = EMPTY_PRIMITIVE;
                     seed_random(seed);
                     let facing = normalize_facing(i32::from(random() as u8));
@@ -994,7 +996,7 @@ fn intruder_returns_when_enemy_is_dead_or_absent_and_randomizes_facing_once() {
                         ship.raw_frame(2, 21)
                     );
                     assert_ne!(
-                        battle::get(marine).state.pre.unwrap().address(),
+                        battle::get(marine).state.pre.unwrap().id,
                         intruder_preprocess as *const () as usize
                     );
                 }
@@ -1069,7 +1071,7 @@ fn owner_death_kills_both_free_and_boarded_marines_without_rng() {
             assert_eq!(battle::get(boarded).state.life, 0);
             assert_ne!(battle::get(boarded).state.flags & DISAPPEARING as u16, 0);
             assert_eq!(
-                battle::get(boarded).state.pre.unwrap().address(),
+                battle::get(boarded).state.pre.unwrap().id,
                 intruder_preprocess as *const () as usize
             );
         }

@@ -34,14 +34,24 @@ pub mod engine {
     // Core characteristics
     use uqm_engine::battle::views::Missile;
     use uqm_engine::battle::{
-        Concerns, Cx, ElementId, Race, RaceTemplate, ShipId, WeaponOrigin, WeaponSpawn,
+        Concerns, Cx, ElementId, IntelligenceHook, Race, RaceTemplate, ShipHook, ShipId,
+        UninitHook, WeaponHook, WeaponOrigin, WeaponSpawn,
     };
     pub static SPATHI: Race = Race {
         descriptor,
         preprocess: None,
-        postprocess: Some(ShipHook::new("ships::races::spathi_native::spathi_postprocess", spathi_postprocess)),
-        init_weapon: Some(WeaponHook::new("ships::races::spathi_native::initialize_standard_missile", initialize_standard_missile)),
-        intelligence: Some(IntelligenceHook::new("ships::races::spathi_native::spathi_intelligence", spathi_intelligence)),
+        postprocess: Some(ShipHook::new(
+            "ships::races::spathi_native::spathi_postprocess",
+            spathi_postprocess,
+        )),
+        init_weapon: Some(WeaponHook::new(
+            "ships::races::spathi_native::initialize_standard_missile",
+            initialize_standard_missile,
+        )),
+        intelligence: Some(IntelligenceHook::new(
+            "ships::races::spathi_native::spathi_intelligence",
+            spathi_intelligence,
+        )),
         uninit: None,
     };
     const MAX_CREW: u16 = 30;
@@ -168,7 +178,10 @@ pub mod engine {
             index: face,
             life: DISCRIMINATOR_LIFE,
             frames: cx.ship_frame_set(ss, 2),
-            preprocess: Some(ShipHook::new("ships::races::spathi_native::butt_missile_preprocess", butt_missile_preprocess)),
+            preprocess: Some(ShipHook::new(
+                "ships::races::spathi_native::butt_missile_preprocess",
+                butt_missile_preprocess,
+            )),
             blast_offs: DISCRIMINATOR_OFFSET,
         };
         if let Some(butt_ptr) = cx.missile(&mut block) {

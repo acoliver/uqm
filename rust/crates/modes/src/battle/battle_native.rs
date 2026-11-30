@@ -175,7 +175,10 @@ pub(crate) mod engine {
             cx.element_mut(e).turn = 3;
             cx.element_mut(e).thrust = 4;
             cx.element_mut(e).color_cycle = 0;
-            cx.element_mut(e).pre = Some(ElementHook::new("battle::tactrans_native::flee_preprocess", flee_preprocess));
+            cx.element_mut(e).pre = Some(ElementHook::new(
+                "battle::tactrans_native::flee_preprocess",
+                flee_preprocess,
+            ));
             cx.element_mut(e).mass = (MAX_SHIP_MASS * 10) as u8;
             // SAFETY: the legacy velocity record admits the zero state.
             cx.element_mut(e).velocity = crate::battle::velocity::VelocityDesc::default();

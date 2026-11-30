@@ -29,8 +29,8 @@ use uqm_engine::species::species_id::SPECIES_ID_ANDROSYNTH_ID;
 
 fn original_collision(_: &mut Cx<'_>, _: ElementId, _: &mut Point, _: ElementId, _: &mut Point) {}
 
-fn address(func: Option<uqm_engine::battle::CollisionHook>) -> Option<usize> {
-    func.map(|f| (f).address())
+fn address(func: Option<uqm_engine::battle::CollisionHook>) -> Option<&'static str> {
+    func.map(|f| f.id)
 }
 
 fn velocity_fields(v: &VelocityDesc) -> [i32; 9] {
@@ -288,7 +288,8 @@ fn special_switches_to_blazer_and_saves_the_collision_function() {
         let _battle = Battle::new(32);
         {
             let mut ship = Ship::bare(&_battle, SPECIES_ID_ANDROSYNTH_ID, "").guardian_form();
-            ship.element_mut().state.collide = Some(uqm_engine::battle::CollisionHook::Native(
+            ship.element_mut().state.collide = Some(uqm_engine::battle::CollisionHook::new(
+                "test::original_collision",
                 original_collision,
             ));
             ship.element_mut().state.mass = 6;
@@ -325,14 +326,16 @@ fn special_switches_to_blazer_and_saves_the_collision_function() {
             let saved = ship.saved_collision();
             assert_eq!(
                 address(saved),
-                address(Some(uqm_engine::battle::CollisionHook::Native(
+                address(Some(uqm_engine::battle::CollisionHook::new(
+                    "test::original_collision",
                     original_collision
                 )))
             );
             assert!(ship.element_mut().state.collide.is_some());
             assert_ne!(
                 address(ship.element_mut().state.collide),
-                address(Some(uqm_engine::battle::CollisionHook::Native(
+                address(Some(uqm_engine::battle::CollisionHook::new(
+                    "test::original_collision",
                     original_collision
                 )))
             );
@@ -446,7 +449,8 @@ fn exhausted_blazer_reverts_and_restores_the_saved_collision_function() {
         let _battle = Battle::new(32);
         {
             let mut ship = Ship::bare(&_battle, SPECIES_ID_ANDROSYNTH_ID, "").guardian_form();
-            ship.element_mut().state.collide = Some(uqm_engine::battle::CollisionHook::Native(
+            ship.element_mut().state.collide = Some(uqm_engine::battle::CollisionHook::new(
+                "test::original_collision",
                 original_collision,
             ));
             enter_blazer(&mut ship);
@@ -483,7 +487,8 @@ fn exhausted_blazer_reverts_and_restores_the_saved_collision_function() {
             assert_ne!(address(ship.element_mut().state.collide), blazer_handler);
             assert_eq!(
                 address(ship.element_mut().state.collide),
-                address(Some(uqm_engine::battle::CollisionHook::Native(
+                address(Some(uqm_engine::battle::CollisionHook::new(
+                    "test::original_collision",
                     original_collision
                 )))
             );
@@ -505,15 +510,13 @@ fn transforming_again_replaces_the_saved_block_instead_of_leaking_it() {
         let _battle = Battle::new(32);
         {
             let mut ship = Ship::bare(&_battle, SPECIES_ID_ANDROSYNTH_ID, "").guardian_form();
-            ship.element_mut().state.collide = Some(uqm_engine::battle::CollisionHook::Native(
+            ship.element_mut().state.collide = Some(uqm_engine::battle::CollisionHook::new(
+                "test::original_collision",
                 original_collision,
             ));
             enter_blazer(&mut ship);
             let first_saved = ship.saved_collision();
-            assert_eq!(
-                address(first_saved),
-                Some(original_collision as *const () as usize)
-            );
+            assert_eq!(address(first_saved), Some("test::original_collision"));
 
             // Revert, restore the original handler, then transform a second time.
             ship.descriptor_mut().stats.ship_info.energy_level = 0;
@@ -522,7 +525,8 @@ fn transforming_again_replaces_the_saved_block_instead_of_leaking_it() {
             ship.descriptor_mut().stats.ship_info.energy_level = 24;
             assert_eq!(
                 address(ship.element_mut().state.collide),
-                address(Some(uqm_engine::battle::CollisionHook::Native(
+                address(Some(uqm_engine::battle::CollisionHook::new(
+                    "test::original_collision",
                     original_collision
                 )))
             );
@@ -533,7 +537,8 @@ fn transforming_again_replaces_the_saved_block_instead_of_leaking_it() {
             ));
             assert_eq!(
                 address(ship.saved_collision()),
-                address(Some(uqm_engine::battle::CollisionHook::Native(
+                address(Some(uqm_engine::battle::CollisionHook::new(
+                    "test::original_collision",
                     original_collision
                 )))
             );

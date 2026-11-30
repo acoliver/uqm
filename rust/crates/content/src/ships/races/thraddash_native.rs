@@ -3,8 +3,8 @@
 pub mod engine {
     use uqm_engine::battle::views::Missile;
     use uqm_engine::battle::{
-        Concerns, Cx, ElementId, Race, RaceDesc, RaceTemplate, ShipId, WeaponOrigin, WeaponSpawn,
-        World,
+        Concerns, Cx, ElementId, IntelligenceHook, Race, RaceDesc, RaceTemplate, ShipHook, ShipId,
+        UninitHook, WeaponHook, WeaponOrigin, WeaponSpawn, World,
     };
 
     use crate::ships::native::{
@@ -40,10 +40,19 @@ pub mod engine {
 
     pub static THRADDASH: Race = Race {
         descriptor,
-        preprocess: Some(ShipHook::new("ships::races::thraddash_native::thraddash_preprocess", thraddash_preprocess)),
+        preprocess: Some(ShipHook::new(
+            "ships::races::thraddash_native::thraddash_preprocess",
+            thraddash_preprocess,
+        )),
         postprocess: None,
-        init_weapon: Some(WeaponHook::new("ships::races::thraddash_native::initialize_horn", initialize_horn)),
-        intelligence: Some(IntelligenceHook::new("ships::races::thraddash_native::thraddash_intelligence", thraddash_intelligence)),
+        init_weapon: Some(WeaponHook::new(
+            "ships::races::thraddash_native::initialize_horn",
+            initialize_horn,
+        )),
+        intelligence: Some(IntelligenceHook::new(
+            "ships::races::thraddash_native::thraddash_intelligence",
+            thraddash_intelligence,
+        )),
         uninit: None,
     };
 
@@ -155,7 +164,6 @@ pub mod engine {
     }
 
     /// Names the afterburner in the parity trace; observed inline, never called.
-    pub fn special_hook(_cx: &mut Cx<'_>, _ss: ShipId) {}
 
     pub fn thraddash_preprocess(cx: &mut Cx<'_>, ss: ShipId) {
         let e = cx.ship_element(ss);
@@ -170,7 +178,7 @@ pub mod engine {
         if !cx.delta_energy(e, -1) {
             return;
         }
-        cx.observe_special(ss, special_hook);
+        cx.observe_special(ss, "ships::races::thraddash_native::special");
         if cx.ship_state(ss).old_status & SPECIAL as u16 == 0 {
             cx.ship_state_mut(ss).status &= !((SHIP_AT_MAX_SPEED | SHIP_BEYOND_MAX_SPEED) as u16);
         }
@@ -200,7 +208,10 @@ pub mod engine {
             hit_points: 1,
             damage: 2,
             life: NAPALM_LIFE,
-            preprocess: Some(ShipHook::new("ships::races::thraddash_native::flame_napalm_preprocess", flame_napalm_preprocess)),
+            preprocess: Some(ShipHook::new(
+                "ships::races::thraddash_native::flame_napalm_preprocess",
+                flame_napalm_preprocess,
+            )),
             blast_offs: 0,
         };
         if let Some(trail) = cx.missile(&mut b) {

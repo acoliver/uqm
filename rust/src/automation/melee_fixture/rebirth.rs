@@ -28,7 +28,7 @@ pub(super) fn advance(
                 .elements
                 .get_mut(&phoenix)
                 .ok_or("fixture element or owner is no longer live")?;
-            assert_eq!(element.death.map_or(0, |f| f.address()), hooks.intercept);
+            assert_eq!(element.death.map_or("", |f| f.id), hooks.intercept);
             element.life = 0;
             let crew = world
                 .ship(a)
@@ -42,7 +42,7 @@ pub(super) fn advance(
             ])
         }
         2 => {
-            if world.elements[&a].death.map_or(0, |f| f.address()) == hooks.rebirth
+            if world.elements[&a].death.map_or("", |f| f.id) == hooks.rebirth
                 && world.elements[&a].life == 0
             {
                 run.phoenix = world.ship(a).phoenix;
@@ -97,11 +97,11 @@ fn install(
     })
 }
 
-fn phoenix_exists(world: &World, intercept: usize) -> bool {
+fn phoenix_exists(world: &World, intercept: &'static str) -> bool {
     world
         .elements
         .values()
-        .any(|e| e.death.map_or(0, |f| f.address()) == intercept)
+        .any(|e| e.death.map_or("", |f| f.id) == intercept)
 }
 
 fn restore(
@@ -120,9 +120,9 @@ fn restore(
     )?;
     proof.require(
         [
-            element.pre.map_or(0, |f| f.address()),
-            element.post.map_or(0, |f| f.address()),
-            element.death.map_or(0, |f| f.address()),
+            element.pre.map_or("", |f| f.id),
+            element.post.map_or("", |f| f.id),
+            element.death.map_or("", |f| f.id),
         ] == saved.hooks,
         "hooks-restored",
     )

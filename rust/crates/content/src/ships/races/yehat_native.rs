@@ -56,14 +56,27 @@ pub mod engine {
         d.intelligence.weapon_range = (((20) << ONE_SHIFT as i32) * (10) / 3) as u16;
         d.descriptor(&YEHAT)
     }
+    use uqm_engine::battle::race::{IntelligenceHook, ShipHook, UninitHook, WeaponHook};
     use uqm_engine::battle::views::Missile;
     use uqm_engine::battle::{Concerns, Cx, Race, RaceTemplate, ShipId, WeaponOrigin, WeaponSpawn};
     pub static YEHAT: Race = Race {
         descriptor,
-        preprocess: Some(ShipHook::new("ships::races::yehat_native::yehat_preprocess", yehat_preprocess)),
-        postprocess: Some(ShipHook::new("ships::races::yehat_native::yehat_postprocess", yehat_postprocess)),
-        init_weapon: Some(WeaponHook::new("ships::races::yehat_native::initialize_standard_missiles", initialize_standard_missiles)),
-        intelligence: Some(IntelligenceHook::new("ships::races::yehat_native::yehat_intelligence", yehat_intelligence)),
+        preprocess: Some(ShipHook::new(
+            "ships::races::yehat_native::yehat_preprocess",
+            yehat_preprocess,
+        )),
+        postprocess: Some(ShipHook::new(
+            "ships::races::yehat_native::yehat_postprocess",
+            yehat_postprocess,
+        )),
+        init_weapon: Some(WeaponHook::new(
+            "ships::races::yehat_native::initialize_standard_missiles",
+            initialize_standard_missiles,
+        )),
+        intelligence: Some(IntelligenceHook::new(
+            "ships::races::yehat_native::yehat_intelligence",
+            yehat_intelligence,
+        )),
         uninit: None,
     };
     pub fn initialize_standard_missiles(
@@ -179,7 +192,6 @@ pub mod engine {
     }
 
     /// Names the shield in the parity trace; observed inline, never called.
-    pub fn special_hook(_cx: &mut Cx<'_>, _ss: ShipId) {}
 
     pub fn yehat_preprocess(cx: &mut Cx<'_>, ss: ShipId) {
         let e = cx.ship_element(ss);
@@ -211,7 +223,7 @@ pub mod engine {
                 if cx.race_stats(ss).ship_info.energy_level < 3 {
                     cx.delta_energy(e, -3);
                 } else {
-                    cx.observe_special(ss, special_hook);
+                    cx.observe_special(ss, "ships::races::yehat_native::special");
                     cx.element_mut(e).life = (10 + NORMAL_LIFE) as u16;
                     cx.set_frames(e, true, cx.ship_frame_set(ss, 2));
                     cx.set_frame(

@@ -244,11 +244,11 @@ fn crystal_launch_hold_release_and_count_truncation_match_c() {
             ship.ship_mut().state.status = 0;
             with_rng(21, 0, || hooks::invoke_element(preprocess, crystal));
             assert_eq!(battle::get(crystal).state.life, 1);
-            let release = battle::get(crystal).state.post.unwrap().address();
+            let release = battle::get(crystal).state.post.unwrap().id;
             ship.ship_mut().state.status = WEAPON as u16;
             hooks::invoke_element(preprocess, crystal);
             assert_eq!(battle::get(crystal).state.life, 2);
-            assert_eq!(battle::get(crystal).state.post.unwrap().address(), release);
+            assert_eq!(battle::get(crystal).state.post.unwrap().id, release);
             battle_context::dispose(h);
         }
     })
@@ -640,12 +640,14 @@ fn doggy_death_preserves_unrelated_fields_and_starts_six_frame_animation() {
                 Ship::with_frames(&_battle, SPECIES_ID_CHENJESU_ID, 0, [16, 10, 6], [4, 4]);
             let dog = doggy(&mut ship);
             battle::get_mut(dog).state.flags |= (DISAPPEARING | COLLISION | DEFY_PHYSICS) as u16;
-            battle::get_mut(dog).state.post =
-                Some(uqm_engine::battle::ElementHook::Native(sentinel));
+            battle::get_mut(dog).state.post = Some(uqm_engine::battle::ElementHook::new(
+                "ships::races::chenjesu_native::sentinel",
+                sentinel,
+            ));
             battle::get_mut(dog).target = Some(ship.id);
             battle::get_mut(dog).state.turn = 9;
             battle::get_mut(dog).state.thrust = 7;
-            let preprocess = battle::get(dog).state.pre.unwrap().address();
+            let preprocess = battle::get(dog).state.pre.unwrap().id;
             let old_flags = battle::get(dog).state.flags;
             let counter = ship.ship_mut().state.special_counter;
             with_rng(88, 0, || {
@@ -661,9 +663,9 @@ fn doggy_death_preserves_unrelated_fields_and_starts_six_frame_animation() {
             assert_eq!(battle::get(dog).state.thrust, 0);
             assert!(battle::get(dog).state.death.is_none());
             assert!(battle::get(dog).state.collide.is_none());
-            assert_ne!(battle::get(dog).state.pre.unwrap().address(), preprocess);
+            assert_ne!(battle::get(dog).state.pre.unwrap().id, preprocess);
             assert_eq!(
-                battle::get(dog).state.post.unwrap().address(),
+                battle::get(dog).state.post.unwrap().id,
                 sentinel as *const () as usize
             );
             assert_eq!(battle::get(dog).target, Some(ship.id));

@@ -849,9 +849,10 @@ fn owner_cleanup_during_collision_scan_invalidates_the_active_napalm() {
             battle::get_mut(trail).state.life = 20;
             // Avoid a spawn overlap, so the unfixed traversal reaches its callback.
             battle::get_mut(enemy.id).state.flags |= (PRE_PROCESS | FINITE_LIFE) as u16;
-            battle::get_mut(enemy.id).state.collide = Some(
-                uqm_engine::battle::CollisionHook::Native(uqm_engine::battle::motion::collision),
-            );
+            battle::get_mut(enemy.id).state.collide = Some(uqm_engine::battle::CollisionHook::new(
+                "battle::motion::collision",
+                uqm_engine::battle::motion::collision,
+            ));
             battle::get_mut(enemy.id).state.current.location =
                 battle::get(trail).state.current.location;
             battle::get_mut(enemy.id).state.next = battle::get(enemy.id).state.current.clone();
@@ -863,7 +864,8 @@ fn owner_cleanup_during_collision_scan_invalidates_the_active_napalm() {
                 .intersect_stamp
                 .frame = enemy.raw_frame(0, "");
             battle::get_mut(ship.id).state.life = 0;
-            battle::get_mut(ship.id).state.death = Some(uqm_engine::battle::ElementHook::Native(
+            battle::get_mut(ship.id).state.death = Some(uqm_engine::battle::ElementHook::new(
+                "battle::tactrans_native::cleanup_dead_ship",
                 uqm_modes::battle::tactrans_native::cleanup_dead_ship,
             ));
             let result = crate::battle_context::with(|cx| {
@@ -956,7 +958,8 @@ fn napalm_and_horn_collide_with_battle_objects_without_optional_callback_skips()
                     battle::get_mut(t).state.hits = hp;
                     battle::get_mut(t).state.mass = mass;
                     battle::get_mut(t).state.collide = if flags & (NONSOLID | DISAPPEARING) == 0 {
-                        Some(uqm_engine::battle::CollisionHook::Native(
+                        Some(uqm_engine::battle::CollisionHook::new(
+                            "battle::motion::collision",
                             uqm_engine::battle::motion::collision,
                         ))
                     } else {

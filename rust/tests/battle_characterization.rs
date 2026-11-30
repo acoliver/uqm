@@ -173,7 +173,7 @@ fn first_collision_callback_replaces_the_second_before_it_is_read() {
     ) {
         assert_eq!((cx.element(me).hits, cx.element(other).hits), (0, 0));
         cx.element_mut(me).hits = 1;
-        cx.element_mut(other).collide = Some(CollisionHook::Native(replacement));
+        cx.element_mut(other).collide = Some(CollisionHook::new("test::replacement", replacement));
         mine.x = 31;
         theirs.x = 41;
     }
@@ -188,8 +188,9 @@ fn first_collision_callback_replaces_the_second_before_it_is_read() {
             } else {
                 (a.id, b.id)
             };
-            battle::get_mut(first).state.collide = Some(CollisionHook::Native(replace_second));
-            battle::get_mut(second).state.collide = Some(CollisionHook::Native(stale));
+            battle::get_mut(first).state.collide =
+                Some(CollisionHook::new("test::replace_second", replace_second));
+            battle::get_mut(second).state.collide = Some(CollisionHook::new("test::stale", stale));
             let mut pa = Point { x: 11, y: 12 };
             let mut pb = Point { x: 21, y: 22 };
             battle_context::with(|cx| {
@@ -265,35 +266,28 @@ fn draws_since(seed: u32, now: u32) -> usize {
 }
 
 /// The registry name the trace records for each descriptor callback.
-fn callback_names(species: Species, hooks: &[(usize, &'static str)]) -> String {
+fn callback_names(species: Species) -> String {
     let descriptor = battle::descriptor(species.id());
     let Some(race) = descriptor.race else {
         return format!("{species:?}: no race");
     };
-    let name = |address: Option<usize>| match address {
-        None => "none",
-        Some(address) if hooks.iter().any(|(key, _)| *key == address) => {
-            uqm_modes::battle::hook_registry::name_for_species(hooks, address, species.id())
-        }
-        Some(_) => "UNREGISTERED",
-    };
+    let name = |id: Option<&'static str>| id.unwrap_or("none");
     format!(
         "{species:?}: pre={} post={} weapon={} intelligence={} uninit={}",
-        name(race.preprocess.map(|f| f as usize)),
-        name(race.postprocess.map(|f| f as usize)),
-        name(race.init_weapon.map(|f| f as usize)),
-        name(race.intelligence.map(|f| f as usize)),
-        name(race.uninit.map(|f| f as usize)),
+        name(race.preprocess.map(|f| f.id)),
+        name(race.postprocess.map(|f| f.id)),
+        name(race.init_weapon.map(|f| f.id)),
+        name(race.intelligence.map(|f| f.id)),
+        name(race.uninit.map(|f| f.id)),
     )
 }
 
 #[test]
 fn every_species_callback_resolves_to_the_name_its_trace_records() {
     battle_context::run(|_| {
-        let hooks = uqm_modes::battle::hook_registry::hooks();
         let table: Vec<String> = Species::ALL
             .into_iter()
-            .map(|species| callback_names(species, &hooks))
+            .map(|species| callback_names(species))
             .collect();
         for line in &table {
             println!("U12 callbacks {line}");

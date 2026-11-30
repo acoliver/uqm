@@ -4,8 +4,8 @@
 pub mod engine {
     use uqm_engine::battle::views::Missile;
     use uqm_engine::battle::{
-        Concerns, Cx, ElementId, Race, RaceDesc, RaceTemplate, Selection, ShipId, WeaponOrigin,
-        WeaponSpawn, World,
+        Concerns, Cx, ElementId, IntelligenceHook, Race, RaceDesc, RaceTemplate, Selection,
+        ShipHook, ShipId, UninitHook, WeaponHook, WeaponOrigin, WeaponSpawn, World,
     };
 
     use crate::ships::native::{cosine, facing_to_angle, sine};
@@ -57,9 +57,18 @@ pub mod engine {
     pub static MELNORME: Race = Race {
         descriptor,
         preprocess: None,
-        postprocess: Some(ShipHook::new("ships::races::melnorme_native::melnorme_postprocess", melnorme_postprocess)),
-        init_weapon: Some(WeaponHook::new("ships::races::melnorme_native::initialize_pump_up", initialize_pump_up)),
-        intelligence: Some(IntelligenceHook::new("ships::races::melnorme_native::melnorme_intelligence", melnorme_intelligence)),
+        postprocess: Some(ShipHook::new(
+            "ships::races::melnorme_native::melnorme_postprocess",
+            melnorme_postprocess,
+        )),
+        init_weapon: Some(WeaponHook::new(
+            "ships::races::melnorme_native::initialize_pump_up",
+            initialize_pump_up,
+        )),
+        intelligence: Some(IntelligenceHook::new(
+            "ships::races::melnorme_native::melnorme_intelligence",
+            melnorme_intelligence,
+        )),
         uninit: None,
     };
 
@@ -193,7 +202,10 @@ pub mod engine {
             cx.ship_state_mut(ss).weapon_counter = WEAPON_WAIT;
         } else {
             cx.element_mut(p).life = PUMPUP_LIFE;
-            cx.element_mut(p).pre = Some(ElementHook::new("ships::races::melnorme_native::pump_up_preprocess", pump_up_preprocess));
+            cx.element_mut(p).pre = Some(ElementHook::new(
+                "ships::races::melnorme_native::pump_up_preprocess",
+                pump_up_preprocess,
+            ));
             cx.element_mut(p).post = None;
             let a = facing_to_angle(i32::from(cx.ship_state(ss).facing)) as u16;
             cx.element_mut(p).velocity.set_components(
@@ -230,7 +242,10 @@ pub mod engine {
                 MIN_PUMPITUDE_ANIMS + u16::from(cx.element(a).turn & !REVERSE_DIR);
             cx.element_mut(p).turn = 0;
             cx.element_mut(p).thrust = 0;
-            cx.element_mut(p).pre = Some(ElementHook::new("battle::ship_native::animation_preprocess", animation_preprocess));
+            cx.element_mut(p).pre = Some(ElementHook::new(
+                "battle::ship_native::animation_preprocess",
+                animation_preprocess,
+            ));
             cx.set_frames(p, false, cx.element(a).next.image.frames);
             cx.set_frame(
                 p,
@@ -262,8 +277,14 @@ pub mod engine {
         };
         let missile = cx.missile(&mut block);
         if let Some(p) = missile {
-            cx.element_mut(p).post = Some(ElementHook::new("ships::races::melnorme_native::pump_up_postprocess", pump_up_postprocess));
-            cx.element_mut(p).collide = Some(CollisionHook::new("ships::races::melnorme_native::pump_up_collision", pump_up_collision));
+            cx.element_mut(p).post = Some(ElementHook::new(
+                "ships::races::melnorme_native::pump_up_postprocess",
+                pump_up_postprocess,
+            ));
+            cx.element_mut(p).collide = Some(CollisionHook::new(
+                "ships::races::melnorme_native::pump_up_collision",
+                pump_up_collision,
+            ));
             cx.element_mut(p).thrust = LEVEL_COUNTER;
         }
         vec![missile]
@@ -307,7 +328,10 @@ pub mod engine {
                     cx.element_mut(p).current.location = cx.element(e).next.location;
                     cx.copy_image_to_current(p, cx.element(e).next.image);
                     cx.copy_visual_to_next(p, cx.element(e).next);
-                    cx.element_mut(p).pre = Some(ElementHook::new("ships::races::melnorme_native::confuse_preprocess", confuse_preprocess));
+                    cx.element_mut(p).pre = Some(ElementHook::new(
+                        "ships::races::melnorme_native::confuse_preprocess",
+                        confuse_preprocess,
+                    ));
                     cx.primitive_style_mut(p).kind = STAMP_PRIMITIVE;
                     cx.set_parent(p, Some(cx.owner(e)));
                     cx.set_target(p, cx.target(e));
@@ -356,7 +380,10 @@ pub mod engine {
                 cx.copy_visual_to_next(p, cx.element(p).current);
                 cx.element_mut(p).player = cx.element(a).player;
                 cx.element_mut(p).flags = (FINITE_LIFE | NONSOLID | CHANGING) as u16;
-                cx.element_mut(p).pre = Some(ElementHook::new("ships::races::melnorme_native::confuse_preprocess", confuse_preprocess));
+                cx.element_mut(p).pre = Some(ElementHook::new(
+                    "ships::races::melnorme_native::confuse_preprocess",
+                    confuse_preprocess,
+                ));
                 cx.primitive_style_mut(p).kind = EMPTY_PRIMITIVE;
                 cx.set_parent(p, Some(ss));
                 let target_ss = cx.owner(b);
@@ -384,12 +411,18 @@ pub mod engine {
             hit_points: CMISSILE_HITS,
             damage: CMISSILE_DAMAGE,
             life: CMISSILE_LIFE,
-            preprocess: Some(ShipHook::new("ships::races::melnorme_native::confuse_preprocess", confuse_preprocess)),
+            preprocess: Some(ShipHook::new(
+                "ships::races::melnorme_native::confuse_preprocess",
+                confuse_preprocess,
+            )),
             blast_offs: CMISSILE_OFFSET,
         };
         let missile = cx.missile(&mut block);
         if let Some(p) = missile {
-            cx.element_mut(p).collide = Some(CollisionHook::new("ships::races::melnorme_native::confusion_collision", confusion_collision));
+            cx.element_mut(p).collide = Some(CollisionHook::new(
+                "ships::races::melnorme_native::confusion_collision",
+                confusion_collision,
+            ));
             cx.set_parent(p, Some(ss));
         }
         vec![missile]

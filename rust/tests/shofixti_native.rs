@@ -570,18 +570,27 @@ fn deferred_glory_damage_obeys_solidity_marine_identity_radius_and_gravity() {
         }
         let marine_owner = object(&_battle, (NONSOLID | DISAPPEARING) as u16, 1, 1, 0, "");
         let marine = marine_owner.id;
-        battle::get_mut(marine).state.pre =
-            Some(uqm_engine::battle::ElementHook::Native(intruder_preprocess));
-        battle::get_mut(marine).state.collide =
-            Some(uqm_engine::battle::CollisionHook::Native(marine_collision));
+        battle::get_mut(marine).state.pre = Some(uqm_engine::battle::ElementHook::new(
+            "ships::races::shofixti_native::intruder_preprocess",
+            intruder_preprocess,
+        ));
+        battle::get_mut(marine).state.collide = Some(uqm_engine::battle::CollisionHook::new(
+            "ships::races::shofixti_native::marine_collision",
+            marine_collision,
+        ));
         let preprocess_only_owner = object(&_battle, NONSOLID as u16, 1, 1, 0, "");
         let preprocess_only = preprocess_only_owner.id;
-        battle::get_mut(preprocess_only).state.pre =
-            Some(uqm_engine::battle::ElementHook::Native(intruder_preprocess));
+        battle::get_mut(preprocess_only).state.pre = Some(uqm_engine::battle::ElementHook::new(
+            "ships::races::shofixti_native::intruder_preprocess",
+            intruder_preprocess,
+        ));
         let collision_only_owner = object(&_battle, NONSOLID as u16, 1, 1, 0, "");
         let collision_only = collision_only_owner.id;
         battle::get_mut(collision_only).state.collide =
-            Some(uqm_engine::battle::CollisionHook::Native(marine_collision));
+            Some(uqm_engine::battle::CollisionHook::new(
+                "ships::races::shofixti_native::marine_collision",
+                marine_collision,
+            ));
         let fragile_owner = object(&_battle, 0, 1, 19, 0, "");
         let fragile = fragile_owner.id;
         let kill = ship.arm().unwrap();

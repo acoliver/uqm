@@ -115,24 +115,24 @@ fn place(element: &mut Element, x: i16, y: i16) {
 }
 
 struct Hooks {
-    blazer_collision: usize,
+    blazer_collision: &'static str,
     satellite: Option<uqm_engine::battle::ElementHook>,
-    defense: usize,
+    defense: &'static str,
     limpets: Option<uqm_engine::battle::ElementHook>,
     fighters: Option<uqm_engine::battle::ElementHook>,
-    fighter_preprocess: usize,
-    pkunk: Option<uqm_engine::battle::race::ShipFn>,
-    intercept: usize,
-    rebirth: usize,
+    fighter_preprocess: &'static str,
+    pkunk: Option<uqm_engine::battle::race::ShipHook>,
+    intercept: &'static str,
+    rebirth: &'static str,
     ship_death: Option<uqm_engine::battle::ElementHook>,
-    star_collision: usize,
-    unhyper: usize,
+    star_collision: &'static str,
+    unhyper: &'static str,
 }
 
 /// Only operations that invalidate live borrows leave the safe phase logic.
 enum Effect {
     RaceProcess(bool, ElementId),
-    NativeShip(uqm_engine::battle::race::ShipFn, ElementId),
+    NativeShip(uqm_engine::battle::race::ShipHook, ElementId),
     Invoke(Option<uqm_engine::battle::ElementHook>, ElementId),
     Death(ElementId),
     Weapon(ElementId),
@@ -170,7 +170,7 @@ struct Battle {
     species: u32,
     before: BTreeSet<ElementId>,
     array: Option<Frames>,
-    saved_hook: usize,
+    saved_hook: &'static str,
     crew: u16,
     wait: u16,
     phoenix: Option<Phoenix>,
@@ -218,7 +218,7 @@ impl Battle {
             species: 0,
             before: BTreeSet::new(),
             array: None,
-            saved_hook: 0,
+            saved_hook: "",
             crew: 0,
             wait: 0,
             phoenix: None,
@@ -319,7 +319,6 @@ fn admit<'a>(
     operation: Operation<'a>,
     activity: u16,
     mut position: SavedPosition,
-    registry: Vec<(usize, &'static str)>,
 ) -> Result<Admission<'a>, String> {
     match operation {
         Operation::SaveWitness(proof, slot, loading) => {
@@ -330,7 +329,7 @@ fn admit<'a>(
         Operation::Fixture(FixtureName::StarContact) => {
             star::start(activity).map(|proof| Admission::Complete(Some(proof)))
         }
-        other => Task::new(other, registry).map(|task| Admission::Task(Box::new(task))),
+        other => Task::new(other).map(|task| Admission::Task(Box::new(task))),
     }
 }
 
@@ -342,12 +341,10 @@ enum Task<'a> {
 }
 
 impl<'a> Task<'a> {
-    fn new(operation: Operation<'a>, registry: Vec<(usize, &'static str)>) -> Result<Self, String> {
+    fn new(operation: Operation<'a>) -> Result<Self, String> {
         Ok(match operation {
             Operation::Fixture(name) => Self::Battle(Battle::new(name)),
-            Operation::Corpus(request, trace) => {
-                Self::Corpus(corpus::Run::new(request, registry, trace)?)
-            }
+            Operation::Corpus(request, trace) => Self::Corpus(corpus::Run::new(request, trace)?),
             Operation::MutualLoss => Self::Mutual(Battle::new(FixtureName::MixedCollision)),
             Operation::Advance(proof) => {
                 let mut run = Battle::new(proof.fixture);
@@ -481,7 +478,7 @@ mod tests {
             .is_err());
         task.reply(production::Reply::None).unwrap();
         assert!(task.finish().unwrap().is_none());
-        let mut task = Task::new(Operation::MutualLoss, vec![]).unwrap();
+        let mut task = Task::new(Operation::MutualLoss).unwrap();
         assert!(task.reply(production::Reply::Loaded(false)).is_err());
         assert!(task
             .reply(production::Reply::Check("not-observed", false))
@@ -492,18 +489,18 @@ mod tests {
 
     pub(super) fn test_hooks() -> Hooks {
         Hooks {
-            blazer_collision: 0,
+            blazer_collision: "",
             satellite: None,
-            defense: 0,
+            defense: "",
             limpets: None,
             fighters: None,
-            fighter_preprocess: 0,
+            fighter_preprocess: "",
             pkunk: None,
-            intercept: 0,
-            rebirth: 0,
+            intercept: "",
+            rebirth: "",
             ship_death: None,
-            star_collision: 0,
-            unhyper: 0,
+            star_collision: "",
+            unhyper: "",
         }
     }
 

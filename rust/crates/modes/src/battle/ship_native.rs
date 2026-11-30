@@ -50,11 +50,22 @@ fn install_ship_hooks(
     element: uqm_engine::battle::ElementId,
     ship: uqm_engine::battle::ShipId,
 ) {
-    cx.element_mut(element).pre = Some(ElementHook::new("battle::ship_native::ship_preprocess", engine::ship_preprocess));
-    cx.element_mut(element).post = Some(ElementHook::new("battle::ship_native::ship_postprocess", engine::ship_postprocess));
-    cx.element_mut(element).death = Some(ElementHook::new("battle::tactrans_native::ship_death", ship_death));
-    cx.element_mut(element).collide =
-        Some(CollisionHook::new("battle::ship_native::collision", uqm_engine::battle::motion::collision));
+    cx.element_mut(element).pre = Some(ElementHook::new(
+        "battle::ship_native::ship_preprocess",
+        engine::ship_preprocess,
+    ));
+    cx.element_mut(element).post = Some(ElementHook::new(
+        "battle::ship_native::ship_postprocess",
+        engine::ship_postprocess,
+    ));
+    cx.element_mut(element).death = Some(ElementHook::new(
+        "battle::tactrans_native::ship_death",
+        ship_death,
+    ));
+    cx.element_mut(element).collide = Some(CollisionHook::new(
+        "battle::ship_native::collision",
+        uqm_engine::battle::motion::collision,
+    ));
     cx.element_mut(element).velocity.zero();
     cx.set_parent(element, Some(ship));
     crate::battle::process_native::dispatch::record_spawn(

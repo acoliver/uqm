@@ -49,7 +49,10 @@ pub(super) fn elements_and_fighters(observer: &AutomationObserver, directory: &P
     second.record().state.current.location.x = -91;
     second.record().state.current.location.y = 43;
     second.record().state.hits = 7;
-    second.record().state.pre = Some(uqm_engine::battle::ElementHook::Native(unregistered_hook));
+    second.record().state.pre = Some(uqm_engine::battle::ElementHook::new(
+        "test::unregistered_hook",
+        unregistered_hook,
+    ));
 
     neutral.record().state.player = -1;
     crate::battle_context::with(|cx| cx.set_target(neutral.id, Some(first.id)));
@@ -217,7 +220,10 @@ pub(super) fn fighters_without_journal(directory: &Path) {
     element.record().state.hits = 19;
     element.record().state.current.location.x = -9;
     element.record().parent = uqm_engine::battle::Parent::Ship(ship.ship_id);
-    element.record().state.pre = Some(uqm_engine::battle::ElementHook::Native(unregistered_hook));
+    element.record().state.pre = Some(uqm_engine::battle::ElementHook::new(
+        "test::unregistered_hook",
+        unregistered_hook,
+    ));
     let campaign = {
         let campaign = crate::battle_context::with(|cx| {
             let world = &mut cx.world;
@@ -362,14 +368,9 @@ pub(super) fn non_ship_parent_fields(observer: &AutomationObserver, directory: &
         element.record().parent = uqm_engine::battle::Parent::IpGroup(group_id);
         attach_elements(std::slice::from_mut(&mut element));
         super::record(|| Event::Allocate(Some(element.key())));
-        let callback = uqm_modes::battle::hook_registry::hooks()
-            .into_iter()
-            .find(|(_, name)| *name == "battle::ship_native::collision")
-            .unwrap_or_else(|| panic!("collision callback is absent from the registry"))
-            .0;
         super::record(|| Event::Hook {
             parent: Some(handle),
-            callback,
+            callback: "battle::ship_native::collision",
         });
         let (fields, line) = snapshot(observer, directory);
         assert_eq!(fields["elements.0.parent"], "group:31");

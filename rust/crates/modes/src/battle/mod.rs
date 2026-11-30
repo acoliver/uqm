@@ -17,7 +17,6 @@ pub mod galaxy;
 pub mod gendef;
 #[cfg(test)]
 mod gravity_tests;
-pub mod hook_registry;
 pub mod netplay;
 pub mod process_native;
 pub mod ship_native;

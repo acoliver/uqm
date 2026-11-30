@@ -148,12 +148,10 @@ fn live_observation_projects_owned_events_generators_hazards_and_player() {
             let gate = queued()
                 .into_iter()
                 .find(|h| {
-                    battle::get(*h).state.collide.is_some_and(|hook| {
-                        uqm_modes::battle::hook_registry::name(
-                            &uqm_modes::battle::hook_registry::hooks(),
-                            hook.address(),
-                        ) == "ships::races::samatra::gate_collision"
-                    })
+                    battle::get(*h)
+                        .state
+                        .collide
+                        .is_some_and(|hook| hook.id == "ships::races::samatra::gate_collision")
                 })
                 .unwrap();
             call_element("ships::races::samatra::gate_preprocess", gate);
@@ -220,12 +218,10 @@ fn lifecycle_counts_each_identity_once_and_retains_gate_entry() {
             let gate = queued()
                 .into_iter()
                 .find(|h| {
-                    battle::get(*h).state.collide.is_some_and(|hook| {
-                        uqm_modes::battle::hook_registry::name(
-                            &uqm_modes::battle::hook_registry::hooks(),
-                            hook.address(),
-                        ) == "ships::races::samatra::gate_collision"
-                    })
+                    battle::get(*h)
+                        .state
+                        .collide
+                        .is_some_and(|hook| hook.id == "ships::races::samatra::gate_collision")
                 })
                 .unwrap_or_else(|| panic!("boss gate"));
             call_element("ships::races::samatra::gate_preprocess", gate);

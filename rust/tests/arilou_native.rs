@@ -668,7 +668,7 @@ fn teleport_needs_the_key_a_ready_counter_and_energy() {
                 .energy_level = energy;
             battle_context::events();
             skiff.preprocess();
-            assert_eq!(special_hooks::count(&battle_context::events(), "arilou"), "");
+            assert_eq!(special_hooks::count(&battle_context::events(), "arilou"), 0);
             assert_eq!(battle::get(ship).state.flags, PLAYER_SHIP as u16);
             assert_eq!(
                 skiff

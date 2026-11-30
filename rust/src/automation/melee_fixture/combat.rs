@@ -102,7 +102,7 @@ pub(super) fn blazer(
             })
         }
         1 => {
-            run.saved_hook = world.elements[&a].collide.map_or(0, |f| f.address());
+            run.saved_hook = world.elements[&a].collide.map_or("", |f| f.id);
             let ship = world.ship_mut(a);
             let info = ship
                 .info
@@ -117,7 +117,7 @@ pub(super) fn blazer(
         }
         2 => {
             run.proof.require(
-                world.elements[&a].collide.map_or(0, |f| f.address()) == hooks.blazer_collision,
+                world.elements[&a].collide.map_or("", |f| f.id) == hooks.blazer_collision,
                 "blazer-installed",
             )?;
             let ship = world.ship_mut(a);
@@ -130,7 +130,7 @@ pub(super) fn blazer(
         }
         3 => {
             run.proof.require(
-                world.elements[&a].collide.map_or(0, |f| f.address()) == run.saved_hook,
+                world.elements[&a].collide.map_or("", |f| f.id) == run.saved_hook,
                 "collision-restored",
             )?;
             run.proof.require(
@@ -160,10 +160,7 @@ pub(super) fn satellites(
                 .order
                 .iter()
                 .copied()
-                .filter(|h| {
-                    world.elements[h].post.map(|f| f.address())
-                        == hooks.satellite.map(|f| f.address())
-                })
+                .filter(|h| world.elements[h].post.map(|f| f.id) == hooks.satellite.map(|f| f.id))
                 .collect();
             run.proof
                 .require(satellites.len() == 3, "three-satellites")?;
@@ -194,8 +191,7 @@ pub(super) fn satellites(
                 .elements
                 .iter()
                 .find_map(|(&h, e)| {
-                    (!run.before.contains(&h)
-                        && e.death.map_or(0, |f| f.address()) == hooks.defense)
+                    (!run.before.contains(&h) && e.death.map_or("", |f| f.id) == hooks.defense)
                         .then_some(e)
                 })
                 .ok_or("satellite did not queue delayed defense")?;
@@ -269,8 +265,7 @@ pub(super) fn death_spawn(
                 "collision-killed",
             )?;
             run.proof.require(
-                world.elements[&run.b()].death.map(|f| f.address())
-                    == hooks.ship_death.map(|f| f.address()),
+                world.elements[&run.b()].death.map(|f| f.id) == hooks.ship_death.map(|f| f.id),
                 "death-hook",
             )?;
             run.before = world.elements.keys().copied().collect();
@@ -409,7 +404,7 @@ pub(super) fn pool(
             let fighters = world
                 .elements
                 .values()
-                .filter(|e| e.pre.map_or(0, |f| f.address()) == hooks.fighter_preprocess)
+                .filter(|e| e.pre.map_or("", |f| f.id) == hooks.fighter_preprocess)
                 .count();
             run.proof.require(
                 world.elements.len() == 150 && fighters >= 140,

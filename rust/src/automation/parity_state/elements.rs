@@ -9,7 +9,6 @@ pub(super) fn element(
     prefix: &str,
     e: &ElementObservation,
     journal: &Journal,
-    hooks: &[(usize, &'static str)],
 ) {
     for (name, element) in [
         ("identity", Some(e.identity)),
@@ -34,22 +33,13 @@ pub(super) fn element(
     }
     value(fields, prefix, "target", journal.identity(e.target));
     velocity(fields, prefix, &e.velocity);
-    for (name, address) in [
-        ("preprocess", e.pre.map_or(0, |f| f.address())),
-        ("postprocess", e.post.map_or(0, |f| f.address())),
-        ("collision", e.collide.map_or(0, |f| f.address())),
-        ("death", e.death.map_or(0, |f| f.address())),
+    for (name, hook) in [
+        ("preprocess", e.pre),
+        ("postprocess", e.post),
+        ("collision", e.collide),
+        ("death", e.death),
     ] {
-        value(
-            fields,
-            prefix,
-            name,
-            uqm_modes::battle::hook_registry::name_for_species(
-                hooks,
-                address,
-                journal.species(e.parent),
-            ),
-        );
+        value(fields, prefix, name, hook.map_or("", |f| f.id));
     }
     positions(fields, prefix, e);
 }
@@ -122,7 +112,7 @@ mod tests {
             .last_time_val = 19;
         let mut view = uqm_engine::battle::access::observe::element(&elements, first, Some(owner));
         let mut fields = Fields::new();
-        element(&mut fields, "first", &view, &journal, &[]);
+        element(&mut fields, "first", &view, &journal);
         assert_eq!(fields["first.identity"], "0:1");
         assert_eq!(fields["first.succ"], "1:1");
         assert_eq!(fields["first.target"], "1:1");
@@ -130,11 +120,11 @@ mod tests {
         assert_eq!(fields["first.velocity.error.width"], "-23");
         assert_eq!(fields["first.intersect.time"], "19");
         let second_view = uqm_engine::battle::access::observe::element(&elements, second, None);
-        element(&mut fields, "second", &second_view, &journal, &[]);
+        element(&mut fields, "second", &second_view, &journal);
         assert_eq!(fields["second.pred"], "0:1");
         assert_eq!(fields["second.parent"], "none");
         view.target = None;
-        element(&mut fields, "first", &view, &journal, &[]);
+        element(&mut fields, "first", &view, &journal);
         assert_eq!(fields["first.target"], journal.identity(None));
         assert!(!fields.values().any(|value| value.contains("0x")));
     }

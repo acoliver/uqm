@@ -103,13 +103,7 @@ impl ShipResources<'_> {
             );
         }
     }
-    pub(super) fn write(
-        &self,
-        fields: &mut Fields,
-        prefix: &str,
-        journal: &Journal,
-        hooks: &[(usize, &'static str)],
-    ) {
+    pub(super) fn write(&self, fields: &mut Fields, prefix: &str, journal: &Journal) {
         self.icons
             .write(fields, &format!("{prefix}.icons"), journal);
         self.strings
@@ -130,18 +124,12 @@ struct Race<'a> {
     intel: &'a Intelligence,
     assets: assets::Assets<'a>,
     custom: &'a RaceData<'a>,
-    callbacks: [usize; 5],
+    callbacks: [&'static str; 5],
     code_loaded: bool,
 }
 
 impl<'a> Race<'a> {
-    fn write(
-        &self,
-        fields: &mut Fields,
-        prefix: &str,
-        journal: &Journal,
-        hooks: &[(usize, &'static str)],
-    ) {
+    fn write(&self, fields: &mut Fields, prefix: &str, journal: &Journal) {
         value(
             fields,
             prefix,
@@ -172,7 +160,7 @@ impl<'a> Race<'a> {
             &format!("{prefix}.characteristics"),
             self.characteristics,
         );
-        for (name, address) in [
+        for (name, id) in [
             "race.uninit",
             "race.preprocess",
             "race.postprocess",
@@ -182,16 +170,11 @@ impl<'a> Race<'a> {
         .chain(std::iter::once("race.intelligence"))
         .zip(self.callbacks)
         {
-            value(
-                fields,
-                prefix,
-                name,
-                uqm_modes::battle::hook_registry::name_for_species(hooks, address, self.species),
-            );
+            value(fields, prefix, name, id);
         }
         value(fields, prefix, "race.code.loaded", self.code_loaded);
         self.assets.write(fields, prefix, journal);
-        super::custom::write_custom(self.custom, fields, prefix, journal, hooks);
+        super::custom::write_custom(self.custom, fields, prefix, journal);
     }
 }
 

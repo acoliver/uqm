@@ -80,12 +80,15 @@ mod tests {
                     let hook = callbacks[index].get();
                     invoke(cx, hook, Some(parents[index].get()), |_| {
                         called.push(hook);
-                        callbacks[1 - index].set(3000);
+                        callbacks[1 - index].set("hook_b");
                         parents[1 - index].set(key(300));
                     });
                 }
             });
-            assert_eq!(called, [if test_is_player { "hook_b" } else { "hook_a" }, "hook_b"]);
+            assert_eq!(
+                called,
+                [if test_is_player { "hook_b" } else { "hook_a" }, "hook_b"]
+            );
             let hooks: Vec<_> = trace
                 .drain()
                 .into_iter()

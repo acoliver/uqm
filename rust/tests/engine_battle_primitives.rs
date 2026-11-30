@@ -403,7 +403,7 @@ fn projectile_records_preserve_geometry_widths_callbacks_and_exhaustion() {
         );
         assert_eq!(e.flags, 8 | 1024 | 256);
         assert_eq!(
-            e.collide.map(|hook| hook.address()),
+            e.collide.map(|hook| hook.id),
             Some(collision_cb as *const () as usize)
         );
         assert_eq!(cx.primitive_style_mut(id).kind, 3);
@@ -435,7 +435,7 @@ fn projectile_records_preserve_geometry_widths_callbacks_and_exhaustion() {
         );
         assert_eq!(e.flags, 8 | 1024 | 256);
         assert_eq!(
-            e.collide.map(|hook| hook.address()),
+            e.collide.map(|hook| hook.id),
             Some(collision_cb as *const () as usize)
         );
         assert_eq!(cx.primitive_style_mut(id).kind, 1);
