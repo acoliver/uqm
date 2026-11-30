@@ -165,9 +165,9 @@ fn spawn(
 
 static RACE: uqm_engine::battle::Race = uqm_engine::battle::Race {
     descriptor: |_| panic!("fixture descriptor is supplied explicitly"),
-    preprocess: Some(pre),
+    preprocess: Some(uqm_engine::battle::race::ShipHook::new("test::pre", pre)),
     postprocess: None,
-    init_weapon: Some(spawn),
+    init_weapon: Some(uqm_engine::battle::race::WeaponHook::new("test::spawn", spawn)),
     intelligence: None,
     uninit: None,
 };

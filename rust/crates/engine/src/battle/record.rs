@@ -456,7 +456,7 @@ mod projection_tests {
 impl RaceDescriptor {
     pub fn cleanup(&mut self, world: &mut crate::battle::World) {
         if let Some(uninit) = self.race.and_then(|race| race.uninit) {
-            uninit.call(world, &mut self.stats);
+            (uninit.call)(world, &mut self.stats);
         }
     }
 }
