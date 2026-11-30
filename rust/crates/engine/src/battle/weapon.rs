@@ -67,7 +67,7 @@ pub fn initialize_missile(cx: &mut Cx<'_>, b: &crate::battle::views::Missile) ->
     cx.set_frames(e, false, b.frames.clone());
     let frame = cx.absolute_frame(cx.frames_first(&b.frames), b.index);
     cx.set_frame(e, false, frame);
-    cx.element_mut(e).pre = b.preprocess.map(ElementHook::Native);
+    cx.element_mut(e).pre = b.preprocess;
     cx.element_mut(e).collide = Some(CollisionHook::new(
         "battle::weapon_native::collision_cb",
         collision_cb,
