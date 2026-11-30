@@ -44,6 +44,38 @@ fn connected() -> (NetplaySession, LoopbackNet, Connection) {
 }
 
 #[test]
+#[serial_test::serial]
+fn loopback_stream_reassembles_each_split_of_two_coalesced_frames() {
+    let wire = [
+        Packet::BattleInput(1).encode(),
+        Packet::BattleInput(2).encode(),
+    ]
+    .concat();
+    let frame_len = Packet::BattleInput(0).encode().len();
+    for split in 1..wire.len() {
+        let (session, mut remote, peer) = connected();
+        session.connection_mut(0).unwrap().state = NetState::InBattle;
+        session.init_battle_input_buffers();
+        assert_eq!(remote.send(peer, &wire[..split]).unwrap(), split);
+        let mut emit = |event| panic!("unexpected input event: {event:?}");
+        session.net_input_with(0, &mut emit);
+        assert_eq!(
+            session.connection(0).unwrap().packets_received,
+            usize::from(split >= frame_len)
+        );
+        assert_eq!(
+            remote.send(peer, &wire[split..]).unwrap(),
+            wire.len() - split
+        );
+        session.net_input_with(0, &mut emit);
+        assert_eq!(session.connection(0).unwrap().packets_received, 2);
+        assert_eq!(session.pop_input(0), Some(1));
+        assert_eq!(session.pop_input(0), Some(2));
+        assert_eq!(session.pop_input(0), None);
+    }
+}
+
+#[test]
 fn selection_notice_is_immediate_and_does_not_hold_the_connection() {
     let (session, _, _) = connected();
     let net = session.battle_net();

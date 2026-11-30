@@ -31,3 +31,5 @@ pub const UQM_VERSION: [u8; 3] = [0, 8, 0];
 #[cfg(test)]
 mod driver_tests;
 pub(crate) mod netinput;
+#[cfg(test)]
+mod packet_tests;

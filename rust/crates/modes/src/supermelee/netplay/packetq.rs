@@ -39,3 +39,7 @@ impl PacketQueue {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "packetq_tests.rs"]
+mod tests;
