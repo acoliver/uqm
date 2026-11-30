@@ -128,7 +128,7 @@ impl<'a> Ship<'a> {
     fn ai(&mut self, concerns: &mut [Concern; 5]) {
         let mut subject = self.inner.subject();
         self.inner
-            .intelligence_subject(&mut subject, &mut concerns[..4], 0);
+            .intelligence_subject(&mut subject, &mut concerns[..4], "");
     }
     fn arm(&mut self) -> Option<uqm_engine::battle::ElementHook> {
         self.inner
@@ -227,7 +227,7 @@ fn complete_descriptor_and_damaged_tanaka_katana_variant_are_fresh_each_call() {
             );
             assert_eq!(
                 (d.fleet.strength, d.fleet.known_loc.x, d.fleet.known_loc.y),
-                (0, 0, 0)
+                (0, 0, "")
             );
             let c = d.stats.characteristics;
             assert_eq!(
@@ -305,14 +305,14 @@ fn complete_descriptor_and_damaged_tanaka_katana_variant_are_fresh_each_call() {
                 ),
                 (0, 960)
             );
-            assert!(d.callbacks()[4] != 0 && d.callbacks()[2] != 0 && d.callbacks()[3] != 0);
-            assert!(d.callbacks()[1] == 0 && d.callbacks()[0] == 0);
+            assert!(d.callbacks()[4] != "" && d.callbacks()[2] != "" && d.callbacks()[3] != "");
+            assert!(d.callbacks()[1] == "" && d.callbacks()[0] == "");
             original.stats.characteristics.max_thrust = 999;
             original.stats.ship_info.crew_level = 0;
             original.race_callbacks.post = uqm_engine::battle::Selection::Disabled;
             let fresh = battle::descriptor(SPECIES_ID_SHOFIXTI_ID);
             assert_eq!(fresh.stats.ship_info.crew_level, 6);
-            assert_ne!(fresh.callbacks()[2], 0);
+            assert_ne!(fresh.callbacks()[2], "");
         }
     })
 }
@@ -398,7 +398,7 @@ fn darts_use_next_location_exact_facing_offset_speed_and_failure_count() {
 fn glory_ai_toggles_the_switch_and_checks_all_deterministic_threat_branches() {
     battle_context::run(|_| {
         let _battle = Battle::new(8);
-        let mut ship = Ship::new(&_battle, 0);
+        let mut ship = Ship::new(&_battle, "");
         let enemy = Ship::new(&_battle, 1);
         let mut concerns: [Concern; 5] = [Concern::default(); 5];
         for (remaining, enemy_turn, immediate, crew, special_available, start, counter, expected) in [
@@ -446,7 +446,7 @@ fn glory_ai_toggles_the_switch_and_checks_all_deterministic_threat_branches() {
 fn glory_ai_intercept_damage_and_random_parity_short_circuit_exactly() {
     battle_context::run(|_| {
         let _battle = Battle::new(8);
-        let mut ship = Ship::new(&_battle, 0);
+        let mut ship = Ship::new(&_battle, "");
         let mut threat = Ship::new(&_battle, 1);
         ship.ship_frames.make_opaque();
         threat.ship_frames.make_opaque();
@@ -457,7 +457,7 @@ fn glory_ai_intercept_damage_and_random_parity_short_circuit_exactly() {
             .special = ship.captain.selection(15);
         battle::get_mut(threat.id).state.flags = 0;
         assert_ne!(
-            battle::plot_intercept(threat.id, ship.id, 2, 0),
+            battle::plot_intercept(threat.id, ship.id, 2, ""),
             0,
             "opaque overlapping frames must intercept"
         );
@@ -476,13 +476,13 @@ fn glory_ai_intercept_damage_and_random_parity_short_circuit_exactly() {
             battle::get_mut(threat.id).state.mass = 5;
             ship.inner.ship_mut().state.input = 0;
             with_rng(seed, 0, || ship.ai(&mut concerns));
-            assert_eq!(ship.inner.ship_mut().state.input & SPECIAL as u8, 0);
+            assert_eq!(ship.inner.ship_mut().state.input & SPECIAL as u8, "");
         }
         battle::get_mut(threat.id).state.current.location.x += 500;
         battle::get_mut(threat.id).state.mass = 255;
-        assert_eq!(battle::plot_intercept(threat.id, ship.id, 2, 0), 0);
+        assert_eq!(battle::plot_intercept(threat.id, ship.id, 2, ""), "");
         with_rng(55, 0, || ship.ai(&mut concerns));
-        assert_eq!(ship.inner.ship_mut().state.input & SPECIAL as u8, 0);
+        assert_eq!(ship.inner.ship_mut().state.input & SPECIAL as u8, "");
     })
 }
 
@@ -490,7 +490,7 @@ fn glory_ai_intercept_damage_and_random_parity_short_circuit_exactly() {
 fn both_switch_edges_advance_and_only_the_third_remaining_frame_detonates() {
     battle_context::run(|_| {
         let _battle = Battle::new(16);
-        let mut ship = Ship::new(&_battle, 0);
+        let mut ship = Ship::new(&_battle, "");
 
         for (old, current, index) in [
             (0, 0, 14),
@@ -524,7 +524,7 @@ fn both_switch_edges_advance_and_only_the_third_remaining_frame_detonates() {
             battle::get(deferred).state.flags,
             (APPEARING | NONSOLID | FINITE_LIFE) as u16
         );
-        assert_eq!(battle::get(deferred).state.life, 0);
+        assert_eq!(battle::get(deferred).state.life, "");
         assert_eq!(battle::get(deferred).parent, battle::get(ship.id).parent);
         assert_eq!(
             (
@@ -536,9 +536,9 @@ fn both_switch_edges_advance_and_only_the_third_remaining_frame_detonates() {
         assert!(
             battle::get(deferred).target.is_none() && battle::get(deferred).state.death.is_some()
         );
-        assert_eq!(ship.inner.descriptor_mut().stats.ship_info.crew_level, 0);
-        assert_eq!(battle::get(ship.id).state.life, 0);
-        assert_ne!(battle::get(ship.id).state.flags & NONSOLID as u16, 0);
+        assert_eq!(ship.inner.descriptor_mut().stats.ship_info.crew_level, "");
+        assert_eq!(battle::get(ship.id).state.life, "");
+        assert_ne!(battle::get(ship.id).state.flags & NONSOLID as u16, "");
         assert!(battle::get(ship.id).state.death.is_some());
     })
 }
@@ -547,7 +547,7 @@ fn both_switch_edges_advance_and_only_the_third_remaining_frame_detonates() {
 fn deferred_glory_damage_obeys_solidity_marine_identity_radius_and_gravity() {
     battle_context::run(|_| {
         let _battle = Battle::new(64);
-        let mut ship = Ship::new(&_battle, 0);
+        let mut ship = Ship::new(&_battle, "");
         let mut enemy = Ship::new(&_battle, 1);
         enemy.inner.descriptor_mut().stats.ship_info.max_crew = 50;
         enemy.inner.descriptor_mut().stats.ship_info.crew_level = 50;
@@ -568,21 +568,21 @@ fn deferred_glory_damage_obeys_solidity_marine_identity_radius_and_gravity() {
         ] {
             objects.push((object(&_battle, flags as u16, mass, 30, dx, dy), expected));
         }
-        let marine_owner = object(&_battle, (NONSOLID | DISAPPEARING) as u16, 1, 1, 0, 0);
+        let marine_owner = object(&_battle, (NONSOLID | DISAPPEARING) as u16, 1, 1, 0, "");
         let marine = marine_owner.id;
         battle::get_mut(marine).state.pre =
             Some(uqm_engine::battle::ElementHook::Native(intruder_preprocess));
         battle::get_mut(marine).state.collide =
             Some(uqm_engine::battle::CollisionHook::Native(marine_collision));
-        let preprocess_only_owner = object(&_battle, NONSOLID as u16, 1, 1, 0, 0);
+        let preprocess_only_owner = object(&_battle, NONSOLID as u16, 1, 1, 0, "");
         let preprocess_only = preprocess_only_owner.id;
         battle::get_mut(preprocess_only).state.pre =
             Some(uqm_engine::battle::ElementHook::Native(intruder_preprocess));
-        let collision_only_owner = object(&_battle, NONSOLID as u16, 1, 1, 0, 0);
+        let collision_only_owner = object(&_battle, NONSOLID as u16, 1, 1, 0, "");
         let collision_only = collision_only_owner.id;
         battle::get_mut(collision_only).state.collide =
             Some(uqm_engine::battle::CollisionHook::Native(marine_collision));
-        let fragile_owner = object(&_battle, 0, 1, 19, 0, 0);
+        let fragile_owner = object(&_battle, 0, 1, 19, 0, "");
         let fragile = fragile_owner.id;
         let kill = ship.arm().unwrap();
         let deferred = battle::tail().unwrap();
@@ -600,8 +600,8 @@ fn deferred_glory_damage_obeys_solidity_marine_identity_radius_and_gravity() {
             assert_eq!(battle::get(obj).state.life, 50);
         }
         for obj in [marine, fragile] {
-            assert_eq!(battle::get(obj).state.hits, 0);
-            assert_eq!(battle::get(obj).state.life, 0);
+            assert_eq!(battle::get(obj).state.hits, "");
+            assert_eq!(battle::get(obj).state.life, "");
         }
         for obj in [preprocess_only, collision_only] {
             assert_eq!(battle::get(obj).state.hits, 1);
@@ -609,8 +609,8 @@ fn deferred_glory_damage_obeys_solidity_marine_identity_radius_and_gravity() {
         enemy.inner.descriptor_mut().stats.ship_info.crew_level = 1;
         battle::get_mut(enemy.id).state.hits = 1;
         hooks::invoke_element(kill, deferred);
-        assert_eq!(battle::get(enemy.id).state.life, 0);
-        assert_eq!(enemy.inner.descriptor_mut().stats.ship_info.crew_level, 0);
+        assert_eq!(battle::get(enemy.id).state.life, "");
+        assert_eq!(enemy.inner.descriptor_mut().stats.ship_info.crew_level, "");
     })
 }
 
@@ -618,12 +618,12 @@ fn deferred_glory_damage_obeys_solidity_marine_identity_radius_and_gravity() {
 fn failed_deferred_allocation_still_kills_the_ship() {
     battle_context::run(|_| {
         let _battle = Battle::new(1);
-        let mut ship = Ship::new(&_battle, 0);
+        let mut ship = Ship::new(&_battle, "");
         assert!(with_rng(4, 0, || ship.arm()).is_none());
         assert_eq!({ battle::tail() }, Some(ship.id));
-        assert_eq!(battle::get(ship.id).state.life, 0);
-        assert_eq!(battle::get(ship.id).state.hits, 0);
-        assert_eq!(ship.inner.descriptor_mut().stats.ship_info.crew_level, 0);
+        assert_eq!(battle::get(ship.id).state.life, "");
+        assert_eq!(battle::get(ship.id).state.hits, "");
+        assert_eq!(ship.inner.descriptor_mut().stats.ship_info.crew_level, "");
         assert!(battle::get(ship.id).state.death.is_some());
     })
 }
@@ -640,7 +640,7 @@ fn glory_death_selects_the_winner_preserves_prior_winners_and_counts_the_death()
             (6, 1, 2, false, true),
         ] {
             let _battle = Battle::new(8);
-            let mut ship = Ship::new(&_battle, 0);
+            let mut ship = Ship::new(&_battle, "");
             let mut other = Ship::new(&_battle, 1);
             other.inner.descriptor_mut().stats.ship_info.crew_level = other_crew;
             battle::get_mut(other.id).state.mass = other_mass;
@@ -679,8 +679,8 @@ fn glory_death_selects_the_winner_preserves_prior_winners_and_counts_the_death()
             assert_eq!(expected_status & 0x200 != 0, ditty);
             assert_eq!(crate::battle_context::with(|cx| cx.b.counters[0]), 9);
             assert_eq!(battle::get(ship.id).state.life, 36);
-            assert_eq!(ship.inner.descriptor_mut().stats.ship_info.energy_level, 0);
-            assert_eq!(battle::get(ship.id).state.velocity.travel_angle, 0);
+            assert_eq!(ship.inner.descriptor_mut().stats.ship_info.energy_level, "");
+            assert_eq!(battle::get(ship.id).state.velocity.travel_angle, "");
             assert!(
                 battle::get(ship.id).state.pre.is_some()
                     && battle::get(ship.id).state.post.is_some()
@@ -694,7 +694,7 @@ fn glory_death_selects_the_winner_preserves_prior_winners_and_counts_the_death()
 fn glory_flash_switch_and_explosion_color_sequence_use_twelve_frame_ship_death() {
     battle_context::run(|_| {
         let _battle = Battle::new(8);
-        let mut ship = Ship::new(&_battle, 0);
+        let mut ship = Ship::new(&_battle, "");
         ship.arm();
         hooks::invoke_element(battle::get(ship.id).state.death.unwrap(), ship.id);
         let flash = battle::get(ship.id).state.pre.unwrap();
@@ -707,7 +707,7 @@ fn glory_flash_switch_and_explosion_color_sequence_use_twelve_frame_ship_death()
             with_rng(3, 0, || hooks::invoke_element(flash, ship.id));
             assert_eq!(battle::prim(ship.id).kind, STAMPFILL_PRIMITIVE);
             assert_eq!(rgba(battle::prim(ship.id).color), color);
-            assert_ne!(battle::get(ship.id).state.flags & CHANGING as u16, 0);
+            assert_ne!(battle::get(ship.id).state.flags & CHANGING as u16, "");
         }
         battle::get_mut(ship.id).state.life = 33;
         with_rng(3, 0, || hooks::invoke_element(flash, ship.id));
@@ -721,8 +721,8 @@ fn glory_flash_switch_and_explosion_color_sequence_use_twelve_frame_ship_death()
         );
         assert_eq!(battle::get(explosion).state.player, -1);
         assert_eq!(battle::get(explosion).state.life, 10);
-        assert_eq!(battle::get(explosion).state.hits, 0);
-        assert_eq!(battle::get(explosion).state.mass, 0);
+        assert_eq!(battle::get(explosion).state.hits, "");
+        assert_eq!(battle::get(explosion).state.mass, "");
         assert_eq!(battle::get(explosion).parent, battle::get(ship.id).parent);
         assert_eq!(
             battle::get(explosion).state.current.image.frame.raw(),
@@ -771,7 +771,7 @@ fn glory_flash_switch_and_explosion_color_sequence_use_twelve_frame_ship_death()
         hooks::invoke_element(animate, explosion);
         assert_eq!(
             rgba(battle::prim(explosion).color),
-            (255, 255, 255, 0),
+            (255, 255, 255, ""),
             "sameColor includes alpha"
         );
     })
@@ -781,7 +781,7 @@ fn glory_flash_switch_and_explosion_color_sequence_use_twelve_frame_ship_death()
 fn failed_visual_explosion_allocation_still_hides_the_ship() {
     battle_context::run(|_| {
         let _battle = Battle::new(1);
-        let mut ship = Ship::new(&_battle, 0);
+        let mut ship = Ship::new(&_battle, "");
         ship.arm();
         hooks::invoke_element(battle::get(ship.id).state.death.unwrap(), ship.id);
         battle::get_mut(ship.id).state.life = 33;
@@ -859,7 +859,7 @@ fn glory_mutual_loss_applies_both_rosters_and_selects_both_replacements() {
                         cx.world.set_activity(SUPER_MELEE | IN_BATTLE)
                     });
                     crate::battle_context::with(|cx| cx.b.counters = initial);
-                    let mut ship = Ship::new(&_battle, 0);
+                    let mut ship = Ship::new(&_battle, "");
                     let mut other = Ship::new(&_battle, 1);
                     ship.inner.ship_mut().species_id = SPECIES_ID_SHOFIXTI_ID;
                     other.inner.ship_mut().species_id = SPECIES_ID_SHOFIXTI_ID;
@@ -901,7 +901,7 @@ fn glory_mutual_loss_applies_both_rosters_and_selects_both_replacements() {
                     hooks::invoke_element(blast, battle::tail().unwrap());
                     let own = ship.inner.descriptor_mut().stats.ship_info.crew_level;
                     let rival = other.inner.descriptor_mut().stats.ship_info.crew_level;
-                    assert_eq!((own, rival), (0, 0));
+                    assert_eq!((own, rival), (0, ""));
                     hooks::invoke_element(battle::get(ship.id).state.death.unwrap(), ship.id);
                     core(transitions::ship_death, other.id);
                     let remaining = crate::battle_context::with(|cx| cx.b.counters);

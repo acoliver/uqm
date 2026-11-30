@@ -60,10 +60,10 @@ pub mod engine {
     use uqm_engine::battle::{Concerns, Cx, Race, RaceTemplate, ShipId, WeaponOrigin, WeaponSpawn};
     pub static YEHAT: Race = Race {
         descriptor,
-        preprocess: Some(yehat_preprocess),
-        postprocess: Some(yehat_postprocess),
-        init_weapon: Some(initialize_standard_missiles),
-        intelligence: Some(yehat_intelligence),
+        preprocess: Some(ShipHook::new("ships::races::yehat_native::yehat_preprocess", yehat_preprocess)),
+        postprocess: Some(ShipHook::new("ships::races::yehat_native::yehat_postprocess", yehat_postprocess)),
+        init_weapon: Some(WeaponHook::new("ships::races::yehat_native::initialize_standard_missiles", initialize_standard_missiles)),
+        intelligence: Some(IntelligenceHook::new("ships::races::yehat_native::yehat_intelligence", yehat_intelligence)),
         uninit: None,
     };
     pub fn initialize_standard_missiles(

@@ -71,10 +71,10 @@ pub mod engine {
     };
     pub static UTWIG: Race = Race {
         descriptor,
-        preprocess: Some(utwig_preprocess),
+        preprocess: Some(ShipHook::new("ships::races::utwig_native::utwig_preprocess", utwig_preprocess)),
         postprocess: None,
-        init_weapon: Some(initialize_lance),
-        intelligence: Some(utwig_intelligence),
+        init_weapon: Some(WeaponHook::new("ships::races::utwig_native::initialize_lance", initialize_lance)),
+        intelligence: Some(IntelligenceHook::new("ships::races::utwig_native::utwig_intelligence", utwig_intelligence)),
         uninit: None,
     };
     pub fn initialize_lance(cx: &mut Cx<'_>, ss: ShipId, origin: WeaponOrigin) -> WeaponSpawn {
@@ -218,7 +218,7 @@ pub mod engine {
     pub fn utwig_preprocess(cx: &mut Cx<'_>, ss: ShipId) {
         let e = cx.ship_element(ss);
         if cx.element(e).flags & APPEARING as u16 != 0 {
-            cx.element_mut(e).collide = Some(CollisionHook::Native(utwig_collision));
+            cx.element_mut(e).collide = Some(CollisionHook::new("ships::races::utwig_native::utwig_collision", utwig_collision));
         }
         if u32::from(cx.element(e).life) > NORMAL_LIFE + 1 {
             cx.delta_energy(

@@ -79,7 +79,7 @@ pub(crate) fn init_transition(cx: &mut Cx<'_>, source: ElementId, ship: ElementI
     let dx = ((i32::from(from.x) - i32::from(to.x)) << 5) as i16;
     let dy = ((i32::from(from.y) - i32::from(to.y)) << 5) as i16;
     cx.element_mut(ship).flags |= NONSOLID;
-    cx.element_mut(ship).pre = Some(ElementHook::Native(unhyper));
+    cx.element_mut(ship).pre = Some(ElementHook::new("navigation::hyper_transition::unhyper", unhyper));
     cx.element_mut(ship).post = None;
     cx.element_mut(ship).turn = kind;
     let mut turns = (i32::from(cx.frame_count(cx.element(ship).next.image.frame.view())) - 16
@@ -112,7 +112,7 @@ pub fn hyper_transition(
             return false;
         } else {
             cx.kernel.hyperspace_ship_hooks = (cx.element(element).pre, cx.element(element).post);
-            cx.element_mut(element).pre = Some(ElementHook::Native(hyper_preprocess));
+            cx.element_mut(element).pre = Some(ElementHook::new("navigation::hyper_transition::hyper_preprocess", hyper_preprocess));
             cx.element_mut(element).post = None;
             cx.element_mut(element).flags |= NONSOLID;
             let current = cx.element(element).current.image.frame;

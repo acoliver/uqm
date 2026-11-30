@@ -126,10 +126,10 @@ pub fn seed_universe(
                 );
                 cx.element_mut(element).pre = None;
                 cx.element_mut(element).post = None;
-                cx.element_mut(element).collide = Some(CollisionHook::Native(portal_collision));
+                cx.element_mut(element).collide = Some(CollisionHook::new("navigation::hyper_transition::portal_collision", portal_collision));
                 cx.setup_element(element);
                 if side == 1 || side == 2 {
-                    cx.element_mut(element).death = Some(ElementHook::Native(portal_death));
+                    cx.element_mut(element).death = Some(ElementHook::new("navigation::hyper_transition::portal_death", portal_death));
                 } else {
                     cx.element_mut(element).death = None;
                     cx.set_intersect_frame(element, cx.retreat_frame(stars.view()));
@@ -166,10 +166,10 @@ pub fn seed_universe(
             );
             cx.element_mut(element).pre = None;
             cx.element_mut(element).post = None;
-            cx.element_mut(element).collide = Some(CollisionHook::Native(star_collision));
+            cx.element_mut(element).collide = Some(CollisionHook::new("navigation::hyper_transition::star_collision", star_collision));
             cx.setup_element(element);
             if Some(star) == cx.world.current_star && get(cx.world, StoryKey::PORTAL_COUNTER) == 0 {
-                cx.element_mut(element).death = Some(ElementHook::Native(star_death));
+                cx.element_mut(element).death = Some(ElementHook::new("navigation::hyper_transition::star_death", star_death));
             } else {
                 cx.element_mut(element).death = None;
                 cx.set_intersect_frame(element, cx.retreat_frame(stars.view()));

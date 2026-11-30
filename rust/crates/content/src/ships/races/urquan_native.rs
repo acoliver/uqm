@@ -81,9 +81,9 @@ pub mod engine {
     pub static URQUAN: Race = Race {
         descriptor,
         preprocess: None,
-        postprocess: Some(urquan_postprocess),
-        init_weapon: Some(initialize_fusion),
-        intelligence: Some(urquan_intelligence),
+        postprocess: Some(ShipHook::new("ships::races::urquan_native::urquan_postprocess", urquan_postprocess)),
+        init_weapon: Some(WeaponHook::new("ships::races::urquan_native::initialize_fusion", initialize_fusion)),
+        intelligence: Some(IntelligenceHook::new("ships::races::urquan_native::urquan_intelligence", urquan_intelligence)),
         uninit: None,
     };
     pub fn initialize_fusion(cx: &mut Cx<'_>, ss: ShipId, origin: WeaponOrigin) -> WeaponSpawn {
@@ -188,7 +188,7 @@ pub mod engine {
                 {
                     cx.element_mut(e).thrust =
                         normalize_facing(angle_to_facing(i32::from(math::arctan(dx, dy)))) as u8;
-                    cx.element_mut(e).post = Some(ElementHook::Native(fighter_postprocess));
+                    cx.element_mut(e).post = Some(ElementHook::new("ships::races::urquan_native::fighter_postprocess", fighter_postprocess));
                 }
                 if enroute {
                     face = cx.frame_number(cx.element(target).current.image.frame.view());
@@ -298,9 +298,9 @@ pub mod engine {
                 (APPEARING | FINITE_LIFE | CREW_OBJECT | IGNORE_SIMILAR) as u16;
             cx.element_mut(fighter).life = 400;
             cx.primitive_style_mut(fighter).kind = STAMP_PRIMITIVE;
-            cx.element_mut(fighter).pre = Some(ElementHook::Native(fighter_preprocess));
+            cx.element_mut(fighter).pre = Some(ElementHook::new("ships::races::urquan_native::fighter_preprocess", fighter_preprocess));
             cx.element_mut(fighter).post = None;
-            cx.element_mut(fighter).collide = Some(CollisionHook::Native(fighter_collision));
+            cx.element_mut(fighter).collide = Some(CollisionHook::new("ships::races::urquan_native::fighter_collision", fighter_collision));
             cx.element_mut(fighter).death = None;
             cx.element_mut(fighter).current.location = cx.element(e).next.location;
             let fighter_face;

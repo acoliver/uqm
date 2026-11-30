@@ -24,10 +24,10 @@ pub mod engine {
     };
     pub static SLYLANDRO: Race = Race {
         descriptor,
-        preprocess: Some(slylandro_preprocess),
-        postprocess: Some(slylandro_postprocess),
-        init_weapon: Some(initialize_lightning),
-        intelligence: Some(slylandro_intelligence),
+        preprocess: Some(ShipHook::new("ships::races::slylandro_native::slylandro_preprocess", slylandro_preprocess)),
+        postprocess: Some(ShipHook::new("ships::races::slylandro_native::slylandro_postprocess", slylandro_postprocess)),
+        init_weapon: Some(WeaponHook::new("ships::races::slylandro_native::initialize_lightning", initialize_lightning)),
+        intelligence: Some(IntelligenceHook::new("ships::races::slylandro_native::slylandro_intelligence", slylandro_intelligence)),
         uninit: None,
     };
     const MAX_CREW: u16 = 12;
@@ -143,8 +143,8 @@ pub mod engine {
         };
         let out = cx.spawn_laser(block);
         if let Some(laser) = out {
-            cx.element_mut(laser).post = Some(ElementHook::Native(lightning_postprocess));
-            cx.element_mut(laser).collide = Some(CollisionHook::Native(lightning_collision));
+            cx.element_mut(laser).post = Some(ElementHook::new("ships::races::slylandro_native::lightning_postprocess", lightning_postprocess));
+            cx.element_mut(laser).collide = Some(CollisionHook::new("ships::races::slylandro_native::lightning_collision", lightning_collision));
             // This draw precedes TrackShip's optional opposite-facing draw.
             let random = cx.random();
             let mut angle: u16;

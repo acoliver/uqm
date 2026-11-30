@@ -52,10 +52,10 @@ pub mod engine {
     };
     pub static CHMMR: Race = Race {
         descriptor,
-        preprocess: Some(chmmr_preprocess),
-        postprocess: Some(chmmr_postprocess),
-        init_weapon: Some(initialize_megawatt_laser),
-        intelligence: Some(chmmr_intelligence),
+        preprocess: Some(ShipHook::new("ships::races::chmmr_native::chmmr_preprocess", chmmr_preprocess)),
+        postprocess: Some(ShipHook::new("ships::races::chmmr_native::chmmr_postprocess", chmmr_postprocess)),
+        init_weapon: Some(WeaponHook::new("ships::races::chmmr_native::initialize_megawatt_laser", initialize_megawatt_laser)),
+        intelligence: Some(IntelligenceHook::new("ships::races::chmmr_native::chmmr_intelligence", chmmr_intelligence)),
         uninit: None,
     };
     const CHMMR_OFFSET: i32 = 18;
@@ -167,7 +167,7 @@ pub mod engine {
                             (angle_to_facing(FULL_CIRCLE as i32) << 1) as u16,
                         );
                         cx.set_frame(spot, false, frame);
-                        cx.element_mut(spot).pre = Some(ElementHook::Native(animation_preprocess));
+                        cx.element_mut(spot).pre = Some(ElementHook::new("battle::ship_native::animation_preprocess", animation_preprocess));
                         cx.set_parent(spot, Some(ss));
                         cx.primitive_style_mut(spot).kind = STAMP_PRIMITIVE;
                         cx.put(spot);
@@ -209,7 +209,7 @@ pub mod engine {
         let out = cx.spawn_laser(block);
         if let Some(laser) = out {
             cx.element_mut(laser).mass = 2;
-            cx.element_mut(laser).death = Some(ElementHook::Native(laser_death));
+            cx.element_mut(laser).death = Some(ElementHook::new("ships::races::chmmr_native::laser_death", laser_death));
             cx.element_mut(laser).turn =
                 ((u32::from(cx.ship_state(ss).special_counter) + 1) % 4) as u8;
         }
@@ -515,7 +515,7 @@ pub mod engine {
                 .succ(e)
                 .unwrap_or_else(|| panic!("queued satellite successor"));
             cx.set_target(defense, cx.elements().pred(successor));
-            cx.element_mut(defense).death = Some(ElementHook::Native(spawn_point_defense));
+            cx.element_mut(defense).death = Some(ElementHook::new("ships::races::chmmr_native::spawn_point_defense", spawn_point_defense));
             cx.set_parent(defense, Some(cx.owner(e)));
         }
     }
@@ -539,7 +539,7 @@ pub mod engine {
         cx.element_mut(e).thrust = 0;
         let frame = cx.absolute_frame(cx.element(e).current.image.frame.view(), 8);
         cx.set_frame(e, true, frame);
-        cx.element_mut(e).pre = Some(ElementHook::Native(animation_preprocess));
+        cx.element_mut(e).pre = Some(ElementHook::new("battle::ship_native::animation_preprocess", animation_preprocess));
         cx.element_mut(e).death = None;
         cx.element_mut(e).post = None;
         cx.element_mut(e).collide = None;
@@ -574,12 +574,12 @@ pub mod engine {
                     let index = cx.random() as u16 & 7;
                     let frame = cx.absolute_frame(cx.ship_frame(ss, 2), index);
                     cx.set_frame(satellite, false, frame);
-                    cx.element_mut(satellite).pre = Some(ElementHook::Native(satellite_preprocess));
+                    cx.element_mut(satellite).pre = Some(ElementHook::new("ships::races::chmmr_native::satellite_preprocess", satellite_preprocess));
                     cx.element_mut(satellite).post =
-                        Some(ElementHook::Native(satellite_postprocess));
-                    cx.element_mut(satellite).death = Some(ElementHook::Native(satellite_death));
+                        Some(ElementHook::new("ships::races::chmmr_native::satellite_postprocess", satellite_postprocess));
+                    cx.element_mut(satellite).death = Some(ElementHook::new("ships::races::chmmr_native::satellite_death", satellite_death));
                     cx.element_mut(satellite).collide =
-                        Some(CollisionHook::Native(satellite_collision));
+                        Some(CollisionHook::new("ships::races::chmmr_native::satellite_collision", satellite_collision));
                     cx.set_parent(satellite, Some(ss));
                     cx.primitive_style_mut(satellite).kind = STAMP_PRIMITIVE;
                     cx.put(satellite);
@@ -595,7 +595,7 @@ pub mod engine {
             cx.element_mut(satellite).flags =
                 (FINITE_LIFE | NONSOLID | IGNORE_SIMILAR | APPEARING) as u16;
             cx.element_mut(satellite).life = (HYPERJUMP_LIFE + 1) as u16;
-            cx.element_mut(satellite).death = Some(ElementHook::Native(spawn_satellites));
+            cx.element_mut(satellite).death = Some(ElementHook::new("ships::races::chmmr_native::spawn_satellites", spawn_satellites));
             cx.set_parent(satellite, Some(ss));
             cx.primitive_style_mut(satellite).kind = EMPTY_PRIMITIVE;
             cx.put(satellite);

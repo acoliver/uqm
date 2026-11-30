@@ -268,7 +268,7 @@ mod tests {
                 intel: &descriptor.stats.intelligence,
                 assets,
                 custom: &RaceData::None,
-                callbacks: [0; 5],
+                callbacks: [""; 5],
                 code_loaded: false,
             }),
         };

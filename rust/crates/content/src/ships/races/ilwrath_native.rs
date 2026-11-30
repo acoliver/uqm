@@ -113,10 +113,10 @@ pub mod engine {
 
     pub static ILWRATH: Race = Race {
         descriptor,
-        preprocess: Some(ilwrath_preprocess),
+        preprocess: Some(ShipHook::new("ships::races::ilwrath_native::ilwrath_preprocess", ilwrath_preprocess)),
         postprocess: None,
-        init_weapon: Some(initialize_flame),
-        intelligence: Some(ilwrath_intelligence),
+        init_weapon: Some(WeaponHook::new("ships::races::ilwrath_native::initialize_flame", initialize_flame)),
+        intelligence: Some(IntelligenceHook::new("ships::races::ilwrath_native::ilwrath_intelligence", ilwrath_intelligence)),
         uninit: None,
     };
 
@@ -247,7 +247,7 @@ pub mod engine {
             index: 0,
             life: MISSILE_LIFE,
             frames: cx.ship_frame_set(ss, 1),
-            preprocess: Some(flame_preprocess),
+            preprocess: Some(ShipHook::new("ships::races::ilwrath_native::flame_preprocess", flame_preprocess)),
             blast_offs: MISSILE_OFFSET,
         };
         let missile = cx.missile(&mut block);
@@ -266,7 +266,7 @@ pub mod engine {
                 (i32::from(cx.element(flame).current.location.y)
                     - (i32::from(dy) >> VELOCITY_SHIFT)) as i16;
 
-            cx.element_mut(flame).collide = Some(CollisionHook::Native(flame_collision));
+            cx.element_mut(flame).collide = Some(CollisionHook::new("ships::races::ilwrath_native::flame_collision", flame_collision));
             cx.element_mut(flame).turn = 0;
         }
 

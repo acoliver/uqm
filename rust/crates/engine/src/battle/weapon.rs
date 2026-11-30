@@ -32,7 +32,7 @@ pub fn initialize_laser(cx: &mut Cx<'_>, b: &crate::battle::views::Laser) -> Opt
     cx.element_mut(e).mass = 1;
     cx.element_mut(e).flags = (APPEARING | FINITE_LIFE) as u16 | b.flags;
     cx.element_mut(e).life = 1;
-    cx.element_mut(e).collide = Some(CollisionHook::Native(collision_cb));
+    cx.element_mut(e).collide = Some(CollisionHook::new("battle::weapon_native::collision_cb", collision_cb));
     cx.element_mut(e).thrust = 1;
     let (position, velocity) = projectile::laser(
         (b.origin.x, b.origin.y),
@@ -65,7 +65,7 @@ pub fn initialize_missile(cx: &mut Cx<'_>, b: &crate::battle::views::Missile) ->
     let frame = cx.absolute_frame(cx.frames_first(&b.frames), b.index);
     cx.set_frame(e, false, frame);
     cx.element_mut(e).pre = b.preprocess.map(ElementHook::Native);
-    cx.element_mut(e).collide = Some(CollisionHook::Native(collision_cb));
+    cx.element_mut(e).collide = Some(CollisionHook::new("battle::weapon_native::collision_cb", collision_cb));
     cx.element_mut(e).thrust = b.blast_offs as u8;
     let (position, velocity) = projectile::missile((b.cx, b.cy), b.face, b.pixoffs, b.speed);
     cx.element_mut(e).current.location = Point {
@@ -150,7 +150,7 @@ pub fn weapon_collision(
             cx.element_mut(b).life = frames - facings;
             cx.element_mut(b).turn = 0;
             cx.element_mut(b).thrust = 0;
-            cx.element_mut(b).pre = Some(ElementHook::Native(animation_preprocess));
+            cx.element_mut(b).pre = Some(ElementHook::new("battle::ship_native::animation_preprocess", animation_preprocess));
             cx.copy_next_frame_set(b, w);
             let frame = cx.absolute_frame(
                 cx.frames_first(&cx.element(b).current.image.frames),

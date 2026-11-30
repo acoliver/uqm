@@ -114,7 +114,7 @@ fn avenger_descriptor_matches_the_c_template() {
                 (c.weapon_energy_cost, c.special_energy_cost, c.energy_wait),
                 (1, 3, 4)
             );
-            assert_eq!((c.turn_wait, c.thrust_wait, c.weapon_wait), (2, 0, 0));
+            assert_eq!((c.turn_wait, c.thrust_wait, c.weapon_wait), (2, 0, ""));
             assert_eq!((c.special_wait, c.ship_mass), (13, 7));
 
             let data = &desc.ship_data;
@@ -144,13 +144,13 @@ fn avenger_descriptor_matches_the_c_template() {
             assert_eq!(desc.resources.sounds.unwrap(), c"ship.ilwrath.sounds");
 
             // CLOSE_RANGE_WEAPON: DISPLAY_TO_WORLD (50).
-            assert_eq!(desc.stats.intelligence.maneuverability, 0);
+            assert_eq!(desc.stats.intelligence.maneuverability, "");
             assert_eq!(desc.stats.intelligence.weapon_range, 200);
-            assert!(desc.callbacks()[4] != 0);
-            assert!(desc.callbacks()[1] != 0);
-            assert!(desc.callbacks()[3] != 0);
-            assert!(desc.callbacks()[2] == 0);
-            assert!(desc.callbacks()[0] == 0);
+            assert!(desc.callbacks()[4] != "");
+            assert!(desc.callbacks()[1] != "");
+            assert!(desc.callbacks()[3] != "");
+            assert!(desc.callbacks()[2] == "");
+            assert!(desc.callbacks()[0] == "");
         }
     })
 }
@@ -164,8 +164,8 @@ fn flame_inherits_the_ship_velocity_and_starts_on_the_first_frame() {
             crate::battle_context::with(|cx| {
                 uqm_engine::state::ffi::rust_init_game_state(cx.world)
             });
-            let mut fleet = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 0, [16; 3], [0, 0]);
-            let flame_frames = FrameSet::with_bounds(16, [0, 0]);
+            let mut fleet = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 0, [16; 3], [0, ""]);
+            let flame_frames = FrameSet::with_bounds(16, [0, ""]);
             fleet.descriptor_mut().ship_data.weapon = flame_frames.array();
             let ship = spawn_ship(&mut fleet, 400, 500);
             // Facing 4 is angle 16, along +x (angle 0 points up the screen).
@@ -178,8 +178,8 @@ fn flame_inherits_the_ship_velocity_and_starts_on_the_first_frame() {
             assert_eq!(battle::get(flame).state.life, 8);
             assert_eq!(battle::get(flame).state.hits, 1);
             assert_eq!(battle::get(flame).state.mass, 1);
-            assert_eq!(battle::get(flame).state.thrust, 0);
-            assert_eq!(battle::get(flame).state.turn, 0);
+            assert_eq!(battle::get(flame).state.thrust, "");
+            assert_eq!(battle::get(flame).state.turn, "");
             assert_eq!(
                 battle::get(flame).state.flags,
                 (APPEARING | FINITE_LIFE | IGNORE_SIMILAR) as u16
@@ -219,10 +219,10 @@ fn flame_advances_its_animation_every_next_turn_frames() {
             crate::battle_context::with(|cx| {
                 uqm_engine::state::ffi::rust_init_game_state(cx.world)
             });
-            let mut fleet = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 0, [16; 3], [0, 0]);
-            let flame_frames = FrameSet::with_bounds(4, [0, 0]);
+            let mut fleet = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 0, [16; 3], [0, ""]);
+            let flame_frames = FrameSet::with_bounds(4, [0, ""]);
             fleet.descriptor_mut().ship_data.weapon = flame_frames.array();
-            spawn_ship(&mut fleet, 0, 0);
+            spawn_ship(&mut fleet, 0, "");
             let mut out = [None];
             out[0] = fleet.weapon_handles(1)[0];
             let flame = out[0].unwrap();
@@ -233,7 +233,7 @@ fn flame_advances_its_animation_every_next_turn_frames() {
             // reloads the delay from next_turn.
             hooks::invoke_element(step, flame);
             assert_eq!(index_of(battle::get(flame).state.next.image.frame.raw()), 1);
-            assert_ne!(battle::get(flame).state.flags & CHANGING as u16, 0);
+            assert_ne!(battle::get(flame).state.flags & CHANGING as u16, "");
             assert_eq!(battle::get(flame).state.turn, 2);
 
             battle::get_mut(flame).state.flags &= !(CHANGING as u16);
@@ -241,19 +241,19 @@ fn flame_advances_its_animation_every_next_turn_frames() {
                 battle::get(flame).state.next.image.frame.clone();
             hooks::invoke_element(step, flame);
             hooks::invoke_element(step, flame);
-            assert_eq!(battle::get(flame).state.turn, 0);
-            assert_eq!(battle::get(flame).state.flags & CHANGING as u16, 0);
+            assert_eq!(battle::get(flame).state.turn, "");
+            assert_eq!(battle::get(flame).state.flags & CHANGING as u16, "");
             assert_eq!(index_of(battle::get(flame).state.next.image.frame.raw()), 1);
 
             hooks::invoke_element(step, flame);
             assert_eq!(index_of(battle::get(flame).state.next.image.frame.raw()), 2);
-            assert_ne!(battle::get(flame).state.flags & CHANGING as u16, 0);
+            assert_ne!(battle::get(flame).state.flags & CHANGING as u16, "");
 
             // The animation wraps after the last frame.
             battle::get_mut(flame).state.current.image.frame = flame_frames.selection(3);
             battle::get_mut(flame).state.turn = 0;
             hooks::invoke_element(step, flame);
-            assert_eq!(index_of(battle::get(flame).state.next.image.frame.raw()), 0);
+            assert_eq!(index_of(battle::get(flame).state.next.image.frame.raw()), "");
         }
     })
 }
@@ -267,12 +267,12 @@ fn flame_that_hits_goes_nonsolid_without_disappearing() {
             crate::battle_context::with(|cx| {
                 uqm_engine::state::ffi::rust_init_game_state(cx.world)
             });
-            let mut fleet = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 0, [16; 3], [0, 0]);
+            let mut fleet = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 0, [16; 3], [0, ""]);
             spawn_ship(&mut fleet, 400, 500);
             let mut out = [None];
             out[0] = fleet.weapon_handles(1)[0];
             let flame = out[0].unwrap();
-            let mut other = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 1, [16; 3], [0, 0]);
+            let mut other = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 1, [16; 3], [0, ""]);
             let target = spawn_ship(&mut other, 410, 500);
             // A target that neither has finite life nor the normal-life marker
             // takes no damage, which keeps the collision self-contained.
@@ -291,11 +291,11 @@ fn flame_that_hits_goes_nonsolid_without_disappearing() {
 
             // weapon_collision marks it DISAPPEARING | COLLISION | NONSOLID; the
             // Ilwrath callback then undoes DISAPPEARING only.
-            assert_eq!(battle::get(flame).state.flags & DISAPPEARING as u16, 0);
-            assert_ne!(battle::get(flame).state.flags & NONSOLID as u16, 0);
-            assert_ne!(battle::get(flame).state.flags & ELEMENT_COLLISION, 0);
-            assert_eq!(battle::get(flame).state.life, 0);
-            assert_eq!(battle::get(flame).state.hits, 0);
+            assert_eq!(battle::get(flame).state.flags & DISAPPEARING as u16, "");
+            assert_ne!(battle::get(flame).state.flags & NONSOLID as u16, "");
+            assert_ne!(battle::get(flame).state.flags & ELEMENT_COLLISION, "");
+            assert_eq!(battle::get(flame).state.life, "");
+            assert_eq!(battle::get(flame).state.hits, "");
         }
     })
 }
@@ -309,7 +309,7 @@ fn special_key_starts_the_cloak_and_spends_energy() {
             crate::battle_context::with(|cx| {
                 uqm_engine::state::ffi::rust_init_game_state(cx.world)
             });
-            let mut fleet = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 0, [16; 3], [0, 0]);
+            let mut fleet = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 0, [16; 3], [0, ""]);
             let ship = avenger(&mut fleet);
             paint(ship, STAMP_PRIMITIVE, WHITE);
             fleet.ship_mut().state.status = SPECIAL as u16;
@@ -326,7 +326,7 @@ fn special_key_starts_the_cloak_and_spends_energy() {
             assert_eq!(color_of(ship), WHITE);
             assert_eq!(fleet.descriptor_mut().stats.ship_info.energy_level, 13);
             assert_eq!(fleet.ship_mut().state.special_counter, 13);
-            assert_ne!(battle::get(ship).state.flags & CHANGING as u16, 0);
+            assert_ne!(battle::get(ship).state.flags & CHANGING as u16, "");
             // The key state belongs to the engine: only a local copy is cleared.
             assert_eq!(fleet.ship_mut().state.status, SPECIAL as u16);
         }
@@ -339,7 +339,7 @@ fn cloak_needs_energy_and_a_ready_counter() {
         let _battle = Battle::new(16);
         crate::battle_context::with(|cx| cx.world.set_activity(0));
         crate::battle_context::with(|cx| uqm_engine::state::ffi::rust_init_game_state(cx.world));
-        let mut fleet = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 0, [16; 3], [0, 0]);
+        let mut fleet = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 0, [16; 3], [0, ""]);
         let ship = avenger(&mut fleet);
         paint(ship, STAMP_PRIMITIVE, WHITE);
         fleet.ship_mut().state.status = SPECIAL as u16;
@@ -354,7 +354,7 @@ fn cloak_needs_energy_and_a_ready_counter() {
         );
         assert_eq!(prim_kind(ship), STAMP_PRIMITIVE);
         assert_eq!(fleet.descriptor_mut().stats.ship_info.energy_level, 2);
-        assert_eq!(fleet.ship_mut().state.special_counter, 0);
+        assert_eq!(fleet.ship_mut().state.special_counter, "");
 
         fleet.descriptor_mut().stats.ship_info.energy_level = 16;
         fleet.ship_mut().state.special_counter = 3;
@@ -366,7 +366,7 @@ fn cloak_needs_energy_and_a_ready_counter() {
         fleet.ship_mut().state.status = 0;
         preprocess(&mut fleet, ship);
         assert_eq!(prim_kind(ship), STAMP_PRIMITIVE);
-        assert_eq!(battle::get(ship).state.flags & CHANGING as u16, 0);
+        assert_eq!(battle::get(ship).state.flags & CHANGING as u16, "");
     })
 }
 
@@ -379,9 +379,9 @@ fn cloak_fades_to_black_one_step_per_frame_and_drops_pursuers() {
             crate::battle_context::with(|cx| {
                 uqm_engine::state::ffi::rust_init_game_state(cx.world)
             });
-            let mut fleet = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 0, [16; 3], [0, 0]);
+            let mut fleet = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 0, [16; 3], [0, ""]);
             let ship = avenger(&mut fleet);
-            let mut other = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 1, [16; 3], [0, 0]);
+            let mut other = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 1, [16; 3], [0, ""]);
             let hunter = spawn_ship(&mut other, 3000, 1000);
             battle::get_mut(hunter).target = Some(ship);
             paint(ship, STAMP_PRIMITIVE, WHITE);
@@ -397,7 +397,7 @@ fn cloak_fades_to_black_one_step_per_frame_and_drops_pursuers() {
                 assert!(!battle::get(hunter).target.is_none());
                 preprocess(&mut fleet, ship);
                 assert_eq!(color_of(ship), expected);
-                assert_ne!(battle::get(ship).state.flags & CHANGING as u16, 0);
+                assert_ne!(battle::get(ship).state.flags & CHANGING as u16, "");
                 assert_eq!(fleet.descriptor_mut().stats.ship_info.energy_level, 13);
                 assert_eq!(fleet.ship_mut().state.special_counter, 13);
             }
@@ -409,7 +409,7 @@ fn cloak_fades_to_black_one_step_per_frame_and_drops_pursuers() {
             battle::get_mut(ship).state.flags &= !(CHANGING as u16);
             preprocess(&mut fleet, ship);
             assert_eq!(color_of(ship), BLACK);
-            assert_eq!(battle::get(ship).state.flags & CHANGING as u16, 0);
+            assert_eq!(battle::get(ship).state.flags & CHANGING as u16, "");
         }
     })
 }
@@ -423,7 +423,7 @@ fn decloak_walks_back_up_and_ends_as_a_plain_stamp() {
             crate::battle_context::with(|cx| {
                 uqm_engine::state::ffi::rust_init_game_state(cx.world)
             });
-            let mut fleet = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 0, [16; 3], [0, 0]);
+            let mut fleet = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 0, [16; 3], [0, ""]);
             let ship = avenger(&mut fleet);
             paint(ship, STAMPFILL_PRIMITIVE, BLACK);
             fleet.ship_mut().state.special_counter = 0;
@@ -442,8 +442,8 @@ fn decloak_walks_back_up_and_ends_as_a_plain_stamp() {
             assert_eq!(color_of(ship), BLUE_DARK);
             assert_eq!(prim_kind(ship), STAMPFILL_PRIMITIVE);
             assert_eq!(fleet.descriptor_mut().stats.ship_info.energy_level, 16);
-            assert_eq!(fleet.ship_mut().state.special_counter, 0);
-            assert_ne!(battle::get(ship).state.flags & CHANGING as u16, 0);
+            assert_eq!(fleet.ship_mut().state.special_counter, "");
+            assert_ne!(battle::get(ship).state.flags & CHANGING as u16, "");
             // The pressed key is still reported to the ship afterwards.
             assert_eq!(fleet.ship_mut().state.status, SPECIAL as u16);
 
@@ -453,7 +453,7 @@ fn decloak_walks_back_up_and_ends_as_a_plain_stamp() {
                 preprocess(&mut fleet, ship);
                 assert_eq!(color_of(ship), expected);
                 assert_eq!(prim_kind(ship), STAMPFILL_PRIMITIVE);
-                assert_ne!(battle::get(ship).state.flags & CHANGING as u16, 0);
+                assert_ne!(battle::get(ship).state.flags & CHANGING as u16, "");
             }
 
             // The last step turns the fill primitive back into a normal stamp.
@@ -461,14 +461,14 @@ fn decloak_walks_back_up_and_ends_as_a_plain_stamp() {
             preprocess(&mut fleet, ship);
             assert_eq!(prim_kind(ship), STAMP_PRIMITIVE);
             assert_eq!(color_of(ship), WHITE);
-            assert_ne!(battle::get(ship).state.flags & CHANGING as u16, 0);
+            assert_ne!(battle::get(ship).state.flags & CHANGING as u16, "");
             assert_eq!(fleet.descriptor_mut().stats.ship_info.energy_level, 16);
 
             // A visible ship with no key held is left alone.
             battle::get_mut(ship).state.flags &= !(CHANGING as u16);
             preprocess(&mut fleet, ship);
             assert_eq!(prim_kind(ship), STAMP_PRIMITIVE);
-            assert_eq!(battle::get(ship).state.flags & CHANGING as u16, 0);
+            assert_eq!(battle::get(ship).state.flags & CHANGING as u16, "");
         }
     })
 }
@@ -482,11 +482,11 @@ fn firing_while_cloaked_decloaks_and_turns_toward_the_target() {
             crate::battle_context::with(|cx| {
                 uqm_engine::state::ffi::rust_init_game_state(cx.world)
             });
-            let mut fleet = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 0, [16; 3], [0, 0]);
-            let ship_frames = FrameSet::with_bounds(16, [0, 0]);
+            let mut fleet = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 0, [16; 3], [0, ""]);
+            let ship_frames = FrameSet::with_bounds(16, [0, ""]);
             let ship = avenger(&mut fleet);
             battle::get_mut(ship).state.next.image.frame = ship_frames.selection(0);
-            let mut other = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 1, [16; 3], [0, 0]);
+            let mut other = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 1, [16; 3], [0, ""]);
             // Straight along +x: ARCTAN gives angle 16, facing 4.
             spawn_ship(&mut other, 2000, 1000);
             paint(ship, STAMPFILL_PRIMITIVE, BLACK);
@@ -501,8 +501,8 @@ fn firing_while_cloaked_decloaks_and_turns_toward_the_target() {
             // turn_wait of zero is bumped so the new facing is not undone at once.
             assert_eq!(battle::get(ship).state.turn, 1);
             assert!(battle::get(ship).target.is_none());
-            assert_eq!(fleet.ship_mut().state.special_counter, 0);
-            assert_ne!(battle::get(ship).state.flags & CHANGING as u16, 0);
+            assert_eq!(fleet.ship_mut().state.special_counter, "");
+            assert_ne!(battle::get(ship).state.flags & CHANGING as u16, "");
             assert_eq!(fleet.ship_mut().state.status, WEAPON as u16);
         }
     })
@@ -517,14 +517,14 @@ fn decloak_aim_leads_the_target_by_four_frames_of_motion() {
             crate::battle_context::with(|cx| {
                 uqm_engine::state::ffi::rust_init_game_state(cx.world)
             });
-            let mut fleet = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 0, [16; 3], [0, 0]);
-            let ship_frames = FrameSet::with_bounds(16, [0, 0]);
+            let mut fleet = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 0, [16; 3], [0, ""]);
+            let ship_frames = FrameSet::with_bounds(16, [0, ""]);
             let ship = avenger(&mut fleet);
             battle::get_mut(ship).state.next.image.frame = ship_frames.selection(0);
             // Moving +y by 250 world units a frame puts the ship 1000 units
             // further on after the four look-ahead frames.
             (battle::get_mut(ship).state.velocity).delta_components(0, 8000);
-            let mut other = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 1, [16; 3], [0, 0]);
+            let mut other = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 1, [16; 3], [0, ""]);
             spawn_ship(&mut other, 2000, 1000);
             paint(ship, STAMPFILL_PRIMITIVE, BLACK);
             fleet.ship_mut().state.status = WEAPON as u16;
@@ -545,8 +545,8 @@ fn firing_while_cloaked_without_a_target_keeps_the_facing() {
         let _battle = Battle::new(16);
         crate::battle_context::with(|cx| cx.world.set_activity(0));
         crate::battle_context::with(|cx| uqm_engine::state::ffi::rust_init_game_state(cx.world));
-        let mut fleet = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 0, [16; 3], [0, 0]);
-        let ship_frames = FrameSet::with_bounds(16, [0, 0]);
+        let mut fleet = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 0, [16; 3], [0, ""]);
+        let ship_frames = FrameSet::with_bounds(16, [0, ""]);
         let ship = avenger(&mut fleet);
         battle::get_mut(ship).state.next.image.frame = ship_frames.selection(0);
         paint(ship, STAMPFILL_PRIMITIVE, BLACK);
@@ -557,8 +557,8 @@ fn firing_while_cloaked_without_a_target_keeps_the_facing() {
 
         assert_eq!(color_of(ship), BLUE_DARK);
         assert_eq!(fleet.ship_mut().state.facing, 6);
-        assert_eq!(index_of(battle::get(ship).state.next.image.frame.raw()), 0);
-        assert_eq!(battle::get(ship).state.turn, 0);
+        assert_eq!(index_of(battle::get(ship).state.next.image.frame.raw()), "");
+        assert_eq!(battle::get(ship).state.turn, "");
         assert!(battle::get(ship).target.is_none());
     })
 }
@@ -569,7 +569,7 @@ fn firing_needs_energy_to_break_the_cloak() {
         let _battle = Battle::new(16);
         crate::battle_context::with(|cx| cx.world.set_activity(0));
         crate::battle_context::with(|cx| uqm_engine::state::ffi::rust_init_game_state(cx.world));
-        let mut fleet = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 0, [16; 3], [0, 0]);
+        let mut fleet = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 0, [16; 3], [0, ""]);
         let ship = avenger(&mut fleet);
         paint(ship, STAMPFILL_PRIMITIVE, BLACK);
         fleet.ship_mut().state.special_counter = 5;
@@ -580,7 +580,7 @@ fn firing_needs_energy_to_break_the_cloak() {
 
         assert_eq!(color_of(ship), BLACK);
         assert_eq!(fleet.ship_mut().state.special_counter, 5);
-        assert_eq!(battle::get(ship).state.flags & CHANGING as u16, 0);
+        assert_eq!(battle::get(ship).state.flags & CHANGING as u16, "");
     })
 }
 
@@ -597,7 +597,7 @@ fn enemy_in_range(which_turn: u16) -> Concern {
 /// act on, so only the Avenger's own decisions show in the input state.
 fn think(fleet: &mut Ship<'_>, ship: ElementId, concerns: &mut [Concern; 4], input: u8) -> u8 {
     fleet.ship_mut().state.input = input;
-    fleet.think(ship, concerns, 0);
+    fleet.think(ship, concerns, "");
     fleet.ship_mut().state.input
 }
 
@@ -617,14 +617,14 @@ fn intelligence_pursues_and_ignores_incoming_fire_when_flaming() {
             crate::battle_context::with(|cx| {
                 uqm_engine::state::ffi::rust_init_game_state(cx.world)
             });
-            let mut fleet = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 0, [16; 3], [0, 0]);
+            let mut fleet = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 0, [16; 3], [0, ""]);
             let ship = avenger(&mut fleet);
-            let mut other = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 1, [16; 3], [0, 0]);
+            let mut other = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 1, [16; 3], [0, ""]);
             let enemy = spawn_ship(&mut other, 1500, 1000);
 
             let mut concerns = concerns_with(Some(enemy), 10);
             concerns[ENEMY_WEAPON_INDEX as usize].object = Some(enemy);
-            think(&mut fleet, ship, &mut concerns, 0);
+            think(&mut fleet, ship, &mut concerns, "");
             assert_eq!(
                 concerns[ENEMY_SHIP_INDEX as usize].movement,
                 MOVEMENT_STATE_PURSUE
@@ -634,7 +634,7 @@ fn intelligence_pursues_and_ignores_incoming_fire_when_flaming() {
             // Beyond ten turns the weapon concern survives for the dodge logic.
             let mut concerns = concerns_with(Some(enemy), 11);
             concerns[ENEMY_WEAPON_INDEX as usize].object = Some(enemy);
-            think(&mut fleet, ship, &mut concerns, 0);
+            think(&mut fleet, ship, &mut concerns, "");
             assert_eq!(
                 concerns[ENEMY_SHIP_INDEX as usize].movement,
                 MOVEMENT_STATE_PURSUE
@@ -653,9 +653,9 @@ fn intelligence_fires_flames_in_range_and_unwinds_the_cloak_input() {
             crate::battle_context::with(|cx| {
                 uqm_engine::state::ffi::rust_init_game_state(cx.world)
             });
-            let mut fleet = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 0, [16; 3], [0, 0]);
+            let mut fleet = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 0, [16; 3], [0, ""]);
             let ship = avenger(&mut fleet);
-            let mut other = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 1, [16; 3], [0, 0]);
+            let mut other = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 1, [16; 3], [0, ""]);
             let enemy = spawn_ship(&mut other, 1500, 1000);
             let keys = (LEFT | RIGHT | SPECIAL) as u8;
 
@@ -692,29 +692,29 @@ fn intelligence_flame_window_depends_on_enemy_and_incoming_fire_timing() {
             crate::battle_context::with(|cx| {
                 uqm_engine::state::ffi::rust_init_game_state(cx.world)
             });
-            let mut fleet = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 0, [16; 3], [0, 0]);
+            let mut fleet = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 0, [16; 3], [0, ""]);
             let ship = avenger(&mut fleet);
             paint(ship, STAMP_PRIMITIVE, WHITE);
             fleet.ship_mut().state.special_counter = 5;
-            let mut other = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 1, [16; 3], [0, 0]);
+            let mut other = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 1, [16; 3], [0, ""]);
             let enemy = spawn_ship(&mut other, 1500, 1000);
 
             // Between seven and ten turns the flame also needs fire inbound
             // within ten turns of its own.
             let mut concerns = concerns_with(Some(enemy), 8);
             concerns[ENEMY_WEAPON_INDEX as usize].which_turn = 10;
-            assert_eq!(think(&mut fleet, ship, &mut concerns, 0), WEAPON as u8);
+            assert_eq!(think(&mut fleet, ship, &mut concerns, ""), WEAPON as u8);
 
             let mut concerns = concerns_with(Some(enemy), 8);
             concerns[ENEMY_WEAPON_INDEX as usize].which_turn = 11;
-            assert_eq!(think(&mut fleet, ship, &mut concerns, 0), 0);
+            assert_eq!(think(&mut fleet, ship, &mut concerns, ""), "");
 
             let mut concerns = concerns_with(Some(enemy), 11);
             concerns[ENEMY_WEAPON_INDEX as usize].which_turn = 1;
-            assert_eq!(think(&mut fleet, ship, &mut concerns, 0), 0);
+            assert_eq!(think(&mut fleet, ship, &mut concerns, ""), "");
 
             let mut concerns = concerns_with(Some(enemy), 6);
-            assert_eq!(think(&mut fleet, ship, &mut concerns, 0), WEAPON as u8);
+            assert_eq!(think(&mut fleet, ship, &mut concerns, ""), WEAPON as u8);
         }
     })
 }
@@ -728,12 +728,12 @@ fn intelligence_cloaks_when_idle_and_ready() {
             crate::battle_context::with(|cx| {
                 uqm_engine::state::ffi::rust_init_game_state(cx.world)
             });
-            let mut fleet = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 0, [16; 3], [0, 0]);
+            let mut fleet = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 0, [16; 3], [0, ""]);
             let ship = avenger(&mut fleet);
             paint(ship, STAMP_PRIMITIVE, WHITE);
-            let mut concerns = concerns_with(None, 0);
+            let mut concerns = concerns_with(None, "");
 
-            assert_eq!(think(&mut fleet, ship, &mut concerns, 0), SPECIAL as u8);
+            assert_eq!(think(&mut fleet, ship, &mut concerns, ""), SPECIAL as u8);
             // Firing and cloaking are exclusive. A running weapon counter keeps the
             // engine's own pass from clearing the key first.
             fleet.ship_mut().state.weapon_counter = 1;
@@ -744,7 +744,7 @@ fn intelligence_cloaks_when_idle_and_ready() {
             fleet.ship_mut().state.weapon_counter = 0;
             // Already cloaked: the stale SPECIAL is dropped and not re-requested.
             paint(ship, STAMPFILL_PRIMITIVE, BLACK);
-            assert_eq!(think(&mut fleet, ship, &mut concerns, SPECIAL as u8), 0);
+            assert_eq!(think(&mut fleet, ship, &mut concerns, SPECIAL as u8), "");
             // A running special counter leaves the input alone.
             paint(ship, STAMP_PRIMITIVE, WHITE);
             fleet.ship_mut().state.special_counter = 4;
@@ -765,28 +765,28 @@ fn intelligence_skips_cloaking_during_the_probe_encounter() {
             crate::battle_context::with(|cx| {
                 uqm_engine::state::ffi::rust_init_game_state(cx.world)
             });
-            let mut fleet = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 0, [16; 3], [0, 0]);
+            let mut fleet = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 0, [16; 3], [0, ""]);
             let ship = avenger(&mut fleet);
             paint(ship, STAMP_PRIMITIVE, WHITE);
-            let mut concerns = concerns_with(None, 0);
+            let mut concerns = concerns_with(None, "");
             let probe = uqm_engine::StoryKey::PROBE_ILWRATH_ENCOUNTER;
 
             // LOBYTE (CurrentActivity): CHECK_PAUSE sits in the high byte.
             let encounter = IN_ENCOUNTER | CHECK_PAUSE;
             crate::battle_context::with(|cx| cx.world.set_activity(encounter));
             crate::battle_context::with(|cx| cx.world.set_story_state(probe, 1));
-            assert_eq!(think(&mut fleet, ship, &mut concerns, 0), 0);
+            assert_eq!(think(&mut fleet, ship, &mut concerns, ""), "");
 
-            crate::battle_context::with(|cx| cx.world.set_story_state(probe, 0));
-            assert_eq!(think(&mut fleet, ship, &mut concerns, 0), SPECIAL as u8);
+            crate::battle_context::with(|cx| cx.world.set_story_state(probe, ""));
+            assert_eq!(think(&mut fleet, ship, &mut concerns, ""), SPECIAL as u8);
 
             // Outside an encounter the probe flag is irrelevant.
             crate::battle_context::with(|cx| cx.world.set_story_state(probe, 1));
             crate::battle_context::with(|cx| {
                 cx.world.set_activity(IN_HYPERSPACE as u16 | CHECK_PAUSE)
             });
-            assert_eq!(think(&mut fleet, ship, &mut concerns, 0), SPECIAL as u8);
-            crate::battle_context::with(|cx| cx.world.set_story_state(probe, 0));
+            assert_eq!(think(&mut fleet, ship, &mut concerns, ""), SPECIAL as u8);
+            crate::battle_context::with(|cx| cx.world.set_story_state(probe, ""));
         }
     })
 }
@@ -800,10 +800,10 @@ fn intelligence_runs_the_engine_pursuit_when_the_enemy_is_known() {
             crate::battle_context::with(|cx| {
                 uqm_engine::state::ffi::rust_init_game_state(cx.world)
             });
-            let mut fleet = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 0, [16; 3], [0, 0]);
+            let mut fleet = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 0, [16; 3], [0, ""]);
             let ship = avenger(&mut fleet);
             paint(ship, STAMP_PRIMITIVE, WHITE);
-            let mut other = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 1, [16; 3], [0, 0]);
+            let mut other = Ship::with_frames(&_battle, SPECIES_ID_ILWRATH_ID, 1, [16; 3], [0, ""]);
             let enemy = spawn_ship(&mut other, 1500, 1000);
             battle::get_mut(enemy).state.mass = 1;
 
@@ -817,7 +817,7 @@ fn intelligence_runs_the_engine_pursuit_when_the_enemy_is_known() {
                 concerns[ENEMY_SHIP_INDEX as usize].movement,
                 MOVEMENT_STATE_PURSUE
             );
-            assert_ne!(fleet.ship_mut().state.input & WEAPON as u8, 0);
+            assert_ne!(fleet.ship_mut().state.input & WEAPON as u8, "");
         }
     })
 }

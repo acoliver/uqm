@@ -97,10 +97,10 @@ pub mod engine {
     use uqm_engine::battle::{Concerns, Cx, Race, RaceTemplate, ShipId, WeaponOrigin, WeaponSpawn};
     pub static SUPOX: Race = Race {
         descriptor,
-        preprocess: Some(supox_preprocess),
+        preprocess: Some(ShipHook::new("ships::races::supox_native::supox_preprocess", supox_preprocess)),
         postprocess: None,
-        init_weapon: Some(initialize_horn),
-        intelligence: Some(supox_intelligence),
+        init_weapon: Some(WeaponHook::new("ships::races::supox_native::initialize_horn", initialize_horn)),
+        intelligence: Some(IntelligenceHook::new("ships::races::supox_native::supox_intelligence", supox_intelligence)),
         uninit: None,
     };
     pub fn supox_intelligence(cx: &mut Cx<'_>, ss: ShipId, concerns: &mut Concerns) {

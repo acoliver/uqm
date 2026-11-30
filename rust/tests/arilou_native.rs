@@ -165,13 +165,13 @@ fn skiff_descriptor_matches_the_c_template() {
             assert_eq!(desc.resources.sounds.unwrap(), c"ship.arilou.sounds");
 
             // LASER_RANGE >> 1, with LASER_RANGE = DISPLAY_TO_WORLD (109).
-            assert_eq!(desc.stats.intelligence.maneuverability, 0);
+            assert_eq!(desc.stats.intelligence.maneuverability, "");
             assert_eq!(desc.stats.intelligence.weapon_range, 218);
-            assert_ne!(desc.callbacks()[1], 0);
-            assert_ne!(desc.callbacks()[3], 0);
-            assert_ne!(desc.callbacks()[4], 0);
-            assert_eq!(desc.callbacks()[0], 0);
-            assert_eq!(desc.callbacks()[2], 0);
+            assert_ne!(desc.callbacks()[1], "");
+            assert_ne!(desc.callbacks()[3], "");
+            assert_ne!(desc.callbacks()[4], "");
+            assert_eq!(desc.callbacks()[0], "");
+            assert_eq!(desc.callbacks()[2], "");
         }
     })
 }
@@ -191,7 +191,7 @@ fn laser_snaps_to_the_enemy_within_the_turn_and_is_yellow() {
     battle_context::run(|_| {
         {
             let _battle = Battle::new(16);
-            let mut fleet = Fleet::new(&_battle, 0);
+            let mut fleet = Fleet::new(&_battle, "");
             let ship = fleet.spawn_ship(0, 1000, 1000);
             let mut other = Fleet::new(&_battle, 1);
             // Straight along +x: arctan gives angle 16, facing 4, four facings
@@ -210,7 +210,7 @@ fn laser_snaps_to_the_enemy_within_the_turn_and_is_yellow() {
                 ),
                 (1000 + 9 * 4, 1000)
             );
-            assert_eq!(velocity_of(laser), ((109 - 9) * 4 * 32, 0));
+            assert_eq!(velocity_of(laser), ((109 - 9) * 4 * 32, ""));
             assert_eq!(
                 battle::get(laser).state.flags,
                 (APPEARING | FINITE_LIFE | IGNORE_SIMILAR) as u16
@@ -219,7 +219,7 @@ fn laser_snaps_to_the_enemy_within_the_turn_and_is_yellow() {
             assert_eq!(battle::get(laser).state.hits, 1);
             assert_eq!(battle::get(laser).state.mass, 1);
             assert_eq!(battle::get(laser).state.thrust, 1);
-            assert_eq!(battle::get(laser).state.player, 0);
+            assert_eq!(battle::get(laser).state.player, "");
             assert!(battle::get(laser).state.collide.is_some());
             assert!(battle::get(ship).target.is_none());
 
@@ -237,7 +237,7 @@ fn laser_without_a_target_follows_the_ship_facing() {
     battle_context::run(|_| {
         {
             let _battle = Battle::new(16);
-            let mut fleet = Fleet::new(&_battle, 0);
+            let mut fleet = Fleet::new(&_battle, "");
             let ship = fleet.spawn_ship(0, 1000, 1000);
             fleet.fixture.ship_mut().state.facing = 8;
 
@@ -261,7 +261,7 @@ fn laser_aims_exactly_at_a_target_directly_behind() {
     battle_context::run(|_| {
         {
             let _battle = Battle::new(16);
-            let mut fleet = Fleet::new(&_battle, 0);
+            let mut fleet = Fleet::new(&_battle, "");
             let ship = fleet.spawn_ship(0, 1000, 1000);
             let mut other = Fleet::new(&_battle, 1);
             // Eight facings away: TrackShip turns a random way by one step, but
@@ -289,7 +289,7 @@ fn think(fleet: &mut Fleet, ship: ElementId, concerns: &mut [Concern; 4], input:
     let mut subject = crate::battle_context::with(|cx| cx.weapon_origin(ship));
     fleet
         .fixture
-        .intelligence_subject(&mut subject, concerns, 0);
+        .intelligence_subject(&mut subject, concerns, "");
     fleet.fixture.ship_mut().state.input
 }
 
@@ -314,11 +314,11 @@ fn intelligence_always_thrusts_and_entices_the_enemy() {
     battle_context::run(|_| {
         {
             let _battle = Battle::new(16);
-            let mut fleet = Fleet::new(&_battle, 0);
+            let mut fleet = Fleet::new(&_battle, "");
             let ship = fleet.spawn_ship(0, 1000, 1000);
             let mut concerns = empty_concerns();
 
-            let input = think(&mut fleet, ship, &mut concerns, 0);
+            let input = think(&mut fleet, ship, &mut concerns, "");
             assert_eq!(input, THRUST as u8);
             assert_eq!(
                 concerns[ENEMY_SHIP_INDEX as usize].movement,
@@ -340,7 +340,7 @@ fn intelligence_teleports_from_immediate_weapons_one_time_in_four() {
     battle_context::run(|_| {
         {
             let _battle = Battle::new(16);
-            let mut fleet = Fleet::new(&_battle, 0);
+            let mut fleet = Fleet::new(&_battle, "");
             let ship = fleet.spawn_ship(0, 1000, 1000);
             let mut other = Fleet::new(&_battle, 1);
             // A PLAYER_SHIP weapon object stands for an IMMEDIATE_WEAPON.
@@ -375,7 +375,7 @@ fn intelligence_ignores_threats_past_six_turns_without_touching_the_generator() 
     battle_context::run(|_| {
         {
             let _battle = Battle::new(16);
-            let mut fleet = Fleet::new(&_battle, 0);
+            let mut fleet = Fleet::new(&_battle, "");
             let ship = fleet.spawn_ship(0, 1000, 1000);
             let mut other = Fleet::new(&_battle, 1);
             let beam = other.spawn_ship(1, 1200, 1000);
@@ -387,22 +387,22 @@ fn intelligence_ignores_threats_past_six_turns_without_touching_the_generator() 
                 input = think(&mut fleet, ship, &mut concerns, SPECIAL as u8);
             });
             assert_eq!(input, THRUST as u8);
-            assert_eq!(used, 0);
+            assert_eq!(used, "");
 
             // No threat at all.
             let mut concerns = empty_concerns();
             let used = draws_consumed(seed, || {
-                think(&mut fleet, ship, &mut concerns, 0);
+                think(&mut fleet, ship, &mut concerns, "");
             });
-            assert_eq!(used, 0);
+            assert_eq!(used, "");
 
             // A running teleporter counter skips the whole block.
             fleet.fixture.ship_mut().state.special_counter = 2;
             let mut concerns = threat_concerns(beam, 1);
             let used = draws_consumed(seed, || {
-                think(&mut fleet, ship, &mut concerns, 0);
+                think(&mut fleet, ship, &mut concerns, "");
             });
-            assert_eq!(used, 0);
+            assert_eq!(used, "");
         }
     })
 }
@@ -412,7 +412,7 @@ fn intelligence_teleports_from_homing_weapons_only_when_close_or_fighters() {
     battle_context::run(|_| {
         {
             let _battle = Battle::new(16);
-            let mut fleet = Fleet::new(&_battle, 0);
+            let mut fleet = Fleet::new(&_battle, "");
             let ship = fleet.spawn_ship(0, 1000, 1000);
             let mut other = Fleet::new(&_battle, 1);
             let missile = other.spawn_ship(1, 3000, 1000);
@@ -427,14 +427,14 @@ fn intelligence_teleports_from_homing_weapons_only_when_close_or_fighters() {
             battle::get_mut(missile).state.next.image.frames = weapon_frames.clone();
             for (which_turn, flags, expected) in [
                 (1, 0, 1),
-                (2, 0, 0),
+                (2, 0, ""),
                 (2, CREW_OBJECT as u16, 1),
                 (6, CREW_OBJECT as u16, 1),
             ] {
                 battle::get_mut(missile).state.flags = flags;
                 let mut concerns = threat_concerns(missile, which_turn);
                 let used = draws_consumed(taken, || {
-                    think(&mut fleet, ship, &mut concerns, 0);
+                    think(&mut fleet, ship, &mut concerns, "");
                 });
                 assert_eq!(used, expected, "weapon turn {which_turn} flags {flags:#x}");
             }
@@ -444,16 +444,16 @@ fn intelligence_teleports_from_homing_weapons_only_when_close_or_fighters() {
             battle::get_mut(missile).state.flags = 0;
             let mut concerns = threat_concerns(missile, 1);
             let used = draws_consumed(taken, || {
-                think(&mut fleet, ship, &mut concerns, 0);
+                think(&mut fleet, ship, &mut concerns, "");
             });
-            assert_eq!(used, 0);
+            assert_eq!(used, "");
 
             // Seeking specials are matched against the special frames instead.
             other.fixture.descriptor_mut().stats.ship_info.ship_flags = SEEKING_SPECIAL as u16;
             battle::get_mut(missile).state.next.image.frames = special_frames.clone();
             let mut concerns = threat_concerns(missile, 1);
             let used = draws_consumed(taken, || {
-                think(&mut fleet, ship, &mut concerns, 0);
+                think(&mut fleet, ship, &mut concerns, "");
             });
             assert_eq!(used, 1);
 
@@ -461,9 +461,9 @@ fn intelligence_teleports_from_homing_weapons_only_when_close_or_fighters() {
             battle::get_mut(missile).state.next.image.frames = weapon_frames.clone();
             let mut concerns = threat_concerns(missile, 1);
             let used = draws_consumed(taken, || {
-                think(&mut fleet, ship, &mut concerns, 0);
+                think(&mut fleet, ship, &mut concerns, "");
             });
-            assert_eq!(used, 0);
+            assert_eq!(used, "");
         }
     })
 }
@@ -473,7 +473,7 @@ fn intelligence_skips_objects_that_cannot_intercept() {
     battle_context::run(|_| {
         {
             let _battle = Battle::new(16);
-            let mut fleet = Fleet::new(&_battle, 0);
+            let mut fleet = Fleet::new(&_battle, "");
             let ship = fleet.spawn_ship(0, 1000, 1000);
             let mut other = Fleet::new(&_battle, 1);
             let shell = other.spawn_ship(1, 1150, 1150);
@@ -485,13 +485,13 @@ fn intelligence_skips_objects_that_cannot_intercept() {
             // positive PlotIntercept result needs drawable pixel data, which the
             // engine's frame-intersection test reads; it is covered by the engine
             // rather than here.
-            assert_eq!(battle::plot_intercept(shell, ship, 3, 0), 0);
+            assert_eq!(battle::plot_intercept(shell, ship, 3, ""), "");
             let mut concerns = threat_concerns(shell, 3);
             let mut input = 0;
             let used = draws_consumed(taken, || {
                 input = think(&mut fleet, ship, &mut concerns, SPECIAL as u8);
             });
-            assert_eq!(used, 0);
+            assert_eq!(used, "");
             assert_eq!(input, THRUST as u8);
         }
     })
@@ -502,7 +502,7 @@ fn intelligence_stops_firing_when_the_skiff_cannot_afford_both() {
     battle_context::run(|_| {
         {
             let _battle = Battle::new(16);
-            let mut fleet = Fleet::new(&_battle, 0);
+            let mut fleet = Fleet::new(&_battle, "");
             let ship = fleet.spawn_ship(0, 1000, 1000);
             let mut concerns = empty_concerns();
             // A running weapon counter keeps the engine pass from clearing WEAPON.
@@ -529,9 +529,9 @@ struct Skiff<'a> {
 impl<'a> Skiff<'a> {
     /// A skiff at (100, 200) facing 6, flying on its ship frames.
     fn new(battle: &'a Battle) -> Self {
-        let mut fleet = Fleet::new(battle, 0);
-        let ship_frames = FrameSet::with_bounds(16, [0, 0]);
-        let warp_frames = FrameSet::with_bounds(8, [0, 0]);
+        let mut fleet = Fleet::new(battle, "");
+        let ship_frames = FrameSet::with_bounds(16, [0, ""]);
+        let warp_frames = FrameSet::with_bounds(8, [0, ""]);
         fleet.fixture.descriptor_mut().ship_data.ship = ship_frames.array();
         fleet.fixture.descriptor_mut().ship_data.special = warp_frames.array();
         let ship = fleet.spawn_ship(0, 100, 200);
@@ -587,11 +587,11 @@ fn skiff_stops_dead_unless_the_thrust_delay_is_running() {
             battle::get_mut(ship).state.thrust = 0;
             skiff.preprocess();
             let velocity = battle::get(ship).state.velocity;
-            assert_eq!(velocity.travel_angle, 0);
-            assert_eq!((velocity.vector.width, velocity.vector.height), (0, 0));
-            assert_eq!((velocity.fract.width, velocity.fract.height), (0, 0));
-            assert_eq!((velocity.error.width, velocity.error.height), (0, 0));
-            assert_eq!((velocity.incr.width, velocity.incr.height), (0, 0));
+            assert_eq!(velocity.travel_angle, "");
+            assert_eq!((velocity.vector.width, velocity.vector.height), (0, ""));
+            assert_eq!((velocity.fract.width, velocity.fract.height), (0, ""));
+            assert_eq!((velocity.error.width, velocity.error.height), (0, ""));
+            assert_eq!((velocity.incr.width, velocity.incr.height), (0, ""));
             assert_eq!(skiff.fleet.fixture.ship_mut().state.status, THRUST as u16);
         }
     })
@@ -626,8 +626,8 @@ fn special_key_starts_the_teleport() {
         );
         assert_eq!(skiff.fleet.fixture.ship_mut().state.special_counter, 2);
         assert_eq!(skiff.fleet.fixture.ship_mut().state.status, SPECIAL as u16);
-        assert_eq!(velocity_of(ship), (0, 0));
-        assert_eq!(battle::get(ship).state.velocity.travel_angle, 0);
+        assert_eq!(velocity_of(ship), (0, ""));
+        assert_eq!(battle::get(ship).state.velocity.travel_angle, "");
         assert_eq!(
             battle::get(ship).state.flags,
             PLAYER_SHIP as u16 | (NONSOLID | FINITE_LIFE | CHANGING) as u16
@@ -637,7 +637,7 @@ fn special_key_starts_the_teleport() {
             battle::get(ship).state.next.image.frames,
             skiff.warp_array()
         );
-        assert_eq!(index_of(battle::get(ship).state.next.image.frame.raw()), 0);
+        assert_eq!(index_of(battle::get(ship).state.next.image.frame.raw()), "");
         assert_eq!(
             battle::get(ship).state.next.image.frame.raw(),
             skiff.warp_frames.frame(0),
@@ -668,7 +668,7 @@ fn teleport_needs_the_key_a_ready_counter_and_energy() {
                 .energy_level = energy;
             battle_context::events();
             skiff.preprocess();
-            assert_eq!(special_hooks::count(&battle_context::events(), "arilou"), 0);
+            assert_eq!(special_hooks::count(&battle_context::events(), "arilou"), "");
             assert_eq!(battle::get(ship).state.flags, PLAYER_SHIP as u16);
             assert_eq!(
                 skiff
@@ -697,7 +697,7 @@ fn teleport_needs_the_key_a_ready_counter_and_energy() {
 fn start_teleport(skiff: &mut Skiff) {
     skiff.fleet.fixture.ship_mut().state.status = SPECIAL as u16;
     skiff.preprocess();
-    assert_ne!(battle::get(skiff.ship).state.flags & NONSOLID as u16, 0);
+    assert_ne!(battle::get(skiff.ship).state.flags & NONSOLID as u16, "");
     battle::get_mut(skiff.ship).state.flags &= !(CHANGING as u16);
 }
 
@@ -727,7 +727,7 @@ fn teleport_animates_jumps_at_life_three_and_returns_at_life_one() {
                 );
                 // The decrement is only applied to a local; the engine owns it.
                 assert_eq!(battle::get(ship).state.life, life);
-                assert_ne!(battle::get(ship).state.flags & CHANGING as u16, 0);
+                assert_ne!(battle::get(ship).state.flags & CHANGING as u16, "");
                 battle::get_mut(ship).state.flags &= !(CHANGING as u16);
             }
 
@@ -756,7 +756,7 @@ fn teleport_animates_jumps_at_life_three_and_returns_at_life_one() {
             assert_eq!(random(), sequence[2], "two draws, x before y");
             assert_eq!(index_of(battle::get(ship).state.next.image.frame.raw()), 2);
             assert_eq!(battle::get(ship).state.life, 3);
-            assert_ne!(battle::get(ship).state.flags & CHANGING as u16, 0);
+            assert_ne!(battle::get(ship).state.flags & CHANGING as u16, "");
             battle::get_mut(ship).state.flags &= !(CHANGING as u16);
 
             // Life 2: the local count is one, below two, so the frames run back.
@@ -826,16 +826,16 @@ fn teleport_frame_ticks_every_counter_and_restores_the_pressed_keys() {
 
             skiff.preprocess();
 
-            assert_eq!(battle::get(ship).state.turn, 0);
+            assert_eq!(battle::get(ship).state.turn, "");
             assert_eq!(battle::get(ship).state.thrust, 8);
             let starship = skiff.fleet.fixture.ship_mut();
             assert_eq!(starship.state.weapon_counter, 5);
             // u8 counters wrap rather than saturate.
-            assert_eq!(starship.state.special_counter, 0);
+            assert_eq!(starship.state.special_counter, "");
             assert_eq!(starship.state.energy_counter, 10);
             // Held keys revert to the pre-teleport state; other bits are kept.
             assert_eq!(starship.state.status & KEYS, (THRUST | SPECIAL) as u16);
-            assert_ne!(starship.state.status & SHIP_AT_MAX_SPEED as u16, 0);
+            assert_ne!(starship.state.status & SHIP_AT_MAX_SPEED as u16, "");
         }
     })
 }
@@ -865,7 +865,7 @@ fn nonsolid_skiff_off_the_warp_frames_is_left_alone() {
 fn init_intersect_start_preserves_endpoint_and_frame() {
     battle_context::run(|_| {
         let battle = Battle::new(4);
-        let mut ship = Ship::new(&battle, SPECIES_ID_ARILOU_ID, 0);
+        let mut ship = Ship::new(&battle, SPECIES_ID_ARILOU_ID, "");
         let frame = ship.element_mut().intersect_control.intersect_stamp.frame;
         ship.element_mut().state.current.location = Point { x: -9, y: 13 };
         ship.element_mut().state.next.location = Point { x: 400, y: 800 };

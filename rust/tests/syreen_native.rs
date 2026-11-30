@@ -63,8 +63,8 @@ fn descriptor_matches_the_c_race_data() {
             assert_eq!(text(desc.resources.strings), c"ship.syreen.text");
             assert_eq!(text(desc.resources.icons), c"ship.syreen.icons");
             assert_eq!(text(desc.resources.melee_icon), c"ship.syreen.meleeicons");
-            assert_eq!(desc.fleet.strength, 0);
-            assert_eq!((desc.fleet.known_loc.x, desc.fleet.known_loc.y), (0, 0));
+            assert_eq!(desc.fleet.strength, "");
+            assert_eq!((desc.fleet.known_loc.x, desc.fleet.known_loc.y), (0, ""));
 
             let c = desc.stats.characteristics;
             assert_eq!(
@@ -98,12 +98,12 @@ fn descriptor_matches_the_c_race_data() {
 
             // MISSILE_SPEED * MISSILE_LIFE * 2 / 3 with MISSILE_SPEED = 120
             assert_eq!(desc.stats.intelligence.weapon_range, 800);
-            assert_eq!(desc.stats.intelligence.maneuverability, 0);
-            assert!(desc.callbacks()[4] != 0);
-            assert!(desc.callbacks()[2] != 0);
-            assert!(desc.callbacks()[3] != 0);
-            assert!(desc.callbacks()[1] == 0);
-            assert!(desc.callbacks()[0] == 0);
+            assert_eq!(desc.stats.intelligence.maneuverability, "");
+            assert!(desc.callbacks()[4] != "");
+            assert!(desc.callbacks()[2] != "");
+            assert!(desc.callbacks()[3] != "");
+            assert!(desc.callbacks()[1] == "");
+            assert!(desc.callbacks()[0] == "");
         }
     })
 }
@@ -113,7 +113,7 @@ fn dagger_is_launched_with_the_c_missile_block() {
     battle_context::run(|_| {
         let _battle = Battlefield::new(QUEUE_SLOTS + 5);
         {
-            let mut ship = Ship::bare(&_battle, SPECIES_ID_SYREEN_ID, 0);
+            let mut ship = Ship::bare(&_battle, SPECIES_ID_SYREEN_ID, "");
             ship.ship_mut().state.facing = 4;
             ship.element_mut().state.next.location = Point { x: 1000, y: 2000 };
             let slots = ship.weapon(1);
@@ -124,7 +124,7 @@ fn dagger_is_launched_with_the_c_missile_block() {
             assert_eq!(battle::get(dagger).state.hits, 1);
             assert_eq!(battle::get(dagger).state.mass, 2);
             assert_eq!(battle::get(dagger).state.thrust, 3);
-            assert_ne!(battle::get(dagger).state.flags & IGNORE_SIMILAR as u16, 0);
+            assert_ne!(battle::get(dagger).state.flags & IGNORE_SIMILAR as u16, "");
             assert!(battle::get(dagger).state.pre.is_none());
             // DISPLAY_TO_WORLD (30) world units per tick along the ship facing.
             assert_eq!(
@@ -141,12 +141,12 @@ fn song_needs_the_special_key_a_ready_cooldown_and_energy() {
     battle_context::run(|_| {
         let _battle = Battlefield::new(QUEUE_SLOTS + 5);
         {
-            let mut ship = Ship::bare(&_battle, SPECIES_ID_SYREEN_ID, 0);
+            let mut ship = Ship::bare(&_battle, SPECIES_ID_SYREEN_ID, "");
 
             ship.ship_mut().state.status = 0;
             ship.postprocess();
             assert!(battle::tail().is_none());
-            assert_eq!(ship.ship_mut().state.special_counter, 0);
+            assert_eq!(ship.ship_mut().state.special_counter, "");
 
             ship.ship_mut().state.status = SPECIAL as u16;
             ship.ship_mut().state.special_counter = 3;
@@ -160,7 +160,7 @@ fn song_needs_the_special_key_a_ready_cooldown_and_energy() {
             ship.descriptor_mut().stats.ship_info.energy_level = 4;
             ship.postprocess();
             assert!(battle::tail().is_none());
-            assert_eq!(ship.ship_mut().state.special_counter, 0);
+            assert_eq!(ship.ship_mut().state.special_counter, "");
             assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 4);
         }
     })
@@ -171,7 +171,7 @@ fn song_pays_energy_and_queues_the_deferred_scan() {
     battle_context::run(|_| {
         let _battle = Battlefield::new(QUEUE_SLOTS + 5);
         {
-            let mut ship = Ship::bare(&_battle, SPECIES_ID_SYREEN_ID, 0);
+            let mut ship = Ship::bare(&_battle, SPECIES_ID_SYREEN_ID, "");
             ship.element_mut().state.next.location = Point { x: 1234, y: 4321 };
             ship.ship_mut().state.status = SPECIAL as u16;
             ship.postprocess();
@@ -183,8 +183,8 @@ fn song_pays_energy_and_queues_the_deferred_scan() {
                 battle::get(scan).state.flags,
                 (APPEARING | NONSOLID | FINITE_LIFE) as u16
             );
-            assert_eq!(battle::get(scan).state.life, 0);
-            assert_eq!(battle::get(scan).state.player, 0);
+            assert_eq!(battle::get(scan).state.life, "");
+            assert_eq!(battle::get(scan).state.player, "");
             assert_eq!(
                 (
                     battle::get(scan).state.next.location.x,
@@ -230,7 +230,7 @@ fn deferred_scan_requeues_nothing_and_leaves_out_of_range_crews_alone() {
     battle_context::run(|_| {
         let _battle = Battlefield::new(QUEUE_SLOTS + 5);
         {
-            let mut ship = Ship::bare(&_battle, SPECIES_ID_SYREEN_ID, 0);
+            let mut ship = Ship::bare(&_battle, SPECIES_ID_SYREEN_ID, "");
             ship.element_mut().state.next.location = Point { x: 5000, y: 5000 };
             let (scan, run_scan) = queued_scan(&mut ship);
 
@@ -245,7 +245,7 @@ fn deferred_scan_requeues_nothing_and_leaves_out_of_range_crews_alone() {
                 },
                 10,
             );
-            let mut friend = Ship::bare(&_battle, SPECIES_ID_SYREEN_ID, 0);
+            let mut friend = Ship::bare(&_battle, SPECIES_ID_SYREEN_ID, "");
             enter_battle(&mut friend, Point { x: 5100, y: 5000 }, 10);
             let mut last_crew = Ship::bare(&_battle, SPECIES_ID_SYREEN_ID, 1);
             enter_battle(&mut last_crew, Point { x: 5100, y: 5000 }, 1);
@@ -286,7 +286,7 @@ fn deferred_scan_survives_a_ship_in_range_when_no_crew_elements_are_available() 
     battle_context::run(|_| {
         let _battle = Battlefield::new(QUEUE_SLOTS + 5);
         {
-            let mut ship = Ship::bare(&_battle, SPECIES_ID_SYREEN_ID, 0);
+            let mut ship = Ship::bare(&_battle, SPECIES_ID_SYREEN_ID, "");
             ship.element_mut().state.next.location = Point { x: 5000, y: 5000 };
             let (scan, run_scan) = queued_scan(&mut ship);
 
@@ -326,7 +326,7 @@ struct Duel<'a> {
 impl<'a> Duel<'a> {
     fn new(_battle: &'a Battle, which_turn: u16) -> Self {
         let mut duel = Self {
-            ship: Ship::bare(_battle, SPECIES_ID_SYREEN_ID, 0),
+            ship: Ship::bare(_battle, SPECIES_ID_SYREEN_ID, ""),
             enemy: Ship::bare(_battle, SPECIES_ID_SYREEN_ID, 1),
             concerns: Default::default(),
         };
@@ -340,7 +340,7 @@ impl<'a> Duel<'a> {
     fn run(&mut self) {
         // A zero concern count leaves only the Syreen decision to run.
         {
-            self.ship.think(self.ship.id, &mut self.concerns, 0);
+            self.ship.think(self.ship.id, &mut self.concerns, "");
         }
     }
 

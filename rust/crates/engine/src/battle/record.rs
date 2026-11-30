@@ -218,7 +218,7 @@ impl RaceDesc {
     pub fn set_race(&mut self, race: &'static crate::battle::Race) {
         self.raw.race = Some(race);
     }
-    pub fn callbacks(&self) -> [usize; 5] {
+    pub fn callbacks(&self) -> [&'static str; 5] {
         self.raw.callbacks()
     }
     pub fn fleet(&self) -> &FleetRecord {
@@ -237,26 +237,26 @@ impl RaceDesc {
 }
 
 impl RaceDescriptor {
-    pub fn callbacks(&self) -> [usize; 5] {
+    pub fn callbacks(&self) -> [&'static str; 5] {
         if let Some(race) = self.race {
             [
-                race.uninit.map_or(0, |f| f as usize),
+                race.uninit.map_or("", |f| f.id),
                 self.race_callbacks
                     .pre
                     .resolve(race.preprocess)
-                    .map_or(0, |f| f as usize),
+                    .map_or("", |f| f.id),
                 self.race_callbacks
                     .post
                     .resolve(race.postprocess)
-                    .map_or(0, |f| f as usize),
+                    .map_or("", |f| f.id),
                 self.race_callbacks
                     .weapon
                     .resolve(race.init_weapon)
-                    .map_or(0, |f| f as usize),
-                race.intelligence.map_or(0, |f| f as usize),
+                    .map_or("", |f| f.id),
+                race.intelligence.map_or("", |f| f.id),
             ]
         } else {
-            [0; 5]
+            [""; 5]
         }
     }
 }

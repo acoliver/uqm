@@ -38,7 +38,7 @@ mod tests {
     #[test]
     fn observes_before_call_and_preserves_result() {
         let (trace, result) = observed(|cx| {
-            invoke(cx, 123, Some(key(456)), |cx| {
+            invoke(cx, "test_hook", Some(key(456)), |cx| {
                 let events = cx.kernel.trace().drain();
                 assert_eq!(
                     events
@@ -46,7 +46,7 @@ mod tests {
                         .filter(|event| matches!(
                             event,
                             Event::Hook {
-                                callback: 123,
+                                callback: "test_hook",
                                 parent: Some(parent)
                             } if *parent == key(456)
                         ))
@@ -60,7 +60,7 @@ mod tests {
         assert!(!trace.drain().iter().any(|event| matches!(
             event,
             Event::Hook {
-                callback: 123,
+                callback: "test_hook",
                 parent: Some(parent)
             } if *parent == key(456)
         )));
@@ -70,7 +70,7 @@ mod tests {
     fn collision_order_reloads_hook_and_parent_after_first_callback() {
         use std::cell::Cell;
         for test_is_player in [false, true] {
-            let callbacks = [Cell::new(1000), Cell::new(2000)];
+            let callbacks = [Cell::new("hook_a"), Cell::new("hook_b")];
             let parents = [Cell::new(key(100)), Cell::new(key(200))];
             let order = collision_order(test_is_player);
             assert_eq!(order, if test_is_player { [1, 0] } else { [0, 1] });
@@ -85,7 +85,7 @@ mod tests {
                     });
                 }
             });
-            assert_eq!(called, [if test_is_player { 2000 } else { 1000 }, 3000]);
+            assert_eq!(called, [if test_is_player { "hook_b" } else { "hook_a" }, "hook_b"]);
             let hooks: Vec<_> = trace
                 .drain()
                 .into_iter()
@@ -101,7 +101,7 @@ mod tests {
                 hooks,
                 [
                     (key(if test_is_player { 200 } else { 100 }), called[0]),
-                    (key(300), 3000)
+                    (key(300), "hook_b")
                 ]
             );
         }

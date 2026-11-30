@@ -232,8 +232,8 @@ fn descriptor_matches_all_c_resources_values_and_empty_runtime_fields() {
                 ),
                 (0, 1800)
             );
-            assert!(d.callbacks()[2] != 0 && d.callbacks()[3] != 0 && d.callbacks()[4] != 0);
-            assert!(d.callbacks()[1] == 0 && d.callbacks()[0] == 0);
+            assert!(d.callbacks()[2] != "" && d.callbacks()[3] != "" && d.callbacks()[4] != "");
+            assert!(d.callbacks()[1] == "" && d.callbacks()[0] == "");
 
             let mut owned = battle::descriptor(SPECIES_ID_MELNORME_ID);
             let loaded = FrameSet::with_bounds(26, [22, 18]);
@@ -251,7 +251,7 @@ fn descriptor_matches_all_c_resources_values_and_empty_runtime_fields() {
                 ),
                 (37, frame)
             );
-            assert_eq!(owned.callbacks()[2], 0);
+            assert_eq!(owned.callbacks()[2], "");
         }
     })
 }
@@ -261,7 +261,7 @@ fn initial_pump_uses_the_c_missile_block_at_all_facings_and_coordinate_limits() 
     battle_context::run(|_| {
         let _battle = Battle::new(32);
         {
-            let mut ship = trader(&_battle, 0);
+            let mut ship = trader(&_battle, "");
             for facing in 0..16 {
                 ship.ship_mut().state.facing = facing;
                 battle::get_mut(ship.id).state.next.location = Point {
@@ -270,20 +270,20 @@ fn initial_pump_uses_the_c_missile_block_at_all_facings_and_coordinate_limits() 
                 };
                 seed_random(32);
                 let h = ship.weapon_handles(1)[0].unwrap();
-                assert_rng_after(32, 0);
+                assert_rng_after(32, "");
                 let e = h;
                 assert_eq!(battle::get(e).state.life, 2);
                 assert_eq!(battle::get(e).state.hits, 2);
                 assert_eq!(battle::get(e).state.mass, 2);
-                assert_eq!(battle::get(e).state.turn, 0);
+                assert_eq!(battle::get(e).state.turn, "");
                 assert_eq!(battle::get(e).state.thrust, 72);
                 assert_eq!(
                     battle::get(e).state.flags,
                     (APPEARING | FINITE_LIFE | IGNORE_SIMILAR) as u16
                 );
-                assert_eq!(battle::get(e).state.player, 0);
+                assert_eq!(battle::get(e).state.player, "");
                 assert_eq!(battle::get(e).state.current.image.frames, ship.frame_set(1));
-                assert_eq!((battle::get(e).state.current.image.frame.raw()).index(), 0);
+                assert_eq!((battle::get(e).state.current.image.frame.raw()).index(), "");
                 assert!(battle::get(e).state.pre.is_none());
                 assert!(
                     battle::get(e).state.post.is_some() && battle::get(e).state.collide.is_some()
@@ -319,7 +319,7 @@ fn initial_pump_uses_the_c_missile_block_at_all_facings_and_coordinate_limits() 
                         battle::get(e).state.next.location.x,
                         battle::get(e).state.next.location.y
                     ),
-                    (0, 0)
+                    (0, "")
                 );
                 assert_eq!(battle::prim(e).kind, STAMP_PRIMITIVE);
                 battle_context::dispose(h);
@@ -333,7 +333,7 @@ fn appearing_charge_only_zeros_the_entire_velocity_record() {
     battle_context::run(|_| {
         let _battle = Battle::new(32);
         {
-            let mut ship = trader(&_battle, 0);
+            let mut ship = trader(&_battle, "");
             let e = pump(&mut ship);
             let before = queue();
             battle::get_mut(e).state.turn = 0x82;
@@ -347,7 +347,7 @@ fn appearing_charge_only_zeros_the_entire_velocity_record() {
             assert_eq!(ship.ship_mut().state.energy_counter, 19);
             assert_eq!(queue(), before);
             assert_eq!(battle::prim(e).kind, STAMP_PRIMITIVE);
-            assert_rng_after(7, 0);
+            assert_rng_after(7, "");
         }
     })
 }
@@ -357,7 +357,7 @@ fn held_charge_replaces_the_element_and_uses_the_old_level_for_damage() {
     battle_context::run(|_| {
         let _battle = Battle::new(32);
         {
-            let mut ship = trader(&_battle, 0);
+            let mut ship = trader(&_battle, "");
             for level in 0..4u8 {
                 for reverse in [0, 0x80] {
                     let e = pump(&mut ship);
@@ -393,12 +393,12 @@ fn held_charge_replaces_the_element_and_uses_the_old_level_for_damage() {
                         battle::get(p).state.pre.is_none() && battle::get(p).state.post.is_some()
                     );
                     assert_eq!(battle::prim(e).kind, EMPTY_PRIMITIVE);
-                    assert_ne!(battle::get(e).state.flags & NONSOLID as u16, 0);
+                    assert_ne!(battle::get(e).state.flags & NONSOLID as u16, "");
                     assert_eq!(
                         velocity_fields(&battle::get(p).state.velocity),
                         velocity_fields(&velocity_for(96, ship.ship_mut().state.facing))
                     );
-                    assert_rng_after(12, 0);
+                    assert_rng_after(12, "");
                     remove(p);
                     remove(e);
                 }
@@ -412,12 +412,12 @@ fn charge_wait_wraps_as_a_byte_and_hit_points_truncate_after_the_c_assignment_ch
     battle_context::run(|_| {
         let _battle = Battle::new(32);
         {
-            let mut ship = trader(&_battle, 0);
+            let mut ship = trader(&_battle, "");
             let e = pump(&mut ship);
             battle::get_mut(e).state.flags &= !(APPEARING as u16);
             battle::get_mut(e).state.turn = 8;
             battle::get_mut(e).state.thrust = 0;
-            battle::get_mut(e).state.current.image.frame = ship.frame(1, 0);
+            battle::get_mut(e).state.current.image.frame = ship.frame(1, "");
             ship.ship_mut().state.status = WEAPON as u16;
             ship.ship_mut().state.old_status = WEAPON as u16;
             hooks::invoke_element(battle::get(e).state.post.unwrap(), e);
@@ -426,7 +426,7 @@ fn charge_wait_wraps_as_a_byte_and_hit_points_truncate_after_the_c_assignment_ch
             assert_eq!(battle::get(p).state.turn, 8);
             assert_eq!((battle::get(p).state.current.image.frame.raw()).index(), 1);
             assert_eq!(battle::get(p).state.hits, 512);
-            assert_eq!(battle::get(p).state.mass, 0);
+            assert_eq!(battle::get(p).state.mass, "");
         }
     })
 }
@@ -436,8 +436,8 @@ fn release_requires_both_weapon_status_words_to_hold_and_uses_full_velocity_unit
     battle_context::run(|_| {
         let _battle = Battle::new(32);
         {
-            let mut ship = trader(&_battle, 0);
-            for (current, old) in [(0, 0), (WEAPON, 0), (0, WEAPON), (WEAPON, WEAPON)] {
+            let mut ship = trader(&_battle, "");
+            for (current, old) in [(0, ""), (WEAPON, ""), (0, WEAPON), (WEAPON, WEAPON)] {
                 for facing in 0..16 {
                     let e = pump(&mut ship);
                     battle::get_mut(e).state.flags &= !(APPEARING as u16);
@@ -460,7 +460,7 @@ fn release_requires_both_weapon_status_words_to_hold_and_uses_full_velocity_unit
                         velocity_fields(&battle::get(p).state.velocity),
                         velocity_fields(&velocity_for(if held { 96 } else { 180 }, facing))
                     );
-                    assert_rng_after(14, 0);
+                    assert_rng_after(14, "");
                     remove(p);
                     remove(e);
                 }
@@ -474,7 +474,7 @@ fn fired_charge_animation_bounces_at_each_five_frame_boundary_without_changing_l
     battle_context::run(|_| {
         let _battle = Battle::new(32);
         {
-            let mut ship = trader(&_battle, 0);
+            let mut ship = trader(&_battle, "");
             let e = pump(&mut ship);
             battle::get_mut(e).state.flags &= !(APPEARING as u16);
             ship.ship_mut().state.status = 0;
@@ -483,10 +483,10 @@ fn fired_charge_animation_bounces_at_each_five_frame_boundary_without_changing_l
             let pre = battle::get(p).state.pre.unwrap();
             for level in 0..4u8 {
                 for (offset, reverse, next, next_reverse) in [
-                    (0, 0, 1, 0),
+                    (0, 0, 1, ""),
                     (4, 0, 3, 0x80),
                     (3, 0x80, 2, 0x80),
-                    (0, 0x80, 1, 0),
+                    (0, 0x80, 1, ""),
                 ] {
                     battle::get_mut(p).state.current.image.frame =
                         ship.frame(1, (usize::from(level) * 5 + offset) as u16);
@@ -503,20 +503,20 @@ fn fired_charge_animation_bounces_at_each_five_frame_boundary_without_changing_l
                         (battle::get(p).state.next.image.frame.raw()).index(),
                         u16::from(level) * 5 + next
                     );
-                    assert_ne!(battle::get(p).state.flags & CHANGING as u16, 0);
-                    assert_rng_after(11, 0);
+                    assert_ne!(battle::get(p).state.flags & CHANGING as u16, "");
+                    assert_rng_after(11, "");
                 }
             }
             battle::get_mut(p).state.thrust = 1;
             battle::get_mut(p).state.flags &= !(CHANGING as u16);
             let frame = battle::get(p).state.next.image.frame.raw();
             hooks::invoke_element(pre, p);
-            assert_eq!(battle::get(p).state.thrust, 0);
+            assert_eq!(battle::get(p).state.thrust, "");
             assert_eq!(battle::get(p).state.next.image.frame.raw(), frame);
-            assert_eq!(battle::get(p).state.flags & CHANGING as u16, 0);
+            assert_eq!(battle::get(p).state.flags & CHANGING as u16, "");
             hooks::invoke_element(pre, p);
             assert_eq!(battle::get(p).state.thrust, 255);
-            assert_ne!(battle::get(p).state.flags & CHANGING as u16, 0);
+            assert_ne!(battle::get(p).state.flags & CHANGING as u16, "");
         }
     })
 }
@@ -526,7 +526,7 @@ fn pump_collision_restores_the_shared_blast_counter_and_sets_the_level_blast_ani
     battle_context::run(|_| {
         let _battle = Battle::new(32);
         {
-            let mut ship = trader(&_battle, 0);
+            let mut ship = trader(&_battle, "");
             for (level, width) in [(0, 22), (1, 23), (2, 1026), (3, 22)] {
                 let e = pump(&mut ship);
                 battle::get_mut(e).state.turn = 0x80 | level;
@@ -550,10 +550,10 @@ fn pump_collision_restores_the_shared_blast_counter_and_sets_the_level_blast_ani
                 assert_ne!({ battle::tail() }, old_tail);
                 let blast = battle::tail().unwrap();
                 assert_eq!(battle::get(e).state.thrust, 67);
-                assert_eq!(battle::get(e).state.hits, 0);
+                assert_eq!(battle::get(e).state.hits, "");
                 assert_eq!(battle::get(blast).state.life, 3 + u16::from(level));
-                assert_eq!(battle::get(blast).state.turn, 0);
-                assert_eq!(battle::get(blast).state.thrust, 0);
+                assert_eq!(battle::get(blast).state.turn, "");
+                assert_eq!(battle::get(blast).state.thrust, "");
                 assert_eq!(
                     battle::get(blast).state.current.image.frames,
                     battle::get(e).state.next.image.frames
@@ -576,16 +576,16 @@ fn pump_collision_restores_the_shared_blast_counter_and_sets_the_level_blast_ani
                 battle::get_mut(blast).state.thrust = 3;
                 battle::get_mut(blast).state.flags &= !(CHANGING as u16);
                 hooks::invoke_element(animate, blast);
-                assert_eq!(battle::get(blast).state.turn, 0);
-                assert_eq!(battle::get(blast).state.flags & CHANGING as u16, 0);
+                assert_eq!(battle::get(blast).state.turn, "");
+                assert_eq!(battle::get(blast).state.flags & CHANGING as u16, "");
                 hooks::invoke_element(animate, blast);
                 assert_eq!(
                     (battle::get(blast).state.next.image.frame.raw()).index(),
                     21
                 );
                 assert_eq!(battle::get(blast).state.turn, 3);
-                assert_ne!(battle::get(blast).state.flags & CHANGING as u16, 0);
-                assert_rng_after(33, 0);
+                assert_ne!(battle::get(blast).state.flags & CHANGING as u16, "");
+                assert_rng_after(33, "");
                 // Already-collided weapons do not allocate a second blast.
                 let before = queue();
                 hooks::invoke_collision(
@@ -635,7 +635,7 @@ fn confusion_special_obeys_energy_input_and_cooldown_boundaries() {
                     let e = battle::tail().unwrap();
                     assert_eq!(battle::get(e).state.life, 20);
                     assert_eq!(battle::get(e).state.hits, 200);
-                    assert_eq!(battle::get(e).state.mass, 0);
+                    assert_eq!(battle::get(e).state.mass, "");
                     assert_eq!(battle::get(e).state.thrust, 4);
                     assert_eq!(
                         battle::get(e).state.flags,
@@ -647,7 +647,7 @@ fn confusion_special_obeys_energy_input_and_cooldown_boundaries() {
                         uqm_engine::battle::Parent::Ship(ship.ship_id)
                     );
                     assert_eq!(battle::get(e).state.current.image.frames, ship.frame_set(2));
-                    assert_eq!((battle::get(e).state.current.image.frame.raw()).index(), 0);
+                    assert_eq!((battle::get(e).state.current.image.frame.raw()).index(), "");
                     assert_eq!(
                         velocity_fields(&battle::get(e).state.velocity),
                         velocity_fields(&velocity_for(120, ship.ship_mut().state.facing))
@@ -669,7 +669,7 @@ fn confusion_special_obeys_energy_input_and_cooldown_boundaries() {
                         );
                     }
                 }
-                assert_rng_after(23, 0);
+                assert_rng_after(23, "");
             }
         }
     })
@@ -680,7 +680,7 @@ fn failed_initialization_returns_one_null_slot_and_special_still_spends_energy()
     battle_context::run(|_| {
         let _battle = Battle::new(32);
         {
-            let mut ship = trader(&_battle, 0);
+            let mut ship = trader(&_battle, "");
             let exhausted = exhaust_queue();
             assert!(!exhausted.is_empty());
             seed_random(18);
@@ -691,10 +691,10 @@ fn failed_initialization_returns_one_null_slot_and_special_still_spends_energy()
             ship.ship_mut().state.status = SPECIAL as u16;
             ship.postprocess();
             assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 22);
-            assert_eq!(ship.ship_mut().state.special_counter, 0);
+            assert_eq!(ship.ship_mut().state.special_counter, "");
             assert_eq!(ship.ship_mut().state.energy_counter, 4);
             assert_eq!(queue(), before);
-            assert_rng_after(18, 0);
+            assert_rng_after(18, "");
             for h in exhausted {
                 battle_context::dispose(h);
             }
@@ -707,10 +707,10 @@ fn solid_confusion_animation_wraps_in_the_first_eight_frames() {
     battle_context::run(|_| {
         let _battle = Battle::new(32);
         {
-            let mut ship = trader(&_battle, 0);
+            let mut ship = trader(&_battle, "");
             let e = confusion(&mut ship);
             let pre = battle::get(e).state.pre.unwrap();
-            for (index, expected) in [(0, 1), (6, 7), (7, 0), (15, 0)] {
+            for (index, expected) in [(0, 1), (6, 7), (7, ""), (15, "")] {
                 battle::get_mut(e).state.current.image.frame = ship.frame(2, index as u16);
                 battle::get_mut(e).state.flags &= !(CHANGING as u16);
                 seed_random(17);
@@ -719,8 +719,8 @@ fn solid_confusion_animation_wraps_in_the_first_eight_frames() {
                     (battle::get(e).state.next.image.frame.raw()).index(),
                     expected
                 );
-                assert_ne!(battle::get(e).state.flags & CHANGING as u16, 0);
-                assert_rng_after(17, 0);
+                assert_ne!(battle::get(e).state.flags & CHANGING as u16, "");
+                assert_rng_after(17, "");
             }
         }
     })
@@ -731,7 +731,7 @@ fn confusion_collision_inserts_a_controller_at_the_head_with_exactly_one_rng_dra
     battle_context::run(|_| {
         let _battle = Battle::new(32);
         {
-            let mut ship = trader(&_battle, 0);
+            let mut ship = trader(&_battle, "");
             let mut victim = trader(&_battle, 1);
             let mut seen = [false; 2];
             for seed in 1..33 {
@@ -745,7 +745,7 @@ fn confusion_collision_inserts_a_controller_at_the_head_with_exactly_one_rng_dra
                 assert_ne!(h, old_head);
                 let controller = h.unwrap();
                 assert_eq!(battle::succ(controller), old_head);
-                assert_eq!(battle::get(controller).state.player, 0);
+                assert_eq!(battle::get(controller).state.player, "");
                 assert_eq!(
                     battle::get(controller).state.flags,
                     (FINITE_LIFE | NONSOLID | CHANGING) as u16
@@ -773,8 +773,8 @@ fn confusion_collision_inserts_a_controller_at_the_head_with_exactly_one_rng_dra
                     battle::get(controller).state.current.image.frame.raw()
                 );
                 assert_eq!(battle::prim(controller).kind, EMPTY_PRIMITIVE);
-                assert_eq!(battle::get(e).state.hits, 0);
-                assert_eq!(battle::get(e).state.life, 0);
+                assert_eq!(battle::get(e).state.hits, "");
+                assert_eq!(battle::get(e).state.life, "");
                 assert_eq!(
                     battle::get(e).state.flags & (DISAPPEARING | COLLISION | NONSOLID) as u16,
                     (DISAPPEARING | COLLISION | NONSOLID) as u16
@@ -794,7 +794,7 @@ fn confusion_reuses_the_first_same_player_nonsolid_special_even_if_it_is_a_trail
     battle_context::run(|_| {
         let _battle = Battle::new(32);
         {
-            let mut ship = trader(&_battle, 0);
+            let mut ship = trader(&_battle, "");
             let mut victim = trader(&_battle, 1);
             let another = trader(&_battle, 1);
             let pulse = confusion(&mut ship);
@@ -865,7 +865,7 @@ fn confusion_ignores_nonships_and_consumes_no_rng_when_controller_allocation_fai
     battle_context::run(|_| {
         let _battle = Battle::new(32);
         {
-            let mut ship = trader(&_battle, 0);
+            let mut ship = trader(&_battle, "");
             let victim = trader(&_battle, 1);
             let e = confusion(&mut ship);
             let obstacle = PoolElement::new();
@@ -876,15 +876,15 @@ fn confusion_ignores_nonships_and_consumes_no_rng_when_controller_allocation_fai
             assert_eq!(queue(), before);
             assert_eq!(battle::get(e).state.flags, flags);
             assert_eq!(battle::get(e).state.hits, 200);
-            assert_rng_after(62, 0);
+            assert_rng_after(62, "");
             let exhausted = exhaust_queue();
             seed_random(62);
             collide(e, victim.id);
             assert_eq!(queue(), before);
-            assert_eq!(battle::get(e).state.life, 0);
-            assert_eq!(battle::get(e).state.hits, 0);
-            assert_ne!(battle::get(e).state.flags & NONSOLID as u16, 0);
-            assert_rng_after(62, 0);
+            assert_eq!(battle::get(e).state.life, "");
+            assert_eq!(battle::get(e).state.hits, "");
+            assert_ne!(battle::get(e).state.flags & NONSOLID as u16, "");
+            assert_rng_after(62, "");
             for h in exhausted {
                 battle_context::dispose(h);
             }
@@ -897,7 +897,7 @@ fn controller_follows_target_overrides_controls_wraps_animation_and_emits_one_fr
     battle_context::run(|_| {
         let _battle = Battle::new(32);
         {
-            let mut ship = trader(&_battle, 0);
+            let mut ship = trader(&_battle, "");
             let mut victim = trader(&_battle, 1);
             let e = confusion(&mut ship);
             collide(e, victim.id);
@@ -929,13 +929,13 @@ fn controller_follows_target_overrides_controls_wraps_animation_and_emits_one_fr
                 );
                 assert_eq!(queue().len(), before + 1);
                 let trail = battle::tail().unwrap();
-                assert_eq!(battle::get(trail).state.player, 0);
+                assert_eq!(battle::get(trail).state.player, "");
                 assert_eq!(
                     battle::get(trail).state.flags,
                     (FINITE_LIFE | NONSOLID | CHANGING) as u16
                 );
                 assert_eq!(battle::get(trail).state.life, 1);
-                assert_eq!(battle::get(trail).state.turn, 0);
+                assert_eq!(battle::get(trail).state.turn, "");
                 assert_eq!(battle::get(trail).target, victim.ship_mut().ship_element);
                 assert_eq!(battle::get(trail).parent, battle::get(controller).parent);
                 assert_eq!(
@@ -960,14 +960,14 @@ fn controller_follows_target_overrides_controls_wraps_animation_and_emits_one_fr
                 assert_eq!(battle::get(trail).state.next.location.x, 800);
                 assert_eq!(victim.ship_mut().state.input, SPECIAL as u8);
                 assert_eq!(queue().len(), count);
-                assert_rng_after(88, 0);
+                assert_rng_after(88, "");
                 remove(trail);
             }
             battle::get_mut(controller).target = None;
             let before = queue();
             hooks::invoke_element(pre, controller);
-            assert_eq!(battle::get(controller).state.life, 0);
-            assert_ne!(battle::get(controller).state.flags & DISAPPEARING as u16, 0);
+            assert_eq!(battle::get(controller).state.life, "");
+            assert_ne!(battle::get(controller).state.flags & DISAPPEARING as u16, "");
             assert_eq!(queue(), before);
         }
     })
@@ -978,7 +978,7 @@ fn controller_still_overrides_controls_when_trail_allocation_fails() {
     battle_context::run(|_| {
         let _battle = Battle::new(32);
         {
-            let mut ship = trader(&_battle, 0);
+            let mut ship = trader(&_battle, "");
             let mut victim = trader(&_battle, 1);
             let pulse = confusion(&mut ship);
             collide(pulse, victim.id);
@@ -996,7 +996,7 @@ fn controller_still_overrides_controls_when_trail_allocation_fails() {
                 9
             );
             assert_eq!(queue(), before);
-            assert_rng_after(9, 0);
+            assert_rng_after(9, "");
             for h in exhausted {
                 battle_context::dispose(h);
             }
@@ -1010,19 +1010,19 @@ fn ai_without_targets_preserves_c_toggle_thresholds_counters_and_rng_order() {
         let _battle = Battle::new(32);
         {
             for (energy, special_counter, weapon_counter, initial, expected) in [
-                (19, 0, 0, 0, 0),
-                (20, 0, 0, 0, 0),
-                (24, 0, 0, 0, 0),
+                (19, 0, 0, 0, ""),
+                (20, 0, 0, 0, ""),
+                (24, 0, 0, 0, ""),
                 (25, 0, 0, 0, WEAPON),
                 (0, 1, 0, 0, WEAPON),
                 (19, 0, 1, 0, WEAPON),
                 (24, 0, 1, 0, WEAPON),
-                (42, 0, 2, 0, 0),
+                (42, 0, 2, 0, ""),
                 (19, 0, 2, WEAPON, WEAPON),
                 (20, 0, 2, WEAPON, WEAPON | SPECIAL),
                 (42, 1, 2, SPECIAL | LEFT, LEFT),
             ] {
-                let mut ship = trader(&_battle, 0);
+                let mut ship = trader(&_battle, "");
                 ship.descriptor_mut().stats.ship_info.energy_level = energy;
                 ship.ship_mut().state.special_counter = special_counter;
                 ship.ship_mut().state.weapon_counter = weapon_counter;
@@ -1033,7 +1033,7 @@ fn ai_without_targets_preserves_c_toggle_thresholds_counters_and_rng_order() {
                 let init = ship.descriptor_mut().callbacks()[3];
                 let before = queue();
                 seed_random(77);
-                ship.think(ship.id, &mut concerns, 0);
+                ship.think(ship.id, &mut concerns, "");
                 assert_eq!(
                     ship.ship_mut().state.input,
                     expected as u8,
@@ -1044,7 +1044,7 @@ fn ai_without_targets_preserves_c_toggle_thresholds_counters_and_rng_order() {
                 assert_eq!(battle::get(ship.id).state.turn, 255);
                 assert_eq!(battle::get(ship.id).state.thrust, 255);
                 assert_eq!(queue(), before);
-                assert_rng_after(77, 0);
+                assert_rng_after(77, "");
             }
         }
     })
@@ -1055,7 +1055,7 @@ fn ai_enemy_move_state_matches_energy_held_weapon_and_immediate_weapon_rules() {
     battle_context::run(|_| {
         let _battle = Battle::new(32);
         {
-            let mut ship = trader(&_battle, 0);
+            let mut ship = trader(&_battle, "");
             let mut enemy = trader(&_battle, 1);
             ship.ship_mut().state.special_counter = 1;
             for (energy, held, immediate, expected) in [
@@ -1076,7 +1076,7 @@ fn ai_enemy_move_state_matches_energy_held_weapon_and_immediate_weapon_rules() {
                 let mut concerns: [Concern; 4] = [Concern::default(); 4];
                 concerns[ENEMY_SHIP_INDEX as usize].object = Some(enemy.id);
                 concerns[ENEMY_SHIP_INDEX as usize].movement = MOVEMENT_STATE_AVOID;
-                ship.think(ship.id, &mut concerns, 0);
+                ship.think(ship.id, &mut concerns, "");
                 assert_eq!(concerns[ENEMY_SHIP_INDEX as usize].movement, expected);
             }
         }
@@ -1088,7 +1088,7 @@ fn ai_tests_the_confusion_trajectory_and_restores_waits_and_initializer() {
     battle_context::run(|_| {
         let _battle = Battle::new(32);
         {
-            let mut ship = trader(&_battle, 0);
+            let mut ship = trader(&_battle, "");
             let enemy = trader(&_battle, 1);
             // The first pass has zero concerns. The special pass always evaluates
             // the enemy slot and must not move a ship whose waits were zero.
@@ -1096,7 +1096,7 @@ fn ai_tests_the_confusion_trajectory_and_restores_waits_and_initializer() {
             battle::get_mut(ship.id).state.thrust = 0;
             let init = ship.descriptor_mut().callbacks()[3];
             for (energy, distance, expected) in [
-                (19, 320, 0),
+                (19, 320, ""),
                 (20, 320, SPECIAL),
                 (24, 320, SPECIAL),
                 (25, 320, WEAPON | SPECIAL),
@@ -1116,19 +1116,19 @@ fn ai_tests_the_confusion_trajectory_and_restores_waits_and_initializer() {
                 concerns[ENEMY_SHIP_INDEX as usize].movement = MOVEMENT_STATE_NO_MOVEMENT;
                 let before = queue();
                 seed_random(95);
-                ship.think(ship.id, &mut concerns, 0);
+                ship.think(ship.id, &mut concerns, "");
                 assert_eq!(
                     ship.ship_mut().state.input,
                     expected as u8,
                     "energy {energy}, distance {distance}"
                 );
-                assert_eq!(battle::get(ship.id).state.turn, 0);
-                assert_eq!(battle::get(ship.id).state.thrust, 0);
-                assert_eq!(ship.ship_mut().state.facing, 0);
-                assert_eq!(ship.ship_mut().state.weapon_counter, 0);
+                assert_eq!(battle::get(ship.id).state.turn, "");
+                assert_eq!(battle::get(ship.id).state.thrust, "");
+                assert_eq!(ship.ship_mut().state.facing, "");
+                assert_eq!(ship.ship_mut().state.weapon_counter, "");
                 assert_eq!(ship.descriptor_mut().callbacks()[3], init);
                 assert_eq!(queue(), before, "AI test missiles are freed, not queued");
-                assert_rng_after(95, 0);
+                assert_rng_after(95, "");
             }
         }
     })
@@ -1139,11 +1139,11 @@ fn held_charge_uses_the_same_ping_pong_animation_as_a_released_pulse() {
     battle_context::run(|_| {
         let _battle = Battle::new(32);
         {
-            let mut ship = trader(&_battle, 0);
+            let mut ship = trader(&_battle, "");
             ship.ship_mut().state.status = WEAPON as u16;
             ship.ship_mut().state.old_status = WEAPON as u16;
             for (index, turn, expected_index, expected_turn) in [
-                (0, 0, 1, 0),
+                (0, 0, 1, ""),
                 (4, 0, 3, 0x80),
                 (7, 0x81, 6, 0x81),
                 (5, 0x81, 6, 1),
@@ -1163,7 +1163,7 @@ fn held_charge_uses_the_same_ping_pong_animation_as_a_released_pulse() {
                     (battle::get(p).state.current.image.frame.raw()).index(),
                     expected_index
                 );
-                assert_eq!(battle::get(p).state.flags & CHANGING as u16, 0);
+                assert_eq!(battle::get(p).state.flags & CHANGING as u16, "");
                 remove(p);
                 remove(e);
             }
@@ -1176,7 +1176,7 @@ fn ai_first_pass_tests_the_full_speed_pump_and_toggles_an_existing_charge_to_rel
     battle_context::run(|_| {
         let _battle = Battle::new(32);
         {
-            let mut ship = trader(&_battle, 0);
+            let mut ship = trader(&_battle, "");
             let enemy = trader(&_battle, 1);
             // Blocking movement lets the real shared AI test each projectile
             // without changing the facing used by the second pass.
@@ -1212,7 +1212,7 @@ fn ai_first_pass_tests_the_full_speed_pump_and_toggles_an_existing_charge_to_rel
                 assert_eq!(battle::get(ship.id).state.turn, 1);
                 assert_eq!(battle::get(ship.id).state.thrust, 1);
                 assert_eq!(queue(), before);
-                assert_rng_after(71, 0);
+                assert_rng_after(71, "");
             }
         }
     })
@@ -1223,7 +1223,7 @@ fn ai_pursuit_uses_the_shared_half_turn_rng_draw_without_extra_draws() {
     battle_context::run(|_| {
         let _battle = Battle::new(32);
         {
-            let mut ship = trader(&_battle, 0);
+            let mut ship = trader(&_battle, "");
             let enemy = trader(&_battle, 1);
             let dx = cosine(HALF_CIRCLE as i32, 400);
             let dy = sine(HALF_CIRCLE as i32, 400);

@@ -105,10 +105,10 @@ pub mod engine {
 
     pub static CHENJESU: Race = Race {
         descriptor,
-        preprocess: Some(chenjesu_preprocess),
-        postprocess: Some(chenjesu_postprocess),
-        init_weapon: Some(initialize_crystal),
-        intelligence: Some(chenjesu_intelligence),
+        preprocess: Some(ShipHook::new("ships::races::chenjesu_native::chenjesu_preprocess", chenjesu_preprocess)),
+        postprocess: Some(ShipHook::new("ships::races::chenjesu_native::chenjesu_postprocess", chenjesu_postprocess)),
+        init_weapon: Some(WeaponHook::new("ships::races::chenjesu_native::initialize_crystal", initialize_crystal)),
+        intelligence: Some(IntelligenceHook::new("ships::races::chenjesu_native::chenjesu_intelligence", chenjesu_intelligence)),
         uninit: None,
     };
 
@@ -148,7 +148,7 @@ pub mod engine {
             cx.element_mut(e).life = cx.element(e).life.wrapping_add(1);
         } else {
             cx.element_mut(e).life = 1;
-            cx.element_mut(e).post = Some(ElementHook::Native(crystal_postprocess));
+            cx.element_mut(e).post = Some(ElementHook::new("ships::races::chenjesu_native::crystal_postprocess", crystal_postprocess));
         }
     }
 
@@ -166,7 +166,7 @@ pub mod engine {
             cx.element_mut(blast).life = NUM_SPARKLES;
             cx.element_mut(blast).turn = 0;
             cx.element_mut(blast).thrust = 0;
-            cx.element_mut(blast).pre = Some(ElementHook::Native(animation_preprocess));
+            cx.element_mut(blast).pre = Some(ElementHook::new("battle::ship_native::animation_preprocess", animation_preprocess));
             cx.set_frames(blast, false, cx.element(a).next.image.frames);
             cx.set_frame(
                 blast,
@@ -228,7 +228,7 @@ pub mod engine {
         cx.element_mut(e).flags &= !(DISAPPEARING as u16);
         cx.element_mut(e).flags |= (NONSOLID | FINITE_LIFE) as u16;
         cx.element_mut(e).life = 6;
-        cx.element_mut(e).pre = Some(ElementHook::Native(animation_preprocess));
+        cx.element_mut(e).pre = Some(ElementHook::new("battle::ship_native::animation_preprocess", animation_preprocess));
         cx.element_mut(e).death = None;
         cx.element_mut(e).collide = None;
         cx.element_mut(e).velocity = VelocityDesc::new();
@@ -271,10 +271,10 @@ pub mod engine {
             cx.element_mut(dog).flags = APPEARING as u16;
             cx.element_mut(dog).life = NORMAL_LIFE as u16;
             cx.primitive_style_mut(dog).kind = STAMP_PRIMITIVE;
-            cx.element_mut(dog).pre = Some(ElementHook::Native(doggy_preprocess));
+            cx.element_mut(dog).pre = Some(ElementHook::new("ships::races::chenjesu_native::doggy_preprocess", doggy_preprocess));
             cx.element_mut(dog).post = None;
-            cx.element_mut(dog).collide = Some(CollisionHook::Native(doggy_collision));
-            cx.element_mut(dog).death = Some(ElementHook::Native(doggy_death));
+            cx.element_mut(dog).collide = Some(CollisionHook::new("ships::races::chenjesu_native::doggy_collision", doggy_collision));
+            cx.element_mut(dog).death = Some(ElementHook::new("ships::races::chenjesu_native::doggy_death", doggy_death));
             let ss = cx.owner(e);
             let angle =
                 (facing_to_angle(i32::from(cx.ship_state(ss).facing)) + HALF_CIRCLE as i32) as u16;
@@ -402,12 +402,12 @@ pub mod engine {
             hit_points: MISSILE_HITS,
             damage: MISSILE_DAMAGE,
             life: MISSILE_LIFE,
-            preprocess: Some(crystal_preprocess),
+            preprocess: Some(ShipHook::new("ships::races::chenjesu_native::crystal_preprocess", crystal_preprocess)),
             blast_offs: MISSILE_OFFSET,
         };
         let out = cx.missile(&mut block);
         if let Some(out) = out {
-            cx.element_mut(out).collide = Some(CollisionHook::Native(crystal_collision));
+            cx.element_mut(out).collide = Some(CollisionHook::new("ships::races::chenjesu_native::crystal_collision", crystal_collision));
         }
         vec![out]
     }

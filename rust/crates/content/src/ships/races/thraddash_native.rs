@@ -40,10 +40,10 @@ pub mod engine {
 
     pub static THRADDASH: Race = Race {
         descriptor,
-        preprocess: Some(thraddash_preprocess),
+        preprocess: Some(ShipHook::new("ships::races::thraddash_native::thraddash_preprocess", thraddash_preprocess)),
         postprocess: None,
-        init_weapon: Some(initialize_horn),
-        intelligence: Some(thraddash_intelligence),
+        init_weapon: Some(WeaponHook::new("ships::races::thraddash_native::initialize_horn", initialize_horn)),
+        intelligence: Some(IntelligenceHook::new("ships::races::thraddash_native::thraddash_intelligence", thraddash_intelligence)),
         uninit: None,
     };
 
@@ -200,7 +200,7 @@ pub mod engine {
             hit_points: 1,
             damage: 2,
             life: NAPALM_LIFE,
-            preprocess: Some(flame_napalm_preprocess),
+            preprocess: Some(ShipHook::new("ships::races::thraddash_native::flame_napalm_preprocess", flame_napalm_preprocess)),
             blast_offs: 0,
         };
         if let Some(trail) = cx.missile(&mut b) {

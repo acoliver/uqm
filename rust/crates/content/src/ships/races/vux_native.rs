@@ -71,10 +71,10 @@ pub mod engine {
 
     pub static VUX: Race = Race {
         descriptor: build_descriptor,
-        preprocess: Some(vux_preprocess),
-        postprocess: Some(vux_postprocess),
-        init_weapon: Some(initialize_horrific_laser),
-        intelligence: Some(vux_intelligence),
+        preprocess: Some(ShipHook::new("ships::races::vux_native::vux_preprocess", vux_preprocess)),
+        postprocess: Some(ShipHook::new("ships::races::vux_native::vux_postprocess", vux_postprocess)),
+        init_weapon: Some(WeaponHook::new("ships::races::vux_native::initialize_horrific_laser", initialize_horrific_laser)),
+        intelligence: Some(IntelligenceHook::new("ships::races::vux_native::vux_intelligence", vux_intelligence)),
         uninit: None,
     };
 
@@ -144,13 +144,13 @@ pub mod engine {
             hit_points: 1,
             damage: 0,
             life: 80,
-            preprocess: Some(limpet_preprocess),
+            preprocess: Some(ShipHook::new("ships::races::vux_native::limpet_preprocess", limpet_preprocess)),
             blast_offs: 0,
             cx: cx.element(e).next.location.x,
             cy: cx.element(e).next.location.y,
         };
         if let Some(limpet) = cx.missile(&mut block) {
-            cx.element_mut(limpet).collide = Some(CollisionHook::Native(limpet_collision));
+            cx.element_mut(limpet).collide = Some(CollisionHook::new("ships::races::vux_native::limpet_collision", limpet_collision));
             cx.set_parent(limpet, Some(ss));
             cx.put(limpet);
         }

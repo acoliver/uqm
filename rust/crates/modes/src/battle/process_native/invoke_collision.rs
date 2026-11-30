@@ -12,13 +12,9 @@ pub fn invoke_collision(
     pb: &mut Point,
 ) {
     let parent = cx.element_parent_key(a);
-    match hook {
-        CollisionHook::Native(callback) => {
-            super::dispatch::invoke(cx, callback as usize, parent, |cx| {
-                callback(cx, a, pa, b, pb);
-            });
-        }
-    }
+    super::dispatch::invoke(cx, hook.id, parent, |cx| {
+        (hook.call)(cx, a, pa, b, pb);
+    });
 }
 
 pub fn invoke_pair(

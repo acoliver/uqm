@@ -261,8 +261,8 @@ pub mod engine {
             Some(dead_ship) == cx.winner(),
         );
         cx.element_mut(dead).set_life_span(life);
-        cx.element_mut(dead).death = Some(ElementHook::Native(new_ship));
-        cx.element_mut(dead).pre = Some(ElementHook::Native(preprocess_dead_ship));
+        cx.element_mut(dead).death = Some(ElementHook::new("battle::tactrans_native::new_ship", new_ship));
+        cx.element_mut(dead).pre = Some(ElementHook::new("battle::tactrans_native::preprocess_dead_ship", preprocess_dead_ship));
         cx.element_mut(dead).flags &= !(DISAPPEARING as u16);
         cx.set_parent(dead, Some(dead_ship));
     }
@@ -401,7 +401,7 @@ pub mod engine {
                 location.x.wrapping_add(cosine(angle as i32, dist as i32));
             cx.element_mut(e).current.location.y =
                 location.y.wrapping_add(sine(angle as i32, dist as i32));
-            cx.element_mut(e).pre = Some(ElementHook::Native(animation_preprocess));
+            cx.element_mut(e).pre = Some(ElementHook::new("battle::ship_native::animation_preprocess", animation_preprocess));
             let (angle, dist) = explosion_velocity_random(cx.random());
             cx.element_mut(e).velocity.set_components(
                 i32::from(cosine(angle as i32, dist as i32)),
@@ -453,9 +453,9 @@ pub mod engine {
         cx.element_mut(ship).life = (NUM_EXPLOSION_FRAMES * 3) as u16;
         cx.element_mut(ship).flags &= !(DISAPPEARING as u16);
         cx.element_mut(ship).flags |= (FINITE_LIFE | NONSOLID) as u16;
-        cx.element_mut(ship).pre = Some(ElementHook::Native(explosion_preprocess));
-        cx.element_mut(ship).post = Some(ElementHook::Native(post_process_status));
-        cx.element_mut(ship).death = Some(ElementHook::Native(cleanup_dead_ship));
+        cx.element_mut(ship).pre = Some(ElementHook::new("battle::tactrans_native::explosion_preprocess", explosion_preprocess));
+        cx.element_mut(ship).post = Some(ElementHook::new("battle::status_native::PostProcessStatus", post_process_status));
+        cx.element_mut(ship).death = Some(ElementHook::new("battle::tactrans_native::cleanup_dead_ship", cleanup_dead_ship));
         cx.set_target(ship, None);
         if play_sound {
             cx.play_battle_sound(
@@ -493,7 +493,7 @@ pub mod engine {
         if cx.element(e).flags & PLAYER_SHIP as u16 != 0 {
             if cx.element(e).flags & APPEARING as u16 != 0 {
                 cx.element_mut(e).set_life_span(HYPERJUMP_LIFE as u16);
-                cx.element_mut(e).pre = Some(ElementHook::Native(ship_transition));
+                cx.element_mut(e).pre = Some(ElementHook::new("battle::tactrans_native::ship_transition", ship_transition));
                 cx.element_mut(e).post = None;
                 cx.primitive_style_mut(e).kind = EMPTY_PRIMITIVE;
                 cx.element_mut(e).flags |= (NONSOLID | FINITE_LIFE | CHANGING) as u16;
@@ -517,8 +517,8 @@ pub mod engine {
                     cx.element_mut(e).velocity.zero();
                     cx.element_mut(e).flags &= !((NONSOLID | FINITE_LIFE) as u16);
                     cx.element_mut(e).flags |= CHANGING as u16;
-                    cx.element_mut(e).pre = Some(ElementHook::Native(ship_preprocess));
-                    cx.element_mut(e).post = Some(ElementHook::Native(ship_postprocess));
+                    cx.element_mut(e).pre = Some(ElementHook::new("battle::ship_native::ship_preprocess", ship_preprocess));
+                    cx.element_mut(e).post = Some(ElementHook::new("battle::ship_native::ship_postprocess", ship_postprocess));
                 }
                 return;
             }
@@ -564,8 +564,8 @@ pub mod engine {
                     h << (ONE_SHIFT + MAX_REDUCTION),
                 );
             }
-            cx.element_mut(image).pre = Some(ElementHook::Native(ship_transition));
-            cx.element_mut(image).death = Some(ElementHook::Native(cycle_ion_trail));
+            cx.element_mut(image).pre = Some(ElementHook::new("battle::tactrans_native::ship_transition", ship_transition));
+            cx.element_mut(image).death = Some(ElementHook::new("battle::tactrans_native::cycle_ion_trail", cycle_ion_trail));
             cx.set_parent(image, Some(owner));
         }
     }
@@ -582,10 +582,10 @@ pub mod engine {
             cx.element_mut(e).set_thrust_wait(thrust);
             cx.element_mut(e).set_turn_wait(wait);
             if wait == 0 {
-                cx.element_mut(e).death = Some(ElementHook::Native(cleanup_dead_ship));
+                cx.element_mut(e).death = Some(ElementHook::new("battle::tactrans_native::cleanup_dead_ship", cleanup_dead_ship));
                 cx.element_mut(e).set_hit_points(0);
                 cx.element_mut(e).set_life_span((HYPERJUMP_LIFE + 1) as u16);
-                cx.element_mut(e).pre = Some(ElementHook::Native(ship_transition));
+                cx.element_mut(e).pre = Some(ElementHook::new("battle::tactrans_native::ship_transition", ship_transition));
                 cx.element_mut(e).post = None;
                 cx.primitive_style_mut(e).kind = EMPTY_PRIMITIVE;
                 cx.element_mut(e).flags |= (NONSOLID | FINITE_LIFE | CHANGING) as u16;

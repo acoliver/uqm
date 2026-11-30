@@ -69,10 +69,10 @@ fn descriptor_and_plasmoid_callbacks_match_mycon_c_data() {
         );
         assert!(d.resources.special.iter().all(|r| r.is_none()));
         assert_eq!(d.stats.intelligence.weapon_range, 3200);
-        assert!(d.callbacks()[4] != 0);
-        assert!(d.callbacks()[2] != 0);
-        assert!(d.callbacks()[3] != 0);
-        assert!(d.callbacks()[1] == 0);
+        assert!(d.callbacks()[4] != "");
+        assert!(d.callbacks()[2] != "");
+        assert!(d.callbacks()[3] != "");
+        assert!(d.callbacks()[1] == "");
     })
 }
 
@@ -80,7 +80,7 @@ fn descriptor_and_plasmoid_callbacks_match_mycon_c_data() {
 fn plasma_launch_and_postprocess_boundaries_match_c() {
     battle_context::run(|_| {
         let _battle = Battle::new(8);
-        let mut fixture = Ship::bare(&_battle, SPECIES_ID_MYCON_ID, 0);
+        let mut fixture = Ship::bare(&_battle, SPECIES_ID_MYCON_ID, "");
         let ship = fixture.id;
         battle::get_mut(ship).state.next.location = Point { x: 100, y: 200 };
         let slots = fixture.weapon(1);
@@ -90,7 +90,7 @@ fn plasma_launch_and_postprocess_boundaries_match_c() {
         assert_eq!(battle::get(plasma).state.hits, 10);
         assert_eq!(battle::get(plasma).state.mass, 10);
         assert_eq!(battle::get(plasma).state.turn, 3);
-        assert_eq!(battle::get(plasma).state.thrust, 0);
+        assert_eq!(battle::get(plasma).state.thrust, "");
         battle::get_mut(plasma).state.next = battle::get(plasma).state.current.clone();
         battle::get_mut(plasma).state.life = 100;
         hooks::invoke_element(battle::get(plasma).state.pre.unwrap(), plasma);
@@ -106,8 +106,8 @@ fn plasma_launch_and_postprocess_boundaries_match_c() {
         fixture.ship_mut().state.status = SPECIAL as u16;
         fixture.postprocess();
         assert_eq!(battle::get(ship).state.hits, 20);
-        assert_eq!(fixture.descriptor_mut().stats.ship_info.energy_level, 0);
-        assert_eq!(fixture.ship_mut().state.special_counter, 0);
+        assert_eq!(fixture.descriptor_mut().stats.ship_info.energy_level, "");
+        assert_eq!(fixture.ship_mut().state.special_counter, "");
 
         battle::get_mut(ship).state.hits = 10;
         fixture.descriptor_mut().stats.ship_info.energy_level = 39;

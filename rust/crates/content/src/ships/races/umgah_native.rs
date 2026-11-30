@@ -23,11 +23,11 @@ pub mod engine {
     };
     pub static UMGAH: Race = Race {
         descriptor,
-        preprocess: Some(umgah_preprocess),
-        postprocess: Some(umgah_postprocess),
-        init_weapon: Some(initialize_cone),
-        intelligence: Some(umgah_intelligence),
-        uninit: Some(uninit_umgah),
+        preprocess: Some(ShipHook::new("ships::races::umgah_native::umgah_preprocess", umgah_preprocess)),
+        postprocess: Some(ShipHook::new("ships::races::umgah_native::umgah_postprocess", umgah_postprocess)),
+        init_weapon: Some(WeaponHook::new("ships::races::umgah_native::initialize_cone", initialize_cone)),
+        intelligence: Some(IntelligenceHook::new("ships::races::umgah_native::umgah_intelligence", umgah_intelligence)),
+        uninit: Some(UninitHook::new("ships::races::umgah_native::uninit_umgah", uninit_umgah)),
     };
     const MAX_CREW: u16 = 10;
     const MAX_ENERGY: u8 = 30;
@@ -121,7 +121,7 @@ pub mod engine {
             hit_points: 100,
             damage: 1,
             life: 1,
-            preprocess: Some(cone_preprocess),
+            preprocess: Some(ShipHook::new("ships::races::umgah_native::cone_preprocess", cone_preprocess)),
             blast_offs: 0,
             index: 0,
         };
@@ -137,7 +137,7 @@ pub mod engine {
         b.index = cx.frame_number(cx.ship_frame(ss, 2));
         let out = cx.missile(&mut b);
         if let Some(cone) = out {
-            cx.element_mut(cone).collide = Some(CollisionHook::Native(cone_collision));
+            cx.element_mut(cone).collide = Some(CollisionHook::new("ships::races::umgah_native::cone_collision", cone_collision));
             cx.element_mut(cone).flags &= !(APPEARING as u16);
             cx.copy_visual_to_next(cone, cx.element(cone).current);
             cx.init_intersect(cone);

@@ -66,10 +66,10 @@ pub mod engine {
     };
     pub static BLACKURQ: Race = Race {
         descriptor,
-        preprocess: Some(black_urquan_preprocess),
-        postprocess: Some(black_urquan_postprocess),
-        init_weapon: Some(initialize_buzzsaw),
-        intelligence: Some(black_urquan_intelligence),
+        preprocess: Some(ShipHook::new("ships::races::blackurq_native::black_urquan_preprocess", black_urquan_preprocess)),
+        postprocess: Some(ShipHook::new("ships::races::blackurq_native::black_urquan_postprocess", black_urquan_postprocess)),
+        init_weapon: Some(WeaponHook::new("ships::races::blackurq_native::initialize_buzzsaw", initialize_buzzsaw)),
+        intelligence: Some(IntelligenceHook::new("ships::races::blackurq_native::black_urquan_intelligence", black_urquan_intelligence)),
         uninit: None,
     };
     pub fn spin_preprocess(cx: &mut Cx<'_>, e: ElementId) {
@@ -168,7 +168,7 @@ pub mod engine {
             .velocity
             .set_components(i32::from(dx), i32::from(dy));
         if dx == 0 && dy == 0 {
-            cx.element_mut(e).pre = Some(ElementHook::Native(buzztrack_preprocess));
+            cx.element_mut(e).pre = Some(ElementHook::new("ships::races::blackurq_native::buzztrack_preprocess", buzztrack_preprocess));
         }
         spin_preprocess(cx, e);
     }
@@ -197,14 +197,14 @@ pub mod engine {
                 true,
                 cx.absolute_frame(cx.element(a).current.image.frame.view(), 2),
             );
-            cx.element_mut(a).pre = Some(ElementHook::Native(splinter_preprocess));
+            cx.element_mut(a).pre = Some(ElementHook::new("ships::races::blackurq_native::splinter_preprocess", splinter_preprocess));
         }
     }
     pub fn buzzsaw_preprocess(cx: &mut Cx<'_>, e: ElementId) {
         let ss = cx.owner(e);
         if cx.ship_state(ss).status & WEAPON as u16 == 0 {
             cx.element_mut(e).life >>= 1;
-            cx.element_mut(e).pre = Some(ElementHook::Native(decelerate_preprocess));
+            cx.element_mut(e).pre = Some(ElementHook::new("ships::races::blackurq_native::decelerate_preprocess", decelerate_preprocess));
         }
         spin_preprocess(cx, e);
     }
@@ -240,15 +240,15 @@ pub mod engine {
             hit_points: 10,
             damage: 4,
             life: 64,
-            preprocess: Some(buzzsaw_preprocess),
+            preprocess: Some(ShipHook::new("ships::races::blackurq_native::buzzsaw_preprocess", buzzsaw_preprocess)),
             blast_offs: 9,
         };
         out.push(cx.missile(&mut block));
         if let Some(e) = out[0] {
             cx.element_mut(e).turn = 0;
             cx.element_mut(e).thrust = 0;
-            cx.element_mut(e).post = Some(ElementHook::Native(buzzsaw_postprocess));
-            cx.element_mut(e).collide = Some(CollisionHook::Native(buzzsaw_collision));
+            cx.element_mut(e).post = Some(ElementHook::new("ships::races::blackurq_native::buzzsaw_postprocess", buzzsaw_postprocess));
+            cx.element_mut(e).collide = Some(CollisionHook::new("ships::races::blackurq_native::buzzsaw_collision", buzzsaw_collision));
         }
         out
     }
@@ -368,7 +368,7 @@ pub mod engine {
             hit_points: 100,
             damage: 3,
             life: (i32::from(cx.frame_count(cx.ship_frame(ss, 2))) * 3 - 1) as u16,
-            preprocess: Some(gas_cloud_preprocess),
+            preprocess: Some(ShipHook::new("ships::races::blackurq_native::gas_cloud_preprocess", gas_cloud_preprocess)),
             blast_offs: 2,
         };
         let (x, y) = cx.element(e).velocity.get_current_components();
@@ -379,7 +379,7 @@ pub mod engine {
                 cx.set_parent(gas, Some(ss));
                 cx.set_target(gas, None);
                 cx.element_mut(gas).turn = 1;
-                cx.element_mut(gas).collide = Some(CollisionHook::Native(gas_cloud_collision));
+                cx.element_mut(gas).collide = Some(CollisionHook::new("ships::races::blackurq_native::gas_cloud_collision", gas_cloud_collision));
                 cx.element_mut(gas)
                     .velocity
                     .delta_components(i32::from(dx), i32::from(dy));

@@ -61,8 +61,8 @@ fn descriptor_matches_druuge_c_data() {
                 (4, 1, 10, 30, 5)
             );
             assert_eq!(d.stats.intelligence.weapon_range, 2400);
-            assert!(d.callbacks()[1] != 0 && d.callbacks()[2] != 0);
-            assert!(d.callbacks()[3] != 0 && d.callbacks()[4] != 0);
+            assert!(d.callbacks()[1] != "" && d.callbacks()[2] != "");
+            assert!(d.callbacks()[3] != "" && d.callbacks()[4] != "");
             for (i, size) in ["large", "medium", "small"].iter().enumerate() {
                 assert_eq!(
                     d.resources.ship[i].unwrap().to_str().unwrap(),
@@ -83,7 +83,7 @@ fn cannon_launch_uses_mass_driver_missile_parameters() {
     battle_context::run(|_| {
         let _battle = Battlefield::new(8);
         {
-            let mut ship = Ship::bare(&_battle, SPECIES_ID_DRUUGE_ID, 0);
+            let mut ship = Ship::bare(&_battle, SPECIES_ID_DRUUGE_ID, "");
             ship.ship_mut().state.facing = 5;
             ship.element_mut().state.next.location = Point { x: 100, y: 200 };
             let slots = ship.weapon(1);
@@ -93,7 +93,7 @@ fn cannon_launch_uses_mass_driver_missile_parameters() {
             assert_eq!(battle::get(missile).state.hits, 4);
             assert_eq!(battle::get(missile).state.mass, 6);
             assert_eq!(battle::get(missile).state.thrust, 6);
-            assert_ne!(battle::get(missile).state.flags & IGNORE_SIMILAR as u16, 0);
+            assert_ne!(battle::get(missile).state.flags & IGNORE_SIMILAR as u16, "");
             battle_context::dispose(out[0]);
         }
     })
@@ -104,7 +104,7 @@ fn furnace_burns_one_crew_and_adds_sixteen_energy_at_boundaries() {
     battle_context::run(|_| {
         let _battle = Battlefield::new(8);
         {
-            let mut ship = Ship::bare(&_battle, SPECIES_ID_DRUUGE_ID, 0);
+            let mut ship = Ship::bare(&_battle, SPECIES_ID_DRUUGE_ID, "");
             battle::get_mut(ship.id).state.hits = 2;
             ship.descriptor_mut().stats.ship_info.energy_level = 15;
             ship.ship_mut().state.status = SPECIAL as u16;
@@ -121,9 +121,9 @@ fn furnace_burns_one_crew_and_adds_sixteen_energy_at_boundaries() {
             ship.ship_mut().state.special_counter = 0;
             ship.preprocess();
             // Full energy ends the burn before it starts, so nothing activates.
-            assert_eq!(special_hooks::count(&battle_context::events(), "druuge"), 0);
+            assert_eq!(special_hooks::count(&battle_context::events(), "druuge"), "");
             assert_eq!(battle::get(ship.id).state.hits, 1);
-            assert_eq!(ship.ship_mut().state.status & SPECIAL as u16, 0);
+            assert_eq!(ship.ship_mut().state.status & SPECIAL as u16, "");
         }
     })
 }
@@ -133,7 +133,7 @@ fn intelligence_selects_pursuit_and_furnace_for_weapon_energy_shortfall() {
     battle_context::run(|_| {
         let _battle = Battlefield::new(8);
         {
-            let mut ship = Ship::bare(&_battle, SPECIES_ID_DRUUGE_ID, 0);
+            let mut ship = Ship::bare(&_battle, SPECIES_ID_DRUUGE_ID, "");
             let enemy = Ship::bare(&_battle, SPECIES_ID_DRUUGE_ID, 1);
             ship.descriptor_mut().stats.ship_info.energy_level = 3;
             ship.element_mut().state.hits = 14;
@@ -141,13 +141,13 @@ fn intelligence_selects_pursuit_and_furnace_for_weapon_energy_shortfall() {
             let mut concerns: [Concern; 4] = [Concern::default(); 4];
             concerns[ENEMY_SHIP_INDEX as usize].object = Some(enemy.id);
             concerns[ENEMY_SHIP_INDEX as usize].which_turn = 10;
-            ship.think(ship.id, &mut concerns, 0);
+            ship.think(ship.id, &mut concerns, "");
             assert_eq!(
                 concerns[ENEMY_SHIP_INDEX as usize].movement,
                 MOVEMENT_STATE_PURSUE
             );
             assert_eq!(battle::get(ship.id).state.thrust, 11);
-            assert_ne!(ship.ship_mut().state.input & (WEAPON | SPECIAL) as u8, 0);
+            assert_ne!(ship.ship_mut().state.input & (WEAPON | SPECIAL) as u8, "");
             assert_eq!(ship.ship_mut().state.input & SPECIAL as u8, SPECIAL as u8);
         }
     })
@@ -158,7 +158,7 @@ fn cannon_recoil_is_applied_only_on_the_firing_frame_and_caps_speed() {
     battle_context::run(|_| {
         let _battle = Battlefield::new(8);
         {
-            let mut ship = Ship::bare(&_battle, SPECIES_ID_DRUUGE_ID, 0);
+            let mut ship = Ship::bare(&_battle, SPECIES_ID_DRUUGE_ID, "");
             ship.ship_mut().state.facing = 4;
             ship.ship_mut().state.status = (WEAPON | SHIP_AT_MAX_SPEED) as u16;
             ship.ship_mut().state.weapon_counter = 9;
@@ -166,7 +166,7 @@ fn cannon_recoil_is_applied_only_on_the_firing_frame_and_caps_speed() {
             let (velocity_x, velocity_y) =
                 (ship.element_mut().state.velocity).get_current_components();
             let (mut dx, mut dy) = (velocity_x as i16, velocity_y as i16);
-            assert_eq!((dx, dy), (0, 0));
+            assert_eq!((dx, dy), (0, ""));
             ship.ship_mut().state.weapon_counter = 10;
             ship.postprocess();
             {
@@ -174,8 +174,8 @@ fn cannon_recoil_is_applied_only_on_the_firing_frame_and_caps_speed() {
                     (ship.element_mut().state.velocity).get_current_components();
                 (dx, dy) = (velocity_x as i16, velocity_y as i16);
             };
-            assert_eq!((dx, dy), (-768, 0));
-            assert_eq!(ship.ship_mut().state.status & SHIP_AT_MAX_SPEED as u16, 0);
+            assert_eq!((dx, dy), (-768, ""));
+            assert_eq!(ship.ship_mut().state.status & SHIP_AT_MAX_SPEED as u16, "");
             for _ in 0..5 {
                 ship.postprocess();
             }
@@ -184,7 +184,7 @@ fn cannon_recoil_is_applied_only_on_the_firing_frame_and_caps_speed() {
                     (ship.element_mut().state.velocity).get_current_components();
                 (dx, dy) = (velocity_x as i16, velocity_y as i16);
             };
-            assert_eq!((dx, dy), (-3072, 0));
+            assert_eq!((dx, dy), (-3072, ""));
         }
     })
 }

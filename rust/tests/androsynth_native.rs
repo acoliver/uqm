@@ -99,7 +99,7 @@ fn descriptor_matches_the_c_race_data() {
                 (c.weapon_energy_cost, c.special_energy_cost, c.energy_wait),
                 (3, 2, 8)
             );
-            assert_eq!((c.turn_wait, c.thrust_wait, c.weapon_wait), (4, 0, 0));
+            assert_eq!((c.turn_wait, c.thrust_wait, c.weapon_wait), (4, 0, ""));
             assert_eq!((c.special_wait, c.ship_mass), (0, 6));
 
             let sizes = ["large", "medium", "small"];
@@ -126,12 +126,12 @@ fn descriptor_matches_the_c_race_data() {
 
             // LONG_RANGE_WEAPON >> 2
             assert_eq!(desc.stats.intelligence.weapon_range, 1000);
-            assert_eq!(desc.stats.intelligence.maneuverability, 0);
-            assert!(desc.callbacks()[4] != 0);
-            assert!(desc.callbacks()[0] != 0);
-            assert!(desc.callbacks()[1] != 0);
-            assert!(desc.callbacks()[2] != 0);
-            assert!(desc.callbacks()[3] != 0);
+            assert_eq!(desc.stats.intelligence.maneuverability, "");
+            assert!(desc.callbacks()[4] != "");
+            assert!(desc.callbacks()[0] != "");
+            assert!(desc.callbacks()[1] != "");
+            assert!(desc.callbacks()[2] != "");
+            assert!(desc.callbacks()[3] != "");
         }
     })
 }
@@ -141,7 +141,7 @@ fn bubble_is_launched_with_the_c_missile_block() {
     battle_context::run(|_| {
         let _battle = Battle::new(32);
         {
-            let mut ship = Ship::bare(&_battle, SPECIES_ID_ANDROSYNTH_ID, 0).guardian_form();
+            let mut ship = Ship::bare(&_battle, SPECIES_ID_ANDROSYNTH_ID, "").guardian_form();
             ship.ship_mut().state.facing = 4;
             ship.element_mut().state.next.location = Point { x: 1000, y: 2000 };
             let bubbles = ship.weapon(1);
@@ -150,9 +150,9 @@ fn bubble_is_launched_with_the_c_missile_block() {
             assert_eq!(battle::get(bubble).state.life, 200);
             assert_eq!(battle::get(bubble).state.hits, 3);
             assert_eq!(battle::get(bubble).state.mass, 2);
-            assert_eq!(battle::get(bubble).state.turn, 0);
+            assert_eq!(battle::get(bubble).state.turn, "");
             assert_eq!(battle::get(bubble).state.thrust, 3);
-            assert_ne!(battle::get(bubble).state.flags & IGNORE_SIMILAR as u16, 0);
+            assert_ne!(battle::get(bubble).state.flags & IGNORE_SIMILAR as u16, "");
             assert!(battle::get(bubble).state.pre.is_some());
             // DISPLAY_TO_WORLD (8) world units per tick along the ship facing.
             assert_eq!(
@@ -169,7 +169,7 @@ fn bubble_wait_nibbles_count_down_then_retarget_with_the_c_rng_order() {
     battle_context::run(|_| {
         let _battle = Battle::new(32);
         {
-            let mut ship = Ship::bare(&_battle, SPECIES_ID_ANDROSYNTH_ID, 0).guardian_form();
+            let mut ship = Ship::bare(&_battle, SPECIES_ID_ANDROSYNTH_ID, "").guardian_form();
             let bubbles = ship.weapon(1);
             let bubble = bubbles[0].expect("allocated weapon");
             let preprocess = battle::get(bubble).state.pre.unwrap();
@@ -181,7 +181,7 @@ fn bubble_wait_nibbles_count_down_then_retarget_with_the_c_rng_order() {
             assert_eq!(battle::get(bubble).state.turn, 0x21);
             hooks::invoke_element(preprocess, bubble);
             assert_eq!(battle::get(bubble).state.turn, 0x10);
-            assert_eq!(battle::get(bubble).state.flags & CHANGING as u16, 0);
+            assert_eq!(battle::get(bubble).state.flags & CHANGING as u16, "");
             assert_eq!(
                 velocity_fields(&battle::get(bubble).state.velocity),
                 launch_velocity
@@ -197,7 +197,7 @@ fn bubble_wait_nibbles_count_down_then_retarget_with_the_c_rng_order() {
             hooks::invoke_element(preprocess, bubble);
             let thrust_wait = (thrust_draw as u16 & 3) as u8;
             assert_eq!(battle::get(bubble).state.turn, make_byte(2, thrust_wait));
-            assert_ne!(battle::get(bubble).state.flags & CHANGING as u16, 0);
+            assert_ne!(battle::get(bubble).state.flags & CHANGING as u16, "");
             assert_eq!(
                 velocity_fields(&battle::get(bubble).state.velocity),
                 velocity_toward(32, facing_draw as u16)
@@ -218,7 +218,7 @@ fn bubble_steers_toward_the_nearest_enemy_with_a_random_wobble() {
     battle_context::run(|_| {
         let _battle = Battle::new(32);
         {
-            let mut ship = Ship::bare(&_battle, SPECIES_ID_ANDROSYNTH_ID, 0).guardian_form();
+            let mut ship = Ship::bare(&_battle, SPECIES_ID_ANDROSYNTH_ID, "").guardian_form();
             let bubbles = ship.weapon(1);
             let bubble = bubbles[0].expect("allocated weapon");
             let preprocess = battle::get(bubble).state.pre.unwrap();
@@ -287,7 +287,7 @@ fn special_switches_to_blazer_and_saves_the_collision_function() {
     battle_context::run(|_| {
         let _battle = Battle::new(32);
         {
-            let mut ship = Ship::bare(&_battle, SPECIES_ID_ANDROSYNTH_ID, 0).guardian_form();
+            let mut ship = Ship::bare(&_battle, SPECIES_ID_ANDROSYNTH_ID, "").guardian_form();
             ship.element_mut().state.collide = Some(uqm_engine::battle::CollisionHook::Native(
                 original_collision,
             ));
@@ -301,15 +301,15 @@ fn special_switches_to_blazer_and_saves_the_collision_function() {
             assert_eq!(frames, ship.special_frames());
             // Weapon is suppressed on the switching frame; special is still held.
             assert_eq!(ship.ship_mut().state.status, SPECIAL as u16);
-            assert_ne!(ship.element_mut().state.flags & CHANGING as u16, 0);
+            assert_ne!(ship.element_mut().state.flags & CHANGING as u16, "");
             assert!(matches!(ship.descriptor_mut().stats.state, RaceState::None));
 
             ship.postprocess();
             let c = ship.descriptor_mut().stats.characteristics;
             assert_eq!(c.energy_regeneration, 0xff, "BLAZER_DEGENERATION as BYTE");
             assert_eq!(ship.ship_mut().state.energy_counter, 8);
-            assert_eq!(ship.element_mut().state.turn, 0);
-            assert_eq!(ship.element_mut().state.thrust, 0);
+            assert_eq!(ship.element_mut().state.turn, "");
+            assert_eq!(ship.element_mut().state.thrust, "");
             assert_eq!(
                 c.special_wait, 4,
                 "special_wait keeps the Guardian turn_wait"
@@ -357,13 +357,13 @@ fn low_energy_special_flashes_text_without_switching() {
     battle_context::run(|_| {
         let _battle = Battle::new(32);
         {
-            let mut ship = Ship::bare(&_battle, SPECIES_ID_ANDROSYNTH_ID, 0).guardian_form();
+            let mut ship = Ship::bare(&_battle, SPECIES_ID_ANDROSYNTH_ID, "").guardian_form();
             ship.descriptor_mut().stats.ship_info.energy_level = 1;
             ship.ship_mut().state.status = (SPECIAL | WEAPON) as u16;
             ship.preprocess();
             let frames = ship.element_mut().state.next.image.frames.clone();
             assert_eq!(frames, ship.ship_frames());
-            assert_eq!(ship.element_mut().state.flags & CHANGING as u16, 0);
+            assert_eq!(ship.element_mut().state.flags & CHANGING as u16, "");
             // The status word written back is the one read before DeltaEnergy.
             assert_eq!(ship.ship_mut().state.status, (SPECIAL | WEAPON) as u16);
             assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 1);
@@ -376,7 +376,7 @@ fn blazer_thrusts_on_its_own_and_turns_one_facing_per_tick() {
     battle_context::run(|_| {
         let _battle = Battle::new(32);
         {
-            let mut ship = Ship::bare(&_battle, SPECIES_ID_ANDROSYNTH_ID, 0).guardian_form();
+            let mut ship = Ship::bare(&_battle, SPECIES_ID_ANDROSYNTH_ID, "").guardian_form();
             enter_blazer(&mut ship);
 
             // Thrust wait ticks down before the blazer accelerates.
@@ -406,7 +406,7 @@ fn blazer_thrusts_on_its_own_and_turns_one_facing_per_tick() {
             // facing 16 wraps to 0
             assert_eq!(
                 velocity_fields(&ship.element_mut().state.velocity),
-                velocity_toward(60, 0)
+                velocity_toward(60, "")
             );
 
             // A blocked turn keeps the facing.
@@ -427,7 +427,7 @@ fn blazer_clamps_turn_wait_against_vux_slowing() {
     battle_context::run(|_| {
         let _battle = Battle::new(32);
         {
-            let mut ship = Ship::bare(&_battle, SPECIES_ID_ANDROSYNTH_ID, 0).guardian_form();
+            let mut ship = Ship::bare(&_battle, SPECIES_ID_ANDROSYNTH_ID, "").guardian_form();
             enter_blazer(&mut ship);
             ship.descriptor_mut().stats.characteristics.turn_wait = 5;
             ship.descriptor_mut().stats.characteristics.special_wait = 4;
@@ -445,7 +445,7 @@ fn exhausted_blazer_reverts_and_restores_the_saved_collision_function() {
     battle_context::run(|_| {
         let _battle = Battle::new(32);
         {
-            let mut ship = Ship::bare(&_battle, SPECIES_ID_ANDROSYNTH_ID, 0).guardian_form();
+            let mut ship = Ship::bare(&_battle, SPECIES_ID_ANDROSYNTH_ID, "").guardian_form();
             ship.element_mut().state.collide = Some(uqm_engine::battle::CollisionHook::Native(
                 original_collision,
             ));
@@ -468,9 +468,9 @@ fn exhausted_blazer_reverts_and_restores_the_saved_collision_function() {
 
             let frames = ship.element_mut().state.next.image.frames.clone();
             assert_eq!(frames, ship.ship_frames());
-            assert_ne!(ship.element_mut().state.flags & CHANGING as u16, 0);
+            assert_ne!(ship.element_mut().state.flags & CHANGING as u16, "");
             assert_eq!(velocity_fields(&ship.element_mut().state.velocity), [0; 9]);
-            assert_eq!(ship.ship_mut().state.status, 0);
+            assert_eq!(ship.ship_mut().state.status, "");
             assert_eq!(ship.descriptor_mut().stats.characteristics.turn_wait, 4);
             assert_eq!(
                 ship.descriptor_mut()
@@ -504,7 +504,7 @@ fn transforming_again_replaces_the_saved_block_instead_of_leaking_it() {
     battle_context::run(|_| {
         let _battle = Battle::new(32);
         {
-            let mut ship = Ship::bare(&_battle, SPECIES_ID_ANDROSYNTH_ID, 0).guardian_form();
+            let mut ship = Ship::bare(&_battle, SPECIES_ID_ANDROSYNTH_ID, "").guardian_form();
             ship.element_mut().state.collide = Some(uqm_engine::battle::CollisionHook::Native(
                 original_collision,
             ));
@@ -546,7 +546,7 @@ fn transforming_again_replaces_the_saved_block_instead_of_leaking_it() {
 fn intelligence(ship: &mut Ship, concerns: &mut [Concern; 4]) {
     // A zero concern count lets only the Androsynth decisions run; the shared
     // cyborg pass has nothing to evaluate.
-    ship.think(ship.id, concerns, 0);
+    ship.think(ship.id, concerns, "");
 }
 
 fn concern_slot(index: u32) -> usize {
@@ -558,7 +558,7 @@ fn blazer_ai_ignores_crew_and_avoids_only_finite_life_weapons() {
     battle_context::run(|_| {
         let _battle = Battle::new(32);
         {
-            let mut ship = Ship::bare(&_battle, SPECIES_ID_ANDROSYNTH_ID, 0).blazer_form();
+            let mut ship = Ship::bare(&_battle, SPECIES_ID_ANDROSYNTH_ID, "").blazer_form();
             let other = Object::new(&_battle);
             let weapon_slot = concern_slot(ENEMY_WEAPON_INDEX);
 
@@ -619,7 +619,7 @@ struct Duel<'a> {
 impl<'a> Duel<'a> {
     fn new(_battle: &'a Battle, enemy: Opponent<'a>, which_turn: u16) -> Self {
         let mut duel = Self {
-            ship: Ship::bare(_battle, SPECIES_ID_ANDROSYNTH_ID, 0).guardian_form(),
+            ship: Ship::bare(_battle, SPECIES_ID_ANDROSYNTH_ID, "").guardian_form(),
             enemy,
             concerns: Default::default(),
         };
@@ -737,11 +737,11 @@ fn guardian_ai_morphs_when_threatened_or_when_outranging_is_possible() {
             // A held special request is dropped when nothing justifies it.
             assert!(!run(1000, 5, 0, 17, 24, None, true));
             // And is kept while the special is cooling down.
-            let mut duel = Duel::new(&_battle, Opponent::new(&_battle, 1000, 5, 0), 17);
+            let mut duel = Duel::new(&_battle, Opponent::new(&_battle, 1000, 5, ""), 17);
             duel.ship.ship_mut().state.special_counter = 3;
             duel.ship.ship_mut().state.input = SPECIAL as u8;
             duel.run();
-            assert_ne!(duel.input() & SPECIAL as u8, 0);
+            assert_ne!(duel.input() & SPECIAL as u8, "");
         }
     })
 }
@@ -754,7 +754,7 @@ fn guardian_ai_fires_when_close_or_when_the_target_is_ahead_of_the_drift() {
             // Keep the special in cooldown so only the weapon decision runs, and
             // let the enemy hold any state other than pursuit.
             let fire = |turn: u16, enemy_north: bool, weapon_counter: u8| {
-                let mut duel = Duel::new(&_battle, Opponent::new(&_battle, 1000, 5, 0), turn);
+                let mut duel = Duel::new(&_battle, Opponent::new(&_battle, 1000, 5, ""), turn);
                 duel.ship.ship_mut().state.special_counter = 1;
                 duel.ship.ship_mut().state.weapon_counter = weapon_counter;
                 duel.ship.element_mut().state.next.location = Point { x: 5000, y: 5000 };
@@ -773,20 +773,20 @@ fn guardian_ai_fires_when_close_or_when_the_target_is_ahead_of_the_drift() {
                 duel.input() & WEAPON as u8 != 0
             };
 
-            assert_eq!(arctan(0, -400), 0);
+            assert_eq!(arctan(0, -400), "");
             assert_eq!(arctan(0, 400), HALF_CIRCLE);
 
-            assert!(fire(4, false, 0), "point blank");
-            assert!(fire(8, true, 0), "drifting toward the target");
-            assert!(!fire(8, false, 0), "drifting away from the target");
-            assert!(!fire(13, true, 0), "too far for the drift rule");
+            assert!(fire(4, false, ""), "point blank");
+            assert!(fire(8, true, ""), "drifting toward the target");
+            assert!(!fire(8, false, ""), "drifting away from the target");
+            assert!(!fire(13, true, ""), "too far for the drift rule");
             assert!(!fire(4, true, 1), "weapon cooling down");
 
             // The blazer request suppresses firing.
-            let mut duel = Duel::new(&_battle, Opponent::new(&_battle, 2000, 5, 0), 4);
+            let mut duel = Duel::new(&_battle, Opponent::new(&_battle, 2000, 5, ""), 4);
             duel.run();
-            assert_ne!(duel.input() & SPECIAL as u8, 0);
-            assert_eq!(duel.input() & WEAPON as u8, 0);
+            assert_ne!(duel.input() & SPECIAL as u8, "");
+            assert_eq!(duel.input() & WEAPON as u8, "");
         }
     })
 }
@@ -798,7 +798,7 @@ mod hooks;
 fn guardian_preprocess_keeps_an_absent_optional_image_set() {
     battle_context::run(|_| {
         let pool = Battle::new(8);
-        let mut ship = Ship::bare(&pool, SPECIES_ID_ANDROSYNTH_ID, 0);
+        let mut ship = Ship::bare(&pool, SPECIES_ID_ANDROSYNTH_ID, "");
         {
             assert!(ship.element_mut().state.current.image.frames.is_absent());
             ship.preprocess();

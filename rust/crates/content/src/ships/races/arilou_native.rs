@@ -157,10 +157,10 @@ pub mod engine {
 
     pub static ARILOU: uqm_engine::battle::Race = uqm_engine::battle::Race {
         descriptor,
-        preprocess: Some(arilou_preprocess),
+        preprocess: Some(ShipHook::new("ships::races::arilou_native::arilou_preprocess", arilou_preprocess)),
         postprocess: None,
-        init_weapon: Some(initialize_autoaim_laser),
-        intelligence: Some(arilou_intelligence),
+        init_weapon: Some(WeaponHook::new("ships::races::arilou_native::initialize_autoaim_laser", initialize_autoaim_laser)),
+        intelligence: Some(IntelligenceHook::new("ships::races::arilou_native::arilou_intelligence", arilou_intelligence)),
         uninit: None,
     };
 

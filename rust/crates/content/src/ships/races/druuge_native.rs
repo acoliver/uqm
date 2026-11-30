@@ -86,10 +86,10 @@ pub mod engine {
     };
     pub static DRUUGE: Race = Race {
         descriptor,
-        preprocess: Some(druuge_preprocess),
-        postprocess: Some(druuge_postprocess),
-        init_weapon: Some(initialize_cannon),
-        intelligence: Some(druuge_intelligence),
+        preprocess: Some(ShipHook::new("ships::races::druuge_native::druuge_preprocess", druuge_preprocess)),
+        postprocess: Some(ShipHook::new("ships::races::druuge_native::druuge_postprocess", druuge_postprocess)),
+        init_weapon: Some(WeaponHook::new("ships::races::druuge_native::initialize_cannon", initialize_cannon)),
+        intelligence: Some(IntelligenceHook::new("ships::races::druuge_native::druuge_intelligence", druuge_intelligence)),
         uninit: None,
     };
     pub fn initialize_cannon(cx: &mut Cx<'_>, ss: ShipId, origin: WeaponOrigin) -> WeaponSpawn {
@@ -112,7 +112,7 @@ pub mod engine {
         };
         out.push(cx.missile(&mut block));
         if let Some(cannon) = out[0] {
-            cx.element_mut(cannon).collide = Some(CollisionHook::Native(cannon_collision));
+            cx.element_mut(cannon).collide = Some(CollisionHook::new("ships::races::druuge_native::cannon_collision", cannon_collision));
         }
         out
     }

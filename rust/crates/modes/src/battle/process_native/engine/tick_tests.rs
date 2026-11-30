@@ -14,10 +14,10 @@ fn visit(phase: &'static str, e: ElementId) {
     VISITS.with(|visits| visits.borrow_mut().push((phase, e.slot())));
 }
 
-const RECORD_PRE: ElementHook = ElementHook::Native(record_pre);
-const RECORD_POST: ElementHook = ElementHook::Native(record_post);
-const RECORD_DEATH: ElementHook = ElementHook::Native(record_death);
-const INSERT_DURING_POST: ElementHook = ElementHook::Native(insert_during_post);
+const RECORD_PRE: ElementHook = ElementHook::new("battle::tick_pre", record_pre);
+const RECORD_POST: ElementHook = ElementHook::new("battle::tick_post", record_post);
+const RECORD_DEATH: ElementHook = ElementHook::new("battle::tick_death", record_death);
+const INSERT_DURING_POST: ElementHook = ElementHook::new("battle::tick_insert", insert_during_post);
 
 fn record_pre(_: &mut Cx<'_>, e: ElementId) {
     visit("pre", e);

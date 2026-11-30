@@ -323,7 +323,7 @@ fn absent_callbacks_remain_absent_in_metadata_and_dispatch() {
         let ship = Ship::native(&owner, &EMPTY_RACE, 0);
         {
             crate::battle_context::with(|cx| {
-                assert_eq!(empty_descriptor(cx.world).into_legacy().callbacks(), [0; 5]);
+                assert_eq!(empty_descriptor(cx.world).into_legacy().callbacks(), [""; 5]);
                 assert!(cx
                     .spawn_weapons(ship.ship_id, cx.weapon_origin(ship.id))
                     .is_empty());

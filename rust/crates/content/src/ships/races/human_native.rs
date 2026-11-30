@@ -94,9 +94,9 @@ pub mod engine {
     pub static HUMAN: uqm_engine::battle::Race = uqm_engine::battle::Race {
         descriptor,
         preprocess: None,
-        postprocess: Some(human_postprocess),
-        init_weapon: Some(initialize_nuke),
-        intelligence: Some(human_intelligence),
+        postprocess: Some(ShipHook::new("ships::races::human_native::human_postprocess", human_postprocess)),
+        init_weapon: Some(WeaponHook::new("ships::races::human_native::initialize_nuke", initialize_nuke)),
+        intelligence: Some(IntelligenceHook::new("ships::races::human_native::human_intelligence", human_intelligence)),
         uninit: None,
     };
 
@@ -134,7 +134,7 @@ pub mod engine {
             index: facing,
             life: MISSILE_LIFE,
             frames: cx.ship_frame_set(ss, 1),
-            preprocess: Some(nuke_preprocess),
+            preprocess: Some(ShipHook::new("ships::races::human_native::nuke_preprocess", nuke_preprocess)),
             blast_offs: 8,
         };
         let nuke = cx.missile(&mut block);
@@ -150,7 +150,7 @@ pub mod engine {
             if let Some(defense) = cx.alloc_element() {
                 cx.element_mut(defense).player = cx.element(source).player;
                 cx.element_mut(defense).flags = (APPEARING | NONSOLID | FINITE_LIFE) as u16;
-                cx.element_mut(defense).death = Some(ElementHook::Native(spawn_point_defense));
+                cx.element_mut(defense).death = Some(ElementHook::new("ships::races::human_native::spawn_point_defense", spawn_point_defense));
                 cx.set_parent(defense, Some(ss));
                 cx.put(defense);
             }

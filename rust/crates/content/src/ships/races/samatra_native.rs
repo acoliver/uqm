@@ -172,7 +172,7 @@ pub mod engine {
         if let Some(h) = h {
             cx.put(h);
             let c = h;
-            cx.element_mut(c).collide = Some(CollisionHook::Native(comet_collision));
+            cx.element_mut(c).collide = Some(CollisionHook::new("ships::races::samatra_native::comet_collision", comet_collision));
             cx.set_parent(c, Some(ss));
             cx.element_mut(c).turn = cx.element(e).turn;
             cx.set_target(c, cx.target(e));
@@ -627,7 +627,7 @@ pub mod engine {
                 let h = cx.missile(&mut b);
                 if let Some(h) = h {
                     let s = h;
-                    cx.element_mut(s).collide = Some(CollisionHook::Native(sentinel_collision));
+                    cx.element_mut(s).collide = Some(CollisionHook::new("ships::races::samatra_native::sentinel_collision", sentinel_collision));
                     cx.element_mut(s).turn = 3;
                     cx.set_parent(s, Some(ss));
                     cx.ship_state_mut(ss).special_counter = 72;
@@ -659,9 +659,9 @@ pub mod engine {
                 cx.set_frames(g, false, cx.ship_frame_set(ss, 2));
                 let index = u16::from(cx.random() as u8 % 10);
                 cx.set_frame(g, false, cx.absolute_frame(cx.ship_frame(ss, 2), index));
-                cx.element_mut(g).pre = Some(ElementHook::Native(generator_preprocess));
-                cx.element_mut(g).collide = Some(CollisionHook::Native(generator_collision));
-                cx.element_mut(g).death = Some(ElementHook::Native(generator_death));
+                cx.element_mut(g).pre = Some(ElementHook::new("ships::races::samatra_native::generator_preprocess", generator_preprocess));
+                cx.element_mut(g).collide = Some(CollisionHook::new("ships::races::samatra_native::generator_collision", generator_collision));
+                cx.element_mut(g).death = Some(ElementHook::new("ships::races::samatra_native::generator_death", generator_death));
                 cx.set_parent(g, Some(ss));
                 cx.insert_before(h, cx.elements().head());
             }
@@ -701,7 +701,7 @@ pub mod engine {
                 };
                 cx.set_frames(t, false, cx.ship_frame_set(ss, 0));
                 cx.set_frame(t, false, cx.absolute_frame(cx.ship_frame(ss, 0), 1));
-                cx.element_mut(t).pre = Some(ElementHook::Native(turret_preprocess));
+                cx.element_mut(t).pre = Some(ElementHook::new("ships::races::samatra_native::turret_preprocess", turret_preprocess));
                 cx.set_parent(t, Some(ss));
                 cx.insert_before(h, cx.elements().succ(e));
             }
@@ -720,8 +720,8 @@ pub mod engine {
                 };
                 cx.set_frames(g, false, cx.ship_frame_set(ss, 0));
                 cx.set_frame(g, false, cx.absolute_frame(cx.ship_frame(ss, 0), 11));
-                cx.element_mut(g).pre = Some(ElementHook::Native(gate_preprocess));
-                cx.element_mut(g).collide = Some(CollisionHook::Native(gate_collision));
+                cx.element_mut(g).pre = Some(ElementHook::new("ships::races::samatra_native::gate_preprocess", gate_preprocess));
+                cx.element_mut(g).collide = Some(CollisionHook::new("ships::races::samatra_native::gate_collision", gate_collision));
                 cx.set_parent(g, Some(ss));
                 cx.insert_before(h, cx.elements().succ(e));
             }

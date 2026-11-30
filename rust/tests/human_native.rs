@@ -18,7 +18,7 @@ fn cruiser_descriptor_and_registered_weapon_and_defense_callbacks() {
     battle_context::run(|_| {
         let battle = Battle::new(8);
         {
-            let mut ship = Ship::new(&battle, SPECIES_ID_EARTHLING_ID, 0);
+            let mut ship = Ship::new(&battle, SPECIES_ID_EARTHLING_ID, "");
             let desc = descriptor(SPECIES_ID_EARTHLING_ID);
             assert_eq!(
                 desc.stats.ship_info.ship_flags,
@@ -38,11 +38,11 @@ fn cruiser_descriptor_and_registered_weapon_and_defense_callbacks() {
             assert_eq!(desc.stats.characteristics.special_wait, 9);
             assert_eq!(desc.stats.intelligence.weapon_range, 4000);
             assert!(desc.race.is_some());
-            assert_eq!(desc.callbacks()[0], 0);
-            assert_eq!(desc.callbacks()[1], 0);
-            assert_ne!(desc.callbacks()[2], 0);
-            assert_ne!(desc.callbacks()[3], 0);
-            assert_ne!(desc.callbacks()[4], 0);
+            assert_eq!(desc.callbacks()[0], "");
+            assert_eq!(desc.callbacks()[1], "");
+            assert_ne!(desc.callbacks()[2], "");
+            assert_ne!(desc.callbacks()[3], "");
+            assert_ne!(desc.callbacks()[4], "");
 
             ship.element_mut().state.next.location = Point { x: 1000, y: 2000 };
             let weapons = ship.weapon(1);
@@ -59,7 +59,7 @@ fn cruiser_descriptor_and_registered_weapon_and_defense_callbacks() {
             battle::get_mut(nuke).state.life = 50;
             call_element("ships::races::human_native::nuke_preprocess", nuke);
             let mut expected: VelocityDesc = VelocityDesc::new();
-            uqm_modes::battle::velocity::set_velocity_vector(&mut expected, 80, 0);
+            uqm_modes::battle::velocity::set_velocity_vector(&mut expected, 80, "");
             assert_eq!(
                 battle::get(nuke).state.velocity.vector.width,
                 expected.vector.width
@@ -94,7 +94,7 @@ fn cruiser_descriptor_and_registered_weapon_and_defense_callbacks() {
                 18,
                 "no targets, no energy payment"
             );
-            assert_eq!(ship.ship_mut().state.special_counter, 0);
+            assert_eq!(ship.ship_mut().state.special_counter, "");
         }
     })
 }

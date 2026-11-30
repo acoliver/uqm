@@ -135,9 +135,9 @@ pub mod engine {
     pub static SHOFIXTI: uqm_engine::battle::Race = uqm_engine::battle::Race {
         descriptor,
         preprocess: None,
-        postprocess: Some(shofixti_postprocess),
-        init_weapon: Some(initialize_standard_missile),
-        intelligence: Some(shofixti_intelligence),
+        postprocess: Some(ShipHook::new("ships::races::shofixti_native::shofixti_postprocess", shofixti_postprocess)),
+        init_weapon: Some(WeaponHook::new("ships::races::shofixti_native::initialize_standard_missile", initialize_standard_missile)),
+        intelligence: Some(IntelligenceHook::new("ships::races::shofixti_native::shofixti_intelligence", shofixti_intelligence)),
         uninit: None,
     };
 
@@ -209,7 +209,7 @@ pub mod engine {
                 cx.set_frame(d, false, frame.clone());
                 cx.element_mut(d).life = cx.frame_count(frame.view());
                 cx.element_mut(d).current.location = cx.element(e).current.location;
-                cx.element_mut(d).pre = Some(ElementHook::Native(destruct_preprocess));
+                cx.element_mut(d).pre = Some(ElementHook::new("ships::races::shofixti_native::destruct_preprocess", destruct_preprocess));
                 cx.element_mut(d).post = None;
                 cx.element_mut(d).death = None;
                 cx.element_mut(d).velocity = VelocityDesc::default();
@@ -273,20 +273,20 @@ pub mod engine {
             cx.element_mut(d).life = 0;
             cx.set_parent(d, Some(cx.owner(e)));
             cx.set_target(d, None);
-            cx.element_mut(d).death = Some(ElementHook::Native(self_destruct_kill_objects));
+            cx.element_mut(d).death = Some(ElementHook::new("ships::races::shofixti_native::self_destruct_kill_objects", self_destruct_kill_objects));
             cx.put(d);
         }
         cx.delta_crew(e, -(i32::from(cx.element(e).hits)) as i16);
         cx.element_mut(e).flags |= NONSOLID as u16;
         cx.element_mut(e).life = 0;
-        cx.element_mut(e).death = Some(ElementHook::Native(shofixti_destruct_death));
+        cx.element_mut(e).death = Some(ElementHook::new("ships::races::shofixti_native::shofixti_destruct_death", shofixti_destruct_death));
     }
 
     pub fn shofixti_destruct_death(cx: &mut Cx<'_>, e: ElementId) {
         let ss = cx.owner(e);
         cx.stop_battle_music();
         cx.start_ship_explosion(e, false);
-        cx.element_mut(e).pre = Some(ElementHook::Native(destruct_preprocess));
+        cx.element_mut(e).pre = Some(ElementHook::new("ships::races::shofixti_native::destruct_preprocess", destruct_preprocess));
         cx.play_battle_sound(
             uqm_engine::battle::views::BattleSoundBank::Ship(ss),
             1,

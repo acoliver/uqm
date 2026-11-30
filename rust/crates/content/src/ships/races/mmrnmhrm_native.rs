@@ -111,11 +111,11 @@ pub mod engine {
     };
     pub static MMRNMHRM: Race = Race {
         descriptor,
-        preprocess: Some(mmrnmhrm_preprocess),
-        postprocess: Some(mmrnmhrm_postprocess),
-        init_weapon: Some(initialize_dual_weapons),
-        intelligence: Some(mmrnmhrm_intelligence),
-        uninit: Some(uninit_mmrnmhrm),
+        preprocess: Some(ShipHook::new("ships::races::mmrnmhrm_native::mmrnmhrm_preprocess", mmrnmhrm_preprocess)),
+        postprocess: Some(ShipHook::new("ships::races::mmrnmhrm_native::mmrnmhrm_postprocess", mmrnmhrm_postprocess)),
+        init_weapon: Some(WeaponHook::new("ships::races::mmrnmhrm_native::initialize_dual_weapons", initialize_dual_weapons)),
+        intelligence: Some(IntelligenceHook::new("ships::races::mmrnmhrm_native::mmrnmhrm_intelligence", mmrnmhrm_intelligence)),
+        uninit: Some(UninitHook::new("ships::races::mmrnmhrm_native::uninit_mmrnmhrm", uninit_mmrnmhrm)),
     };
     pub fn missile_preprocess(cx: &mut Cx<'_>, element: ElementId) {
         if cx.element(element).turn > 0 {
@@ -262,7 +262,7 @@ pub mod engine {
                 });
                 if let Some(laser) = laser {
                     cx.element_mut(laser).collide =
-                        Some(CollisionHook::Native(twin_laser_collision));
+                        Some(CollisionHook::new("ships::races::mmrnmhrm_native::twin_laser_collision", twin_laser_collision));
                 }
                 out.push(laser);
             }
@@ -278,7 +278,7 @@ pub mod engine {
                 hit_points: MISSILE_HITS,
                 damage: MISSILE_DAMAGE,
                 life: MISSILE_LIFE,
-                preprocess: Some(missile_preprocess),
+                preprocess: Some(ShipHook::new("ships::races::mmrnmhrm_native::missile_preprocess", missile_preprocess)),
                 blast_offs: 0,
                 face: normalize_facing(i32::from(facing) - 1),
                 index: normalize_facing(i32::from(facing) - 1),

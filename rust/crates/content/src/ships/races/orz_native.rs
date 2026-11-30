@@ -110,10 +110,10 @@ pub mod engine {
 
     pub static ORZ: Race = Race {
         descriptor,
-        preprocess: Some(orz_preprocess),
+        preprocess: Some(ShipHook::new("ships::races::orz_native::orz_preprocess", orz_preprocess)),
         postprocess: None,
-        init_weapon: Some(initialize_turret_missile),
-        intelligence: Some(orz_intelligence),
+        init_weapon: Some(WeaponHook::new("ships::races::orz_native::initialize_turret_missile", initialize_turret_missile)),
+        intelligence: Some(IntelligenceHook::new("ships::races::orz_native::orz_intelligence", orz_intelligence)),
         uninit: None,
     };
 
@@ -183,7 +183,7 @@ pub mod engine {
         };
         let out = cx.missile(&mut block);
         if let Some(out) = out {
-            cx.element_mut(out).collide = Some(CollisionHook::Native(howitzer_collision));
+            cx.element_mut(out).collide = Some(CollisionHook::new("ships::races::orz_native::howitzer_collision", howitzer_collision));
         }
         vec![out]
     }
@@ -381,7 +381,7 @@ pub mod engine {
             cx.set_frame(e, true, frame);
             cx.element_mut(e).thrust = 0;
             cx.element_mut(e).turn = (normalize_facing(i32::from(cx.random() as u8)) << 4) as u8;
-            cx.element_mut(e).pre = Some(ElementHook::Native(marine_preprocess));
+            cx.element_mut(e).pre = Some(ElementHook::new("ships::races::orz_native::marine_preprocess", marine_preprocess));
         }
     }
 
@@ -405,7 +405,7 @@ pub mod engine {
             cx.element_mut(ion).current.location.y = (i32::from(cx.element(ion).current.location.y)
                 + i32::from(sine(i32::from(angle), 2 << ONE_SHIFT)))
                 as i16;
-            cx.element_mut(ion).death = Some(ElementHook::Native(ion_preprocess));
+            cx.element_mut(ion).death = Some(ElementHook::new("ships::races::orz_native::ion_preprocess", ion_preprocess));
             cx.set_parent(ion, Some(ss));
             cx.copy_current_to_next(ion);
             cx.element_mut(ion).life -= 1;
@@ -597,7 +597,7 @@ pub mod engine {
                     cx.element_mut(a).flags |= NONSOLID as u16;
                     cx.element_mut(a).flags &= !(CREW_OBJECT as u16);
                     cx.primitive_style_mut(a).kind = EMPTY_PRIMITIVE;
-                    cx.element_mut(a).pre = Some(ElementHook::Native(intruder_preprocess));
+                    cx.element_mut(a).pre = Some(ElementHook::new("ships::races::orz_native::intruder_preprocess", intruder_preprocess));
                     silhouette(cx, b, a, cx.element(a).next.image.frame, 0);
                 }
                 cx.process_ship_sound(ss, 2, b);
@@ -654,7 +654,7 @@ pub mod engine {
                         angle_to_facing(FULL_CIRCLE as i32) as u16,
                     ),
                 );
-                cx.element_mut(effect).pre = Some(ElementHook::Native(animation_preprocess));
+                cx.element_mut(effect).pre = Some(ElementHook::new("battle::ship_native::animation_preprocess", animation_preprocess));
                 cx.set_parent(effect, Some(ss));
                 cx.primitive_style_mut(effect).kind = STAMP_PRIMITIVE;
                 cx.put(effect_h);
@@ -754,8 +754,8 @@ pub mod engine {
                 cx.element_mut(marine).turn = (normalize_facing(angle_to_facing(
                     i32::from(facing) + HALF_CIRCLE as i32,
                 )) << 4) as u8;
-                cx.element_mut(marine).pre = Some(ElementHook::Native(marine_preprocess));
-                cx.element_mut(marine).collide = Some(CollisionHook::Native(marine_collision));
+                cx.element_mut(marine).pre = Some(ElementHook::new("ships::races::orz_native::marine_preprocess", marine_preprocess));
+                cx.element_mut(marine).collide = Some(CollisionHook::new("ships::races::orz_native::marine_collision", marine_collision));
                 cx.set_parent(marine, Some(ss));
                 cx.primitive_style_mut(marine).kind = STAMP_PRIMITIVE;
                 cx.put(h);
@@ -795,7 +795,7 @@ pub mod engine {
                     false,
                     cx.absolute_frame(cx.ship_frame(ss, 2), cx.ship_state(ss).facing),
                 );
-                cx.element_mut(turret).post = Some(ElementHook::Native(turret_postprocess));
+                cx.element_mut(turret).post = Some(ElementHook::new("ships::races::orz_native::turret_postprocess", turret_postprocess));
                 cx.set_parent(turret, Some(ss));
                 cx.insert_before(h, cx.elements().succ(e));
             }

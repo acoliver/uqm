@@ -6,28 +6,29 @@ use crate::graphics::geometry::Point;
 pub type ElementFn = fn(&mut Cx<'_>, ElementId);
 pub type CollisionFn = fn(&mut Cx<'_>, ElementId, &mut Point, ElementId, &mut Point);
 
-#[derive(Clone, Copy, Debug)]
-pub enum ElementHook {
-    Native(ElementFn),
-}
-
-#[derive(Clone, Copy, Debug)]
-pub enum CollisionHook {
-    Native(CollisionFn),
+/// A stable-named element hook. Identity is the semantic ID, not the pointer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ElementHook {
+    pub id: &'static str,
+    pub call: ElementFn,
 }
 
 impl ElementHook {
-    pub fn address(self) -> usize {
-        match self {
-            Self::Native(f) => f as usize,
-        }
+    pub fn new(id: &'static str, call: ElementFn) -> Self {
+        Self { id, call }
     }
 }
+
+/// A stable-named collision hook. Identity is the semantic ID, not the pointer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CollisionHook {
+    pub id: &'static str,
+    pub call: CollisionFn,
+}
+
 impl CollisionHook {
-    pub fn address(self) -> usize {
-        match self {
-            Self::Native(f) => f as usize,
-        }
+    pub fn new(id: &'static str, call: CollisionFn) -> Self {
+        Self { id, call }
     }
 }
 
