@@ -1,5 +1,5 @@
-use super::packet::Packet;
-use super::packetq::PacketQueue;
+use super::super::packet::Packet;
+use super::PacketQueue;
 use std::io;
 
 #[test]
