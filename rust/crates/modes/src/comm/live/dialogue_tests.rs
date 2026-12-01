@@ -1337,3 +1337,44 @@ fn response_selection_scrolls_the_highlight_into_a_tall_list_window() {
         cx.world.clock.uninit();
     });
 }
+
+#[test]
+#[serial_test::serial]
+fn starbase_mineral_sale_skip_runs_the_live_callback_and_commits_visit_effects() {
+    use uqm_engine::input::frames::{InputState, KEY_MENU_SELECT};
+
+    with_fixture(|game, art| {
+        campaign(&game.kernel.renderer, &mut game.world, art, &[]);
+        game.world.data.flagship.element_amounts = [2, 0, 1, 0, 0, 0, 0, 0];
+        game.world.data.flagship.total_element_mass = 3;
+        game.world.data.game.element_worth = [2, 3, 5, 7, 11, 13, 17, 19];
+        game.world.data.flagship.res_units = 41;
+        game.world.set_story_state(StoryKey::LIGHT_MINERAL_LOAD, 0);
+
+        let input = game.kernel.input_runtime().input();
+        let mut pressed = InputState::default();
+        pressed.menu[KEY_MENU_SELECT as usize] = 1;
+        input.controls().advance(pressed, pressed, 1);
+
+        game.kernel
+            .configuration
+            .update_preferences(|options| options.subtitles = 1);
+        let mut battle = uqm_engine::battle::Battle::new();
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+        converse(&mut cx, DialogueKind::Starbas, |comm, cx| {
+            comm.data.init_encounter_func.expect("starbase intro")(comm, cx);
+            super::starbas::callback(crate::comm::races::starbas::Handler::SellMinerals)(
+                comm, cx, 234,
+            );
+
+            assert_eq!(cx.world.data.flagship.element_amounts, [0; 8]);
+            assert_eq!(cx.world.data.flagship.total_element_mass, 0);
+            assert_eq!(cx.world.data.flagship.res_units, 50);
+            assert_eq!(cx.world.story_state(StoryKey::LIGHT_MINERAL_LOAD), 1);
+            assert!(
+                comm.summary().entries().iter().any(|line| line == "Phrase"),
+                "the live sale callback should publish its authored speech"
+            );
+        });
+    });
+}
