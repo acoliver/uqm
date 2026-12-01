@@ -1,4 +1,4 @@
-use super::{NetplaySession, netconnection::NetConnection, packet::Packet};
+use super::{netconnection::NetConnection, packet::Packet, NetplaySession};
 use uqm_engine::battle::net::NetState;
 use uqm_engine::battle::net::{ProtocolDriver, ProtocolNotice, ProtocolNoticeKind, ProtocolPoll};
 use uqm_engine::{
@@ -73,6 +73,50 @@ fn loopback_stream_reassembles_each_split_of_two_coalesced_frames() {
         assert_eq!(session.pop_input(0), Some(2));
         assert_eq!(session.pop_input(0), None);
     }
+}
+
+#[test]
+#[serial_test::serial]
+fn drained_eof_delivers_complete_setup_frames_once_before_close() {
+    let (session, mut remote, peer) = connected();
+    session.connection_mut(0).unwrap().state = NetState::InSetup;
+    let first = Packet::TeamName {
+        side: 0,
+        name: b"first team".to_vec(),
+    };
+    let second = Packet::TeamName {
+        side: 1,
+        name: b"second team".to_vec(),
+    };
+    let wire = [first.encode(), second.encode()].concat();
+    assert_eq!(remote.send(peer, &wire).unwrap(), wire.len());
+    remote.close(peer);
+
+    let mut events = Vec::new();
+    session.net_input_with(0, &mut |event| events.push(event));
+
+    assert_eq!(
+        events.iter().map(|event| &event.effect).collect::<Vec<_>>(),
+        [
+            &super::netconnection::Effect::TeamName {
+                side: 0,
+                name: b"first team".to_vec(),
+            },
+            &super::netconnection::Effect::TeamName {
+                side: 1,
+                name: b"second team".to_vec(),
+            },
+            &super::netconnection::Effect::Closed,
+        ]
+    );
+    let conn = session.connection(0).unwrap();
+    assert_eq!(conn.packets_received, 2);
+    assert!(conn.read_buffer.is_empty());
+    assert!(conn.flags.disconnected);
+
+    session.net_input_with(0, &mut |event| events.push(event));
+    assert_eq!(events.len(), 3);
+    assert_eq!(session.connection(0).unwrap().packets_received, 2);
 }
 
 #[test]
@@ -163,11 +207,9 @@ fn ready_exchange_uses_the_supplied_wait_frame() {
         before_wait: &mut before_wait,
         waits: 0,
     };
-    assert!(
-        session
-            .battle_net()
-            .negotiate(true, NetState::InterBattle, &mut driver)
-    );
+    assert!(session
+        .battle_net()
+        .negotiate(true, NetState::InterBattle, &mut driver));
     assert_eq!(driver.waits, 1);
     assert_eq!(session.connection(0).unwrap().state, NetState::InterBattle);
     assert_eq!(session.connection(0).unwrap().ready_generation, 1);
