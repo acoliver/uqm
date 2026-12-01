@@ -799,9 +799,11 @@ pub mod engine {
         }
     }
 
-    pub fn redraw_queue(cx: &mut Cx<'_>, clear: bool) {
+    /// Simulation phase: status queue preprocess/collisions, view advance and
+    /// postprocess. Owns no drawing or context lease; callers drive drawing
+    /// through `draw_queue`.
+    pub fn update_queue(cx: &mut Cx<'_>) {
         use uqm_engine::battle::QueueContext;
-        use uqm_engine::graphics::context::ContextLease;
         cx.b.queue_context = QueueContext::Status;
         let scale = cx.kernel.configuration.preferences().melee_scale;
         let (bounds, minimum) = preprocess_queue(cx, scale);
@@ -815,6 +817,11 @@ pub mod engine {
         if cx.kernel.configuration.preferences().stereo_sfx != 0 {
             crate::battle::sounds::engine::update_positions(cx);
         }
+    }
+
+    pub fn draw_queue(cx: &mut Cx<'_>, clear: bool) {
+        use uqm_engine::battle::QueueContext;
+        use uqm_engine::graphics::context::ContextLease;
         cx.b.queue_context = QueueContext::Space;
         let space = ContextLease::require(&cx.kernel.renderer, cx.kernel.space_context);
         let activity = cx.world.activity();

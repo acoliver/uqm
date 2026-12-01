@@ -21,7 +21,7 @@ const END_INTERPLANETARY: u16 = 1 << 11;
 const MAX_TIME_VALUE: u16 = (1 << 8) + 1;
 const THRUST_WAIT: u8 = 1;
 
-use crate::battle::process_native::engine::redraw_queue;
+use crate::battle::process_native::engine::{draw_queue, update_queue};
 use crate::navigation::events::game_clock_tick;
 use uqm_engine::battle::Cx;
 use uqm_engine::graphics::{
@@ -402,7 +402,8 @@ pub(super) fn scale_system(cx: &mut Cx<'_>, solar: &mut SolarSystem, new_radius:
     let batch = context.batch();
     draw_outer_system(cx, solar);
     solar.refresh_frame(cx);
-    redraw_queue(cx, false);
+    update_queue(cx);
+    draw_queue(cx, false);
     context.transition(cx.kernel.input_runtime().input(), Some(rect));
     drop(batch);
 }
@@ -446,7 +447,8 @@ pub(super) fn ip_frame(
         solar.refresh_frame(cx);
         let batch = context.batch();
         restore_system_view(&context, solar);
-        redraw_queue(cx, false);
+        update_queue(cx);
+        draw_queue(cx, false);
         let runtime = cx.kernel.input_runtime();
         let input = runtime.input();
         crate::ui::sis::draw_autopilot_message(

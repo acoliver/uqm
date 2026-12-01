@@ -363,13 +363,15 @@ fn start_solar_sys(cx: &mut Cx<'_>, io: &mut Io<'_>, solar: &mut SolarSystem) {
         SolarSystemStart::Orbit => {}
         SolarSystemStart::ResumeLoad(batch) => drop(batch),
         SolarSystemStart::Fade(batch) => {
-            crate::battle::process_native::engine::redraw_queue(cx, false);
+            crate::battle::process_native::engine::update_queue(cx);
+            crate::battle::process_native::engine::draw_queue(cx, false);
             drop(batch);
             context.fade_screen(FADE_ALL_TO_COLOR, (ONE_SECOND / 2) as i16);
             cx.world.last_activity = 0;
         }
         SolarSystemStart::Transition(batch) => {
-            crate::battle::process_native::engine::redraw_queue(cx, false);
+            crate::battle::process_native::engine::update_queue(cx);
+            crate::battle::process_native::engine::draw_queue(cx, false);
             context.transition(cx.kernel.input_runtime().input(), None);
             drop(batch);
             cx.world.last_activity &= !CHECK_LOAD;

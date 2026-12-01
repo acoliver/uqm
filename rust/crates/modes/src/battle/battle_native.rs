@@ -146,7 +146,7 @@ pub(crate) mod engine {
     // gfx_common.h SCALE enum starts with the stepped scaler.
     pub const SCALE_STEP: i32 = 0;
 
-    use crate::battle::process_native::engine::redraw_queue;
+    use crate::battle::process_native::engine::{draw_queue, update_queue};
     use uqm_engine::observe::Io;
 
     pub const fn rgb15(r: u8, g: u8, b: u8) -> Color {
@@ -282,6 +282,83 @@ pub(crate) mod engine {
         kernel.battle_music = None;
     }
 
+    /// The one live-battle owner. Created by battle admission, driven to
+    /// completion, and dropped after teardown. Owns the session clock, the
+    /// net/driver and the frame callback contract; callers do not reconstruct
+    /// any of these.
+    pub struct RunningBattle {
+        net: std::rc::Rc<dyn uqm_engine::battle::net::BattleNet>,
+        had_net: bool,
+        session: BattleSession,
+        callback: Option<fn(&mut uqm_engine::battle::Cx<'_>, &mut Io<'_>)>,
+    }
+
+    impl RunningBattle {
+        fn new(
+            cx: &mut uqm_engine::battle::Cx<'_>,
+            callback: Option<fn(&mut uqm_engine::battle::Cx<'_>, &mut Io<'_>)>,
+        ) -> Self {
+            let (net, had_net) = initialize_battle(cx);
+            Self {
+                net,
+                had_net,
+                session: BattleSession {
+                    first_time: false,
+                    next_time: 0,
+                },
+                callback,
+            }
+        }
+
+        fn begin(&mut self) {
+            self.net.begin();
+        }
+
+        fn init_end_frames(&mut self) {
+            self.net.init_end_frames();
+        }
+
+        fn negotiate(&mut self, cx: &mut uqm_engine::battle::Cx<'_>, io: &mut Io<'_>) -> bool {
+            crate::supermelee::native::protocol::with_battle_driver(cx, io, |driver| {
+                self.net.negotiate(true, NetState::InBattle, driver)
+            })
+        }
+
+        fn wait_reset(
+            &mut self,
+            cx: &mut uqm_engine::battle::Cx<'_>,
+            io: &mut Io<'_>,
+            state: NetState,
+        ) {
+            crate::supermelee::native::protocol::with_battle_driver(cx, io, |driver| {
+                self.net.wait_reset(state, driver)
+            });
+        }
+
+        fn finish(&mut self) {
+            self.net.finish();
+        }
+
+        fn set_first_time(&mut self, value: bool) {
+            self.session.first_time = value;
+        }
+
+        fn cleanup(&mut self, cx: &mut uqm_engine::battle::Cx<'_>) {
+            if !self.had_net {
+                cx.b.net = None;
+            }
+        }
+
+        fn do_battle_frame(
+            &mut self,
+            cx: &mut uqm_engine::battle::Cx<'_>,
+            io: &mut Io<'_>,
+        ) -> bool {
+            let callback = self.callback;
+            do_battle(cx, io, &mut self.session, &*self.net, callback)
+        }
+    }
+
     struct BattleSession {
         first_time: bool,
         next_time: u32,
@@ -345,7 +422,8 @@ pub(crate) mod engine {
             if let Some(callback) = callback {
                 callback(cx, io);
             }
-            redraw_queue(cx, true);
+            update_queue(cx);
+            draw_queue(cx, true);
             if session.first_time {
                 session.first_time = false;
                 context.transition(cx.kernel.input_runtime().input(), Some(rect));
@@ -432,7 +510,7 @@ pub(crate) mod engine {
         io: &mut Io<'_>,
         callback: Option<fn(&mut uqm_engine::battle::Cx<'_>, &mut Io<'_>)>,
     ) {
-        let (net, had_net) = initialize_battle(cx);
+        let mut running = RunningBattle::new(cx, callback);
         let activity = cx.world.activity() as u8;
         let current = cx.world.random.seed();
         let now = cx.kernel.input_runtime().input().now().0;
@@ -459,34 +537,24 @@ pub(crate) mod engine {
                 )
                 .scale_mode(cx.kernel.configuration.preferences().melee_scale);
             }
-            let mut session = BattleSession {
-                first_time: false,
-                next_time: 0,
-            };
-            net.begin();
+            running.begin();
             reset_winner(cx.kernel);
             if !select_all_ships(cx, arena) {
                 cx.world.set_activity(cx.world.activity() | CHECK_ABORT);
             } else {
                 battle_song(cx.kernel, cx.world, true);
-                net.init_end_frames();
-                if !crate::supermelee::native::protocol::with_battle_driver(cx, io, |driver| {
-                    net.negotiate(true, NetState::InBattle, driver)
-                }) {
+                running.init_end_frames();
+                if !running.negotiate(cx, io) {
                     cx.world.set_activity(cx.world.activity() | CHECK_ABORT);
                 } else {
-                    session.first_time = cx.world.in_hqspace();
-                    cx.run_input(io, false, |cx, io| {
-                        do_battle(cx, io, &mut session, &*net, callback)
-                    });
+                    running.set_first_time(cx.world.in_hqspace());
+                    cx.run_input(io, false, |cx, io| running.do_battle_frame(cx, io));
                 }
             }
             if cx.world.activity() as u8 == SUPER_MELEE as u8 {
                 if cx.world.activity() & CHECK_ABORT != 0 {
                     reset_aborted_melee(cx, |cx| {
-                        crate::supermelee::native::protocol::with_battle_driver(cx, io, |driver| {
-                            net.wait_reset(NetState::InSetup, driver)
-                        });
+                        running.wait_reset(cx, io, NetState::InSetup);
                     });
                 } else {
                     let runtime = cx.kernel.input_runtime();
@@ -497,14 +565,12 @@ pub(crate) mod engine {
                     );
                 }
             }
-            net.finish();
+            running.finish();
         }
         finish_battle(cx, arena.is_some());
         (ships.uninit)(cx);
         free_battle_song(cx.kernel);
-        if !had_net {
-            cx.b.net = None;
-        }
+        running.cleanup(cx);
     }
 }
 

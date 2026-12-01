@@ -202,7 +202,8 @@ fn apply(cx: &mut Cx<'_>, effect: Effect, report: &dyn Report) -> Result<Reply, 
     {
         match effect {
             Effect::Redraw(check) => {
-                uqm_modes::battle::process_native::engine::redraw_queue(cx, false);
+                uqm_modes::battle::process_native::engine::update_queue(cx);
+                uqm_modes::battle::process_native::engine::draw_queue(cx, false);
                 redrawn(cx, check, report);
                 return Ok(Reply::None);
             }
