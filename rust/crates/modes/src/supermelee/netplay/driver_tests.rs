@@ -1,4 +1,4 @@
-use super::{netconnection::NetConnection, packet::Packet, NetplaySession};
+use super::{NetplaySession, netconnection::NetConnection, packet::Packet};
 use uqm_engine::battle::net::NetState;
 use uqm_engine::battle::net::{ProtocolDriver, ProtocolNotice, ProtocolNoticeKind, ProtocolPoll};
 use uqm_engine::{
@@ -163,9 +163,11 @@ fn ready_exchange_uses_the_supplied_wait_frame() {
         before_wait: &mut before_wait,
         waits: 0,
     };
-    assert!(session
-        .battle_net()
-        .negotiate(true, NetState::InterBattle, &mut driver));
+    assert!(
+        session
+            .battle_net()
+            .negotiate(true, NetState::InterBattle, &mut driver)
+    );
     assert_eq!(driver.waits, 1);
     assert_eq!(session.connection(0).unwrap().state, NetState::InterBattle);
     assert_eq!(session.connection(0).unwrap().ready_generation, 1);
@@ -201,4 +203,51 @@ fn reset_reports_a_failed_reply_before_the_reset_notice() {
             ),
         ]
     );
+}
+
+#[test]
+fn fleet_effects_keep_valid_prefix_order_before_invalid_slot_rejection() {
+    let session = NetplaySession::default();
+    let mut conn = NetConnection::new(0, Default::default());
+    conn.state = NetState::InSetup;
+    *session.connections[0].borrow_mut() = Some(conn);
+    let mut events = Vec::new();
+
+    let result = session.dispatch(
+        0,
+        &Packet::Fleet {
+            side: 0,
+            ships: vec![(2, 3), (14, 4)],
+        },
+        &mut |event| events.push(event),
+    );
+
+    assert_eq!(result, Err(super::netconnection::Rejected));
+    assert_eq!(
+        events
+            .into_iter()
+            .map(|event| event.effect)
+            .collect::<Vec<_>>(),
+        [super::netconnection::Effect::Ship {
+            side: 0,
+            index: 2,
+            ship: 3,
+        }]
+    );
+}
+
+#[test]
+fn effect_callback_may_close_its_peer_without_later_effects_using_it() {
+    let session = NetplaySession::default();
+    let mut conn = NetConnection::new(0, Default::default());
+    conn.state = NetState::PreBattle;
+    *session.connections[0].borrow_mut() = Some(conn);
+
+    let result = session.dispatch(0, &Packet::SeedRandom(41), &mut |event| {
+        assert_eq!(event.effect, super::netconnection::Effect::Seed(41));
+        session.connections[0].borrow_mut().take();
+    });
+
+    assert_eq!(result, Ok(()));
+    assert!(session.connection(0).is_none());
 }

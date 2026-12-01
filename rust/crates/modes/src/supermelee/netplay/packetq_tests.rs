@@ -36,6 +36,7 @@ fn a_failed_partial_write_keeps_its_cursor_for_the_next_flush() {
     let mut queue = PacketQueue::default();
     let packet = Packet::BattleInput(11);
     let expected = packet.encode();
+    let expected_cursor = 3;
     queue.push(packet);
 
     let mut first_chunk = Vec::new();
@@ -53,7 +54,8 @@ fn a_failed_partial_write_keeps_its_cursor_for_the_next_flush() {
         .unwrap_err();
     assert_eq!(failure.kind(), io::ErrorKind::WouldBlock);
     assert_eq!(queue.len(), 1);
-    assert_eq!(queue.front(), Some(&Packet::BattleInput(11)));
+    assert_eq!(queue.front_bytes(), Some(expected.as_slice()));
+    assert_eq!(queue.front_cursor(), Some(expected_cursor));
 
     let mut remainder = Vec::new();
     queue
@@ -65,4 +67,19 @@ fn a_failed_partial_write_keeps_its_cursor_for_the_next_flush() {
     assert_eq!([first_chunk, remainder].concat(), expected);
     assert!(queue.is_empty());
     assert_eq!(queue.sent_by_type[13], 1);
+}
+
+#[test]
+fn zero_write_reports_broken_pipe_without_retiring_the_front_frame() {
+    let mut queue = PacketQueue::default();
+    let packet = Packet::BattleInput(13);
+    let expected = packet.encode();
+    queue.push(packet);
+
+    let error = queue.flush(|_| Ok(0)).unwrap_err();
+
+    assert_eq!(error.kind(), io::ErrorKind::BrokenPipe);
+    assert_eq!(queue.front_bytes(), Some(expected.as_slice()));
+    assert_eq!(queue.front_cursor(), Some(0));
+    assert_eq!(queue.sent_by_type[13], 0);
 }

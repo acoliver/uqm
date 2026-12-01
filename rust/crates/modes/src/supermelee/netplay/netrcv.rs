@@ -28,14 +28,18 @@ impl SessionCore {
     }
     pub(super) fn apply_events(&self, events: Vec<Event>, emit: &mut dyn FnMut(Event)) {
         for event in events {
+            if self.connection(event.player).is_none() {
+                break;
+            }
             if event.effect == Effect::EndBattle {
                 // The frame-count send precedes installing the next ready exchange.
                 let _ = self.flush_player(event.player);
-                let events = self
-                    .connection_mut(event.player)
-                    .unwrap_or_else(|| panic!("end connection"))
-                    .local_ready(ReadyAction::EndBattle2, false, self.frame_count.get());
-                self.apply_events(events, emit);
+                if let Some(mut conn) = self.connection_mut(event.player) {
+                    let events =
+                        conn.local_ready(ReadyAction::EndBattle2, false, self.frame_count.get());
+                    drop(conn);
+                    self.apply_events(events, emit);
+                }
             } else if event.effect == Effect::FinishReset {
                 // Reset feedback may close the peer while flushing its reply.
                 if let Some(mut conn) = self.connection_mut(event.player) {
@@ -46,10 +50,9 @@ impl SessionCore {
                 let player = event.player;
                 emit(event);
                 if seed {
-                    self.connection_mut(player)
-                        .unwrap_or_else(|| panic!("seed connection"))
-                        .flags
-                        .random_seed = true;
+                    if let Some(mut conn) = self.connection_mut(player) {
+                        conn.flags.random_seed = true;
+                    }
                 }
             }
         }
