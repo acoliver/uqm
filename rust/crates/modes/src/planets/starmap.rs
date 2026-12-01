@@ -93,7 +93,7 @@ pub(crate) mod naming {
         kernel: &uqm_engine::Kernel,
         catalog: &[CStarDesc; uqm_engine::world::CATALOG_LEN],
         point: CPoint,
-    ) -> Option<(std::ffi::CString, CPoint)> {
+    ) -> Option<(Vec<u8>, CPoint)> {
         let index = find_star_index(catalog, None, point, 1, 1, NUM_SOLAR_SYSTEMS - 1)?;
         let star = &catalog[index];
         Some((
@@ -110,18 +110,17 @@ pub(crate) mod naming {
         kernel: &uqm_engine::Kernel,
         star: &CStarDesc,
         prefix_base: usize,
-    ) -> std::ffi::CString {
+    ) -> Vec<u8> {
         let mut text = Vec::new();
         if star.prefix != 0 {
             let index = prefix_base + usize::from(star.prefix) - 1;
             if let Some(prefix) = kernel.game_text_entry(index) {
-                text.extend_from_slice(prefix.to_bytes());
+                text.extend_from_slice(prefix);
                 text.push(b' ');
             }
         }
-        text.extend_from_slice(kernel.game_text(usize::from(star.postfix)).to_bytes());
-        std::ffi::CString::new(text)
-            .unwrap_or_else(|error| panic!("cluster name contains NUL: {error}"))
+        text.extend_from_slice(kernel.game_text(usize::from(star.postfix)));
+        text
     }
 }
 

@@ -1,19 +1,9 @@
-//! Screen copies and the cross-fade transition, ported from gfx_common.c
-//! (GPL-2.0-or-later).
-use super::dcq::Screen;
+//! The transition source area and the cross-fade transition, ported from
+//! gfx_common.c (GPL-2.0-or-later).
 use super::geometry::Rect;
-use super::state::{self, SCREEN_HEIGHT, SCREEN_WIDTH};
+use super::renderer::Renderer;
+use super::state::{SCREEN_HEIGHT, SCREEN_WIDTH};
 use crate::time::counter_abi::get_time_counter;
-
-/// C: `DrawFromExtraScreen`.
-pub fn draw_from_extra_screen(rect: Option<Rect>) {
-    state::with(|g| g.enqueue_copy(rect, Screen::Extra, Screen::Main));
-}
-
-/// C: `LoadIntoExtraScreen`.
-pub fn load_into_extra_screen(rect: Option<Rect>) {
-    state::with(|g| g.enqueue_copy(rect, Screen::Main, Screen::Extra));
-}
 
 /// Grow `rect` by `expansion` on every side, within the screen.
 fn expand_rect(rect: &mut Rect, expansion: i32, width: i32, height: i32) {
@@ -45,33 +35,32 @@ fn expand_rect(rect: &mut Rect, expansion: i32, width: i32, height: i32) {
         };
 }
 
-/// C: `SetTransitionSource`: copy the screen (or an area grown by two
-/// pixels) to the transition screen.
-pub fn set_transition_source(rect: Option<Rect>) {
-    let rect = rect.map(|mut rect| {
-        expand_rect(&mut rect, 2, SCREEN_WIDTH, SCREEN_HEIGHT);
-        rect
-    });
-    state::with(|g| g.enqueue_copy(rect, Screen::Main, Screen::Transition));
+/// The area `SetTransitionSource` copies for `rect`: grown by two pixels
+/// within the screen.
+pub(crate) fn transition_area(mut rect: Rect) -> Rect {
+    expand_rect(&mut rect, 2, SCREEN_WIDTH, SCREEN_HEIGHT);
+    rect
 }
 
-/// C: `ScreenTransition`: cross-fade from the transition screen over half a
-/// second, presenting as it goes.
-pub fn screen_transition(input: &crate::input::InputSession, rect: Option<Rect>) {
-    const DURATION: u32 = 840 * 31 / 60;
-    state::with(|g| {
-        g.transition_clip =
-            rect.unwrap_or(Rect::new(0, 0, SCREEN_WIDTH as i16, SCREEN_HEIGHT as i16));
-        g.transition_amount = 0;
-    });
-    state::wait_for_signal();
-    let start = get_time_counter();
-    while state::with(|g| g.transition_amount) < 255 {
-        // SAFETY: transitions run on the game thread with graphics and input up.
-        crate::threading::pacing::linked::sleep_thread(input, 840 / 100);
-        let delta = get_time_counter().wrapping_sub(start);
-        let amount = ((delta.wrapping_mul(255) / DURATION) as i32).min(255);
-        state::with(|g| g.transition_amount = amount);
+impl Renderer {
+    /// C: `ScreenTransition`: cross-fade from the transition screen over
+    /// half a second, presenting as it goes.
+    pub fn screen_transition(&self, input: &crate::input::InputSession, rect: Option<Rect>) {
+        const DURATION: u32 = 840 * 31 / 60;
+        self.with(|g| {
+            g.transition_clip =
+                rect.unwrap_or(Rect::new(0, 0, SCREEN_WIDTH as i16, SCREEN_HEIGHT as i16));
+            g.transition_amount = 0;
+        });
+        self.wait_for_signal();
+        let start = get_time_counter();
+        while self.with(|g| g.transition_amount) < 255 {
+            // SAFETY: transitions run on the game thread with graphics and input up.
+            crate::threading::pacing::linked::sleep_thread(self, input, 840 / 100);
+            let delta = get_time_counter().wrapping_sub(start);
+            let amount = ((delta.wrapping_mul(255) / DURATION) as i32).min(255);
+            self.with(|g| g.transition_amount = amount);
+        }
     }
 }
 

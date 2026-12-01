@@ -135,10 +135,10 @@ pub const BUFFER_SIZE: usize = 16384;
 #[cfg(not(test))]
 pub use crate::time::counter_abi::get_time_counter;
 
-/// Whether the window asked to quit (C: `QuitPosted`).
+/// Whether the window of `renderer` asked to quit (C: `QuitPosted`).
 #[cfg(not(test))]
-pub fn quit_posted() -> bool {
-    crate::graphics::state::quit_posted()
+pub fn quit_posted(renderer: &crate::graphics::renderer::Renderer) -> bool {
+    renderer.quit_posted()
 }
 
 /// Test stub for `get_time_counter` — returns 0.
@@ -149,7 +149,7 @@ pub fn get_time_counter() -> u32 {
 
 /// Test stub for `QuitPosted()` — returns false.
 #[cfg(test)]
-pub fn quit_posted() -> bool {
+pub fn quit_posted(_renderer: &crate::graphics::renderer::Renderer) -> bool {
     false
 }
 

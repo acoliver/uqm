@@ -1,16 +1,16 @@
 //! Campaign labels borrow unpublished owners and retain their display resources.
 #![forbid(unsafe_code)]
-use std::ffi::CString;
 use uqm_engine::graphics::context::{ContextLease, LoadedContext};
 use uqm_engine::graphics::{
     drawable::LoadedDrawable, geometry::Color, geometry::Extent, geometry::Point, geometry::Rect,
-    geometry::TextAlign, menu::select as SetContext, present::GraphicsOptions,
+    geometry::TextAlign, present::GraphicsOptions,
 };
-use uqm_engine::test_support::native_probe::{frame_pixel as GetFramePixel, selected_clip};
+use uqm_engine::test_support::native_probe::{context_clip, frame_pixel as GetFramePixel};
 use uqm_engine::Game;
 
 #[test]
-fn retained_campaign_panels_clear_only_their_boxes_and_restore_selection_and_clip() {
+fn retained_campaign_panels_clear_only_their_boxes_and_keep_the_clip() {
+    let renderer = uqm_engine::graphics::renderer::Renderer::new();
     let fixture_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../tmp");
     std::fs::create_dir_all(&fixture_root).unwrap();
     let directory = tempfile::tempdir_in(fixture_root.canonicalize().unwrap()).unwrap();
@@ -26,32 +26,35 @@ fn retained_campaign_panels_clear_only_their_boxes_and_restore_selection_and_cli
     std::env::set_var("SDL_VIDEODRIVER", "dummy");
     std::env::set_var("SDL_AUDIODRIVER", "dummy");
     {
-        uqm_engine::graphics::present::init_graphics(
-            uqm_engine::host::platform(),
-            1,
-            0,
-            GraphicsOptions::default(),
-            320,
-            240,
-        )
-        .unwrap();
+        renderer
+            .init_graphics(
+                uqm_engine::host::platform(),
+                1,
+                0,
+                GraphicsOptions::default(),
+                320,
+                240,
+            )
+            .unwrap();
         let content = uqm_engine::test_support::native_session::ContentMount::new(directory.path());
         let catalog = content.load_index("fixture.rmp");
-        let font = uqm_engine::graphics::font::LoadedFont::load(&catalog, c"fixture.tiny").unwrap();
+        let font =
+            uqm_engine::graphics::font::LoadedFont::load(&renderer, &catalog, c"fixture.tiny")
+                .unwrap();
         let glyph = font
             .lease()
-            .measure(c"A", Point { x: 27, y: 6 }, TextAlign::Center, u16::MAX)
+            .measure(b"A", Point { x: 27, y: 6 }, TextAlign::Center, u16::MAX)
             .rect;
         drop(content);
-        let context_owner = LoadedContext::create(c"campaign title");
-        let previous_owner = LoadedContext::create(c"previous context");
+        let context_owner = LoadedContext::create(&renderer, c"campaign title");
+        let previous_owner = LoadedContext::create(&renderer, c"previous context");
         let (context, previous) = (
             Some(context_owner.context()),
             Some(previous_owner.context()),
         );
-        let drawable = LoadedDrawable::create(8, 320, 240, 1).unwrap();
+        let drawable = LoadedDrawable::create(&renderer, 8, 320, 240, 1).unwrap();
         let screen = drawable.first_frame();
-        let selected = ContextLease::require(context);
+        let selected = ContextLease::require(&renderer, context);
         selected.set_frame(drawable.lease().context_frame(0));
         selected.set_background(Color {
             r: 9,
@@ -60,24 +63,24 @@ fn retained_campaign_panels_clear_only_their_boxes_and_restore_selection_and_cli
             a: 255,
         });
         selected.clear();
-        SetContext(previous);
         let mut game = Game::new();
+        game.kernel.renderer = renderer.clone();
         game.kernel.off_screen_context = context;
         game.kernel.screen = screen;
         game.kernel.install_tiny_font(font);
-        uqm_modes::ui::sis::draw_title(&game.kernel, 320, c"A");
-        assert_eq!(SetContext(previous), previous);
-        uqm_engine::graphics::state::flush();
+        uqm_modes::ui::sis::draw_title(&game.kernel, 320, b"A");
+        game.kernel.renderer.flush();
         for (point, expected) in [
             (Point { x: 193, y: 2 }, (0, 0, 165)),
             (Point { x: 247, y: 8 }, (0, 0, 165)),
             (Point { x: 192, y: 2 }, (9, 17, 25)),
             (Point { x: 193, y: 9 }, (9, 17, 25)),
         ] {
-            let pixel = GetFramePixel(screen, point);
+            let pixel = GetFramePixel(&renderer, screen, point);
             assert_eq!((pixel.r, pixel.g, pixel.b), expected);
         }
         let text_pixel = GetFramePixel(
+            &renderer,
             screen,
             Point {
                 x: 193 + glyph.corner.x,
@@ -85,11 +88,10 @@ fn retained_campaign_panels_clear_only_their_boxes_and_restore_selection_and_cli
             },
         );
         assert_eq!((text_pixel.r, text_pixel.g, text_pixel.b), (222, 0, 222));
-        SetContext(context);
-        let (mut clip, set) = selected_clip();
+        let (mut clip, set) = context_clip(&renderer, context_owner.context());
         assert!(!set);
         assert_eq!((clip.extent.width, clip.extent.height), (320, 240));
-        let status = ContextLease::require(previous);
+        let status = ContextLease::require(&game.kernel.renderer, previous);
         status.set_frame(drawable.lease().context_frame(0));
         status.set_clip(Rect {
             corner: Point { x: 10, y: 20 },
@@ -99,10 +101,8 @@ fn retained_campaign_panels_clear_only_their_boxes_and_restore_selection_and_cli
             },
         });
         game.kernel.status_context = previous;
-        SetContext(context);
-        uqm_modes::ui::sis::draw_status_message(&game.kernel, &game.world, Some(c"A"));
-        assert_eq!(SetContext(context), context);
-        uqm_engine::graphics::state::flush();
+        uqm_modes::ui::sis::draw_status_message(&game.kernel, &game.world, Some(b"A"));
+        game.kernel.renderer.flush();
         for (point, expected) in [
             (Point { x: 12, y: 150 }, (0, 66, 0)),
             (Point { x: 71, y: 156 }, (0, 66, 0)),
@@ -115,27 +115,25 @@ fn retained_campaign_panels_clear_only_their_boxes_and_restore_selection_and_cli
                 (0, 132, 0),
             ),
         ] {
-            let pixel = GetFramePixel(screen, point);
+            let pixel = GetFramePixel(&renderer, screen, point);
             assert_eq!((pixel.r, pixel.g, pixel.b), expected);
         }
         let set;
-        (clip, set) = selected_clip();
+        (clip, set) = context_clip(&renderer, context_owner.context());
         assert!(!set);
         assert_eq!((clip.extent.width, clip.extent.height), (320, 240));
         assert!(uqm_modes::ui::sis::draw_message(
             &game.kernel,
             320,
-            c"A",
+            b"A",
             -1,
             -1,
             0
         ));
-        assert_eq!(SetContext(context), context);
-        uqm_engine::graphics::state::flush();
-        let pixel = GetFramePixel(screen, Point { x: 8, y: 3 });
+        game.kernel.renderer.flush();
+        let pixel = GetFramePixel(&renderer, screen, Point { x: 8, y: 3 });
         assert_eq!((pixel.r, pixel.g, pixel.b), (0, 0, 165));
-        let long_label = CString::new("A".repeat(100))
-            .unwrap_or_else(|error| panic!("invalid fixture label: {error}"));
+        let long_label = b"A".repeat(100);
         assert!(!uqm_modes::ui::sis::draw_message(
             &game.kernel,
             320,
@@ -144,10 +142,15 @@ fn retained_campaign_panels_clear_only_their_boxes_and_restore_selection_and_cli
             -1,
             0
         ));
-        assert_eq!(SetContext(context), context);
-        assert!(!selected_clip().1);
-        let icons = uqm_engine::graphics::drawable::LoadedDrawable::create(2, 1, 1, 8)
-            .unwrap_or_else(|| panic!("fixture icon allocation failed"));
+        assert!(!context_clip(&renderer, context_owner.context()).1);
+        let icons = uqm_engine::graphics::drawable::LoadedDrawable::create(
+            &game.kernel.renderer,
+            2,
+            1,
+            1,
+            8,
+        )
+        .unwrap_or_else(|| panic!("fixture icon allocation failed"));
         let retained = icons.lease();
         game.kernel.play_frame = retained
             .frame(0)
@@ -169,7 +172,6 @@ fn retained_campaign_panels_clear_only_their_boxes_and_restore_selection_and_cli
                 height: 240,
             },
         });
-        SetContext(context);
         uqm_modes::ui::menu::draw_menu_state(
             &game.kernel,
             &game.world,
@@ -177,9 +179,8 @@ fn retained_campaign_panels_clear_only_their_boxes_and_restore_selection_and_cli
             uqm_modes::ui::menu_state::PM_CONVERSE,
             0,
         );
-        assert_eq!(SetContext(context), context);
-        uqm_engine::graphics::state::flush();
-        let pixel = GetFramePixel(screen, Point { x: 259, y: 173 });
+        game.kernel.renderer.flush();
+        let pixel = GetFramePixel(&renderer, screen, Point { x: 259, y: 173 });
         assert_eq!((pixel.r, pixel.g, pixel.b), (82, 82, 82));
         game.kernel
             .configuration
@@ -199,23 +200,19 @@ fn retained_campaign_panels_clear_only_their_boxes_and_restore_selection_and_cli
             uqm_modes::ui::menu_state::PM_CONVERSE,
             -1,
         );
-        assert_eq!(SetContext(context), context);
         game.kernel.space_context = context;
-        SetContext(previous);
         uqm_modes::ui::border::init_siscontexts(&game.kernel, (320, 240));
-        assert_eq!(SetContext(context), context);
         let set;
-        (clip, set) = selected_clip();
+        (clip, set) = context_clip(&renderer, context_owner.context());
         assert!(set);
         assert_eq!((clip.corner.x, clip.corner.y), (7, 10));
         assert_eq!((clip.extent.width, clip.extent.height), (242, 227));
         drop(status);
-        SetContext(None);
         drop(game);
         drop(selected);
         drop((context_owner, previous_owner));
         drop(drawable);
-        uqm_engine::graphics::present::uninit_graphics();
+        renderer.uninit_graphics();
     }
 }
 
@@ -238,7 +235,7 @@ fn status_labels_read_the_supplied_story_preferences_date_and_resource_units() {
     game.world.data.flagship.res_units = 42;
     assert_eq!(
         status_message_text(&game.kernel, &game.world),
-        c"42 RU".to_owned()
+        b"42 RU".to_vec()
     );
     game.world.set_story_state(StoryKey::CHMMR_BOMB_STATE, 2);
     game.kernel
@@ -246,21 +243,21 @@ fn status_labels_read_the_supplied_story_preferences_date_and_resource_units() {
         .update_preferences(|preferences| preferences.menu = 2);
     assert_eq!(
         status_message_text(&game.kernel, &game.world),
-        c"Unlimited RU".to_owned()
+        b"Unlimited RU".to_vec()
     );
     game.kernel
         .configuration
         .update_preferences(|preferences| preferences.menu = 0);
     assert_eq!(
         status_message_text(&game.kernel, &game.world),
-        c"∞ RU".to_owned()
+        "∞ RU".as_bytes().to_vec()
     );
     game.kernel.set_status_message_mode(3);
     game.world.set_story_state(StoryKey::MELNORME_CREDIT0, 255);
     game.world.set_story_state(StoryKey::MELNORME_CREDIT1, 171);
     assert_eq!(
         status_message_text(&game.kernel, &game.world),
-        c"44031 Cr".to_owned()
+        b"44031 Cr".to_vec()
     );
     game.kernel.set_status_message_mode(1);
     game.world.clock.phase.month_index = 1;
@@ -268,20 +265,20 @@ fn status_labels_read_the_supplied_story_preferences_date_and_resource_units() {
     game.world.clock.phase.year_index = 2155;
     assert_eq!(
         status_message_text(&game.kernel, &game.world),
-        c"Jan 02·2155".to_owned()
+        "Jan 02·2155".as_bytes().to_vec()
     );
     assert_eq!(
-        format_date(c"Jul", 31, u16::MAX),
-        c"Jul 31·65535".to_owned()
+        format_date(b"Jul", 31, u16::MAX),
+        "Jul 31·65535".as_bytes().to_vec()
     );
     strings[STATUS_STRING_BASE as usize] = [vec![b'x'; 140], vec![0]].concat();
     game.kernel
         .install_game_text(LoadedTextTable::fixture(strings));
     game.kernel.set_status_message_mode(3);
     let bounded = status_message_text(&game.kernel, &game.world);
-    assert_eq!(bounded.as_bytes().len(), 127);
-    assert!(bounded.as_bytes().starts_with(b"44031 "));
-    assert!(bounded.as_bytes()[6..].iter().all(|&byte| byte == b'x'));
+    assert_eq!(bounded.len(), 127);
+    assert!(bounded.starts_with(b"44031 "));
+    assert!(bounded[6..].iter().all(|&byte| byte == b'x'));
 }
 
 #[test]
@@ -320,22 +317,22 @@ fn message_labels_use_the_borrowed_catalog_and_hyperspace_story() {
         game.world.set_activity(activity);
         assert_eq!(
             default_message_text(&game.kernel, &game.world),
-            c"Alpha Centauri".to_owned()
+            b"Alpha Centauri".to_vec()
         );
     }
     game.world.set_activity(IN_HYPERSPACE as u16);
     assert_eq!(
         default_message_text(&game.kernel, &game.world),
-        c"Hyperspace".to_owned()
+        b"Hyperspace".to_vec()
     );
     game.world.set_story_state(StoryKey::ARILOU_SPACE_SIDE, 2);
     assert_eq!(
         default_message_text(&game.kernel, &game.world),
-        c"Quasispace".to_owned()
+        b"Quasispace".to_vec()
     );
     game.world.set_activity(IN_ENCOUNTER);
     assert_eq!(
         default_message_text(&game.kernel, &game.world),
-        c"".to_owned()
+        b"".to_vec()
     );
 }

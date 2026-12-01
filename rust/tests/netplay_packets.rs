@@ -24,8 +24,12 @@ use uqm_platform::net::NativeNet;
 struct Driver {
     allow_wait: bool,
     admissions: usize,
+    renderer: uqm_engine::graphics::renderer::Renderer,
 }
 impl ProtocolDriver for Driver {
+    fn renderer(&self) -> &uqm_engine::graphics::renderer::Renderer {
+        &self.renderer
+    }
     fn notice(&mut self, notice: ProtocolNotice) {
         panic!("unexpected protocol notice: {notice:?}");
     }
@@ -416,13 +420,17 @@ fn feedback_can_close_the_connection_before_the_next_packet_or_protocol_error() 
             .concat()],
         );
         let mut feedback = 0;
-        session.net_input_with(0, &mut |event| {
-            assert!(matches!(event.effect, Effect::Ship { index: 0, .. }));
-            feedback += 1;
-            session.close_player_with(0, &mut |closed| {
-                assert_eq!(closed.effect, Effect::Closed);
-            });
-        });
+        session.net_input_with(
+            &uqm_engine::graphics::renderer::Renderer::new(),
+            0,
+            &mut |event| {
+                assert!(matches!(event.effect, Effect::Ship { index: 0, .. }));
+                feedback += 1;
+                session.close_player_with(0, &mut |closed| {
+                    assert_eq!(closed.effect, Effect::Closed);
+                });
+            },
+        );
         assert_eq!(feedback, 1);
         assert!(session.connection(0).is_none());
         assert_eq!(script.borrow().closes, 1);
@@ -447,11 +455,19 @@ fn incomplete_first_packet_returns_before_another_read_and_ready_precedes_next_p
         false,
         0,
     );
-    session.net_input_with(0, &mut |_| {});
+    session.net_input_with(
+        &uqm_engine::graphics::renderer::Renderer::new(),
+        0,
+        &mut |_| {},
+    );
     assert_eq!(script.borrow().recv_calls, 1);
     assert_eq!(session.connection(0).unwrap().read_buffer.len(), 3);
     assert_eq!(session.connection(0).unwrap().state, NetState::SelectShip);
-    session.net_input_with(0, &mut |_| {});
+    session.net_input_with(
+        &uqm_engine::graphics::renderer::Renderer::new(),
+        0,
+        &mut |_| {},
+    );
     assert_eq!(session.connection(0).unwrap().state, NetState::InBattle);
     assert_eq!(session.connection(0).unwrap().packets_received, 2);
     assert_eq!(session.pop_input(0), Some(17));
@@ -479,14 +495,18 @@ fn setup_effects_are_synchronous_between_packets_and_borrows_end_before_feedback
     );
     session.connection_mut(0).unwrap().flags.handshake.local = true;
     let mut observed = Vec::new();
-    session.net_input_with(0, &mut |event| {
-        let conn = session.connection(0).unwrap();
-        assert!(!conn.flags.handshake.local);
-        observed.push((conn.packets_received, event.effect));
-        drop(conn);
-        // This response must be queued before dispatching the next packet.
-        session.notify_ship(0, 2, 3);
-    });
+    session.net_input_with(
+        &uqm_engine::graphics::renderer::Renderer::new(),
+        0,
+        &mut |event| {
+            let conn = session.connection(0).unwrap();
+            assert!(!conn.flags.handshake.local);
+            observed.push((conn.packets_received, event.effect));
+            drop(conn);
+            // This response must be queued before dispatching the next packet.
+            session.notify_ship(0, 2, 3);
+        },
+    );
     assert_eq!(
         observed,
         vec![
@@ -558,14 +578,18 @@ fn connection_lifecycle_retains_old_state_during_close_and_releases_socket_once(
     init_callbacks();
     let (session, script) = scripted(NetState::InBattle, vec![Vec::new()]);
     let mut events = Vec::new();
-    session.net_input_with(0, &mut |event| {
-        if event.effect == Effect::Closed {
-            let conn = session.connection(0).unwrap();
-            assert_eq!(conn.state, NetState::InBattle);
-            assert!(!conn.flags.connected && conn.flags.disconnected);
-        }
-        events.push(event.effect);
-    });
+    session.net_input_with(
+        &uqm_engine::graphics::renderer::Renderer::new(),
+        0,
+        &mut |event| {
+            if event.effect == Effect::Closed {
+                let conn = session.connection(0).unwrap();
+                assert_eq!(conn.state, NetState::InBattle);
+                assert!(!conn.flags.connected && conn.flags.disconnected);
+            }
+            events.push(event.effect);
+        },
+    );
     assert_eq!(events, vec![Effect::Closed]);
     assert_eq!(script.borrow().closes, 1);
     assert_eq!(session.connection(0).unwrap().state, NetState::Unconnected);
@@ -603,15 +627,19 @@ fn production_tcp_connections_confirm_and_disconnect() {
     let mut events = Vec::new();
     while (0..2).any(|side| session.connection(side).unwrap().state != NetState::InSetup) {
         assert!(std::time::Instant::now() < deadline);
-        session.net_input_with(20, &mut |event| {
-            if event.effect == Effect::ResetSentTeams {
-                let conn = session.connection(event.player).unwrap();
-                assert_eq!(conn.state, NetState::Init);
-                assert!(conn.queue.is_empty());
-                assert!(conn.ready_action.is_none());
-            }
-            events.push(event);
-        });
+        session.net_input_with(
+            &uqm_engine::graphics::renderer::Renderer::new(),
+            20,
+            &mut |event| {
+                if event.effect == Effect::ResetSentTeams {
+                    let conn = session.connection(event.player).unwrap();
+                    assert_eq!(conn.state, NetState::Init);
+                    assert!(conn.queue.is_empty());
+                    assert!(conn.ready_action.is_none());
+                }
+                events.push(event);
+            },
+        );
     }
     assert!(session.connection(0).unwrap().flags.discriminant);
     assert!(!session.connection(1).unwrap().flags.discriminant);
@@ -632,12 +660,20 @@ fn production_tcp_connections_confirm_and_disconnect() {
     session.confirm_connections();
     while (0..2).any(|side| session.connection(side).unwrap().state != NetState::PreBattle) {
         assert!(std::time::Instant::now() < deadline);
-        session.net_input_with(20, &mut |_| {});
+        session.net_input_with(
+            &uqm_engine::graphics::renderer::Renderer::new(),
+            20,
+            &mut |_| {},
+        );
     }
     session.close_player_with(0, &mut |event| assert_eq!(event.effect, Effect::Closed));
     loop {
         assert!(std::time::Instant::now() < deadline);
-        session.net_input_with(20, &mut |event| assert_eq!(event.effect, Effect::Closed));
+        session.net_input_with(
+            &uqm_engine::graphics::renderer::Renderer::new(),
+            20,
+            &mut |event| assert_eq!(event.effect, Effect::Closed),
+        );
         if session.connection(1).unwrap().flags.disconnected {
             break;
         }

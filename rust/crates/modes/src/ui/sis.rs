@@ -1,7 +1,6 @@
 use crate::starbase::ids;
 use crate::ui::palette::pilot_color;
 use crate::ui::rgb15;
-use std::ffi::{CStr, CString};
 use uqm_engine::graphics::{
     context::ContextLease, geometry::Extent, geometry::Point, geometry::Rect,
 };
@@ -71,14 +70,14 @@ pub fn draw_autopilot_message(
                 draw_message(kernel, width, &text, -1, -1, DSME_NONE);
             }
             PilotUpdate::Pulse(phase) => {
-                let context = ContextLease::require(kernel.off_screen_context);
-                context.with_selected(|| {
+                let context = ContextLease::require(&kernel.renderer, kernel.off_screen_context);
+                {
                     context.set_foreground(pilot_color(usize::from(phase)));
                     let text = kernel.game_text(
                         (ids::NAVIGATION_STRING_BASE + if fuel_empty { 2 } else { 3 }) as usize,
                     );
                     draw_message(kernel, width, text, -1, -1, DSME_MYCOLOR);
-                });
+                };
             }
         });
 }
@@ -89,7 +88,7 @@ pub fn set_flash_rect(
     clip: Rect,
     rect: Option<Rect>,
 ) {
-    screen.with_selected(|| {
+    {
         let mut slot = highlight.context.borrow_mut();
         let current = &mut *slot;
         if let Some(mut rect) = rect.filter(|rect| rect.extent.width != 0) {
@@ -107,10 +106,10 @@ pub fn set_flash_rect(
         } else {
             *current = None;
         }
-    });
+    };
 }
 
-pub fn draw_campaign_message(kernel: &Kernel, world: &World, width: i32, text: Option<&CStr>) {
+pub fn draw_campaign_message(kernel: &Kernel, world: &World, width: i32, text: Option<&[u8]>) {
     let text = text.map_or_else(
         || std::borrow::Cow::Owned(default_message_text(kernel, world)),
         std::borrow::Cow::Borrowed,
@@ -118,7 +117,7 @@ pub fn draw_campaign_message(kernel: &Kernel, world: &World, width: i32, text: O
     draw_message(kernel, width, &text, -1, -1, 0);
 }
 
-pub fn campaign_date(kernel: &Kernel, month: u8, day: u8, year: u16) -> CString {
+pub fn campaign_date(kernel: &Kernel, month: u8, day: u8, year: u16) -> Vec<u8> {
     format_date(
         kernel.game_text(ids::MONTHS_STRING_BASE as usize + usize::from(month) - 1),
         day,
@@ -130,25 +129,23 @@ pub fn clear_flash(kernel: &Kernel) {
     *kernel.sis_highlight.context.borrow_mut() = None;
 }
 
-pub fn highlight_rect(kernel: &Kernel, rect: Rect) {
+/// C: `SetFlashRect`: flash `rect`, given relative to `context`'s clip.
+pub fn highlight_rect(kernel: &Kernel, context: &ContextLease, rect: Rect) {
     if rect.extent.width == 0 {
         clear_flash(kernel);
         return;
     }
-    let screen = ContextLease::require(kernel.screen_context);
-    let selected = screen
-        .selected_context()
-        .unwrap_or_else(|| panic!("SIS highlight requires a selected context"));
+    let screen = ContextLease::require(&kernel.renderer, kernel.screen_context);
     set_flash_rect(
         &kernel.sis_highlight,
         &screen,
-        selected.clip_rect(),
+        context.clip_rect(),
         Some(rect),
     );
 }
 
 pub fn repair_sis_border(kernel: &Kernel, dimensions: (i32, i32)) {
-    let context = ContextLease::require(kernel.screen_context);
+    let context = ContextLease::require(&kernel.renderer, kernel.screen_context);
     let mut rect = Rect {
         corner: Point {
             x: SIS_ORG_X - 1,
@@ -159,7 +156,7 @@ pub fn repair_sis_border(kernel: &Kernel, dimensions: (i32, i32)) {
             height: (dimensions.1 - 13 + 2) as i16,
         },
     };
-    context.draw_batch(|| {
+    context.with_batch(|| {
         context.fill_rectangle(rgb15(16, 16, 16), rect);
         rect.corner.x = (i32::from(rect.corner.x) + dimensions.0 - 78 + 2 - 1) as i16;
         context.fill_rectangle(rgb15(8, 8, 8), rect);
@@ -176,7 +173,7 @@ pub const CLEAR_SIS_RADAR: u8 = 1 << 2;
 pub const DRAW_SIS_DISPLAY: u8 = 1 << 3;
 
 pub fn clear_sis_rect(kernel: &Kernel, world: &mut World, dimensions: (i32, i32), flags: u8) {
-    let context = ContextLease::require(kernel.status_context);
+    let context = ContextLease::require(&kernel.renderer, kernel.status_context);
     context.with_text_state(|| {
         context.set_foreground(rgb15(10, 10, 10));
         context.with_batch(|| {

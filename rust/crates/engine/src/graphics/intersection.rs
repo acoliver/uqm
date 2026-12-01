@@ -1,8 +1,8 @@
 //! Fixed-point collision walker, ported from intersec.c (GPL-2.0-or-later).
 use super::drawable::FrameId;
 use super::geometry::{Extent, HotSpot, Point, Rect};
-use super::image::ImageId;
-use super::state;
+use super::image::ImageRef;
+use super::renderer::Renderer;
 
 /// A stamp: a frame at an origin (C: `STAMP`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -20,11 +20,11 @@ pub struct IntersectControl {
 }
 
 /// What the sweep reads of a stamp's frame.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 struct Shape {
     hot_spot: HotSpot,
     bounds: Extent,
-    image: Option<ImageId>,
+    image: Option<ImageRef>,
 }
 
 const TIME_SHIFT: u32 = 8;
@@ -32,7 +32,7 @@ const TIME_SCALE: i16 = 1 << TIME_SHIFT;
 const MAX_TIME_VALUE: u16 = TIME_SCALE as u16 + 1;
 
 type ImageIntersect<'a> =
-    dyn FnMut(Option<ImageId>, Point, Option<ImageId>, Point, &Rect) -> bool + 'a;
+    dyn FnMut(Option<&ImageRef>, Point, Option<&ImageRef>, Point, &Rect) -> bool + 'a;
 
 // SIZE and COUNT in the C algorithm are signed/unsigned 16-bit. Wrapping
 // operations preserve assignment narrowing, including the fast-forward COUNT.
@@ -196,9 +196,9 @@ fn frame_intersect(
             let mut overlap = Rect::default();
             if super::bbox::box_intersect(box0, box1, &mut overlap) != 0
                 && images_intersect(
-                    frame0.image,
+                    frame0.image.as_ref(),
                     box0.corner,
-                    frame1.image,
+                    frame1.image.as_ref(),
                     box1.corner,
                     &overlap,
                 )
@@ -226,20 +226,22 @@ fn frame_intersect(
 
 /// C: `DrawablesIntersect`: the first tick (1-based) within `max_time` at
 /// which the two sweeping stamps' pixels overlap, or zero; on a hit both
-/// end points move to the last positions before it.
+/// end points move to the last positions before it. Both stamps are frames
+/// of `renderer`.
 pub fn drawables_intersect(
+    renderer: &Renderer,
     control0: &mut IntersectControl,
     control1: &mut IntersectControl,
     max_time: u16,
 ) -> u16 {
-    state::with(|g| {
+    renderer.with(|g| {
         let shape = |frame: FrameId| {
             (!frame.is_null()).then(|| {
                 let frame = g.frame(frame);
                 Shape {
                     hot_spot: frame.hot_spot,
                     bounds: frame.bounds,
-                    image: frame.image,
+                    image: frame.image.clone(),
                 }
             })
         };
@@ -247,18 +249,20 @@ pub fn drawables_intersect(
             shape(control0.intersect_stamp.frame),
             shape(control1.intersect_stamp.frame),
         );
-        let active = g.context_active();
         sweep(
             control0,
             control1,
             shapes,
             max_time,
-            active,
             &mut |a, ao, b, bo, area| {
-                let image = |id: Option<ImageId>| {
-                    id.unwrap_or_else(|| panic!("collision frame without an image"))
-                };
-                super::image::intersect(&g.images, image(a), ao, image(b), bo, *area)
+                super::image::intersect(
+                    &g.images,
+                    a.unwrap_or_else(|| panic!("collision frame without an image")),
+                    ao,
+                    b.unwrap_or_else(|| panic!("collision frame without an image")),
+                    bo,
+                    *area,
+                )
             },
         )
     })
@@ -269,10 +273,9 @@ fn sweep(
     control1: &mut IntersectControl,
     shapes: (Option<Shape>, Option<Shape>),
     mut max_time: u16,
-    context_active: bool,
     images_intersect: &mut ImageIntersect<'_>,
 ) -> u16 {
-    if !context_active || max_time == 0 {
+    if max_time == 0 {
         return 0;
     }
     if max_time > MAX_TIME_VALUE {
@@ -422,13 +425,15 @@ fn sweep(
 /// A collision sweep holding its frame while the sweep updates its end
 /// point.
 pub struct FrameIntersection {
+    renderer: Renderer,
     control: IntersectControl,
     frame: super::drawable::ContextFrame,
 }
 
 impl FrameIntersection {
-    pub fn new(frame: super::drawable::ContextFrame, origin: Point) -> Self {
+    pub fn new(renderer: &Renderer, frame: super::drawable::ContextFrame, origin: Point) -> Self {
         Self {
+            renderer: renderer.clone(),
             control: IntersectControl {
                 last_time_val: 0,
                 end_point: origin,
@@ -451,7 +456,16 @@ impl FrameIntersection {
     }
 
     pub fn intersect(&mut self, other: &mut Self, max_time: u16) -> u16 {
-        drawables_intersect(&mut self.control, &mut other.control, max_time)
+        assert_eq!(
+            self.renderer, other.renderer,
+            "collision sweeps of two renderers"
+        );
+        drawables_intersect(
+            &self.renderer,
+            &mut self.control,
+            &mut other.control,
+            max_time,
+        )
     }
 }
 
@@ -504,13 +518,12 @@ mod tests {
     }
 
     fn intersect(a: &mut Probe<'_>, b: &mut Probe<'_>, max: u16) -> u16 {
-        let shapes = (a.shape.copied(), b.shape.copied());
+        let shapes = (a.shape.cloned(), b.shape.cloned());
         sweep(
             &mut a.control,
             &mut b.control,
             shapes,
             max,
-            true,
             &mut |_, _, _, _, _| true,
         )
     }
@@ -613,21 +626,18 @@ mod tests {
     }
 
     #[test]
-    fn inactive_context_and_zero_limit_do_not_touch_controls() {
-        for (active, max) in [(false, 257), (true, 0)] {
-            let shape = Some(frame(1, 1));
-            assert_eq!(
-                sweep(
-                    &mut IntersectControl::default(),
-                    &mut IntersectControl::default(),
-                    (shape, shape),
-                    max,
-                    active,
-                    &mut |_, _, _, _, _| panic!("early exit must not test pixels"),
-                ),
-                0
-            );
-        }
+    fn zero_limit_does_not_touch_controls() {
+        let shape = Some(frame(1, 1));
+        assert_eq!(
+            sweep(
+                &mut IntersectControl::default(),
+                &mut IntersectControl::default(),
+                (shape.clone(), shape),
+                0,
+                &mut |_, _, _, _, _| panic!("early exit must not test pixels"),
+            ),
+            0
+        );
         let fa = frame(1, 1);
         let fb = frame(1, 1);
         let mut a = control(&fa, point(0, 0), point(4, 0));
@@ -676,9 +686,8 @@ mod tests {
             sweep(
                 &mut a.control,
                 &mut b.control,
-                (Some(fa), Some(fb)),
+                (Some(fa.clone()), Some(fb.clone())),
                 257,
-                true,
                 &mut |_, _, _, _, _| {
                     checks += 1;
                     false
@@ -702,9 +711,8 @@ mod tests {
                 sweep(
                     &mut a.control,
                     &mut b.control,
-                    (Some(fa), Some(fb)),
+                    (Some(fa.clone()), Some(fb.clone())),
                     257,
-                    true,
                     &mut |_, _, _, _, _| panic!("disjoint swept boxes")
                 ),
                 0

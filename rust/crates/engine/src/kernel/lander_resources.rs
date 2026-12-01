@@ -32,6 +32,7 @@ pub struct LanderResources {
 
 impl LanderResources {
     pub fn load(
+        renderer: &crate::graphics::renderer::Renderer,
         content: &crate::resource::Content,
     ) -> Result<Self, crate::resource::AssetLoadError> {
         let mut owner = Self {
@@ -40,7 +41,7 @@ impl LanderResources {
             sounds: None,
         };
         for key in GRAPHICS {
-            let graphic = LoadedDrawable::load(content, key)
+            let graphic = LoadedDrawable::load(renderer, content, key)
                 .inspect_err(|_| while owner.graphics.pop().is_some() {})?;
             owner.graphics.push(graphic);
         }
@@ -88,6 +89,7 @@ mod tests {
     fn missing_graphics_fail_without_publishing_partial_assets() {
         assert!(matches!(
             LanderResources::load(
+                &crate::graphics::renderer::Renderer::new(),
                 &crate::resource::CatalogBuilder::new(crate::io::fixture::TempMount::new().dir())
                     .finish()
             ),

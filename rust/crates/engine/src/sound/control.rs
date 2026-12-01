@@ -107,9 +107,10 @@ pub fn sound_playing() -> bool {
 /// Block until sound playback finishes.
 ///
 /// `channel`: `None` = wait for all sources, `Some(ch)` = specific channel.
-pub fn wait_for_sound_end(channel: Option<usize>) {
+/// A replayed wait services `renderer`'s display as it advances the clock.
+pub fn wait_for_sound_end(renderer: &crate::graphics::renderer::Renderer, channel: Option<usize>) {
     loop {
-        if crate::sound::types::quit_posted() {
+        if crate::sound::types::quit_posted(renderer) {
             break;
         }
 
@@ -123,7 +124,7 @@ pub fn wait_for_sound_end(channel: Option<usize>) {
         }
 
         if crate::host::is_replay() {
-            crate::threading::pacing::linked::replay_sleep_for(840 / 100);
+            crate::threading::pacing::linked::replay_sleep_for(renderer, 840 / 100);
         } else {
             crate::host::sleep(Duration::from_millis(10));
         }
@@ -223,6 +224,6 @@ mod tests {
 
     fn test_wait_for_sound_end_returns_when_not_playing() {
         let _serial = ENGINE_TEST_LOCK.lock();
-        wait_for_sound_end(None); // should return immediately
+        wait_for_sound_end(&crate::graphics::renderer::Renderer::new(), None); // should return immediately
     }
 }

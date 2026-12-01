@@ -68,9 +68,12 @@ fn commands_draw_retained_frames_and_preserve_wait_call_skip_and_restore_order()
     let mut game = Game::new();
     let fixture =
         uqm_engine::test_support::campaign_display::CampaignDisplay::install(&mut game).unwrap();
-    let context = ContextLease::require(game.kernel.status_context);
+    let context = ContextLease::require(&game.kernel.renderer, game.kernel.status_context);
     game.kernel.screen_context = game.kernel.status_context;
-    context.set_frame(ContextFrame::retain(game.kernel.screen));
+    context.set_frame(ContextFrame::retain(
+        &game.kernel.renderer,
+        game.kernel.screen,
+    ));
     let screen = Rect {
         corner: Point { x: 0, y: 0 },
         extent: Extent {
@@ -80,6 +83,7 @@ fn commands_draw_retained_frames_and_preserve_wait_call_skip_and_restore_order()
     };
     context.set_clip(screen);
     context.set_font(&uqm_engine::graphics::font::FontLease::retain(
+        &game.kernel.renderer,
         game.kernel.tiny_font.unwrap(),
     ));
     let original_font = context.font_lease().unwrap();
@@ -94,14 +98,14 @@ fn commands_draw_retained_frames_and_preserve_wait_call_skip_and_restore_order()
     let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     let mut state = PresentationState::new(
         LoadedTextTable::new(vec![
-            c"DIMS 320 240".to_owned(),
-            c"TC ff0000".to_owned(),
-            c"BATCH".to_owned(),
-            c"LINE 2 3 7 3".to_owned(),
-            c"UNBATCH".to_owned(),
-            c"WAIT 20".to_owned(),
-            c"CALL missing.txt".to_owned(),
-            c"NOOP".to_owned(),
+            b"DIMS 320 240".to_vec(),
+            b"TC ff0000".to_vec(),
+            b"BATCH".to_vec(),
+            b"LINE 2 3 7 3".to_vec(),
+            b"UNBATCH".to_vec(),
+            b"WAIT 20".to_vec(),
+            b"CALL missing.txt".to_vec(),
+            b"NOOP".to_vec(),
         ]),
         context.clone(),
         false,
@@ -120,7 +124,7 @@ fn commands_draw_retained_frames_and_preserve_wait_call_skip_and_restore_order()
     state.movie_frame = 0;
     state.movie_frame();
     state.movie_frame = -1;
-    let movie = LoadedDrawable::create(2, 2, 2, 2).unwrap();
+    let movie = LoadedDrawable::create(&cx.kernel.renderer, 2, 2, 2, 2).unwrap();
     context.with_frame(movie.lease().context_frame(1), || {
         context.set_background(crate::ui::rgb15(0, 0, 31));
         context.clear();
@@ -134,7 +138,7 @@ fn commands_draw_retained_frames_and_preserve_wait_call_skip_and_restore_order()
     state.text_effect = b'T';
     render::text(
         &state,
-        c"A",
+        b"A",
         Point { x: 20, y: 20 },
         crate::ui::rgb15(31, 31, 31),
         BLACK_COLOR,
@@ -167,7 +171,7 @@ fn commands_draw_retained_frames_and_preserve_wait_call_skip_and_restore_order()
     assert!(show_slides(
         &mut cx,
         &mut io,
-        Some(LoadedTextTable::new(vec![c"DIMS 40 20".to_owned()])),
+        Some(LoadedTextTable::new(vec![b"DIMS 40 20".to_vec()])),
         false
     ));
     assert_eq!(context.clip_rect().extent.width, 320);
@@ -201,9 +205,12 @@ fn command_matrix_renders_text_transitions_and_retains_generated_sis_frames() {
         &mut game,
         |_| {},
         |game| {
-            let context = ContextLease::require(game.kernel.status_context);
+            let context = ContextLease::require(&game.kernel.renderer, game.kernel.status_context);
             game.kernel.screen_context = game.kernel.status_context;
-            context.set_frame(ContextFrame::retain(game.kernel.screen));
+            context.set_frame(ContextFrame::retain(
+                &game.kernel.renderer,
+                game.kernel.screen,
+            ));
             context.set_clip(Rect {
                 corner: Point { x: 0, y: 0 },
                 extent: Extent {
@@ -211,8 +218,10 @@ fn command_matrix_renders_text_transitions_and_retains_generated_sis_frames() {
                     height: 240,
                 },
             });
-            let offscreen =
-                uqm_engine::graphics::context::LoadedContext::create(c"intro SIS fixture");
+            let offscreen = uqm_engine::graphics::context::LoadedContext::create(
+                &game.kernel.renderer,
+                c"intro SIS fixture",
+            );
             game.kernel.off_screen_context = Some(offscreen.context());
             let driver = Rc::new(Driver::default());
             game.kernel.install_input_runtime(driver.clone());
@@ -228,44 +237,47 @@ fn command_matrix_renders_text_transitions_and_retains_generated_sis_frames() {
             let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
             let mut state = PresentationState::new(
                 LoadedTextTable::new(vec![
-                    c"TVA C".to_owned(),
-                    c"TE N".to_owned(),
-                    c"TC 00ff00".to_owned(),
-                    c"TBC 000000".to_owned(),
-                    c"TFC ff0000".to_owned(),
-                    c"FONT 0".to_owned(),
-                    c"TEXT 10 10 A".to_owned(),
-                    c"TFI A".to_owned(),
-                    c"TFO".to_owned(),
-                    c"SAVEBG".to_owned(),
-                    c"CLS".to_owned(),
-                    c"RESTBG".to_owned(),
-                    c"FONT 9".to_owned(),
-                    c"LINE 1".to_owned(),
-                    c"MOVIE 0 2 1".to_owned(),
-                    c"MOVIE 24 0 1".to_owned(),
-                    c"SYNC 20".to_owned(),
-                    c"DSYNC 30".to_owned(),
-                    c"RESYNC".to_owned(),
-                    c"FTW 0".to_owned(),
-                    c"FTB 0".to_owned(),
-                    c"FTC 0".to_owned(),
-                    c"WAIT 20".to_owned(),
-                    c"ANI missing.ani".to_owned(),
-                    c"DRAW SIS 40 40".to_owned(),
-                    c"DRAW".to_owned(),
-                    c"MUSIC missing.ogg".to_owned(),
-                    c"FONT 0 missing-font".to_owned(),
-                    c"TEXT 10 10 A".to_owned(),
-                    c"".to_owned(),
+                    b"TVA C".to_vec(),
+                    b"TE N".to_vec(),
+                    b"TC 00ff00".to_vec(),
+                    b"TBC 000000".to_vec(),
+                    b"TFC ff0000".to_vec(),
+                    b"FONT 0".to_vec(),
+                    b"TEXT 10 10 A".to_vec(),
+                    b"TFI A".to_vec(),
+                    b"TFO".to_vec(),
+                    b"SAVEBG".to_vec(),
+                    b"CLS".to_vec(),
+                    b"RESTBG".to_vec(),
+                    b"FONT 9".to_vec(),
+                    b"LINE 1".to_vec(),
+                    b"MOVIE 0 2 1".to_vec(),
+                    b"MOVIE 24 0 1".to_vec(),
+                    b"SYNC 20".to_vec(),
+                    b"DSYNC 30".to_vec(),
+                    b"RESYNC".to_vec(),
+                    b"FTW 0".to_vec(),
+                    b"FTB 0".to_vec(),
+                    b"FTC 0".to_vec(),
+                    b"WAIT 20".to_vec(),
+                    b"ANI missing.ani".to_vec(),
+                    b"DRAW SIS 40 40".to_vec(),
+                    b"DRAW".to_vec(),
+                    b"MUSIC missing.ogg".to_vec(),
+                    b"FONT 0 missing-font".to_vec(),
+                    b"TEXT 10 10 A".to_vec(),
+                    b"".to_vec(),
                 ]),
                 context.clone(),
                 false,
                 0,
             );
-            state.fonts[0] =
-                uqm_engine::graphics::font::LoadedFont::load(&cx.kernel.content(), c"fixture.tiny")
-                    .ok();
+            state.fonts[0] = uqm_engine::graphics::font::LoadedFont::load(
+                &cx.kernel.renderer,
+                &cx.kernel.content(),
+                c"fixture.tiny",
+            )
+            .ok();
             assert!(matches!(
                 commands::advance(&mut cx, &mut io, &mut state),
                 commands::Step::Input(true)
@@ -315,7 +327,7 @@ fn command_matrix_renders_text_transitions_and_retains_generated_sis_frames() {
             context.flush();
             assert_eq!(context.target().pixel(Point { x: 50, y: 50 }).r, 255);
             render::draw(&cx, &mut state, b"SIS 50 50 256 90");
-            state.frame = Some(LoadedDrawable::create(2, 2, 2, 1).unwrap());
+            state.frame = Some(LoadedDrawable::create(&cx.kernel.renderer, 2, 2, 2, 1).unwrap());
             render::draw(&cx, &mut state, b"0 60 60 256 90");
             drop(state);
             drop(context);

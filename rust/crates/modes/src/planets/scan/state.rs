@@ -35,19 +35,19 @@ pub struct ScanState {
 }
 
 pub(crate) fn create_context(kernel: &Kernel, width: i16) -> LoadedContext {
-    let space = ContextLease::require(kernel.space_context);
-    space.with_selected(|| {
+    let space = ContextLease::require(&kernel.renderer, kernel.space_context);
+    {
         let mut rect = space.clip_rect();
-        let context = LoadedContext::create(c"ScanContext");
+        let context = LoadedContext::create(&kernel.renderer, c"ScanContext");
         let lease = context.lease();
-        lease.set_frame(ContextFrame::retain(kernel.screen));
+        lease.set_frame(ContextFrame::retain(&kernel.renderer, kernel.screen));
         rect.corner.x += rect.extent.width - width;
         rect.corner.y += rect.extent.height - 75;
         rect.extent.width = width;
         rect.extent.height = 75;
         lease.set_clip(rect);
         context
-    })
+    }
 }
 
 impl ScanState {
@@ -63,8 +63,8 @@ impl ScanState {
             reports,
             context: create_context(kernel, width),
             background,
-            cursor_image: ContextFrame::retain(kernel.misc_data_frame),
-            offscreen: ContextLease::require(kernel.off_screen_context),
+            cursor_image: ContextFrame::retain(&kernel.renderer, kernel.misc_data_frame),
+            offscreen: ContextLease::require(&kernel.renderer, kernel.off_screen_context),
             cursor: RefCell::new(ScanCursor::default()),
         }
     }
@@ -93,8 +93,11 @@ mod tests {
             uqm_engine::test_support::campaign_display::CampaignDisplay::install(&mut game)
                 .unwrap();
         game.kernel.space_context = game.kernel.off_screen_context;
-        let space = ContextLease::require(game.kernel.space_context);
-        space.set_frame(ContextFrame::retain(game.kernel.screen));
+        let space = ContextLease::require(&game.kernel.renderer, game.kernel.space_context);
+        space.set_frame(ContextFrame::retain(
+            &game.kernel.renderer,
+            game.kernel.screen,
+        ));
         space.set_clip(uqm_engine::graphics::geometry::Rect {
             corner: uqm_engine::graphics::geometry::Point { x: 7, y: 13 },
             extent: uqm_engine::graphics::geometry::Extent {
@@ -102,9 +105,8 @@ mod tests {
                 height: 227,
             },
         });
-        space.select();
-        let cursor_image = LoadedDrawable::create(2, 0, 0, 106).unwrap();
-        let background = LoadedDrawable::create(2, 0, 0, 2).unwrap();
+        let cursor_image = LoadedDrawable::create(&game.kernel.renderer, 2, 0, 0, 106).unwrap();
+        let background = LoadedDrawable::create(&game.kernel.renderer, 2, 0, 0, 2).unwrap();
         game.kernel.misc_data_frame = cursor_image.lease().frame(0).unwrap();
         let first = ScanState::new(
             &game.kernel,
@@ -139,7 +141,6 @@ mod tests {
                 corner: uqm_engine::graphics::geometry::Point { x: 20, y: 30 },
                 ..expected
             });
-        second.context().select();
         drop(first);
         assert_eq!(second.context().clip_rect(), expected);
         assert_eq!(second.cursor.borrow().location.x, 44);

@@ -8,7 +8,7 @@ fn records_keep_row_first_column_order_and_bounded_formats() {
     let lines: Vec<_> = parsed
         .lines
         .iter()
-        .map(|line| (line.text.to_bytes(), line.column, line.row))
+        .map(|line| (line.text, line.column, line.row))
         .collect();
     assert_eq!(
         lines,
@@ -20,7 +20,7 @@ fn records_keep_row_first_column_order_and_bounded_formats() {
             (b"E", 1, 2)
         ]
     );
-    let formats = formats(&parsed.alignment, 320, 8);
+    let formats = formats(parsed.alignment, 320, 8);
     assert_eq!(
         (formats[0].align, formats[0].x),
         (uqm_engine::graphics::geometry::TextAlign::Left, 2)
@@ -41,7 +41,22 @@ fn records_keep_row_first_column_order_and_bounded_formats() {
         assert!(record(bytes).is_none());
     }
     let record = record(b"13 L,C,R,L,R A\tB\tC\tD\tE\tF").unwrap();
-    assert_eq!(record.lines.last().unwrap().text.to_bytes(), b"E\tF");
+    assert_eq!(record.lines.last().unwrap().text, b"E\tF");
+}
+
+#[test]
+fn parsed_columns_borrow_the_admitted_record_without_copying_text() {
+    let source = b"13 L A\tB\nC";
+    let parsed = record(source).unwrap();
+    assert_eq!(parsed.alignment, b"L");
+    assert!(std::ptr::eq(
+        parsed.alignment.as_ptr(),
+        source[3..].as_ptr()
+    ));
+    assert_eq!(parsed.lines.len(), 3);
+    for (line, offset) in parsed.lines.iter().zip([5, 9, 7]) {
+        assert!(std::ptr::eq(line.text.as_ptr(), source[offset..].as_ptr()));
+    }
 }
 
 #[test]
@@ -50,11 +65,12 @@ fn renderer_draws_pixels_and_releases_hook_state_on_unwind() {
     if !uqm_engine::test_support::native_process::own_graphics_process("front_end::credits::render::tests::renderer_draws_pixels_and_releases_hook_state_on_unwind") { return; }
     let mut game = crate::test_support::native_game();
     let mut loaded = None;
+    let renderer = game.kernel.renderer.clone();
     let fixture =
         uqm_engine::test_support::campaign_display::CampaignDisplay::install_with_resources(
             &mut game,
             |content| {
-                loaded = Resources::load(content);
+                loaded = Resources::load(&renderer, content);
             },
         )
         .unwrap();
@@ -62,8 +78,11 @@ fn renderer_draws_pixels_and_releases_hook_state_on_unwind() {
     assert_eq!(loaded.table.len(), 1);
     assert!(loaded.background.is_some());
     assert!(loaded.fonts.iter().all(Option::is_some));
-    let context = ContextLease::require(game.kernel.status_context);
-    context.set_frame(ContextFrame::retain(game.kernel.screen));
+    let context = ContextLease::require(&game.kernel.renderer, game.kernel.status_context);
+    context.set_frame(ContextFrame::retain(
+        &game.kernel.renderer,
+        game.kernel.screen,
+    ));
     context.set_clip(Rect {
         corner: Point { x: 0, y: 0 },
         extent: Extent {
@@ -71,18 +90,18 @@ fn renderer_draws_pixels_and_releases_hook_state_on_unwind() {
             height: 240,
         },
     });
-    let background = LoadedDrawable::create(2, 320, 240, 1).unwrap();
+    let background = LoadedDrawable::create(&game.kernel.renderer, 2, 320, 240, 1).unwrap();
     context.with_frame(background.lease().context_frame(0), || {
         context.set_background(crate::ui::rgb15(31, 0, 0));
         context.clear();
     });
     let resources = Rc::new(Resources {
         table: LoadedTextTable::new(vec![
-            c"".to_owned(),
-            c"13 L/10 A".to_owned(),
-            c"17 C A".to_owned(),
-            c"45 R A".to_owned(),
-            c"46 L A".to_owned(),
+            b"".to_vec(),
+            b"13 L/10 A".to_vec(),
+            b"17 C A".to_vec(),
+            b"45 R A".to_vec(),
+            b"46 L A".to_vec(),
         ]),
         background: Some(background),
         fonts: loaded.fonts,

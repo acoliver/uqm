@@ -1,5 +1,6 @@
 //! Owned binary palettes used by retained menu animations.
 
+use super::renderer::Renderer;
 use crate::strings::owned_table::LoadedBinaryTable;
 use std::ffi::CStr;
 
@@ -29,17 +30,17 @@ impl PaletteCycle {
         assert!(bytes.len() >= required, "palette colors are truncated");
         bytes
     }
-    pub fn apply(&self) {
-        super::state::set_color_map(self.bytes(self.current));
+    pub fn apply(&self, renderer: &Renderer) {
+        renderer.set_color_map(self.bytes(self.current));
     }
     pub fn select(&mut self, index: u16) {
         self.current = (usize::from(index) % self.table.entries().len()) as u16;
     }
-    pub fn transform(&self, index: u16, duration: i16) -> u32 {
-        super::state::xform_color_map(self.bytes(index), duration)
+    pub fn transform(&self, renderer: &Renderer, index: u16, duration: i16) -> u32 {
+        renderer.xform_color_map(self.bytes(index), duration)
     }
-    pub fn step_transforms() -> bool {
-        super::state::step_color_map_xforms()
+    pub fn step_transforms(renderer: &Renderer) -> bool {
+        renderer.step_color_map_xforms()
     }
     pub fn advance(&mut self) {
         self.select(self.current.wrapping_add(1));

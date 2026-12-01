@@ -57,10 +57,10 @@ impl InputRuntime for Driver {
     fn run(&self, cx: &mut Cx<'_>, io: &mut Io<'_>, reset: bool, frame: &mut dyn Frame) {
         assert!(reset);
         self.calls.set(self.calls.get() + 1);
-        let pixel = self.screen.with_selected(|| {
+        let pixel = {
             self.screen.flush();
             self.screen.target().pixel(Point { x: 10, y: 10 })
-        });
+        };
         assert_ne!(
             rgba(pixel),
             rgba(self.background),
@@ -82,17 +82,20 @@ impl InputRuntime for Driver {
 
 #[test]
 #[serial_test::serial]
-fn contexts_draw_actual_pixels_and_restore_display_selection_and_owned_resources() {
+fn contexts_draw_actual_pixels_and_restore_display_and_owned_resources() {
     if !uqm_engine::test_support::native_process::own_graphics_process(
-        "front_end::uqmdebug::context_tests::contexts_draw_actual_pixels_and_restore_display_selection_and_owned_resources",
+        "front_end::uqmdebug::context_tests::contexts_draw_actual_pixels_and_restore_display_and_owned_resources",
     ) {
         return;
     }
     let mut game = Game::new();
     let display = CampaignDisplay::install(&mut game).unwrap();
-    let screen = ContextLease::require(game.kernel.status_context);
+    let screen = ContextLease::require(&game.kernel.renderer, game.kernel.status_context);
     game.kernel.screen_context = game.kernel.status_context;
-    screen.set_frame(ContextFrame::retain(game.kernel.screen));
+    screen.set_frame(ContextFrame::retain(
+        &game.kernel.renderer,
+        game.kernel.screen,
+    ));
     screen.set_clip(Rect {
         corner: Point { x: 0, y: 0 },
         extent: Extent {
@@ -113,10 +116,8 @@ fn contexts_draw_actual_pixels_and_restore_display_selection_and_owned_resources
         rgba(original.pixel(Point { x: 10, y: 10 })),
         rgba(background)
     );
-    let other = LoadedContext::create(c"non-screen selection");
+    let other = LoadedContext::create(&game.kernel.renderer, c"non-screen selection");
     let other_context = other.lease();
-    other_context.select();
-    let selected = other_context.diagnostic_name();
     let contexts_before = screen.diagnostic_contexts().len();
     let driver = Rc::new(Driver {
         input: InputSession::new(InputControls::default(), game.kernel.configuration.clone()),
@@ -142,11 +143,7 @@ fn contexts_draw_actual_pixels_and_restore_display_selection_and_owned_resources
         .windows(b"(320 x 240)".len())
         .any(|bytes| bytes == b"(320 x 240)"));
     assert_eq!(screen.diagnostic_contexts().len(), contexts_before);
-    assert_eq!(
-        other_context.selected_context().unwrap().diagnostic_name(),
-        selected
-    );
-    screen.with_selected(|| screen.flush());
+    screen.flush();
     assert_eq!(
         rgba(original.pixel(Point { x: 10, y: 10 })),
         rgba(background)
@@ -169,26 +166,18 @@ fn contexts_draw_actual_pixels_and_restore_display_selection_and_owned_resources
     );
     assert_eq!(driver.calls.get(), 1);
     assert_eq!(screen.diagnostic_contexts().len(), contexts_before);
-    assert_eq!(
-        other_context.selected_context().unwrap().diagnostic_name(),
-        selected
-    );
 
     driver.panic_on_run.set(true);
     let unwind = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         debug_contexts(&mut cx, &mut io, &mut Vec::new()).unwrap();
     }));
     assert!(unwind.is_err());
-    screen.with_selected(|| screen.flush());
+    screen.flush();
     assert_eq!(
         rgba(original.pixel(Point { x: 10, y: 10 })),
         rgba(background)
     );
     assert_eq!(screen.diagnostic_contexts().len(), contexts_before);
-    assert_eq!(
-        other_context.selected_context().unwrap().diagnostic_name(),
-        selected
-    );
     driver.panic_on_run.set(false);
     debug_contexts(&mut cx, &mut io, &mut Vec::new()).unwrap();
     assert_eq!(driver.calls.get(), 3);

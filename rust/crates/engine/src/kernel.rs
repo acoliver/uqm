@@ -101,6 +101,9 @@ struct KernelAssets {
 }
 
 pub struct Kernel {
+    /// The game's renderer: the contexts, fonts and frames named below
+    /// resolve through it.
+    pub renderer: crate::graphics::renderer::Renderer,
     content: Option<crate::resource::Content>,
     pub(crate) services: KernelServices,
     pub diagnostics: diagnostics::Diagnostics,
@@ -195,7 +198,7 @@ impl Kernel {
     }
     /// Lend a run's sink to this game and its graphics session.
     pub fn install_trace(&mut self, trace: crate::collections::observation::Sink) {
-        crate::graphics::state::install_trace(trace.clone());
+        self.renderer.install_trace(trace.clone());
         self.trace = trace;
     }
     /// Record from here on, keeping a sink the run already lent.
@@ -227,10 +230,10 @@ impl Kernel {
             .unwrap_or_else(|| panic!("game text not loaded"))
     }
 
-    pub fn game_text(&self, index: usize) -> &std::ffi::CStr {
-        self.game_text_entry(index).unwrap_or(c"")
+    pub fn game_text(&self, index: usize) -> &[u8] {
+        self.game_text_entry(index).unwrap_or_default()
     }
-    pub fn game_text_entry(&self, index: usize) -> Option<&std::ffi::CStr> {
+    pub fn game_text_entry(&self, index: usize) -> Option<&[u8]> {
         self.assets
             .game_text
             .as_ref()
@@ -326,6 +329,7 @@ impl Kernel {
 
     pub fn new() -> Self {
         Self {
+            renderer: crate::graphics::renderer::Renderer::new(),
             content: None,
             services: KernelServices::default(),
             diagnostics: diagnostics::Diagnostics::default(),

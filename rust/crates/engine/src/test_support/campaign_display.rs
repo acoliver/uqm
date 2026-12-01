@@ -1,10 +1,8 @@
 //! Display resources for campaign callbacks that also redraw their status label.
 use crate::{
     graphics::{
-        context::{self, ContextId, LoadedContext},
-        drawable::LoadedDrawable,
-        font::LoadedFont,
-        present::{init_graphics, uninit_graphics, GraphicsOptions},
+        context::LoadedContext, drawable::LoadedDrawable, font::LoadedFont,
+        present::GraphicsOptions, renderer::Renderer,
     },
     world::Game,
 };
@@ -14,8 +12,8 @@ use crate::{
 pub const GAME_TEXT_ENTRIES: usize = 470;
 
 pub struct CampaignDisplay {
+    renderer: Renderer,
     context: Option<LoadedContext>,
-    previous: Option<ContextId>,
     _screen: Option<LoadedDrawable>,
 }
 
@@ -77,33 +75,34 @@ impl CampaignDisplay {
         )?;
         std::env::set_var("SDL_VIDEODRIVER", "dummy");
         std::env::set_var("SDL_AUDIODRIVER", "dummy");
-        init_graphics(crate::host::platform(), 1, 0, options, 320, 240)
+        let renderer = game.kernel.renderer.clone();
+        renderer
+            .init_graphics(crate::host::platform(), 1, 0, options, 320, 240)
             .unwrap_or_else(|error| panic!("fixture display: {error}"));
         {
             let content = crate::test_support::native_session::ContentMount::new(directory.path());
             let content = content.load_index("fixture.rmp");
             game.kernel.admit_content(content.clone());
             game.kernel.install_tiny_font(
-                LoadedFont::load(&content, c"fixture.tiny")
+                LoadedFont::load(&renderer, &content, c"fixture.tiny")
                     .ok()
                     .ok_or("tiny-font fixture did not load")?,
             );
             game.kernel.install_micro_font(
-                LoadedFont::load(&content, c"fixture.tiny")
+                LoadedFont::load(&renderer, &content, c"fixture.tiny")
                     .ok()
                     .ok_or("micro-font fixture did not load")?,
             );
             game.kernel.install_battle_font(
-                LoadedFont::load(&content, c"fixture.tiny")
+                LoadedFont::load(&renderer, &content, c"fixture.tiny")
                     .ok()
                     .ok_or("battle-font fixture did not load")?,
             );
             load(&content);
-            let owner = LoadedContext::create(c"campaign callback fixture");
+            let owner = LoadedContext::create(&renderer, c"campaign callback fixture");
             let context = owner.context();
-            let previous = context::select(Some(context));
-            let screen =
-                LoadedDrawable::create(8, 320, 240, 1).ok_or("screen fixture allocation failed")?;
+            let screen = LoadedDrawable::create(&renderer, 8, 320, 240, 1)
+                .ok_or("screen fixture allocation failed")?;
             game.kernel.status_context = Some(context);
             game.kernel.off_screen_context = Some(context);
             game.kernel.screen = screen.first_frame();
@@ -115,23 +114,22 @@ impl CampaignDisplay {
             draw(game);
             drop(content);
             Ok(Self {
+                renderer,
                 context: Some(owner),
-                previous,
                 _screen: Some(screen),
             })
         }
     }
     pub fn finish(&self, game: Game) {
-        crate::graphics::state::flush();
+        self.renderer.flush();
         drop(game);
     }
 }
 
 impl Drop for CampaignDisplay {
     fn drop(&mut self) {
-        context::select(self.previous);
         drop(self.context.take());
         drop(self._screen.take());
-        uninit_graphics();
+        self.renderer.uninit_graphics();
     }
 }

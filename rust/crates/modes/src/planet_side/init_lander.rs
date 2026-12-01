@@ -55,7 +55,7 @@ fn free_space(ship: &uqm_engine::world::SisState) -> u16 {
 }
 
 pub fn draw_lander(context: &ContextLease, assets: &PlanetSideAssets, status: LanderStatus) {
-    context.draw_batch(|| {
+    context.with_batch(|| {
         context.fill_rectangle(
             BLACK_COLOR,
             Rect {

@@ -32,7 +32,7 @@ pub struct RuntimeSettings {
 impl RuntimeSettings {
     pub fn capture(context: &ContextLease) -> Self {
         let _target = context.target();
-        let mode = state::video_mode();
+        let mode = context.renderer().video_mode();
         let display = [mode.driver, mode.flags, mode.width, mode.height];
         let sound = sound_options();
         Self {
@@ -68,7 +68,7 @@ impl RuntimeSettings {
             assert!(width > 0 && height > 0, "invalid display dimensions");
             context.flush();
             crate::video::legacy::stop_player();
-            state::reinit_video(state::VideoMode {
+            context.renderer().reinit_video(state::VideoMode {
                 driver,
                 flags,
                 width,

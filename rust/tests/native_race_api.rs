@@ -50,12 +50,13 @@ fn alternate_post(cx: &mut Cx<'_>, ship: ShipId) {
 #[test]
 fn escaped_frame_retains_drawable_after_last_array_and_resource_owner_drop() {
     battle_context::run(|_| {
+        let renderer = battle_context::renderer();
         let resource = battle::FrameSet::new(1);
         let original = resource.array();
         let view = original.view(0).to_owned();
         drop(original);
         drop(resource);
-        let retained = uqm_engine::battle::frames::FrameArray::retain([view.view(); 3]);
+        let retained = uqm_engine::battle::frames::FrameArray::retain(&renderer, [view.view(); 3]);
         let raw = view.raw();
         drop(view);
         {
@@ -64,9 +65,9 @@ fn escaped_frame_retains_drawable_after_last_array_and_resource_owner_drop() {
             });
         }
         drop(retained);
-        assert!(std::panic::catch_unwind(|| {
-            uqm_engine::graphics::drawable::retain_frames(&[raw]);
-        })
+        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            uqm_engine::graphics::drawable::retain_frames(&renderer, &[raw]);
+        }))
         .is_err());
     });
 }
@@ -300,7 +301,7 @@ fn native_races_cannot_escape_the_real_accessor_boundary() -> Result<(), Box<dyn
         ("subject", "fn probe(mut subject: uqm_engine::battle::Subject) { subject.intersect.intersect_stamp.frame = std::ptr::NonNull::dangling().as_ptr(); }", "E0616"),
     ];
     let probes = probes.into_iter().chain([
-        ("escaped_frame", "fn probe(a: uqm_engine::battle::frames::FrameArray) { let frame = a.view(0); drop(a); let _ = uqm_engine::battle::frames::FrameArray::retain([frame; 3]); }", "E0505"),
+        ("escaped_frame", "fn probe(r: &uqm_engine::graphics::renderer::Renderer, a: uqm_engine::battle::frames::FrameArray) { let frame = a.view(0); drop(a); let _ = uqm_engine::battle::frames::FrameArray::retain(r, [frame; 3]); }", "E0505"),
         ("pool_id_fields", "fn probe() { let _=uqm_engine::collections::pool::Id::<u8> { ix:0, generation:0, owner:0, marker:std::marker::PhantomData }; }", "E0451"),
         ("production_fixture", "fn probe(f: uqm_engine::battle::views::FrameRef) { let _=uqm_engine::battle::frames::FrameArray::fixture([f;3], ()); }", "E0599"),
         ("picker_icons", "fn probe(b: &mut uqm_engine::Kernel) { let mut q = b.ships(0); let id=q.build(1).unwrap(); let mut v=q.get(id); v.icons=1; q.set(id,v); }", "E0609"),
@@ -310,7 +311,7 @@ fn native_races_cannot_escape_the_real_accessor_boundary() -> Result<(), Box<dyn
         ("picker_into_record_mut", "fn probe(b: &mut uqm_engine::Kernel) { let mut q=b.ships(0); let id=q.build(1).unwrap(); q.into_record_mut(id).race_strings=std::ptr::NonNull::dangling().as_ptr(); }", "E0599"),
         ("mutable_table", "fn probe(t: &mut uqm_engine::battle::ElementTable, id: ElementId) { t[id].state.current.image.frame=uqm_engine::battle::frames::FrameSelection::ABSENT; }", "E0594"),
         ("raw_subject", "fn probe(r: &uqm_engine::battle::record::ElementRecord) { let _=uqm_engine::battle::Subject::from(r); }", "E0308"),
-        ("lease_free_array", "fn probe(f: uqm_engine::battle::views::FrameRef) { let _=uqm_engine::battle::frames::FrameArray::retain([f;3], ()); }", "E0061"),
+        ("lease_free_array", "fn probe(r: &uqm_engine::graphics::renderer::Renderer, f: uqm_engine::battle::views::FrameRef) { let _=uqm_engine::battle::frames::FrameArray::retain(r, [f;3], ()); }", "E0061"),
         ("unchecked_array", "fn probe(a: &uqm_engine::battle::frames::FrameArray, f: uqm_engine::battle::views::FrameRef) { a.set_view(0,f); }", "E0624"),
         ("element_id_fields", "fn probe(id: uqm_engine::collections::pool::Id<uqm_engine::battle::record::ElementRecord>) { let _=ElementId { id }; }", "E0451"),
         ("ship_id_fields", "fn probe(id: uqm_engine::collections::pool::Id<uqm_engine::battle::record::ShipRecord>) { let _=ShipId { side:0, id }; }", "E0451"),

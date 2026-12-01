@@ -1,46 +1,25 @@
-//! The shipyard hook retains its drawing context until registration is removed.
+//! The shipyard hook retains its drawing until registration is removed.
 
-use uqm_engine::graphics::context::ContextLease;
 use uqm_engine::input::{InputFrameHook, InputSession};
 
-pub(super) fn install(input: &InputSession, context: ContextLease, draw: impl Fn() + 'static) {
-    input.install_callback(InputFrameHook::new(move |_, _| {
-        context.with_selected(&draw);
-    }));
+pub(super) fn install(input: &InputSession, draw: impl Fn() + 'static) {
+    input.install_callback(InputFrameHook::new(move |_, _| draw()));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::{cell::Cell, rc::Rc};
-    use uqm_engine::graphics::context::LoadedContext;
 
     #[test]
     #[serial_test::serial]
-    fn suspended_shipyard_hook_retains_its_context_and_restores_selection() {
-        let previous = LoadedContext::create(c"previous-shipyard-context");
-        let space = LoadedContext::create(c"retained-shipyard-context");
-        let context = space.lease();
-        let raw = context.with_selected(uqm_engine::test_support::native_probe::selected_context);
-        previous.lease().select();
-        let previous_raw = uqm_engine::test_support::native_probe::selected_context();
+    fn suspended_shipyard_hook_retains_its_drawing_until_removed() {
         let input = InputSession::default();
         let draws = Rc::new(Cell::new(0));
         let retained = Rc::downgrade(&draws);
-        install(&input, context, move || {
-            assert_eq!(
-                uqm_engine::test_support::native_probe::selected_context(),
-                raw
-            );
-            draws.set(draws.get() + 1);
-        });
-        drop(space);
+        install(&input, move || draws.set(draws.get() + 1));
         input.callback().unwrap().call(&mut |_| {}, &input);
         assert_eq!(retained.upgrade().unwrap().get(), 1);
-        assert_eq!(
-            uqm_engine::test_support::native_probe::selected_context(),
-            previous_raw
-        );
         {
             let _suspended = input.scoped_callback(None);
             assert!(input.callback().is_none());
@@ -49,7 +28,5 @@ mod tests {
         assert_eq!(retained.upgrade().unwrap().get(), 2);
         input.clear_callback();
         assert!(retained.upgrade().is_none());
-        drop(previous);
-        assert!(uqm_engine::test_support::native_probe::selected_context().is_none());
     }
 }

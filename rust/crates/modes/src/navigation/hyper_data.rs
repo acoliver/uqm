@@ -41,10 +41,8 @@ pub fn load_hyperspace(cx: &mut Cx<'_>, mut display: impl FnMut(&mut Cx<'_>, Ent
         display(cx, EntryDisplay::ClearMessage);
     }
     let radar = resources::radar_context(cx.kernel);
-    radar.select();
     radar.set_background(color(0, 14, 0));
     let space = resources::space_context(cx.kernel);
-    space.select();
     let quasispace = cx.world.story_state(StoryKey::ARILOU_SPACE_SIDE) > 1;
     space.set_background(if quasispace {
         color(0, 26, 0)

@@ -14,11 +14,8 @@ fn color(r: u8, g: u8, b: u8) -> Color {
     }
 }
 pub fn init_siscontexts(kernel: &Kernel, dimensions: (i32, i32)) {
-    let status = ContextLease::require(kernel.status_context);
-    let space = ContextLease::require(kernel.space_context);
-    let screen = ContextFrame::retain(kernel.screen);
-    status.select();
-    space.select();
+    let space = ContextLease::require(&kernel.renderer, kernel.space_context);
+    let screen = ContextFrame::retain(&kernel.renderer, kernel.screen);
     space.set_frame(screen);
     space.set_clip(Rect {
         corner: Point { x: 7, y: 10 },
@@ -31,7 +28,7 @@ pub fn init_siscontexts(kernel: &Kernel, dimensions: (i32, i32)) {
 
 pub fn draw_sis_frame(kernel: &Kernel, world: &mut uqm_engine::World, dimensions: (i32, i32)) {
     let (width, height) = dimensions;
-    let context = ContextLease::require(kernel.screen_context);
+    let context = ContextLease::require(&kernel.renderer, kernel.screen_context);
     let mut r = Rect {
         corner: Point { x: 0, y: 0 },
         extent: Extent {
@@ -40,7 +37,6 @@ pub fn draw_sis_frame(kernel: &Kernel, world: &mut uqm_engine::World, dimensions
         },
     };
     let ink = color(0x0A, 0x0A, 0x0A);
-    context.select();
     context.with_batch(|| {
         r.corner.x = 0;
         r.corner.y = 0;
@@ -255,8 +251,7 @@ pub(crate) fn draw_conversation_frame(
         draw_title(kernel, dimensions.0, kernel.game_text(title));
     } else {
         draw_campaign_message(kernel, world, dimensions.0, None);
-        let name = std::ffi::CStr::from_bytes_until_nul(&world.data.flagship.planet_name)
-            .unwrap_or_else(|error| panic!("invalid planet name: {error}"));
+        let name = uqm_engine::strings::unicode::terminated_text(&world.data.flagship.planet_name);
         draw_title(kernel, dimensions.0, name);
     }
 }

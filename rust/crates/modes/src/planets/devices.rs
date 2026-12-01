@@ -218,7 +218,7 @@ fn invoke(cx: &mut Cx<'_>, visit: Option<SolarVisit<'_>>, id: u8, next_activity:
                 return 0;
             };
             crate::ui::settings::play_menu_sound(cx.kernel, cx.world, 3);
-            let context = ContextLease::require(cx.kernel.status_context);
+            let context = ContextLease::require(&cx.kernel.renderer, cx.kernel.status_context);
             let deadline = context.fade_screen(250, 840).wrapping_add(1680);
             cx.kernel.input_runtime().sleep_until(cx, deadline);
             let star = solar.sys.star_index();
@@ -341,7 +341,7 @@ fn frame(
         menu.top = top;
         draw(
             menu,
-            &Graphics::new(cx.kernel, cx.screen_dimensions()),
+            &Graphics::new(cx.kernel, cx.screen_dimensions(), &menu.context),
             Some(old),
             refresh,
         );
@@ -391,8 +391,14 @@ fn prepare_devices_menu(cx: &mut Cx<'_>) -> Option<Menu> {
         return None;
     }
     let menu = Menu {
-        icons: uqm_engine::graphics::drawable::ContextFrame::retain(cx.kernel.misc_data_frame),
-        context: uqm_engine::graphics::context::ContextLease::require(cx.kernel.status_context),
+        icons: uqm_engine::graphics::drawable::ContextFrame::retain(
+            &cx.kernel.renderer,
+            cx.kernel.misc_data_frame,
+        ),
+        context: uqm_engine::graphics::context::ContextLease::require(
+            &cx.kernel.renderer,
+            cx.kernel.status_context,
+        ),
         list,
         selected: 0,
         top: 0,
@@ -401,7 +407,7 @@ fn prepare_devices_menu(cx: &mut Cx<'_>) -> Option<Menu> {
     cx.kernel.device_observation.selected = 0;
     draw(
         &menu,
-        &Graphics::new(cx.kernel, cx.screen_dimensions()),
+        &Graphics::new(cx.kernel, cx.screen_dimensions(), &menu.context),
         None,
         true,
     );

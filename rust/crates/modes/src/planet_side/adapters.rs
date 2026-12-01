@@ -194,13 +194,17 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn pacing_requires_initialized_display() {
+        let renderer = uqm_engine::graphics::renderer::Renderer::new();
         if !uqm_engine::test_support::native_process::own_graphics_process(concat!(
             module_path!(),
             "::pacing_requires_initialized_display"
         )) {
             return;
         }
-        let owner = uqm_engine::graphics::context::LoadedContext::create(c"uninitialized pacing");
+        let owner = uqm_engine::graphics::context::LoadedContext::create(
+            &renderer,
+            c"uninitialized pacing",
+        );
         let mut pacer = uqm_engine::threading::pacing::GameThreadPacer::new(
             owner.lease(),
             uqm_engine::input::InputSession::default(),
@@ -219,11 +223,19 @@ mod tests {
             use uqm_engine::graphics::{
                 context::ContextLease, drawable::ContextFrame, drawable::LoadedDrawable,
             };
-            let frames =
-                LoadedDrawable::load(&owners.kernel.content(), c"graphics.flagshipstatus").unwrap();
+            let frames = LoadedDrawable::load(
+                &owners.kernel.renderer,
+                &owners.kernel.content(),
+                c"graphics.flagshipstatus",
+            )
+            .unwrap();
             owners.kernel.flag_stat_frame = frames.lease().frame(0).unwrap();
-            let context = ContextLease::require(owners.kernel.status_context);
-            context.set_frame(ContextFrame::retain(owners.kernel.screen));
+            let context =
+                ContextLease::require(&owners.kernel.renderer, owners.kernel.status_context);
+            context.set_frame(ContextFrame::retain(
+                &owners.kernel.renderer,
+                owners.kernel.screen,
+            ));
             let sis = &mut owners.world.data.flagship;
             sis.module_slots[0] = ModuleType::CrewPod as u8;
             sis.module_slots[1] = ModuleType::StorageBay as u8;
@@ -343,8 +355,10 @@ mod tests {
         let display =
             uqm_engine::test_support::campaign_display::CampaignDisplay::install(&mut game)
                 .unwrap();
-        let context =
-            uqm_engine::graphics::context::ContextLease::require(game.kernel.status_context);
+        let context = uqm_engine::graphics::context::ContextLease::require(
+            &game.kernel.renderer,
+            game.kernel.status_context,
+        );
         let mut clock = CffiPlanetSideClock(uqm_engine::threading::pacing::GameThreadPacer::new(
             context,
             uqm_engine::input::InputSession::default(),

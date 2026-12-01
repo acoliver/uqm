@@ -73,8 +73,9 @@ impl InputSetup for Setup<'_, '_, '_> {
         let session = self.state.netplay.clone();
         let state = &mut *self.state;
         let cx = &mut *self.cx;
+        let renderer = cx.kernel.renderer.clone();
         let io = &mut Io { observer };
-        session.net_input_with(1, &mut |event| {
+        session.net_input_with(&renderer, 1, &mut |event| {
             super::changes::apply_protocol_event(state, cx, io, event)
         });
     }

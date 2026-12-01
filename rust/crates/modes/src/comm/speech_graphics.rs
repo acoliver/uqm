@@ -78,8 +78,10 @@ impl SpeechGraphics {
         comm.speech_graphics_mut().slider_state = SliderState::Play;
         comm.speech_graphics_mut().last_update_ms = 0;
 
-        let activity =
-            uqm_engine::graphics::drawable::ContextFrame::retain(comm.presentation.activity_frame);
+        let activity = uqm_engine::graphics::drawable::ContextFrame::retain(
+            &comm.presentation.renderer,
+            comm.presentation.activity_frame,
+        );
         super::oscill_abi::runtime::init_oscilloscope(comm, activity.wrapped_frame(9));
         super::oscill_abi::runtime::init_slider(
             comm,
@@ -95,9 +97,11 @@ impl SpeechGraphics {
     pub fn set_slider_state(comm: &mut Comm, state: SliderState) {
         comm.speech_graphics_mut().slider_state = state;
 
-        let frame =
-            uqm_engine::graphics::drawable::ContextFrame::retain(comm.presentation.activity_frame)
-                .wrapped_frame(state.frame_index() as u16);
+        let frame = uqm_engine::graphics::drawable::ContextFrame::retain(
+            &comm.presentation.renderer,
+            comm.presentation.activity_frame,
+        )
+        .wrapped_frame(state.frame_index() as u16);
         super::oscill_abi::runtime::set_slider_image(comm, frame);
     }
 

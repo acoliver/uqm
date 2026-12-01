@@ -9,11 +9,12 @@ fn run_loop(reset: bool, step: &mut InputLoop<'_, '_, '_, '_>) {
     if reset {
         flush_input(controls);
     }
-    (step.present)(PresentationBoundary::LoopEntry);
+    let renderer = step.cx.kernel.renderer.clone();
+    (step.present)(&renderer, PresentationBoundary::LoopEntry);
     loop {
-        uqm_engine::host::process_async();
-        uqm_engine::graphics::events::process_events(controls);
-        if process_utility_keys(controls) {
+        uqm_engine::host::process_async(&renderer);
+        uqm_engine::graphics::events::process_events(&renderer, controls);
+        if process_utility_keys(&renderer, controls) {
             step.cx
                 .world
                 .activity_control()
@@ -21,7 +22,7 @@ fn run_loop(reset: bool, step: &mut InputLoop<'_, '_, '_, '_>) {
             break;
         }
         super::yield_input_loop(|| {
-            uqm_engine::graphics::events::process_events(controls);
+            uqm_engine::graphics::events::process_events(&renderer, controls);
             uqm_engine::threading::yield_task();
         });
         if step
@@ -51,7 +52,10 @@ fn run_loop(reset: bool, step: &mut InputLoop<'_, '_, '_, '_>) {
 }
 
 /// The abort and fullscreen utility keys, applied after immediate input is sampled.
-fn process_utility_keys(input: &uqm_engine::input::InputSession) -> bool {
+fn process_utility_keys(
+    renderer: &uqm_engine::graphics::renderer::Renderer,
+    input: &uqm_engine::input::InputSession,
+) -> bool {
     use uqm_engine::input::frames::{KEY_ABORT, KEY_FULLSCREEN};
     let state = input.immediate();
     if state.menu[KEY_ABORT as usize] != 0 {
@@ -59,7 +63,7 @@ fn process_utility_keys(input: &uqm_engine::input::InputSession) -> bool {
     }
     if state.menu[KEY_FULLSCREEN as usize] != 0 {
         flush_input(input);
-        uqm_engine::graphics::present::toggle_fullscreen();
+        renderer.toggle_fullscreen();
     }
     false
 }
@@ -70,7 +74,7 @@ struct InputLoop<'a, 'b, 'c, 'd> {
     frame: &'a mut (dyn uqm_engine::input::Frame + 'd),
     input: &'a uqm_engine::input::InputSession,
     automation: Option<&'a dyn InputObserver>,
-    present: fn(PresentationBoundary),
+    present: fn(&uqm_engine::graphics::renderer::Renderer, PresentationBoundary),
 }
 
 impl InputLoop<'_, '_, '_, '_> {
@@ -114,7 +118,10 @@ impl InputLoop<'_, '_, '_, '_> {
     }
 
     fn complete(&mut self, keep: bool) -> bool {
-        (self.present)(PresentationBoundary::CallbackComplete);
+        (self.present)(
+            &self.cx.kernel.renderer,
+            PresentationBoundary::CallbackComplete,
+        );
         self.io.observer.simulation(self.cx, "input-loop");
         keep
     }
@@ -128,7 +135,7 @@ pub trait InputObserver {
 pub struct NativeInputRuntime {
     observer: Option<std::sync::Arc<dyn InputObserver>>,
     input: uqm_engine::input::InputSession,
-    present: fn(PresentationBoundary),
+    present: fn(&uqm_engine::graphics::renderer::Renderer, PresentationBoundary),
 }
 
 impl NativeInputRuntime {
@@ -147,7 +154,10 @@ impl NativeInputRuntime {
 
 impl NativeInputRuntime {
     /// Supply the host's publication boundary without replacing frame admission.
-    pub fn with_presentation(mut self, present: fn(PresentationBoundary)) -> Self {
+    pub fn with_presentation(
+        mut self,
+        present: fn(&uqm_engine::graphics::renderer::Renderer, PresentationBoundary),
+    ) -> Self {
         self.present = present;
         self
     }
@@ -165,23 +175,31 @@ impl uqm_engine::input::InputRuntime for NativeInputRuntime {
         }
     }
 
-    fn yield_poll(&self, _cx: &mut uqm_engine::battle::Cx<'_>) {
-        uqm_engine::input::InputRuntime::process_async(self);
-        uqm_engine::graphics::events::process_events(&self.input);
+    fn yield_poll(&self, cx: &mut uqm_engine::battle::Cx<'_>) {
+        uqm_engine::input::InputRuntime::process_async(self, &cx.kernel.renderer);
+        uqm_engine::graphics::events::process_events(&cx.kernel.renderer, &self.input);
         uqm_engine::threading::yield_task();
     }
 
-    fn yield_task(&self, _cx: &mut uqm_engine::battle::Cx<'_>) {
-        uqm_engine::graphics::events::process_events(&self.input);
+    fn yield_task(&self, cx: &mut uqm_engine::battle::Cx<'_>) {
+        uqm_engine::graphics::events::process_events(&cx.kernel.renderer, &self.input);
         uqm_engine::threading::yield_task();
     }
 
-    fn sleep(&self, _cx: &mut uqm_engine::battle::Cx<'_>, ticks: u32) {
-        uqm_engine::threading::pacing::linked::sleep_thread(&self.input, ticks);
+    fn sleep(&self, cx: &mut uqm_engine::battle::Cx<'_>, ticks: u32) {
+        uqm_engine::threading::pacing::linked::sleep_thread(
+            &cx.kernel.renderer,
+            &self.input,
+            ticks,
+        );
     }
 
-    fn sleep_until(&self, _cx: &mut uqm_engine::battle::Cx<'_>, deadline: u32) {
-        uqm_engine::threading::pacing::linked::sleep_thread_until(&self.input, deadline);
+    fn sleep_until(&self, cx: &mut uqm_engine::battle::Cx<'_>, deadline: u32) {
+        uqm_engine::threading::pacing::linked::sleep_thread_until(
+            &cx.kernel.renderer,
+            &self.input,
+            deadline,
+        );
     }
 
     fn flush(&self) {

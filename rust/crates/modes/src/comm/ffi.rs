@@ -91,7 +91,7 @@ pub fn rust_alien_talk_segue(
             |comm, (cx, io), wait| {
                 super::talk_segue::dinput::run_talk_segue_dinput(comm, input, cx, io, wait)
             },
-            |_, _| super::talk_segue::fade_music_to_foreground_bridge(),
+            |_, (cx, _)| super::talk_segue::fade_music_to_foreground_bridge(&cx.kernel.renderer),
         )
     }
     #[cfg(test)]
@@ -184,11 +184,8 @@ pub fn rust_do_communication(
     if response_count == 0 {
         // No responses — run last-replay then done.
         // run_last_replay calls C bridges, so no lock.
-        use uqm_engine::sound::heart_ffi::fade_music as FadeMusic;
-        let timeout = FadeMusic(
-            0u8,
-            (super::talk_segue::c_bridge::ONE_SECOND_TICKS * 3) as i16,
-        );
+        let fade = (super::talk_segue::c_bridge::ONE_SECOND_TICKS * 3) as i16;
+        let timeout = uqm_engine::sound::heart_ffi::fade_music(&cx.kernel.renderer, 0u8, fade);
         super::talk_segue::run_last_replay_bridge(comm, cx, io, timeout as i32);
         return 0;
     }
@@ -244,7 +241,7 @@ pub fn rust_do_communication(
 
     if left {
         // Replay last phrase — all C bridge calls, no lock
-        super::talk_segue::fade_music_to_background_bridge();
+        super::talk_segue::fade_music_to_background_bridge(&cx.kernel.renderer);
         super::talk_segue::c_bridge::call_feedback_player_phrase(comm, cx);
         #[cfg(not(test))]
         let _ = super::talk_segue::dinput::run_talk_segue_dinput(comm, input, cx, io, 0);
@@ -258,7 +255,7 @@ pub fn rust_do_communication(
                 )
             };
             super::talk_segue::c_bridge::call_refresh_responses(comm, cx, top, count, cur);
-            super::talk_segue::fade_music_to_foreground_bridge();
+            super::talk_segue::fade_music_to_foreground_bridge(&cx.kernel.renderer);
         }
         return 1;
     }
@@ -438,9 +435,9 @@ pub fn npc_phrase(
     if index == GLOBAL_PLAYER_NAME || index == GLOBAL_SHIP_NAME {
         let resources = comm.conversation_resources();
         let name = if index == GLOBAL_PLAYER_NAME {
-            resources.commander_name.as_c_str()
+            resources.commander_name.as_bytes()
         } else {
-            resources.ship_name.as_c_str()
+            resources.ship_name.as_bytes()
         };
         uqm_engine::sound::heart_ffi::splice_track(
             comm.phrase_files.as_ref(),
@@ -464,19 +461,18 @@ pub fn npc_phrase(
         let mut buffer = [0; ALLIANCE_NAME_BUF_SIZE];
         format_alliance_name(
             &mut buffer,
-            phrase.to_bytes(),
+            phrase,
             (variant == 3).then_some(world.data.flagship.commander_name.as_slice()),
         );
-        let text = std::ffi::CString::from(
-            buffer
-                .into_iter()
-                .map_while(std::num::NonZeroU8::new)
-                .collect::<Vec<_>>(),
-        );
+        let end = buffer
+            .iter()
+            .position(|&byte| byte == 0)
+            .unwrap_or(buffer.len());
+        let text = &buffer[..end];
         uqm_engine::sound::heart_ffi::splice_track(
             comm.phrase_files.as_ref(),
             None,
-            Some(&text),
+            Some(text),
             None,
             callback,
         );

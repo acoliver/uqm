@@ -4,7 +4,7 @@ use super::canvas::Canvas;
 use super::drawable::{FrameId, LoadedDrawable, WANT_PIXMAP};
 use super::geometry::{Extent, HotSpot};
 use super::image::Image;
-use super::state;
+use super::renderer::Renderer;
 
 /// A loaded surface definition; a missing external resource leaves it
 /// empty, as in the original.
@@ -15,16 +15,20 @@ pub struct CapturedSurface {
 
 impl CapturedSurface {
     /// Load a graphic resource.
-    pub fn load(content: &crate::resource::Content, resource: &std::ffi::CStr) -> Self {
+    pub fn load(
+        renderer: &Renderer,
+        content: &crate::resource::Content,
+        resource: &std::ffi::CStr,
+    ) -> Self {
         Self {
-            drawable: LoadedDrawable::load(content, resource).ok(),
+            drawable: LoadedDrawable::load(renderer, content, resource).ok(),
         }
     }
 
     /// An owned pixmap.
-    pub fn pixmap(width: i16, height: i16, frames: u16) -> Self {
+    pub fn pixmap(renderer: &Renderer, width: i16, height: i16, frames: u16) -> Self {
         Self {
-            drawable: LoadedDrawable::create(WANT_PIXMAP, width, height, frames),
+            drawable: LoadedDrawable::create(renderer, WANT_PIXMAP, width, height, frames),
         }
     }
 
@@ -52,29 +56,30 @@ impl CapturedSurface {
             source.is_exclusive(),
             "surface definition has retained frame readers"
         );
+        let renderer = source.renderer();
         let first = source.first_frame();
         let count = first.count();
         let size = Extent::new(width, height);
         let frames: Vec<FrameId> = (0..count).map(|index| first.at(index)).collect();
         if frames
             .iter()
-            .all(|frame| frame.rect().is_some_and(|rect| rect.extent == size))
+            .all(|frame| frame.rect(renderer).is_some_and(|rect| rect.extent == size))
         {
             return Ok(self);
         }
-        let target = Self::pixmap(0, 0, count);
+        let target = Self::pixmap(renderer, 0, 0, count);
         let target_first = target.first_frame();
         for (index, &frame) in frames.iter().enumerate() {
             let dest = target_first.at(index as u16);
-            if frame.rect().is_some_and(|rect| rect.extent == size) {
+            if frame.rect(renderer).is_some_and(|rect| rect.extent == size) {
                 // Matching frames keep their indexed elevation pixels.
-                state::with(|g| {
+                renderer.with(|g| {
                     let moved = std::mem::take(g.frame_mut(frame));
                     *g.frame_mut(dest) = moved;
                 });
             } else {
-                let scaled = self.scale_definition_frame(frame, width, height)?;
-                state::with(|g| {
+                let scaled = self.scale_definition_frame(renderer, frame, width, height)?;
+                renderer.with(|g| {
                     let moved = std::mem::take(g.frame_mut(scaled.first_frame()));
                     *g.frame_mut(dest) = moved;
                 });
@@ -88,11 +93,12 @@ impl CapturedSurface {
     /// palette.
     fn scale_definition_frame(
         &self,
+        renderer: &Renderer,
         frame: FrameId,
         width: i16,
         height: i16,
     ) -> Result<Self, &'static str> {
-        let indexed = state::with(|g| g.frame_image(frame).canvas().is_indexed());
+        let indexed = renderer.with(|g| g.frame_image(frame).canvas().is_indexed());
         if !indexed {
             let scaled = Self {
                 drawable: self.drawable.as_ref().and_then(|drawable| {
@@ -108,10 +114,11 @@ impl CapturedSurface {
             }
             return Ok(scaled);
         }
-        let result = Self::pixmap(0, 0, 1);
-        state::with(|g| {
+        let result = Self::pixmap(renderer, 0, 0, 1);
+        renderer.with(|g| {
             let source = g.frame(frame).clone();
-            let canvas = g.frame_image(frame).canvas();
+            let image = g.frame_image(frame);
+            let canvas = image.canvas();
             let mut scaled = Canvas::new(
                 super::canvas::PixelFormat::Indexed,
                 i32::from(width),
@@ -131,6 +138,7 @@ impl CapturedSurface {
                 &mut extent,
                 &mut hot,
             );
+            drop(image);
             let image = g.images.insert(Image::new(scaled));
             let target = g.frame_mut(result.first_frame());
             target.kind = source.kind;

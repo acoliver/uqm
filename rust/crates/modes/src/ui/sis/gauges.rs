@@ -5,29 +5,22 @@ use crate::starbase::module_guard;
 use crate::starbase::platform::StatusMessageMode;
 use crate::starbase::sis_modules as equipment;
 use crate::starbase::sis_modules::ModuleType;
-use std::ffi::{CStr, CString};
 use uqm_engine::graphics::{
     drawable::ContextFrame, drawable::FrameId, font::FontLease, geometry::Extent, geometry::Point,
     geometry::Rect, geometry::TextAlign,
 };
+use uqm_engine::strings::unicode::terminated_text;
 use uqm_engine::World;
 
 pub const UNDEFINED_DELTA: i16 = 0x7fff;
 
-fn frame(raw: FrameId) -> ContextFrame {
-    ContextFrame::retain(raw)
+fn frame(renderer: &uqm_engine::graphics::renderer::Renderer, raw: FrameId) -> ContextFrame {
+    ContextFrame::retain(renderer, raw)
 }
 fn font(kernel: &Kernel) -> FontLease {
     kernel
         .tiny_font_lease()
         .unwrap_or_else(|| panic!("SIS gauges require the tiny font"))
-}
-fn name(bytes: &[u8]) -> &CStr {
-    CStr::from_bytes_until_nul(bytes)
-        .unwrap_or_else(|error| panic!("unterminated flagship name: {error}"))
-}
-fn number(value: impl ToString) -> CString {
-    CString::new(value.to_string()).unwrap_or_else(|error| panic!("invalid gauge label: {error}"))
 }
 pub fn gauge_rect(crew: bool) -> Rect {
     Rect {
@@ -68,7 +61,7 @@ fn draw_number(context: &ContextLease, font: &FontLease, crew: bool, value: u16)
     context.fill_rectangle(rgb15(0, 0, 0), rect);
     context.draw_text(
         font,
-        &number(value),
+        value.to_string().as_bytes(),
         Point {
             x: 32,
             y: rect.corner.y + rect.extent.height,
@@ -82,7 +75,7 @@ fn draw_number(context: &ContextLease, font: &FontLease, crew: bool, value: u16)
     );
 }
 pub fn draw_captains_name(kernel: &Kernel, world: &World) {
-    let context = ContextLease::require(kernel.status_context);
+    let context = ContextLease::require(&kernel.renderer, kernel.status_context);
     context.with_text_state(|| {
         context.fill_rectangle(
             rgb15(0, 0, 20),
@@ -96,7 +89,7 @@ pub fn draw_captains_name(kernel: &Kernel, world: &World) {
         );
         context.draw_text(
             &font(kernel),
-            name(&world.data.flagship.commander_name),
+            terminated_text(&world.data.flagship.commander_name),
             Point { x: 31, y: 16 },
             TextAlign::Center,
             rgb15(22, 11, 31),
@@ -104,13 +97,18 @@ pub fn draw_captains_name(kernel: &Kernel, world: &World) {
     });
 }
 pub fn draw_flagship_name(kernel: &Kernel, world: &World, width: i32, status: bool) {
-    let context = ContextLease::require(if status {
-        kernel.status_context
-    } else {
-        kernel.space_context
-    });
+    let context = ContextLease::require(
+        &kernel.renderer,
+        if status {
+            kernel.status_context
+        } else {
+            kernel.space_context
+        },
+    );
     let font = if status {
-        kernel.star_con_font.map(FontLease::retain)
+        kernel
+            .star_con_font
+            .map(|value| FontLease::retain(&kernel.renderer, value))
     } else {
         kernel.micro_font_lease()
     }
@@ -126,20 +124,20 @@ pub fn draw_flagship_name(kernel: &Kernel, world: &World, width: i32, status: bo
         },
     };
     let text = if status {
-        name(&world.data.flagship.ship_name).to_owned()
+        terminated_text(&world.data.flagship.ship_name).to_vec()
     } else {
         let mut bytes = kernel
             .game_text((ids::NAMING_STRING_BASE + 1) as usize)
-            .to_bytes()
             .to_vec();
         bytes.push(b' ');
-        bytes.extend_from_slice(name(&world.data.flagship.ship_name).to_bytes());
+        bytes.extend_from_slice(terminated_text(&world.data.flagship.ship_name));
         bytes.truncate(249);
         bytes.make_ascii_uppercase();
-        CString::new(bytes).unwrap_or_else(|error| panic!("invalid flagship title: {error}"))
+        bytes
     };
-    let gradient = (kernel.configuration.preferences().fonts == OPT_PC)
-        .then(|| frame(kernel.font_grad_frame).indexed_frame(if status { 0 } else { 3 }));
+    let gradient = (kernel.configuration.preferences().fonts == OPT_PC).then(|| {
+        frame(&kernel.renderer, kernel.font_grad_frame).indexed_frame(if status { 0 } else { 3 })
+    });
     context.with_text_state(|| {
         context.with_font_effect(None, || {
             context.fill_rectangle(rgb15(0, 0, 0), rect);
@@ -163,9 +161,9 @@ pub fn draw_flagship_name(kernel: &Kernel, world: &World, width: i32, status: bo
     });
 }
 pub fn draw_landers(kernel: &Kernel, world: &World) {
-    let context = ContextLease::require(kernel.status_context);
-    context.with_selected(|| {
-        let lander = frame(kernel.flag_stat_frame).next_frame();
+    let context = ContextLease::require(&kernel.renderer, kernel.status_context);
+    {
+        let lander = frame(&kernel.renderer, kernel.flag_stat_frame).next_frame();
         let mut rect = lander.rect();
         let count = i32::from(world.data.flagship.num_landers);
         rect.corner.x = (32 - i32::from(rect.corner.x)) as i16;
@@ -186,11 +184,11 @@ pub fn draw_landers(kernel: &Kernel, world: &World) {
             context.draw_stamp(&lander, origin);
             origin.x = origin.x.wrapping_add(spacing);
         }
-    });
+    };
 }
 pub fn draw_storage_bays(kernel: &Kernel, world: &World, refresh: bool) {
-    let context = ContextLease::require(kernel.status_context);
-    context.with_selected(|| {
+    let context = ContextLease::require(&kernel.renderer, kernel.status_context);
+    {
         let state = &world.data.flagship;
         let mut rect = Rect {
             corner: Point { x: 0, y: 123 },
@@ -239,7 +237,7 @@ pub fn draw_storage_bays(kernel: &Kernel, world: &World, refresh: bool) {
             context.fill_rectangle(rgb15(6, 6, 6), rect);
             rect.corner.x += 3;
         }
-    });
+    };
 }
 fn draw_slots(
     context: &ContextLease,
@@ -261,7 +259,7 @@ fn draw_slots(
 }
 fn draw_pc_sis(kernel: &Kernel, context: &ContextLease) {
     let font = font(kernel);
-    let gradients = frame(kernel.font_grad_frame);
+    let gradients = frame(&kernel.renderer, kernel.font_grad_frame);
     let mut rect = gauge_rect(false);
     let mut baseline = Point {
         x: 32,
@@ -303,7 +301,7 @@ fn draw_pc_sis(kernel: &Kernel, context: &ContextLease) {
     });
 }
 fn draw_full_panel(kernel: &Kernel, world: &World, context: &ContextLease) {
-    let frames = frame(kernel.flag_stat_frame);
+    let frames = frame(&kernel.renderer, kernel.flag_stat_frame);
     context.draw_stamp(&frames, Point { x: 0, y: 0 });
     if kernel.configuration.preferences().fonts == OPT_PC {
         draw_pc_sis(kernel, context);
@@ -329,7 +327,10 @@ fn draw_full_panel(kernel: &Kernel, world: &World, context: &ContextLease) {
     let ships = world.built_ships_ref();
     for (id, (x, y)) in std::iter::successors(ships.head(), |&id| ships.succ(id)).zip(points) {
         let resources = world.fleet_resources(ships.get(id).species_id);
-        context.draw_stamp(&frame(resources.icon().raw()), Point { x, y });
+        context.draw_stamp(
+            &frame(&kernel.renderer, resources.icon().raw()),
+            Point { x, y },
+        );
     }
 }
 pub fn draw_fuel_change(
@@ -337,8 +338,8 @@ pub fn draw_fuel_change(
     world: &World,
     change: uqm_engine::world::fuel::FuelChange,
 ) {
-    let context = ContextLease::require(kernel.status_context);
-    context.draw_batch(|| {
+    let context = ContextLease::require(&kernel.renderer, kernel.status_context);
+    context.with_batch(|| {
         let font = font(kernel);
         context.set_font(&font);
         if change.displayed_units_changed() {
@@ -366,8 +367,8 @@ pub fn delta_sis_gauges(kernel: &Kernel, world: &mut World, crew: i16, fuel: i16
             .change_fuel(fuel, capacity)
             .displayed_units_changed()
     };
-    let context = ContextLease::require(kernel.status_context);
-    context.draw_batch(|| {
+    let context = ContextLease::require(&kernel.renderer, kernel.status_context);
+    context.with_batch(|| {
         if crew == UNDEFINED_DELTA {
             draw_full_panel(kernel, world, &context);
         }
@@ -425,18 +426,24 @@ mod tests {
             ));
         let font = font(&game.kernel);
         game.kernel.screen_context = game.kernel.status_context;
-        let space_owner = uqm_engine::graphics::context::LoadedContext::create(c"gauge-space");
+        let space_owner = uqm_engine::graphics::context::LoadedContext::create(
+            &game.kernel.renderer,
+            c"gauge-space",
+        );
         let space = space_owner.context();
         game.kernel.space_context = Some(space);
-        let frames =
-            LoadedDrawable::create(8, 64, 140, 100).unwrap_or_else(|| panic!("gauge frames"));
+        let frames = LoadedDrawable::create(&game.kernel.renderer, 8, 64, 140, 100)
+            .unwrap_or_else(|| panic!("gauge frames"));
         game.kernel.flag_stat_frame = frames
             .lease()
             .frame(0)
             .unwrap_or_else(|| panic!("gauge frame"));
         game.kernel.font_grad_frame = game.kernel.flag_stat_frame;
-        let context = ContextLease::require(game.kernel.status_context);
-        context.set_frame(ContextFrame::retain(game.kernel.screen));
+        let context = ContextLease::require(&game.kernel.renderer, game.kernel.status_context);
+        context.set_frame(ContextFrame::retain(
+            &game.kernel.renderer,
+            game.kernel.screen,
+        ));
         game.world
             .data
             .flagship
@@ -493,8 +500,14 @@ mod tests {
         crate::ui::border::draw_sis_frame(&game.kernel, &mut game.world, (320, 240));
         assert_eq!(
             (
-                ContextLease::require(Some(space)).clip_rect().corner.x,
-                ContextLease::require(Some(space)).clip_rect().extent.width
+                ContextLease::require(&game.kernel.renderer, Some(space))
+                    .clip_rect()
+                    .corner
+                    .x,
+                ContextLease::require(&game.kernel.renderer, Some(space))
+                    .clip_rect()
+                    .extent
+                    .width
             ),
             (7, 242)
         );

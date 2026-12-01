@@ -203,8 +203,8 @@ mod tests {
             uqm_engine::test_support::campaign_display::CampaignDisplay::install(&mut game)
                 .unwrap();
         {
-            let owner = LoadedContext::create(c"retained oval fixture");
-            let drawable = LoadedDrawable::create(2, 32, 32, 1).unwrap();
+            let owner = LoadedContext::create(&game.kernel.renderer, c"retained oval fixture");
+            let drawable = LoadedDrawable::create(&game.kernel.renderer, 2, 32, 32, 1).unwrap();
             let frame = drawable.lease().frame(0).unwrap();
             let context = owner.lease();
             context.set_frame(drawable.lease().context_frame(0));
@@ -216,13 +216,14 @@ mod tests {
             };
             context.set_foreground(color);
             let mut renderer = NativeOvalGfx::new(&context, 320, 240);
-            let old_scale = uqm_engine::test_support::native_probe::set_graphic_scale(171);
+            let old_scale = game.kernel.renderer.set_graphic_scale(171);
             drop(owner);
             drop(drawable);
             drop(context);
-            let unrelated = LoadedContext::create(c"unrelated oval context");
+            let unrelated = LoadedContext::create(&game.kernel.renderer, c"unrelated oval context");
             let unrelated_context = unrelated.lease();
-            let unrelated_frame = LoadedDrawable::create(2, 32, 32, 1).unwrap();
+            let unrelated_frame =
+                LoadedDrawable::create(&game.kernel.renderer, 2, 32, 32, 1).unwrap();
             unrelated_context.set_frame(unrelated_frame.lease().context_frame(0));
             unrelated_context.set_foreground(Color {
                 r: 255,
@@ -232,6 +233,7 @@ mod tests {
             });
             let read_unrelated = || {
                 let pixels = uqm_engine::test_support::native_probe::read_pixels(
+                    &game.kernel.renderer,
                     unrelated_frame.lease().frame(0).unwrap(),
                     32,
                     32,
@@ -243,7 +245,6 @@ mod tests {
                     .collect::<Vec<_>>()
             };
             let unrelated_before = read_unrelated();
-            unrelated_context.select();
             let rectangle = CRect {
                 corner: CPoint { x: 3, y: 5 },
                 width: 15,
@@ -265,8 +266,13 @@ mod tests {
                 &mut renderer,
             );
             renderer.context.flush();
-            let pixels =
-                uqm_engine::test_support::native_probe::read_pixels(frame, 32, 32).unwrap();
+            let pixels = uqm_engine::test_support::native_probe::read_pixels(
+                &game.kernel.renderer,
+                frame,
+                32,
+                32,
+            )
+            .unwrap();
             assert!(pixels
                 .iter()
                 .any(|p| (p.r, p.g, p.b, p.a) == (71, 131, 197, 255)));
@@ -277,9 +283,8 @@ mod tests {
                 (foreground.r, foreground.g, foreground.b, foreground.a),
                 (71, 131, 197, 255)
             );
-            assert_eq!(uqm_engine::test_support::native_probe::graphic_scale(), 171);
-            uqm_engine::test_support::native_probe::set_graphic_scale(old_scale);
-            ContextLease::require(game.kernel.status_context).select();
+            assert_eq!(game.kernel.renderer.graphic_scale(), 171);
+            game.kernel.renderer.set_graphic_scale(old_scale);
         }
         display.finish(game);
     }

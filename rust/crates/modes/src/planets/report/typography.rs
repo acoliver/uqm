@@ -25,10 +25,14 @@ impl ReportTypography {
 pub struct ReportResources(Rc<RefCell<Option<Rc<ReportTypography>>>>);
 
 impl ReportResources {
-    pub fn load(&self, content: &uqm_engine::resource::Content) {
-        let font = LoadedFont::load(content, c"font.lander")
+    pub fn load(
+        &self,
+        renderer: &uqm_engine::graphics::renderer::Renderer,
+        content: &uqm_engine::resource::Content,
+    ) {
+        let font = LoadedFont::load(renderer, content, c"font.lander")
             .unwrap_or_else(|error| panic!("lander report font is missing: {error}"));
-        let effect = LoadedDrawable::load(content, c"graphics.landerfonteffect")
+        let effect = LoadedDrawable::load(renderer, content, c"graphics.landerfonteffect")
             .unwrap_or_else(|error| panic!("lander report font effect is missing: {error}"));
         self.0
             .replace(Some(Rc::new(ReportTypography { font, effect })));
@@ -60,12 +64,13 @@ mod tests {
         let mut game = crate::test_support::native_game();
         let first = ReportResources::default();
         let second = ReportResources::default();
+        let renderer = game.kernel.renderer.clone();
         let display =
             uqm_engine::test_support::campaign_display::CampaignDisplay::install_with_resources(
                 &mut game,
                 |content| {
-                    first.load(content);
-                    second.load(content);
+                    first.load(&renderer, content);
+                    second.load(&renderer, content);
                 },
             )
             .unwrap();
@@ -77,12 +82,12 @@ mod tests {
         assert!(second.snapshot().is_some());
         let font = retained.font();
         let effect = retained.effect();
-        let metrics = font.measure(c"A", Point { x: 0, y: 0 }, TextAlign::Left, 1);
+        let metrics = font.measure(b"A", Point { x: 0, y: 0 }, TextAlign::Left, 1);
         assert!(metrics.visible);
         assert_eq!(metrics.rect.extent.width, 1);
         drop(retained);
         assert!(
-            font.measure(c"A", Point { x: 0, y: 0 }, TextAlign::Left, 1)
+            font.measure(b"A", Point { x: 0, y: 0 }, TextAlign::Left, 1)
                 .visible
         );
         assert_eq!(effect.frame_rect(0).extent.width, 1);

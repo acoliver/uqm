@@ -1,6 +1,5 @@
 //! Message editing uses bounded font measurements and retained drawing targets.
 use super::*;
-use std::ffi::CStr;
 use uqm_engine::graphics::{drawable::ContextFrame, geometry::TextAlign};
 
 fn draw_cursor(
@@ -34,7 +33,7 @@ fn draw_cursor(
 fn draw_edit(
     context: &ContextLease,
     font: &uqm_engine::graphics::font::FontLease,
-    text: &CStr,
+    text: &[u8],
     clip: Rect,
     edit: (i16, i16, u16),
 ) -> bool {
@@ -63,10 +62,7 @@ fn draw_edit(
         baseline.x = measurement.deltas[..extra as usize]
             .iter()
             .fold(baseline.x, |x, &delta| x.wrapping_add(i16::from(delta)));
-        let (prefix, _) =
-            uqm_engine::strings::unicode::split_utf8_prefix(text.to_bytes(), extra as usize);
-        let suffix = CStr::from_bytes_with_nul(&text.to_bytes_with_nul()[prefix.len()..])
-            .unwrap_or_else(|error| panic!("invalid message suffix: {error}"));
+        let (_, suffix) = uqm_engine::strings::unicode::split_utf8_prefix(text, extra as usize);
         context.draw_text(font, suffix, baseline, TextAlign::Left, rgb15(18, 0, 18));
     } else {
         context.draw_text(font, text, baseline, TextAlign::Left, rgb15(27, 0, 27));
@@ -77,13 +73,13 @@ fn draw_edit(
 pub fn draw_message(
     kernel: &Kernel,
     screen_width: i32,
-    text: &CStr,
+    text: &[u8],
     cursor: i16,
     extra: i16,
     flags: u16,
 ) -> bool {
-    let context = ContextLease::require(kernel.off_screen_context);
-    let frame = ContextFrame::retain(kernel.screen);
+    let context = ContextLease::require(&kernel.renderer, kernel.off_screen_context);
+    let frame = ContextFrame::retain(&kernel.renderer, kernel.screen);
     let font = kernel
         .tiny_font_lease()
         .unwrap_or_else(|| panic!("SIS message requires its font"));
@@ -100,7 +96,7 @@ pub fn draw_message(
             height: SIS_MESSAGE_HEIGHT - 1,
         },
     };
-    context.with_selected(|| {
+    {
         context.set_frame(frame);
         context.set_clip(clip);
         context.set_background(rgb15(0, 0, 20));
@@ -128,7 +124,7 @@ pub fn draw_message(
                 }
             }
             if flags & DSME_SETFR != 0 {
-                let screen = ContextLease::require(kernel.screen_context);
+                let screen = ContextLease::require(&kernel.renderer, kernel.screen_context);
                 set_flash_rect(
                     &kernel.sis_highlight,
                     &screen,
@@ -143,16 +139,16 @@ pub fn draw_message(
         });
         context.clear_clip();
         drawn
-    })
+    }
 }
 
 pub fn set_menu_flash(kernel: &Kernel, dimensions: (i32, i32), any: bool) {
     if !any && kernel.configuration.preferences().menu == OPT_PC {
         *kernel.sis_highlight.context.borrow_mut() = None;
     } else {
-        let status = ContextLease::require(kernel.status_context);
-        let screen = ContextLease::require(kernel.screen_context);
-        status.with_selected(|| {
+        let status = ContextLease::require(&kernel.renderer, kernel.status_context);
+        let screen = ContextLease::require(&kernel.renderer, kernel.screen_context);
+        {
             let clip = status.clip_rect();
             set_flash_rect(
                 &kernel.sis_highlight,
@@ -169,7 +165,7 @@ pub fn set_menu_flash(kernel: &Kernel, dimensions: (i32, i32), any: bool) {
                     },
                 }),
             );
-        });
+        };
     }
 }
 
@@ -197,7 +193,7 @@ mod tests {
         }
         let absent = Game::new();
         let Err(error) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            ui::sis::draw_message(&absent.kernel, 320, c"A", -1, -1, 0)
+            ui::sis::draw_message(&absent.kernel, 320, b"A", -1, -1, 0)
         })) else {
             panic!("missing message context was accepted")
         };
@@ -210,13 +206,16 @@ mod tests {
         let display = campaign_display::CampaignDisplay::install(&mut game)
             .unwrap_or_else(|error| panic!("campaign panel fixture failed: {error}"));
         game.kernel.screen_context = game.kernel.off_screen_context;
-        let context = ContextLease::require(game.kernel.off_screen_context);
-        context.set_frame(ContextFrame::retain(game.kernel.screen));
+        let context = ContextLease::require(&game.kernel.renderer, game.kernel.off_screen_context);
+        context.set_frame(ContextFrame::retain(
+            &game.kernel.renderer,
+            game.kernel.screen,
+        ));
         let font = game
             .kernel
             .tiny_font_lease()
             .unwrap_or_else(|| panic!("campaign panel fixture requires its tiny font"));
-        let measurement = font.measure(c"AA", Point { x: 3, y: 6 }, TextAlign::Left, u16::MAX);
+        let measurement = font.measure(b"AA", Point { x: 3, y: 6 }, TextAlign::Left, u16::MAX);
         let glyph = measurement.rect.corner;
         assert_eq!(measurement.characters, 2);
         let second = i16::from(measurement.deltas[0]);
@@ -231,13 +230,13 @@ mod tests {
             assert!(ui::sis::draw_message(
                 &game.kernel,
                 320,
-                c"AA",
+                b"AA",
                 cursor,
                 extra,
                 flags
             ));
             assert_eq!(context.clip_rect().extent.width, 320);
-            uqm_engine::test_support::native_probe::flush_graphics();
+            game.kernel.renderer.flush();
             {
                 for (offset, color) in [
                     (
@@ -258,6 +257,7 @@ mod tests {
                     ),
                 ] {
                     let pixel = uqm_engine::test_support::native_probe::frame_pixel(
+                        &game.kernel.renderer,
                         game.kernel.screen,
                         Point {
                             x: 8 + glyph.x + offset,
@@ -275,6 +275,7 @@ mod tests {
                             .sum::<i16>()
                         - i16::from(cursor < 2);
                     let pixel = uqm_engine::test_support::native_probe::frame_pixel(
+                        &game.kernel.renderer,
                         game.kernel.screen,
                         Point { x, y: 2 },
                     );
@@ -289,7 +290,7 @@ mod tests {
         assert!(ui::sis::draw_message(
             &game.kernel,
             320,
-            c"AA",
+            b"AA",
             -1,
             -1,
             DSME_SETFR
@@ -298,7 +299,7 @@ mod tests {
         assert!(ui::sis::draw_message(
             &game.kernel,
             320,
-            c"AA",
+            b"AA",
             -1,
             -1,
             DSME_CLEARFR
@@ -313,7 +314,7 @@ mod tests {
         assert!(ui::sis::draw_message(
             &game.kernel,
             320,
-            c"AA",
+            b"AA",
             -1,
             -1,
             DSME_MYCOLOR
@@ -333,8 +334,7 @@ mod tests {
         assert!(game.kernel.sis_highlight.context.borrow().is_some());
         game.kernel.sis_highlight.context.borrow_mut().take();
         uqm_engine::host::dispatch().clear();
-        let long_label = std::ffi::CString::new("A".repeat(100))
-            .unwrap_or_else(|error| panic!("fixture label: {error}"));
+        let long_label = "A".repeat(100).into_bytes();
         assert!(!ui::sis::draw_message(
             &game.kernel,
             320,
@@ -346,13 +346,13 @@ mod tests {
         assert_eq!(context.clip_rect().extent.width, 320);
         let screen = game.kernel.screen;
         game.kernel.screen = uqm_engine::graphics::drawable::FrameId::NULL;
-        assert!(ui::sis::draw_message(&game.kernel, 320, c"A", -1, -1, 0));
+        assert!(ui::sis::draw_message(&game.kernel, 320, b"A", -1, -1, 0));
         game.kernel.screen = screen;
-        context.set_frame(ContextFrame::retain(screen));
+        context.set_frame(ContextFrame::retain(&game.kernel.renderer, screen));
         drop(font);
         game.kernel.release_tiny_font();
         let Err(error) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            ui::sis::draw_message(&game.kernel, 320, c"A", -1, -1, 0)
+            ui::sis::draw_message(&game.kernel, 320, b"A", -1, -1, 0)
         })) else {
             panic!("missing message font was accepted")
         };

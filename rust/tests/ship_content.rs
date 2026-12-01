@@ -38,6 +38,7 @@ fn load(game: &mut Game, species: u32, battle: bool) -> Option<RaceDesc> {
     let species = Species::from_id(species)?;
     let content = game.kernel.content();
     uqm_content::ships::load_descriptor(
+        &game.kernel.renderer,
         &content,
         game.kernel.trace(),
         &mut game.world,
@@ -47,7 +48,7 @@ fn load(game: &mut Game, species: u32, battle: bool) -> Option<RaceDesc> {
 }
 
 fn name(descriptor: &RaceDesc) -> String {
-    String::from_utf8_lossy(descriptor.label(2).0.to_bytes()).into_owned()
+    String::from_utf8_lossy(descriptor.label(2).0).into_owned()
 }
 
 /// Drawable allocations and releases `trace` recorded since its last drain.
@@ -182,7 +183,7 @@ fn melee_catalog_holds_25_species_sorted_by_loaded_name_bytes_and_rejects_an_unn
             2, 9, -1, -1, -1, -1
         ]
     );
-    let choices = catalog::choices(&game.kernel.master_queue);
+    let choices = catalog::choices(&game.kernel.renderer, &game.kernel.master_queue);
     assert_eq!(choices.len(), 25);
     assert!(choices
         .iter()
@@ -280,9 +281,10 @@ fn campaign_fleet_slots_alias_species_rebels_and_the_probe() {
     );
     let mount = shipped();
     let mut game = game(&mount);
-    let screen = LoadedDrawable::create(8, 320, 240, 1).unwrap();
-    let status = LoadedContext::create(c"ship content status");
-    let space = LoadedContext::create(c"ship content space");
+    let renderer = game.kernel.renderer.clone();
+    let screen = LoadedDrawable::create(&renderer, 8, 320, 240, 1).unwrap();
+    let status = LoadedContext::create(&renderer, c"ship content status");
+    let space = LoadedContext::create(&renderer, c"ship content space");
     game.kernel.screen = screen.first_frame();
     game.kernel.status_context = Some(status.context());
     game.kernel.space_context = Some(space.context());

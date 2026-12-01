@@ -152,6 +152,6 @@ impl Observer for Handle {
     }
 
     fn presented(&mut self, presented: &mut Presented) {
-        presented.stop = self.0.process_present(presented.frame.take());
+        presented.stop = self.0.process_present(presented);
     }
 }

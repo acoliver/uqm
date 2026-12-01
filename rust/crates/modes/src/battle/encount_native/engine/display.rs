@@ -11,8 +11,8 @@ pub(super) fn draw_title(cx: &mut uqm_engine::battle::Cx<'_>) {
             .unwrap_or_else(|| panic!("encounter title requires a selected star"));
         crate::ui::sis::draw_hyper_coords(cx.kernel, width, star.star_pt);
     } else {
-        let name = std::ffi::CStr::from_bytes_until_nul(&cx.world.data.flagship.planet_name)
-            .unwrap_or_else(|error| panic!("planet name is not terminated: {error}"));
+        let name =
+            uqm_engine::strings::unicode::terminated_text(&cx.world.data.flagship.planet_name);
         crate::ui::sis::draw_title(cx.kernel, width, name);
     }
 }
@@ -31,11 +31,12 @@ mod tests {
     use uqm_engine::Game;
 
     fn title_pixels(game: &Game) -> Vec<(u8, u8, u8)> {
-        uqm_engine::test_support::native_probe::flush_graphics();
+        game.kernel.renderer.flush();
         (2..9)
             .flat_map(|y| {
                 (193..248).map(move |x| {
                     let pixel = uqm_engine::test_support::native_probe::frame_pixel(
+                        &game.kernel.renderer,
                         game.kernel.screen,
                         Point { x, y },
                     );
@@ -51,8 +52,10 @@ mod tests {
         let mut game = crate::test_support::native_game();
         let display = campaign_display::CampaignDisplay::install(&mut game)
             .unwrap_or_else(|error| panic!("campaign panel fixture failed: {error}"));
-        let context =
-            uqm_engine::graphics::context::ContextLease::require(game.kernel.off_screen_context);
+        let context = uqm_engine::graphics::context::ContextLease::require(
+            &game.kernel.renderer,
+            game.kernel.off_screen_context,
+        );
         let before = title_pixels(&game);
         super::super::draw_encounter_fleet(&game.world, &context, (320, 240));
         assert_eq!(title_pixels(&game), before);
@@ -92,7 +95,7 @@ mod tests {
         game.world.current_star = None;
         super::draw_title(&mut Cx::new(&mut battle, &mut game.world, &mut game.kernel));
         let planet_pixels = title_pixels(&game);
-        ui::sis::draw_title(&game.kernel, 320, c"A");
+        ui::sis::draw_title(&game.kernel, 320, b"A");
         assert_eq!(title_pixels(&game), planet_pixels);
         assert_ne!(planet_pixels, star_pixels);
         display.finish(game);

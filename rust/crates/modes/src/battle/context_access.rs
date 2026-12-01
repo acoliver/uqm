@@ -16,12 +16,7 @@ mod status_native_access {
 
     impl StatusOps for Cx<'_> {
         fn draw_explosion_flash(&mut self, life: u16, y: i16) {
-            let Some(context) = self
-                .kernel
-                .status_context
-                .map(uqm_engine::graphics::context::ContextLease::retain)
-                .and_then(|context| context.selected_context())
-            else {
+            let Some(context) = self.queue_drawing_context() else {
                 return;
             };
             explosion_flash(life, y, |color, r, fill| {
@@ -33,15 +28,13 @@ mod status_native_access {
             });
         }
         fn draw_energy_label(&mut self, y: i16, change: i16) {
-            let Some(context) = self
-                .kernel
-                .status_context
-                .map(uqm_engine::graphics::context::ContextLease::retain)
-                .and_then(|context| context.selected_context())
-            else {
+            let Some(context) = self.queue_drawing_context() else {
                 return;
             };
-            let frames = uqm_engine::graphics::drawable::retain_frames(&[self.kernel.status_frame]);
+            let frames = uqm_engine::graphics::drawable::retain_frames(
+                &self.kernel.renderer,
+                &[self.kernel.status_frame],
+            );
             crate::ui::shipstat::draw_crew_energy_labels(
                 &context,
                 &frames[0],

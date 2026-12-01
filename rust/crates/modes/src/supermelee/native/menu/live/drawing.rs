@@ -44,7 +44,7 @@ pub(super) fn ship_box(state: &MeleeSession, side: u16, index: usize, ship: u32,
     } else {
         (rgb(0, 0, 9), rgb(0, 0, 14), rgb(0, 0, 12))
     };
-    context.draw_batch(|| {
+    context.with_batch(|| {
         crate::ui::util::box_rectangles(
             r,
             1,
@@ -60,7 +60,8 @@ pub(super) fn ship_box(state: &MeleeSession, side: u16, index: usize, ship: u32,
                 .map_or(uqm_engine::graphics::drawable::FrameId::NULL, |ship| {
                     ship.melee_icon.raw()
                 });
-            let icon = uqm_engine::graphics::drawable::ContextFrame::retain(frame);
+            let icon =
+                uqm_engine::graphics::drawable::ContextFrame::retain(context.renderer(), frame);
             context.draw_stamp(
                 &icon,
                 Point {
@@ -132,7 +133,7 @@ pub fn repair_frame(cx: &mut uqm_engine::battle::Cx<'_>, state: &MeleeSession, r
                 y: -r.corner.y + SAFE_Y,
             },
             || {
-                context.draw_batch(|| {
+                context.with_batch(|| {
                     draw_melee_icon(state, 0);
                     draw_melee_icon(state, 35);
                     draw_melee_icon(state, 37);
@@ -202,11 +203,10 @@ pub(super) fn worth(
         .menu_font
         .as_ref()
         .unwrap_or_else(|| panic!("menu font not admitted"));
-    let value = CString::new(state.melee_setup.fleet_value[side as usize].to_string())
-        .unwrap_or_else(|_| panic!("a decimal number has no NUL byte"));
+    let value = state.melee_setup.fleet_value[side as usize].to_string();
     context.draw_text(
         font,
-        &value,
+        value.as_bytes(),
         Point {
             x: r.corner.x + r.extent.width,
             y: r.corner.y + r.extent.height - 3,
@@ -224,7 +224,7 @@ pub(super) fn name(
     state: &MeleeSession,
     side: u16,
     highlight: u16,
-    value: Option<&std::ffi::CStr>,
+    value: Option<&[u8]>,
 ) -> u32 {
     let r = name_rect(side);
     if highlight == 4 {
@@ -239,13 +239,13 @@ pub(super) fn name(
         .menu_font
         .as_ref()
         .unwrap_or_else(|| panic!("menu font not admitted"));
-    let value = value.unwrap_or_else(|| state.melee_setup.teams[side as usize].c_name());
+    let value = value.unwrap_or_else(|| state.melee_setup.teams[side as usize].c_name().to_bytes());
     let baseline = Point {
         x: r.corner.x + 1,
         y: r.corner.y + r.extent.height - 3,
     };
     context.set_font(font);
-    context.draw_batch(|| {
+    context.with_batch(|| {
         if highlight & 1 == 0 {
             context.draw_text(
                 font,
@@ -259,12 +259,7 @@ pub(super) fn name(
                 },
             );
         } else {
-            let measured = font.measure(
-                value,
-                baseline,
-                TextAlign::Left,
-                value.to_bytes().len() as u16,
-            );
+            let measured = font.measure(value, baseline, TextAlign::Left, value.len() as u16);
             if measured.rect.extent.width + 2 >= r.extent.width {
                 return 0;
             }
@@ -292,16 +287,12 @@ pub(super) fn name(
         1
     })
 }
-pub(super) fn status(
-    cx: &mut uqm_engine::battle::Cx<'_>,
-    state: &MeleeSession,
-    message: &std::ffi::CStr,
-) {
+pub(super) fn status(cx: &mut uqm_engine::battle::Cx<'_>, state: &MeleeSession, message: &[u8]) {
     let context = state
         .menu_context
         .as_ref()
         .unwrap_or_else(|| panic!("menu context not admitted"));
-    context.with_selected(|| {
+    {
         let r = Rect {
             corner: Point { x: 1, y: 201 },
             extent: Extent {
@@ -310,7 +301,7 @@ pub(super) fn status(
             },
         };
         repair_frame(cx, state, &r);
-        if message.to_bytes().is_empty() {
+        if message.is_empty() {
             return;
         }
         let font = state
@@ -319,11 +310,11 @@ pub(super) fn status(
             .unwrap_or_else(|| panic!("menu font not admitted"));
         context.set_font(font);
         let mut baseline = Point { x: 1, y: 0 };
-        let leading = font.measure(c"", baseline, TextAlign::Left, 0).leading;
-        context.draw_batch(|| {
+        let leading = font.measure(b"", baseline, TextAlign::Left, 0).leading;
+        context.with_batch(|| {
             context.with_clip(r, || {
                 let mut remaining = message;
-                while !remaining.to_bytes().is_empty() {
+                while !remaining.is_empty() {
                     baseline.y += leading;
                     let line = crate::comm::text_layout::fit_text_line(
                         remaining,
@@ -343,17 +334,14 @@ pub(super) fn status(
                         rgb(0, 20, 0),
                         line.characters,
                     );
-                    remaining = std::ffi::CStr::from_bytes_with_nul(
-                        &remaining.to_bytes_with_nul()[line.next..],
-                    )
-                    .unwrap_or_else(|error| panic!("text layout suffix: {error}"));
+                    remaining = &remaining[line.next..];
                 }
             })
         });
-    });
+    };
 }
 pub(super) fn status_game(cx: &mut uqm_engine::battle::Cx<'_>, state: &MeleeSession, index: usize) {
-    let message = cx.kernel.game_text(index).to_owned();
+    let message = cx.kernel.game_text(index).to_vec();
     status(cx, state, &message);
 }
 pub(super) fn connection_box(state: &MeleeSession, kernel: &uqm_engine::Kernel, server: bool) {
@@ -368,6 +356,7 @@ pub(super) fn connection_box(state: &MeleeSession, kernel: &uqm_engine::Kernel, 
         .rect()
         .extent;
     let font = uqm_engine::graphics::font::FontLease::retain(
+        &kernel.renderer,
         kernel
             .star_con_font
             .unwrap_or_else(|| panic!("connection dialog font not admitted")),
@@ -382,7 +371,7 @@ pub(super) fn connection_box(state: &MeleeSession, kernel: &uqm_engine::Kernel, 
             height: 30,
         },
     };
-    context.draw_batch(|| {
+    context.with_batch(|| {
         context.with_text_state(|| {
             context.draw_shadowed_box(rect, rgb(20, 20, 20), rgb(8, 8, 8), rgb(16, 16, 16));
             let first =
@@ -411,7 +400,7 @@ pub(super) fn status_player(
 ) {
     assert!((-1..2).contains(&player));
     if player == -1 {
-        status(cx, state, c"");
+        status(cx, state, b"");
         return;
     }
     let index = match connection(state, player as usize) {
@@ -430,7 +419,7 @@ pub(super) fn status_player(
         },
     };
     if index < 0 {
-        status(cx, state, c"");
+        status(cx, state, b"");
     } else {
         status_game(cx, state, NETMELEE_STRING_BASE as usize + index as usize);
     }
@@ -489,11 +478,7 @@ pub(super) fn highlight(
 pub fn flash_selection(cx: &mut uqm_engine::battle::Cx<'_>, state: &mut MeleeSession) {
     let now = cx.kernel.input_runtime().input().now().0;
     if let Some(selected) = state.selection_flash(now) {
-        let context = state
-            .menu_context
-            .as_ref()
-            .unwrap_or_else(|| panic!("menu context not admitted"));
-        context.with_selected(|| highlight(cx, state, state.melee_option, selected));
+        highlight(cx, state, state.melee_option, selected);
     }
 }
 pub(super) fn init_screen(cx: &mut uqm_engine::battle::Cx<'_>, state: &MeleeSession) {
@@ -531,18 +516,19 @@ pub(super) fn init_screen(cx: &mut uqm_engine::battle::Cx<'_>, state: &MeleeSess
 /// must be valid for the call, and player, row, column and ship indices must be in range.
 pub fn draw_ship_strings(cx: &mut uqm_engine::battle::Cx<'_>, state: &MeleeSession, ship: u32) {
     let context = ContextLease::retain(
+        &cx.kernel.renderer,
         cx.kernel
             .status_context
             .unwrap_or_else(|| panic!("melee status context not admitted")),
     );
     let font = cx.kernel.battle_font();
-    context.with_selected(|| {
+    {
         let mut rect = context.clip_rect();
         rect.corner.x += (SAFE_X * 2 - 32) + 29;
         rect.corner.y += 76;
         rect.extent.height = SHIP_INFO_HEIGHT as i16;
         context.with_clip(rect, || {
-            context.draw_batch(|| {
+            context.with_batch(|| {
                 if ship == 255 {
                     crate::ui::shipstat::clear_ship_status(&context, 0);
                     let font = font
@@ -581,11 +567,13 @@ pub fn draw_ship_strings(cx: &mut uqm_engine::battle::Cx<'_>, state: &MeleeSessi
                     let mut info = *descriptor.info();
                     let graphics =
                         crate::ui::shipstat::StatusGraphics::new(cx.kernel, font.clone());
-                    let portrait = uqm_engine::graphics::drawable::ContextFrame::retain(info.icons)
-                        .next_frame();
+                    let portrait = uqm_engine::graphics::drawable::ContextFrame::retain(
+                        &cx.kernel.renderer,
+                        info.icons,
+                    )
+                    .next_frame();
                     let (name, name_count) = descriptor.label(1);
-                    let cost = std::ffi::CString::new(info.ship_cost.to_string())
-                        .unwrap_or_else(|error| panic!("ship cost caption: {error}"));
+                    let cost = info.ship_cost.to_string();
                     graphics.draw(
                         &mut info,
                         &portrait,
@@ -594,13 +582,13 @@ pub fn draw_ship_strings(cx: &mut uqm_engine::battle::Cx<'_>, state: &MeleeSessi
                         Some(crate::ui::shipstat::StatusTitle {
                             name,
                             name_count,
-                            caption: Some((&cost, u16::MAX)),
+                            caption: Some((cost.as_bytes(), u16::MAX)),
                         }),
                     );
                 }
             });
         });
-    });
+    };
 }
 pub(super) fn current(cx: &mut uqm_engine::battle::Cx<'_>, state: &mut MeleeSession) {
     state.current_ship = if state.row == 2 {

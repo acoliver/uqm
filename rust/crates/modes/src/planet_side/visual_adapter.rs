@@ -17,6 +17,7 @@ use super::scan_frames::ScanFrameError;
 use uqm_engine::graphics::{drawable::ContextFrame, drawable::LoadedDrawable};
 
 pub struct CffiSurfaceVisuals {
+    renderer: uqm_engine::graphics::renderer::Renderer,
     content: uqm_engine::resource::Content,
     misc_data: ContextFrame,
     energy: Option<ContextFrame>,
@@ -28,6 +29,7 @@ pub struct CffiSurfaceVisuals {
 
 impl CffiSurfaceVisuals {
     pub fn new(
+        renderer: &uqm_engine::graphics::renderer::Renderer,
         content: uqm_engine::resource::Content,
         misc_data: ContextFrame,
         energy: Option<ContextFrame>,
@@ -37,6 +39,7 @@ impl CffiSurfaceVisuals {
             return Err(AdapterError::new("misc_data_frame"));
         }
         Ok(Self {
+            renderer: renderer.clone(),
             content,
             misc_data,
             energy,
@@ -50,7 +53,7 @@ impl CffiSurfaceVisuals {
     fn canister_frame(&mut self) -> Result<ContextFrame, AdapterError> {
         if self.canister.is_none() {
             self.canister = Some(
-                LoadedDrawable::load(&self.content, c"graphics.lifecan")
+                LoadedDrawable::load(&self.renderer, &self.content, c"graphics.lifecan")
                     .ok()
                     .ok_or(AdapterError::new("load_resource"))?,
             );
@@ -82,7 +85,7 @@ impl CffiSurfaceVisuals {
         if self.life[index].is_none() {
             let key = std::ffi::CString::new(format!("graphics.life.{creature}"))
                 .unwrap_or_else(|_| unreachable!());
-            let owner = LoadedDrawable::load(&self.content, &key)
+            let owner = LoadedDrawable::load(&self.renderer, &self.content, &key)
                 .ok()
                 .ok_or(AdapterError::new("life_frame_missing"))?;
             self.life[index] = Some(owner.lease().context_frame(0));
@@ -231,8 +234,8 @@ mod tests {
     use crate::planet_side::generation::{GeneratedEntity, ScanNodeId, ScanType};
     use crate::planet_side::model::SurfacePoint;
 
-    fn frame(width: i16) -> ContextFrame {
-        LoadedDrawable::create(8, width, 1, 60)
+    fn frame(renderer: &uqm_engine::graphics::renderer::Renderer, width: i16) -> ContextFrame {
+        LoadedDrawable::create(renderer, 8, width, 1, 60)
             .unwrap()
             .lease()
             .context_frame(0)
@@ -330,8 +333,10 @@ mod tests {
 
     #[test]
     fn visual_context_requires_misc_frame() {
+        let renderer = uqm_engine::graphics::renderer::Renderer::new();
         assert!(matches!(
             CffiSurfaceVisuals::new(
+                &renderer,
                 uqm_engine::resource::CatalogBuilder::new(
                     uqm_engine::io::fixture::TempMount::new().dir()
                 )
@@ -368,10 +373,11 @@ mod tests {
             uqm_engine::test_support::campaign_display::CampaignDisplay::install(&mut game)
                 .unwrap();
         let mut visuals = CffiSurfaceVisuals::new(
+            &game.kernel.renderer,
             game.kernel.content(),
-            frame(1),
+            frame(&game.kernel.renderer, 1),
             None,
-            std::array::from_fn(|index| Some(frame(index as i16 + 3))),
+            std::array::from_fn(|index| Some(frame(&game.kernel.renderer, index as i16 + 3))),
         )
         .unwrap();
         assert_eq!(visuals.life_frame(7).unwrap().rect().extent.width, 3);
@@ -399,10 +405,11 @@ mod tests {
             uqm_engine::test_support::campaign_display::CampaignDisplay::install(&mut game)
                 .unwrap();
         let mut visuals = CffiSurfaceVisuals::new(
+            &game.kernel.renderer,
             game.kernel.content(),
-            frame(1),
+            frame(&game.kernel.renderer, 1),
             None,
-            std::array::from_fn(|index| Some(frame(index as i16 + 3))),
+            std::array::from_fn(|index| Some(frame(&game.kernel.renderer, index as i16 + 3))),
         )
         .unwrap();
         let entity = SurfaceEntity {

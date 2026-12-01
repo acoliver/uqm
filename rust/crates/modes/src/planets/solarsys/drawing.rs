@@ -6,7 +6,7 @@ use crate::planets::solar_coords::{star_seed, SolarCoordinates};
 use crate::planets::solar_system::{SolarSystem, SystemLocation};
 use uqm_engine::battle::Cx;
 use uqm_engine::graphics::{
-    context::ContextLease, drawable::ContextFrame, drawable::LoadedDrawable, menu as draw,
+    context::ContextLease, drawable::ContextFrame, drawable::LoadedDrawable,
 };
 use uqm_engine::kernel::solar_resources::SolarResources;
 use uqm_engine::world::planet::PlanetDesc;
@@ -190,8 +190,7 @@ pub(super) fn draw_inner_system(cx: &mut Cx<'_>, solar: &mut SolarSystem) {
         solar,
         solar.sys.planets[usize::from(index)].radius,
     );
-    let name = std::ffi::CStr::from_bytes_until_nul(&cx.world.data.flagship.planet_name)
-        .unwrap_or_else(|error| panic!("invalid inner-system name: {error}"));
+    let name = uqm_engine::strings::unicode::terminated_text(&cx.world.data.flagship.planet_name);
     crate::ui::sis::draw_title(cx.kernel, cx.screen_dimensions().0, name);
 }
 
@@ -203,10 +202,9 @@ pub(super) fn draw_outer_system(cx: &mut Cx<'_>, solar: &mut SolarSystem) {
 }
 
 pub(super) fn draw_system_transition(cx: &mut Cx<'_>, solar: &mut SolarSystem, inner: bool) {
-    {
-        draw::transition_source();
-        draw::batch();
-    };
+    let space = ContextLease::require(&cx.kernel.renderer, cx.kernel.space_context);
+    space.transition_source(None);
+    let batch = space.batch();
     if inner {
         draw_inner_system(cx, solar);
     } else {
@@ -214,24 +212,30 @@ pub(super) fn draw_system_transition(cx: &mut Cx<'_>, solar: &mut SolarSystem, i
     }
     solar.refresh_frame(cx);
     crate::battle::process_native::engine::redraw_queue(cx, false);
-    {
-        draw::transition(cx.kernel.input_runtime().input());
-        draw::unbatch();
-    };
+    space.transition(cx.kernel.input_runtime().input(), None);
+    drop(batch);
 }
 
+/// Draw the system into its off-screen image, then that image through the
+/// space context.
 fn draw_system(world: &World, kernel: &Kernel, solar: &mut SolarSystem, radius: i16) {
     let assets = resources::retained(kernel);
     let coordinates = solar.coordinates();
+    let space = ContextLease::require(&kernel.renderer, kernel.space_context);
     let image = solar.system_image.get_or_insert_with(|| {
-        let clip = draw::clip();
-        LoadedDrawable::create(2, clip.extent.width, clip.extent.height, 1)
-            .unwrap_or_else(|| panic!("solar-system drawable allocation failed"))
+        let clip = space.clip_rect();
+        LoadedDrawable::create(
+            &kernel.renderer,
+            2,
+            clip.extent.width,
+            clip.extent.height,
+            1,
+        )
+        .unwrap_or_else(|| panic!("solar-system drawable allocation failed"))
     });
     let image = resources::frame(image, 0);
-    let context = ContextLease::require(kernel.off_screen_context);
-    let old = draw::select(kernel.off_screen_context);
-    context.set_frame(ContextFrame::retain(image));
+    let context = ContextLease::require(&kernel.renderer, kernel.off_screen_context);
+    context.set_frame(ContextFrame::retain(&kernel.renderer, image));
     context.clear_clip();
     let background = solar
         .stars
@@ -251,7 +255,7 @@ fn draw_system(world: &World, kernel: &Kernel, solar: &mut SolarSystem, radius: 
         for moon in &solar.sys.moons[..usize::from(planet.num_planets)] {
             draw_orbit(coordinates, &context, moon, 2, 1, 2);
         }
-        draw_inner_planets(assets, solar, index);
+        draw_inner_planets(&context, assets, solar, index);
     } else {
         for planet in &solar.sys.planets[..usize::from(solar.sys.sun.num_planets)] {
             draw_orbit(
@@ -278,14 +282,16 @@ fn draw_system(world: &World, kernel: &Kernel, solar: &mut SolarSystem, radius: 
                 ));
                 &solar.sys.sun
             };
-            draw_stamp(&current.image);
+            draw_stamp(&context, &current.image);
         }
     }
-    draw::select(old);
-    draw_stamp(&uqm_engine::graphics::intersection::Stamp {
-        origin: uqm_engine::graphics::geometry::Point { x: 0, y: 0 },
-        frame: image,
-    });
+    draw_stamp(
+        &space,
+        &uqm_engine::graphics::intersection::Stamp {
+            origin: uqm_engine::graphics::geometry::Point { x: 0, y: 0 },
+            frame: image,
+        },
+    );
 }
 
 pub(super) fn create_star_background(
@@ -295,11 +301,16 @@ pub(super) fn create_star_background(
 ) -> LoadedDrawable {
     let coordinates = solar.coordinates();
     let assets = resources::retained(kernel);
-    let old = draw::select(kernel.space_context);
-    let clip = draw::clip();
-    let frame = LoadedDrawable::create(2, clip.extent.width, clip.extent.height, 1)
-        .unwrap_or_else(|| panic!("star-background drawable allocation failed"));
-    let context = ContextLease::require(kernel.off_screen_context);
+    let clip = ContextLease::require(&kernel.renderer, kernel.space_context).clip_rect();
+    let frame = LoadedDrawable::create(
+        &kernel.renderer,
+        2,
+        clip.extent.width,
+        clip.extent.height,
+        1,
+    )
+    .unwrap_or_else(|| panic!("star-background drawable allocation failed"));
+    let context = ContextLease::require(&kernel.renderer, kernel.off_screen_context);
     context.set_frame(frame.lease().context_frame(0));
     context.clear_clip();
     context.set_background(uqm_engine::graphics::geometry::Color {
@@ -324,12 +335,11 @@ pub(super) fn create_star_background(
                 let random = solar.sys.rng.next_random();
                 stamp.origin.x = (random as u16 % width as u16) as _;
                 stamp.origin.y = ((random >> 16) as u16 % height as u16) as _;
-                draw_stamp(&stamp);
+                draw_stamp(&context, &stamp);
             }
-            stamp.frame = draw::relative_frame(stamp.frame, 1);
+            stamp.frame = stamp.frame.relative(1);
         }
     }
-    draw::select(old);
     frame
 }
 
@@ -393,7 +403,12 @@ fn calc_sun_size(
     sun.image.frame = resources::frame(&assets.sun, u16::from(sun.data_index) + index);
 }
 
-fn draw_inner_planets(assets: &SolarResources, solar: &SolarSystem, index: u8) {
+fn draw_inner_planets(
+    context: &ContextLease,
+    assets: &SolarResources,
+    solar: &SolarSystem,
+    index: u8,
+) {
     let coordinates = solar.coordinates();
     let planet = &solar.sys.planets[usize::from(index)];
     set_planet_color_map(assets, planet);
@@ -409,12 +424,12 @@ fn draw_inner_planets(assets: &SolarResources, solar: &SolarSystem, index: u8) {
     if index < NUMBER_OF_PLANET_TYPES && planet.data_index & WORLD_TYPE_SPECIAL != 0 {
         stamp.frame = resources::frame(&assets.junk, 17);
     }
-    draw_stamp(&stamp);
+    draw_stamp(context, &stamp);
     for moon in &solar.sys.moons[..usize::from(planet.num_planets)] {
         if moon.data_index & WORLD_TYPE_SPECIAL == 0 {
             set_planet_color_map(assets, moon);
         }
-        draw_stamp(&moon.image);
+        draw_stamp(context, &moon.image);
     }
 }
 
@@ -442,6 +457,6 @@ pub(super) fn validate_inner_orbits(assets: &SolarResources, solar: &mut SolarSy
     }
 }
 
-fn draw_stamp(stamp: &uqm_engine::graphics::intersection::Stamp) {
-    draw::stamp(stamp.frame, stamp.origin);
+fn draw_stamp(context: &ContextLease, stamp: &uqm_engine::graphics::intersection::Stamp) {
+    context.stamp_frame(stamp.frame, stamp.origin);
 }

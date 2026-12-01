@@ -336,7 +336,8 @@ pub mod engine {
         descriptor.unload(cx.world, cx.kernel.trace(), true);
 
         let _pause = cx.kernel.space_context.map(|context| {
-            uqm_engine::graphics::context::ContextLease::retain(context).pause_batch()
+            uqm_engine::graphics::context::ContextLease::retain(&cx.kernel.renderer, context)
+                .pause_batch()
         });
         if let Some(net) = &net {
             net.init_end_frames();

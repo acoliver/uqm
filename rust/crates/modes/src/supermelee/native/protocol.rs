@@ -1,5 +1,4 @@
 //! Protocol work borrows the input frame that admitted it.
-use std::ffi::CStr;
 use uqm_engine::battle::net::ProtocolNoticeKind;
 use uqm_engine::{
     battle::{
@@ -39,6 +38,9 @@ impl ProtocolDriver for Driver<'_, '_, '_> {
         });
     }
 
+    fn renderer(&self) -> &uqm_engine::graphics::renderer::Renderer {
+        &self.cx.kernel.renderer
+    }
     fn reseed(&mut self, seed: u32) {
         self.cx.world.random.reseed(seed);
     }
@@ -56,7 +58,7 @@ pub(crate) fn feedback(
     cx: &mut Cx<'_>,
     io: &mut Io<'_>,
     notice: ProtocolNotice,
-    mut status: impl FnMut(&mut Cx<'_>, &CStr),
+    mut status: impl FnMut(&mut Cx<'_>, &[u8]),
 ) {
     use ProtocolNoticeKind::*;
     let index = match notice.kind {
@@ -79,7 +81,7 @@ pub(crate) fn feedback(
         let message = cx
             .kernel
             .game_text(crate::starbase::ids::NETMELEE_STRING_BASE as usize + index)
-            .to_owned();
+            .to_vec();
         if notice.battle_active || matches!(notice.kind, Abort(_)) {
             crate::ui::confirm::do_popup_window(cx, io, &message);
         } else {

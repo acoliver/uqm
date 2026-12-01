@@ -92,7 +92,6 @@ fn picker_frame(
                 key(input, KEY_MENU_UP),
                 key(input, KEY_MENU_DOWN),
             ) {
-                display.context.select();
                 display.redraw(cx.kernel, cx.world, cx.screen_dimensions(), state);
             }
             cx.kernel
@@ -117,58 +116,56 @@ pub(super) fn pick_game(
         cx.world.activity()
     );
     let display = PickerDisplay::new(cx.kernel);
-    let time_out = fade_music(0, (ONE_SECOND / 2) as i16);
+    let time_out = fade_music(&cx.kernel.renderer, 0, (ONE_SECOND / 2) as i16);
     let restore = RestoreInput {
         _scope: input.scoped_callback(None),
     };
     let summaries = cx.kernel.save_slots().describe();
     let mut state = PickerState::new(summaries, saving != 0, cx.kernel.last_save_slot);
-    display.context.with_selected(|| {
-        display.context.with_text_state(|| {
-            let saved = crate::ui::util::SavedContext::capture(&display.context, None);
-            let rect = display.context.clip_rect();
-            runtime.sleep_until(cx, time_out);
-            pause_music();
-            stop_sound();
-            fade_music(160, 0);
-            display.context.transition_source(None);
+    display.context.with_text_state(|| {
+        let saved = crate::ui::util::SavedContext::capture(&display.context, None);
+        let rect = display.context.clip_rect();
+        runtime.sleep_until(cx, time_out);
+        pause_music();
+        stop_sound();
+        fade_music(&cx.kernel.renderer, 160, 0);
+        display.context.transition_source(None);
+        display.context.with_batch(|| {
+            display.context.set_background(BLACK_COLOR);
+            display.context.clear();
+            display.redraw(cx.kernel, cx.world, cx.screen_dimensions(), &state);
+            display.header(state.saving);
+            if from_main_menu == 0 {
+                display.context.transition(
+                    cx.kernel.input_runtime().input(),
+                    Some(display.context.clip_rect()),
+                );
+            }
+        });
+        if from_main_menu != 0 {
+            display.context.fade_screen(253, (ONE_SECOND / 2) as i16);
+        }
+        input.set_menu_sounds(
+            MENU_SOUND_ARROWS | MENU_SOUND_PAGEUP | MENU_SOUND_PAGEDOWN,
+            0,
+        );
+        log::info!("RUST_PICKER: list_drawn slots=50");
+        run_picker(cx, io, solar, input, &display, &mut state);
+        input.set_menu_sounds(MENU_SOUND_ARROWS, MENU_SOUND_SELECT);
+        if state.success && !state.saving {
+            cx.world.set_activity(cx.world.activity() | CHECK_LOAD);
+        }
+        let restore = cx.world.activity() & CHECK_ABORT == 0
+            && (state.saving || (!state.success && from_main_menu == 0));
+        if restore {
+            display.context.transition_source(Some(rect));
             display.context.with_batch(|| {
-                display.context.set_background(BLACK_COLOR);
-                display.context.clear();
-                display.redraw(cx.kernel, cx.world, cx.screen_dimensions(), &state);
-                display.header(state.saving);
-                if from_main_menu == 0 {
-                    display.context.transition(
-                        cx.kernel.input_runtime().input(),
-                        Some(display.context.clip_rect()),
-                    );
-                }
+                saved.restore();
+                display
+                    .context
+                    .transition(cx.kernel.input_runtime().input(), Some(rect));
             });
-            if from_main_menu != 0 {
-                display.context.fade_screen(253, (ONE_SECOND / 2) as i16);
-            }
-            input.set_menu_sounds(
-                MENU_SOUND_ARROWS | MENU_SOUND_PAGEUP | MENU_SOUND_PAGEDOWN,
-                0,
-            );
-            log::info!("RUST_PICKER: list_drawn slots=50");
-            run_picker(cx, io, solar, input, &display, &mut state);
-            input.set_menu_sounds(MENU_SOUND_ARROWS, MENU_SOUND_SELECT);
-            if state.success && !state.saving {
-                cx.world.set_activity(cx.world.activity() | CHECK_LOAD);
-            }
-            let restore = cx.world.activity() & CHECK_ABORT == 0
-                && (state.saving || (!state.success && from_main_menu == 0));
-            if restore {
-                display.context.transition_source(Some(rect));
-                display.context.with_batch(|| {
-                    saved.restore();
-                    display
-                        .context
-                        .transition(cx.kernel.input_runtime().input(), Some(rect));
-                });
-            }
-        })
+        }
     });
     drop(restore);
     u32::from(state.success)
@@ -213,12 +210,11 @@ fn name_save_game(
     game_index: u16,
     buffer: &mut [u8; 256],
 ) -> bool {
-    let text = std::ffi::CStr::from_bytes_until_nul(buffer)
-        .unwrap_or_else(|error| panic!("invalid save name: {error}"));
-    let cursor = text.to_bytes().len();
+    let text = uqm_engine::strings::unicode::terminated_text(buffer);
+    let cursor = text.len();
     draw_save_name_string(cx.kernel, cx.world, text, cursor, DDSHS_EDIT, game_index);
-    let context = ContextLease::require(cx.kernel.space_context);
-    let screen = ContextLease::require(cx.kernel.screen_context);
+    let context = ContextLease::require(&cx.kernel.renderer, cx.kernel.space_context);
+    let screen = ContextLease::require(&cx.kernel.renderer, cx.kernel.screen_context);
     let rect = Rect {
         corner: Point {
             x: 30 + SAFE_X,
@@ -248,8 +244,7 @@ fn name_save_game(
         buffer[0] = 0;
     }
     cx.kernel.sis_highlight.context.borrow_mut().take();
-    let text = std::ffi::CStr::from_bytes_until_nul(buffer)
-        .unwrap_or_else(|error| panic!("invalid edited save name: {error}"));
+    let text = uqm_engine::strings::unicode::terminated_text(buffer);
     draw_save_name_string(cx.kernel, cx.world, text, cursor, DDSHS_NORMAL, game_index);
     if let Some(callback) = cx.kernel.naming_callback {
         callback(cx.kernel, cx.world, cx.screen_dimensions().0);

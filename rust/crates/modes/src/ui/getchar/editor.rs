@@ -1,5 +1,5 @@
 //! Bounded UTF-8 editing with synchronous borrowed callbacks.
-use std::ffi::CStr;
+use uqm_engine::strings::unicode::terminated_text;
 use uqm_engine::{
     battle::Cx,
     input::{frames::*, InputSession},
@@ -7,7 +7,7 @@ use uqm_engine::{
 };
 
 pub struct TextEntryView<'a> {
-    pub text: &'a CStr,
+    pub text: &'a [u8],
     pub cursor: usize,
     pub joystick: bool,
 }
@@ -31,9 +31,9 @@ pub struct Alphabet {
 }
 
 impl Alphabet {
-    fn new(characters: &CStr, upper: &CStr, lower: &CStr) -> Self {
-        let decode = |text: &CStr| {
-            text.to_str()
+    fn new(characters: &[u8], upper: &[u8], lower: &[u8]) -> Self {
+        let decode = |text: &[u8]| {
+            std::str::from_utf8(text)
                 .unwrap_or_else(|error| panic!("joystick alphabet is not UTF-8: {error}"))
                 .chars()
                 .collect::<Vec<_>>()
@@ -88,12 +88,10 @@ impl<'a> Editor<'a> {
             "invalid text editor insertion limit"
         );
         // A loaded value may already exceed the limit on newly inserted text.
-        let text = CStr::from_bytes_until_nul(buffer)
-            .unwrap_or_else(|error| panic!("text editor buffer is not terminated: {error}"));
-        let string = text
-            .to_str()
+        let text = terminated_text(buffer);
+        let string = std::str::from_utf8(text)
             .unwrap_or_else(|error| panic!("text editor text is not UTF-8: {error}"));
-        let length = text.to_bytes().len();
+        let length = text.len();
         let cursor = cursor.min(string.chars().count());
         let position = string
             .char_indices()
@@ -117,17 +115,14 @@ impl<'a> Editor<'a> {
 
     pub fn view(&self) -> TextEntryView<'_> {
         TextEntryView {
-            text: CStr::from_bytes_with_nul(&self.buffer[..=self.length])
-                .unwrap_or_else(|error| panic!("editor terminator invariant: {error}")),
+            text: &self.buffer[..self.length],
             cursor: self.cursor,
             joystick: self.joystick,
         }
     }
 
     fn text(&self) -> &str {
-        self.view()
-            .text
-            .to_str()
+        std::str::from_utf8(self.view().text)
             .unwrap_or_else(|error| panic!("editor UTF-8 invariant: {error}"))
     }
 
@@ -139,10 +134,7 @@ impl<'a> Editor<'a> {
 
     fn restore(&mut self) {
         self.buffer.copy_from_slice(&self.cache);
-        self.length = CStr::from_bytes_until_nul(self.buffer)
-            .unwrap_or_else(|error| panic!("editor cache terminator: {error}"))
-            .to_bytes()
-            .len();
+        self.length = terminated_text(self.buffer).len();
         self.cursor = self.cached_cursor;
         self.position = self.cached_position;
     }

@@ -1,14 +1,16 @@
 //! A retained graphics view supplied by the running campaign.
 
 use super::gfx::*;
-use std::{ffi::CString, rc::Rc};
-use uqm_engine::graphics::{
-    context::ContextLease, drawable::ContextFrame, font::FontLease, menu as draw,
-};
+use std::cell::{Ref, RefCell};
+use std::rc::Rc;
+use uqm_engine::graphics::{context::ContextLease, drawable::ContextFrame, font::FontLease};
 use uqm_engine::strings::owned_table::LoadedTextTable;
 use uqm_engine::Kernel;
 
+/// The starbase drawing view. Its C-shaped callers address one of its
+/// contexts at a time, so the view keeps the context they set.
 pub struct Graphics {
+    renderer: uqm_engine::graphics::renderer::Renderer,
     dimensions: (i32, i32),
     input: uqm_engine::input::InputSession,
     contexts: [Option<ContextLease>; 3],
@@ -19,31 +21,36 @@ pub struct Graphics {
     text: LoadedTextTable,
     highlight: Rc<uqm_engine::kernel::SisHighlight>,
     pc_menu: bool,
-    saved_fonts: std::cell::RefCell<Vec<(usize, Option<FontLease>)>>,
-    saved_effects: std::cell::RefCell<Vec<(usize, ContextFrame)>>,
-    saved_contexts: std::cell::RefCell<Vec<ContextLease>>,
-    restored_context: std::cell::RefCell<Option<ContextLease>>,
+    saved_fonts: RefCell<Vec<(usize, Option<FontLease>)>>,
+    saved_effects: RefCell<Vec<(usize, ContextFrame)>>,
+    saved_contexts: RefCell<Vec<ContextLease>>,
+    current: RefCell<Option<ContextLease>>,
 }
 impl Graphics {
-    pub fn new(kernel: &Kernel, dimensions: (i32, i32)) -> Self {
+    /// A view that draws through `current` until its callers set another
+    /// context.
+    pub fn new(kernel: &Kernel, dimensions: (i32, i32), current: &ContextLease) -> Self {
         let fonts = [kernel.star_con_font, kernel.tiny_font, kernel.micro_font];
         Self {
+            renderer: kernel.renderer.clone(),
             dimensions,
             input: kernel.input_runtime().input().clone(),
             saved_fonts: Default::default(),
             saved_effects: Default::default(),
             saved_contexts: Default::default(),
-            restored_context: Default::default(),
+            current: RefCell::new(Some(current.clone())),
             contexts: [
                 kernel.screen_context,
                 kernel.status_context,
                 kernel.space_context,
             ]
-            .map(|context| context.map(ContextLease::retain)),
-            fonts: fonts.map(|font| font.map(FontLease::retain)),
-            off_screen: kernel.off_screen_context.map(ContextLease::retain),
-            play: ContextFrame::retain(kernel.play_frame),
-            gradient: ContextFrame::retain(kernel.font_grad_frame),
+            .map(|context| context.map(|value| ContextLease::retain(&kernel.renderer, value))),
+            fonts: fonts.map(|font| font.map(|value| FontLease::retain(&kernel.renderer, value))),
+            off_screen: kernel
+                .off_screen_context
+                .map(|value| ContextLease::retain(&kernel.renderer, value)),
+            play: ContextFrame::retain(&kernel.renderer, kernel.play_frame),
+            gradient: ContextFrame::retain(&kernel.renderer, kernel.font_grad_frame),
             text: kernel.game_text_table(),
             highlight: kernel.sis_highlight.clone(),
             pc_menu: kernel.configuration.preferences().menu == 2,
@@ -62,6 +69,19 @@ impl Graphics {
         }]
         .as_ref()
         .unwrap_or_else(|| panic!("menu context is absent"))
+    }
+    /// The context the view draws through; panics when its callers cleared it.
+    fn current(&self) -> Ref<'_, ContextLease> {
+        Ref::map(self.current.borrow(), |current| {
+            current
+                .as_ref()
+                .unwrap_or_else(|| panic!("no starbase context set"))
+        })
+    }
+    fn font(&self) -> FontLease {
+        self.current()
+            .font_lease()
+            .unwrap_or_else(|| panic!("starbase context has no font"))
     }
 }
 fn color(c: Rgba) -> uqm_engine::graphics::geometry::Color {
@@ -107,48 +127,45 @@ impl Gfx for Graphics {
         self.dimensions
     }
     fn set_context(&self, id: ContextId) -> ContextHandle {
-        if let Some(previous) = self.context(id).selected_context() {
-            self.saved_contexts.borrow_mut().push(previous);
-        }
-        ContextHandle(
-            draw::select(Some(self.context(id).context())).map_or(0, |context| context.bits()),
-        )
+        let previous = self.current.replace(Some(self.context(id).clone()));
+        let handle = previous
+            .as_ref()
+            .map_or(0, |context| context.context().bits());
+        self.saved_contexts.borrow_mut().extend(previous);
+        ContextHandle(handle)
     }
     fn restore_context(&self, old: ContextHandle) {
-        if old.0 == 0 {
-            draw::select(None);
-            self.restored_context.replace(None);
-        } else {
+        let restored = (old.0 != 0).then(|| {
             let mut saved = self.saved_contexts.borrow_mut();
             let index = saved
                 .iter()
                 .rposition(|context| context.context().bits() == old.0)
                 .unwrap_or_else(|| panic!("menu context handle was not saved"));
-            let context = saved.remove(index);
-            context.select();
-            self.restored_context.replace(Some(context));
-        }
+            saved.remove(index)
+        });
+        self.current.replace(restored);
     }
     fn context_clip_rect(&self) -> Rect {
-        rectangle(draw::clip())
+        rectangle(self.current().clip_rect())
     }
     fn set_fg_color(&self, c: Rgba) -> Rgba {
-        rgba(draw::foreground(color(c)))
+        rgba(self.current().replace_foreground(color(c)))
     }
     fn set_bg_color(&self, c: Rgba) -> Rgba {
-        rgba(draw::background(color(c)))
+        rgba(self.current().background(color(c)))
     }
     fn set_font(&self, id: FontId) -> FontHandle {
-        let previous = draw::selected_font();
-        let old = draw::select_font(
+        let current = self.current();
+        let previous = current.font_lease();
+        let old = previous.as_ref().map_or(0, |font| font.font().bits());
+        current.replace_font(
             self.fonts[match id {
                 FontId::StarCon => 0,
                 FontId::Tiny => 1,
                 FontId::Micro => 2,
             }]
             .clone(),
-        )
-        .map_or(0, |font| font.bits());
+        );
         self.saved_fonts.borrow_mut().push((old, previous));
         FontHandle(old)
     }
@@ -158,12 +175,14 @@ impl Gfx for Graphics {
             .iter()
             .rposition(|(handle, _)| *handle == old.0)
             .unwrap_or_else(|| panic!("menu font handle was not saved"));
-        draw::select_font(saved.remove(index).1);
+        self.current().replace_font(saved.remove(index).1);
     }
     fn set_font_effect(&self, index: Option<u16>) -> FontEffectHandle {
-        let previous = draw::selected_effect();
+        let current = self.current();
+        let previous = current.font_effect();
         let effect = index.map_or_else(ContextFrame::default, |i| self.gradient.wrapped_frame(i));
-        let old = draw::select_effect(effect).bits();
+        let old = previous.frame().bits();
+        current.set_font_effect(effect);
         self.saved_effects.borrow_mut().push((old, previous));
         FontEffectHandle(old)
     }
@@ -173,54 +192,68 @@ impl Gfx for Graphics {
             .iter()
             .rposition(|(handle, _)| *handle == old.0)
             .unwrap_or_else(|| panic!("menu font-effect handle was not saved"));
-        draw::select_effect(saved.remove(index).1);
+        self.current().set_font_effect(saved.remove(index).1);
     }
     fn font_leading(&self) -> i16 {
-        draw::font_leading()
+        self.font().leading()
     }
     fn set_context_clip_rect(&self, r: Rect) {
-        draw::set_clip(rect(r));
+        self.current().set_clip(rect(r));
     }
     fn fill_rect(&self, r: Rect) {
-        draw::fill(rect(r));
+        let current = self.current();
+        current.fill_rectangle(current.foreground(), rect(r));
     }
     fn draw_rect(&self, r: Rect) {
-        draw::outline(rect(r));
+        let current = self.current();
+        current.draw_rectangle(current.foreground(), rect(r));
     }
     fn draw_point(&self, p: Point) {
-        draw::point(point(p));
+        let current = self.current();
+        current.draw_point(current.foreground(), point(p));
     }
     fn draw_stamp(&self, s: Stamp) {
-        draw::stamp(
-            uqm_engine::graphics::drawable::FrameId::from_bits(s.frame),
-            point(s.origin),
-        );
+        if let Some(current) = self.current.borrow().as_ref() {
+            current.stamp_frame(
+                uqm_engine::graphics::drawable::FrameId::from_bits(&self.renderer, s.frame),
+                point(s.origin),
+            );
+        }
     }
     fn draw_filled_stamp(&self, s: Stamp) {
-        draw::filled_stamp(
-            uqm_engine::graphics::drawable::FrameId::from_bits(s.frame),
+        let current = self.current();
+        current.draw_filled_stamp(
+            &ContextFrame::retain(
+                &self.renderer,
+                uqm_engine::graphics::drawable::FrameId::from_bits(&self.renderer, s.frame),
+            ),
             point(s.origin),
+            current.foreground(),
         );
     }
     fn draw_text(&self, t: &TextDraw) {
-        let text =
-            CString::new(t.text.as_str()).unwrap_or_else(|e| panic!("invalid menu text: {e}"));
-        draw::text(
-            &text,
+        let current = self.current();
+        current.draw_text(
+            &self.font(),
+            t.text.as_bytes(),
             point(t.baseline),
             match t.align {
                 Align::Left => uqm_engine::graphics::geometry::TextAlign::Left,
                 Align::Center => uqm_engine::graphics::geometry::TextAlign::Center,
                 Align::Right => uqm_engine::graphics::geometry::TextAlign::Right,
             },
-            u16::MAX,
+            current.foreground(),
         );
     }
     fn abs_frame(&self, f: FrameId, i: u16) -> FrameId {
-        draw::frame(uqm_engine::graphics::drawable::FrameId::from_bits(f), i).bits()
+        uqm_engine::graphics::drawable::FrameId::from_bits(&self.renderer, f)
+            .at(i)
+            .bits()
     }
     fn rel_frame(&self, f: FrameId, i: i16) -> FrameId {
-        draw::relative_frame(uqm_engine::graphics::drawable::FrameId::from_bits(f), i).bits()
+        uqm_engine::graphics::drawable::FrameId::from_bits(&self.renderer, f)
+            .relative(i)
+            .bits()
     }
     fn inc_frame(&self, f: FrameId) -> FrameId {
         self.rel_frame(f, 1)
@@ -229,28 +262,28 @@ impl Gfx for Graphics {
         self.rel_frame(f, -1)
     }
     fn frame_count(&self, f: FrameId) -> u16 {
-        draw::frame_count(uqm_engine::graphics::drawable::FrameId::from_bits(f))
+        uqm_engine::graphics::drawable::FrameId::from_bits(&self.renderer, f).count()
     }
     fn frame_index(&self, f: FrameId) -> u16 {
-        draw::frame_index(uqm_engine::graphics::drawable::FrameId::from_bits(f))
+        uqm_engine::graphics::drawable::FrameId::from_bits(&self.renderer, f).index()
     }
     fn play_frame(&self) -> FrameId {
         self.play.frame().bits()
     }
     fn batch(&self) {
-        draw::batch();
+        self.current().renderer().batch();
     }
     fn unbatch(&self) {
-        draw::unbatch();
+        self.current().renderer().unbatch();
     }
     fn clear_drawable(&self) {
-        draw::clear();
+        self.current().clear();
     }
     fn set_transition_source_none(&self) {
-        draw::transition_source();
+        self.current().transition_source(None);
     }
     fn screen_transition(&self, _kind: i32) {
-        draw::transition(&self.input);
+        self.current().transition(&self.input, None);
     }
     fn set_flash(&self, target: FlashTarget) {
         if matches!(target, FlashTarget::Off) || (target == FlashTarget::Menu3do && self.pc_menu) {
@@ -260,28 +293,29 @@ impl Gfx for Graphics {
         let screen = self.context(ContextId::Screen);
         match target {
             FlashTarget::Menu3do | FlashTarget::MenuAny => {
-                self.context(ContextId::Status).with_selected(|| {
-                    let clip = self.context(ContextId::Status).clip_rect();
-                    crate::ui::sis::set_flash_rect(
-                        &self.highlight,
-                        screen,
-                        clip,
-                        Some(uqm_engine::graphics::geometry::Rect {
-                            corner: uqm_engine::graphics::geometry::Point {
-                                x: (self.dimensions.0 - 60) as i16 - clip.corner.x,
-                                y: (self.dimensions.1 - 56) as i16 - clip.corner.y,
-                            },
-                            extent: uqm_engine::graphics::geometry::Extent {
-                                width: 56,
-                                height: 53,
-                            },
-                        }),
-                    );
-                });
+                let clip = self.context(ContextId::Status).clip_rect();
+                crate::ui::sis::set_flash_rect(
+                    &self.highlight,
+                    screen,
+                    clip,
+                    Some(uqm_engine::graphics::geometry::Rect {
+                        corner: uqm_engine::graphics::geometry::Point {
+                            x: (self.dimensions.0 - 60) as i16 - clip.corner.x,
+                            y: (self.dimensions.1 - 56) as i16 - clip.corner.y,
+                        },
+                        extent: uqm_engine::graphics::geometry::Extent {
+                            width: 56,
+                            height: 53,
+                        },
+                    }),
+                );
             }
-            FlashTarget::Rect(r) => {
-                crate::ui::sis::set_flash_rect(&self.highlight, screen, draw::clip(), Some(rect(r)))
-            }
+            FlashTarget::Rect(r) => crate::ui::sis::set_flash_rect(
+                &self.highlight,
+                screen,
+                self.current().clip_rect(),
+                Some(rect(r)),
+            ),
             FlashTarget::Off => unreachable!(),
         }
     }
@@ -292,12 +326,8 @@ impl Gfx for Graphics {
         self.highlight.post_update_flash_rect();
     }
     fn game_string(&self, index: i32) -> String {
-        self.text
-            .text(
-                usize::try_from(index).unwrap_or_else(|e| panic!("invalid menu string index: {e}")),
-            )
-            .unwrap_or(c"")
-            .to_string_lossy()
-            .into_owned()
+        let index =
+            usize::try_from(index).unwrap_or_else(|e| panic!("invalid menu string index: {e}"));
+        String::from_utf8_lossy(self.text.text(index).unwrap_or_default()).into_owned()
     }
 }

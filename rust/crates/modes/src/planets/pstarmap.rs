@@ -7,7 +7,7 @@ mod state;
 
 use screen::{enlarge, repair_rectangle, Display};
 use state::MapState;
-use std::ffi::{c_long, CStr, CString};
+use std::ffi::c_long;
 use uqm_engine::graphics::{
     context::ContextLease, drawable::ContextFrame, font::FontLease, geometry::Color,
     geometry::Extent, geometry::Point, geometry::Rect,
@@ -56,7 +56,7 @@ struct StarMap {
     display: Display,
     universe: Point,
     initialized: bool,
-    last_label: CString,
+    last_label: Vec<u8>,
     transition: bool,
 }
 impl StarMap {
@@ -76,7 +76,7 @@ impl StarMap {
             display: Display::new(cx.kernel, dimensions),
             universe,
             initialized: false,
-            last_label: c"".into(),
+            last_label: Vec::new(),
             transition: true,
         }
     }
@@ -98,13 +98,11 @@ impl StarMap {
     fn flash(&self, kernel: &mut Kernel) {
         if let Some(color) = kernel.star_map_flash.advance(|| self.display.input.now().0) {
             let point = self.state.screen(self.universe);
-            self.display.context.with_selected(|| {
-                self.display.context.draw_filled_stamp_preserving_color(
-                    &self.display.frame.next_frame(),
-                    point,
-                    rgb15(color, color, color),
-                )
-            });
+            self.display.context.draw_filled_stamp_preserving_color(
+                &self.display.frame.next_frame(),
+                point,
+                rgb15(color, color, color),
+            );
         }
     }
     fn draw_cursor(&self, point: Point) {
@@ -149,16 +147,13 @@ impl StarMap {
     fn update_cursor_info(&mut self, kernel: &Kernel, world: &World) {
         let screen = self.state.screen_cursor();
         let selected = self.state.snap_cursor(world);
-        let mut text = selected.map_or_else(
-            || c"".into(),
-            |id| {
-                super::starmap::naming::cluster_name(
-                    kernel,
-                    &world.catalog()[id.0],
-                    crate::starbase::ids::STAR_NUMBER_BASE as usize,
-                )
-            },
-        );
+        let mut text = selected.map_or_else(Vec::new, |id| {
+            super::starmap::naming::cluster_name(
+                kernel,
+                &world.catalog()[id.0],
+                crate::starbase::ids::STAR_NUMBER_BASE as usize,
+            )
+        });
         if portal_open(world) {
             let portal = if which_space(world) <= 1 {
                 ARILOU_SPACE
@@ -167,7 +162,7 @@ impl StarMap {
             };
             if self.state.screen(portal) == screen {
                 self.state.cursor = portal;
-                text = kernel.game_text(132).into();
+                text = kernel.game_text(132).to_vec();
             }
         }
         crate::ui::sis::draw_hyper_coords(kernel, self.dimensions().0, self.state.cursor);
@@ -183,9 +178,8 @@ impl StarMap {
             which_space(world),
             uqm_engine::math::square_root,
         );
-        let mut text = kernel.game_text(439).to_bytes().to_vec();
+        let mut text = kernel.game_text(439).to_vec();
         text.extend_from_slice(format!(" {}.{}", fuel / 100, (fuel % 100) / 10).as_bytes());
-        let text = CString::new(text).unwrap_or_else(|error| panic!("invalid fuel label: {error}"));
         crate::ui::sis::draw_status_message(kernel, world, Some(&text));
     }
     fn zoom(&mut self, cx: &mut Cx<'_>, direction: i16) {
@@ -214,7 +208,6 @@ pub fn star_map(cx: &mut Cx<'_>, io: &mut Io<'_>) -> u32 {
     });
     input.set_menu_sounds(0, 0);
     input.configure_repeat(14, 105, 7, true, input.now().0);
-    let previous = map.display.context.selected_context();
     runtime.run(cx, io, false, &mut map);
     io.observer.checkpoint(&CheckpointView::StarMap(None));
     input.set_menu_sounds(15, 16);
@@ -230,9 +223,6 @@ pub fn star_map(cx: &mut Cx<'_>, io: &mut Io<'_>) -> u32 {
     let text = crate::ui::sis::default_message_text(cx.kernel, cx.world);
     crate::ui::sis::draw_message(cx.kernel, dimensions.0, &text, -1, -1, 0);
     crate::ui::sis::draw_status_message(cx.kernel, cx.world, None);
-    if let Some(previous) = previous {
-        previous.select();
-    }
     if cx.world.data.game.autopilot == map.universe {
         cx.world.data.game.autopilot = Point { x: -1, y: -1 };
     }

@@ -73,8 +73,9 @@ fn options_entry(keys: &[u32], from_main: bool) -> (u32, u8, [u8; 16], [u8; 16])
     let mut game = Game::new();
     let display = CampaignDisplay::install(&mut game)
         .unwrap_or_else(|error| panic!("options display: {error}"));
-    let frames = uqm_engine::graphics::drawable::LoadedDrawable::create(8, 1, 1, 100)
-        .unwrap_or_else(|| panic!("options frames"));
+    let frames =
+        uqm_engine::graphics::drawable::LoadedDrawable::create(&game.kernel.renderer, 8, 1, 1, 100)
+            .unwrap_or_else(|| panic!("options frames"));
     game.kernel.play_frame = frames
         .lease()
         .frame(0)
@@ -106,8 +107,11 @@ fn options_entry(keys: &[u32], from_main: bool) -> (u32, u8, [u8; 16], [u8; 16])
     game.world.clock.phase.year_index = 2155;
     game.world.data.flagship.commander_name[..2].copy_from_slice(b"A\0");
     game.world.data.flagship.ship_name[..2].copy_from_slice(b"A\0");
-    let context = ContextLease::require(game.kernel.status_context);
-    context.set_frame(ContextFrame::retain(game.kernel.screen));
+    let context = ContextLease::require(&game.kernel.renderer, game.kernel.status_context);
+    context.set_frame(ContextFrame::retain(
+        &game.kernel.renderer,
+        game.kernel.screen,
+    ));
     let runtime = Rc::new(ScriptedInput {
         input: InputSession::default(),
         keys: RefCell::new(keys.iter().map(|&key| key as usize).collect()),
@@ -264,10 +268,13 @@ fn supplied_graphics_keeps_fonts_and_text_after_the_campaign_is_dropped() {
     let mut game = native_game::game();
     let display = campaign_display::CampaignDisplay::install(&mut game)
         .unwrap_or_else(|error| panic!("retained graphics fixture: {error}"));
-    let context = ContextLease::require(game.kernel.status_context);
-    context.set_frame(ContextFrame::retain(game.kernel.screen));
+    let context = ContextLease::require(&game.kernel.renderer, game.kernel.status_context);
+    context.set_frame(ContextFrame::retain(
+        &game.kernel.renderer,
+        game.kernel.screen,
+    ));
     context.replace_font(None);
-    let graphics = Graphics::new(&game.kernel, (320, 240));
+    let graphics = Graphics::new(&game.kernel, (320, 240), &context);
     drop(game);
     graphics.set_context(ContextId::Status);
     let previous = graphics.set_font(FontId::Tiny);
@@ -328,28 +335,32 @@ fn supplied_graphics_restores_context_selection_and_retained_font_effects() {
     let mut game = native_game::game();
     let display = campaign_display::CampaignDisplay::install(&mut game)
         .unwrap_or_else(|error| panic!("retained graphics fixture: {error}"));
-    let status = ContextLease::require(game.kernel.status_context);
-    let space = LoadedContext::create(c"retained menu space");
+    let status = ContextLease::require(&game.kernel.renderer, game.kernel.status_context);
+    let space = LoadedContext::create(&game.kernel.renderer, c"retained menu space");
     let space_raw = space.context();
     game.kernel.space_context = Some(space_raw);
-    let frames = LoadedDrawable::create(8, 1, 1, 3)
+    let frames = LoadedDrawable::create(&game.kernel.renderer, 8, 1, 1, 3)
         .unwrap_or_else(|| panic!("retained menu frames allocation failed"));
     let first = frames.lease().context_frame(0).frame();
     game.kernel.play_frame = first;
     game.kernel.font_grad_frame = first;
-    let graphics = Graphics::new(&game.kernel, (320, 240));
+    status.set_clip(uqm_engine::graphics::geometry::Rect::new(1, 2, 3, 4));
+    space
+        .lease()
+        .set_clip(uqm_engine::graphics::geometry::Rect::new(5, 6, 7, 8));
+    let graphics = Graphics::new(&game.kernel, (320, 240), &status);
     drop(frames);
     drop(game);
     assert_eq!(graphics.screen_size(), (320, 240));
     assert_eq!(graphics.off_screen_context().context(), status.context());
-    status.select();
+    let clip = |graphics: &Graphics| {
+        let clip = graphics.context_clip_rect();
+        (clip.corner.x, clip.corner.y, clip.width, clip.height)
+    };
     let old_context = graphics.set_context(ContextId::Space);
-    assert_eq!(status.selected_context().unwrap().context(), space_raw);
+    assert_eq!(clip(&graphics), (5, 6, 7, 8));
     graphics.restore_context(old_context);
-    assert_eq!(
-        status.selected_context().unwrap().context(),
-        status.context()
-    );
+    assert_eq!(clip(&graphics), (1, 2, 3, 4));
     let first = graphics.play_frame();
     assert_eq!(graphics.frame_count(first), 3);
     let second = graphics.inc_frame(first);

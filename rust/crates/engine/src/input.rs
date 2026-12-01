@@ -41,9 +41,9 @@ pub fn admit_observer(
 pub trait InputRuntime {
     fn input(&self) -> &InputSession;
     fn observer(&self) -> Box<dyn crate::observe::Observer>;
-    fn process_async(&self) {
+    fn process_async(&self, renderer: &crate::graphics::renderer::Renderer) {
         self.input().assert_live();
-        crate::host::process_async();
+        crate::host::process_async(renderer);
     }
     fn yield_poll(&self, cx: &mut Cx<'_>);
     fn yield_task(&self, _cx: &mut Cx<'_>) {
@@ -295,6 +295,7 @@ mod tests {
         io.observer.presented(&mut crate::observe::Presented {
             frame: None,
             stop: false,
+            renderer: crate::graphics::renderer::Renderer::new(),
         });
         assert_eq!(
             *events.borrow(),

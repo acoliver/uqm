@@ -1,11 +1,10 @@
 use super::*;
 use crate::comm::locdata::CRect;
 use crate::front_end::intro::args::Arguments;
-use crate::front_end::intro::text::owned_lines;
+use crate::front_end::intro::text::lines;
 use crate::front_end::intro::BLACK_COLOR;
 use std::{
     cell::{Cell, RefCell},
-    ffi::CString,
     rc::Rc,
 };
 use uqm_engine::graphics::{
@@ -27,16 +26,19 @@ pub(super) struct Resources {
     pub fonts: [Option<LoadedFont>; 3],
 }
 impl Resources {
-    pub fn load(content: &uqm_engine::resource::Content) -> Option<Self> {
+    pub fn load(
+        renderer: &uqm_engine::graphics::renderer::Renderer,
+        content: &uqm_engine::resource::Content,
+    ) -> Option<Self> {
         Some(Self {
             table: LoadedTextTable::load(content, c"credits.credits").ok()?,
-            background: LoadedDrawable::load(content, c"credits.background").ok(),
+            background: LoadedDrawable::load(renderer, content, c"credits.background").ok(),
             fonts: [
                 c"credits.font.pt13",
                 c"credits.font.pt17",
                 c"credits.font.pt45",
             ]
-            .map(|key| LoadedFont::load(content, key).ok()),
+            .map(|key| LoadedFont::load(renderer, content, key).ok()),
         })
     }
     pub fn background_frame(&self) -> ContextFrame {
@@ -82,7 +84,7 @@ fn transparent_frame(
     height: i32,
     color: Color,
 ) -> LoadedDrawable {
-    let image = LoadedDrawable::create(2, width as i16, height as i16, 1)
+    let image = LoadedDrawable::create(context.renderer(), 2, width as i16, height as i16, 1)
         .unwrap_or_else(|| panic!("credits pixmap allocation failed"));
     let frame = image.lease().context_frame(0);
     frame.transparent_color(color);
@@ -98,55 +100,48 @@ struct ColumnFormat {
     align: TextAlign,
     x: i16,
 }
-struct CreditText {
-    text: CString,
+struct CreditText<'a> {
+    text: &'a [u8],
     column: usize,
     row: i16,
 }
-struct Record {
+struct Record<'a> {
     size: i32,
-    alignment: Vec<u8>,
-    lines: Vec<CreditText>,
+    alignment: &'a [u8],
+    lines: Vec<CreditText<'a>>,
     rows: usize,
 }
 
-fn record(line: &[u8]) -> Option<Record> {
+fn record(line: &[u8]) -> Option<Record<'_>> {
     let mut args = Arguments::new(line);
     let size = args.integer()?;
-    let alignment = args.word(31)?.to_vec();
+    let alignment = args.word(31)?;
     if size <= 0 {
         return None;
     }
     args.whitespace();
-    let rows = owned_lines(&args.remaining()[..args.remaining().len().min(2047)], 50);
+    let rows: Vec<_> = lines(&args.remaining()[..args.remaining().len().min(2047)], 50).collect();
     if rows.is_empty() {
         return None;
     }
     let mut lines = Vec::new();
     for (row, text) in rows.iter().enumerate() {
-        let bytes = text.to_bytes();
+        let bytes = *text;
         let end = bytes
             .iter()
             .position(|&byte| byte == b'\t')
             .unwrap_or(bytes.len());
         lines.push(CreditText {
-            text: CString::new(&bytes[..end])
-                .unwrap_or_else(|error| panic!("credits column contains NUL: {error}")),
+            text: &bytes[..end],
             column: 0,
             row: (row + 1) as i16,
         });
     }
     for (row, text) in rows.iter().enumerate() {
-        for (column, bytes) in text
-            .to_bytes()
-            .splitn(5, |&byte| byte == b'\t')
-            .enumerate()
-            .skip(1)
-        {
+        for (column, bytes) in text.splitn(5, |&byte| byte == b'\t').enumerate().skip(1) {
             if lines.len() < 50 {
                 lines.push(CreditText {
-                    text: CString::new(bytes)
-                        .unwrap_or_else(|error| panic!("credits column contains NUL: {error}")),
+                    text: bytes,
                     column,
                     row: (row + 1) as i16,
                 });
@@ -209,8 +204,8 @@ impl Session {
         victory: bool,
         window: CRect,
     ) -> Self {
-        let local = LoadedContext::create(c"Credits.LocalContext");
-        let draw = LoadedContext::create(c"Credits.DrawContext");
+        let local = LoadedContext::create(context.renderer(), c"Credits.LocalContext");
+        let draw = LoadedContext::create(context.renderer(), c"Credits.DrawContext");
         let extent = context.clip_rect().extent;
         let local_context = local.lease();
         let frame = transparent_frame(
@@ -264,7 +259,7 @@ impl Session {
                 break;
             }
         }
-        let record = record(line?.to_bytes())?;
+        let record = record(line?)?;
         let font_index = [13, 17, 45].iter().position(|&size| record.size <= size)?;
         let font = self.resources.fonts[font_index].as_ref()?.lease();
         let context = self.local.lease();
@@ -272,7 +267,7 @@ impl Session {
         let leading = font.leading();
         let margin = font
             .measure(
-                c" ",
+                b" ",
                 Point { x: 100, y: 100 },
                 uqm_engine::graphics::geometry::TextAlign::Left,
                 1,
@@ -280,7 +275,7 @@ impl Session {
             .rect
             .extent
             .width;
-        let columns = formats(&record.alignment, self.extent.width, margin);
+        let columns = formats(record.alignment, self.extent.width, margin);
         let image = transparent_frame(
             &context,
             i32::from(self.extent.width),
@@ -293,7 +288,7 @@ impl Session {
                 let column = columns[text.column];
                 context.draw_text(
                     &font,
-                    &text.text,
+                    text.text,
                     Point {
                         x: column.x,
                         y: (i32::from(text.row) * i32::from(leading)) as i16,

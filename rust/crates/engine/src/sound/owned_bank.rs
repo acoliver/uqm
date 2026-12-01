@@ -8,6 +8,7 @@ use std::rc::Rc;
 pub struct LoadedSoundBank(Rc<Bank>);
 
 pub(super) struct Bank {
+    identity: usize,
     samples: Box<[DecodedSample]>,
 }
 
@@ -32,6 +33,7 @@ impl LoadedSoundBank {
             "sound bank requires a bounded nonempty sample list"
         );
         Self(Rc::new(Bank {
+            identity: crate::strings::owned_table::new_table_identity(),
             samples: samples.into_boxed_slice(),
         }))
     }
@@ -55,7 +57,7 @@ impl LoadedSoundBank {
 
     /// This bank with sound `index` current, as game records name it.
     pub fn entry_ref(&self, index: u16) -> EntryRef {
-        EntryRef::new(Rc::as_ptr(&self.0) as usize, index)
+        EntryRef::new(self.0.identity, index)
     }
 
     pub fn clip(&self, index: u16) -> SoundClip {
@@ -110,6 +112,9 @@ mod tests {
         assert_eq!(bank.len(), 2);
         assert_eq!(bank.entry_ref(1), bank.entry_ref(0).with_index(1));
         assert_ne!(bank.entry_ref(0).table(), other.entry_ref(0).table());
+        drop(other);
+        let reloaded = LoadedSoundBank::from_samples(vec![DecodedSample::default()]);
+        assert_ne!(bank.entry_ref(0).table(), reloaded.entry_ref(0).table());
         assert_ne!(bank.clip(0).identity(), bank.clip(1).identity());
     }
 }

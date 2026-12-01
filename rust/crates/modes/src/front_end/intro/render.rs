@@ -7,7 +7,7 @@ use uqm_engine::graphics::{
 
 pub(super) fn text(
     state: &PresentationState,
-    string: &CStr,
+    string: &[u8],
     baseline: Point,
     fore: Color,
     back: Color,
@@ -55,14 +55,30 @@ pub(super) fn text_transition(
 }
 
 pub(super) fn generate_sis(cx: &Cx<'_>) -> Option<LoadedDrawable> {
-    let context = ContextLease::require(cx.kernel.off_screen_context);
-    let skeleton = LoadedDrawable::load(&cx.kernel.content(), c"graphics.flagshipskeleton").ok()?;
-    let modules = LoadedDrawable::load(&cx.kernel.content(), c"graphics.outfitmodules").ok()?;
+    let context = ContextLease::require(&cx.kernel.renderer, cx.kernel.off_screen_context);
+    let skeleton = LoadedDrawable::load(
+        &cx.kernel.renderer,
+        &cx.kernel.content(),
+        c"graphics.flagshipskeleton",
+    )
+    .ok()?;
+    let modules = LoadedDrawable::load(
+        &cx.kernel.renderer,
+        &cx.kernel.content(),
+        c"graphics.outfitmodules",
+    )
+    .ok()?;
     let skeleton_frame = skeleton.lease().context_frame(0);
     let bounds = skeleton_frame.rect();
-    let sis = LoadedDrawable::create(2, bounds.extent.width, bounds.extent.height, 1)?;
+    let sis = LoadedDrawable::create(
+        &cx.kernel.renderer,
+        2,
+        bounds.extent.width,
+        bounds.extent.height,
+        1,
+    )?;
     let frame = sis.lease().context_frame(0);
-    context.with_selected(|| {
+    {
         context.set_frame(frame.clone());
         context.clear_clip();
         let background = crate::ui::rgb15(1, 1, 1);
@@ -94,7 +110,7 @@ pub(super) fn generate_sis(cx: &Cx<'_>) -> Option<LoadedDrawable> {
             x: bounds.extent.width / 2,
             y: bounds.extent.height / 2,
         });
-    });
+    };
     context.flush();
     Some(sis)
 }

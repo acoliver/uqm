@@ -106,7 +106,7 @@ impl Kernel {
         let content = self.content();
         for (frame, key) in self.planet.iter_mut().zip(gravity_keys(selector)) {
             *frame = key.map_or(crate::graphics::drawable::FrameId::NULL, |key| {
-                crate::battle::frames::load_graphic(&content, key)
+                crate::battle::frames::load_graphic(&self.renderer, &content, key)
                     .unwrap_or(crate::graphics::drawable::FrameId::NULL)
             });
         }
@@ -115,7 +115,12 @@ impl Kernel {
     }
 
     pub fn free_gravity_well(&mut self) {
-        crate::battle::frames::free_image(&self.trace, &mut self.planet, "engine-global:planet");
+        crate::battle::frames::free_image(
+            &self.renderer,
+            &self.trace,
+            &mut self.planet,
+            "engine-global:planet",
+        );
     }
 }
 

@@ -20,7 +20,9 @@ use uqm_engine::battle::ElementId;
 use uqm_engine::battle::{EMPTY_PRIMITIVE, STAMP_PRIMITIVE};
 use uqm_engine::graphics::geometry::Color;
 use uqm_engine::graphics::geometry::Point;
-use uqm_engine::graphics::menu::frame_index as index_of;
+fn index_of(frame: uqm_engine::graphics::drawable::FrameId) -> u16 {
+    frame.index()
+}
 use uqm_engine::species::species_id::SPECIES_ID_ILWRATH_ID;
 use uqm_engine::world::activity::activity_flags::CHECK_PAUSE;
 use uqm_engine::world::activity::activity_kinds::IN_ENCOUNTER;

@@ -77,7 +77,8 @@ const HOOK_SAMPLE: u16 = 0x7e57;
 #[test]
 fn nested_callbacks_complete_before_the_outer_frame_and_stopped_admission_does_not_update() {
     battle_context::run(|input| {
-        uqm_engine::graphics::state::init_headless(Default::default());
+        let renderer = crate::battle_context::renderer();
+        renderer.init_headless(Default::default());
         input.set_default_menu_repeat(uqm_engine::time::counter_abi::get_time_counter());
         input.set_menu_sounds(32, 64);
         input.install_callback(uqm_engine::input::InputFrameHook::new(record_hook));
@@ -138,7 +139,7 @@ fn nested_callbacks_complete_before_the_outer_frame_and_stopped_admission_does_n
         assert_eq!(input.current().menu[select], 0);
         assert_eq!(input.pulsed().menu[select], 0);
         input.clear_callback();
-        uqm_engine::graphics::state::uninit_headless();
+        renderer.uninit_headless();
     });
 }
 
@@ -173,7 +174,8 @@ impl uqm_engine::input::Frame for AdmittedFrame {
 #[test]
 fn mode_owned_frame_admission_keeps_the_native_observer_order() {
     battle_context::run(|input| {
-        uqm_engine::graphics::state::init_headless(Default::default());
+        let renderer = crate::battle_context::renderer();
+        renderer.init_headless(Default::default());
         input.set_default_menu_repeat(uqm_engine::time::counter_abi::get_time_counter());
         let events = Rc::new(RefCell::new(Vec::new()));
         let mut observer = Recording {
@@ -205,16 +207,17 @@ fn mode_owned_frame_admission_keeps_the_native_observer_order() {
                 "complete"
             ]
         );
-        uqm_engine::graphics::state::uninit_headless();
+        renderer.uninit_headless();
     });
 }
 
 #[test]
 fn post_update_stop_keeps_sampled_input_but_skips_hook_frame_and_completion() {
     battle_context::run(|input| {
+        let renderer = crate::battle_context::renderer();
         use uqm_engine::input::frames::KEY_MENU_SELECT;
 
-        uqm_engine::graphics::state::init_headless(Default::default());
+        renderer.init_headless(Default::default());
         input.set_default_menu_repeat(uqm_engine::time::counter_abi::get_time_counter());
         input.set_menu_sounds(32, 64);
         input.install_callback(uqm_engine::input::InputFrameHook::new(record_hook));
@@ -271,6 +274,6 @@ fn post_update_stop_keeps_sampled_input_but_skips_hook_frame_and_completion() {
         assert_eq!(input.current().menu[select], 1);
         assert_eq!(input.pulsed().menu[select], 1);
         input.clear_callback();
-        uqm_engine::graphics::state::uninit_headless();
+        renderer.uninit_headless();
     });
 }

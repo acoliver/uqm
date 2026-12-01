@@ -10,7 +10,7 @@ use super::drawable::{FrameId, FrameKind, LoadedDrawable, WANT_PIXMAP};
 use super::font::{Font, LoadedFont};
 use super::geometry::HotSpot;
 use super::image::Image;
-use super::state;
+use super::renderer::Renderer;
 use crate::host::{FileStream, Files};
 use crate::io::Dir;
 use crate::resource::FileError;
@@ -145,6 +145,7 @@ fn load_image(files: &dyn Files, name: &[u8]) -> Result<Decoded, FileError> {
 /// C: `get_cel_data`: load the animation `path`, whose stream is `stream`
 /// (the first `length` bytes from its position).
 pub(crate) fn load_cel(
+    renderer: &Renderer,
     files: &Dir,
     stream: &mut FileStream,
     length: u32,
@@ -207,7 +208,7 @@ pub(crate) fn load_cel(
         return Err(failure
             .unwrap_or_else(|| FileError::invalid(path_name.as_ref(), "animation has no images")));
     }
-    let drawable = state::with(|g| {
+    let drawable = renderer.with(|g| {
         let drawable = g.alloc_drawable(images.len() as u16, WANT_PIXMAP);
         for (index, (mut decoded, ani)) in images.into_iter().enumerate() {
             decoded.apply_transparency(ani.transparent);
@@ -223,11 +224,16 @@ pub(crate) fn load_cel(
         }
         drawable
     });
-    Ok(LoadedDrawable::adopt(drawable))
+    Ok(LoadedDrawable::adopt(renderer, drawable))
 }
 
 /// C: `get_font_data`: load the font directory or package `path`.
-pub(crate) fn load_font(files: &Dir, path: &CStr, package: bool) -> Result<LoadedFont, FileError> {
+pub(crate) fn load_font(
+    renderer: &Renderer,
+    files: &Dir,
+    path: &CStr,
+    package: bool,
+) -> Result<LoadedFont, FileError> {
     let content = files.snapshot();
     let name = path
         .to_str()
@@ -276,12 +282,16 @@ pub(crate) fn load_font(files: &Dir, path: &CStr, package: bool) -> Result<Loade
         }
         chars.push((index, canvas.clone()));
     }
-    Ok(LoadedFont::adopt(Font::build(chars)))
+    Ok(LoadedFont::adopt(renderer, Font::build(chars)))
 }
 
 /// C: `LoadGraphicFile`: an animation or image file outside the resource
 /// index.
-pub(crate) fn load_graphic_file(files: &Dir, path: &CStr) -> Result<LoadedDrawable, FileError> {
+pub(crate) fn load_graphic_file(
+    renderer: &Renderer,
+    files: &Dir,
+    path: &CStr,
+) -> Result<LoadedDrawable, FileError> {
     let name = path
         .to_str()
         .map_err(|error| FileError::at(path.to_string_lossy().as_ref(), error))?;
@@ -289,11 +299,15 @@ pub(crate) fn load_graphic_file(files: &Dir, path: &CStr) -> Result<LoadedDrawab
         .open_read(Path::new(name))
         .map_err(|error| FileError::at(name, error))?;
     let length = stream.len().map_err(|error| FileError::at(name, error))? as u32;
-    load_cel(files, &mut stream, length, path.to_bytes())
+    load_cel(renderer, files, &mut stream, length, path.to_bytes())
 }
 
 /// C: `LoadFontFile`.
-pub(crate) fn load_font_file(files: &Dir, path: &CStr) -> Result<LoadedFont, FileError> {
+pub(crate) fn load_font_file(
+    renderer: &Renderer,
+    files: &Dir,
+    path: &CStr,
+) -> Result<LoadedFont, FileError> {
     let content = files;
     let name = path
         .to_str()
@@ -303,7 +317,7 @@ pub(crate) fn load_font_file(files: &Dir, path: &CStr) -> Result<LoadedFont, Fil
         .stat(directory)
         .map_err(|error| FileError::at(directory, error))?
         .is_dir;
-    load_font(files, path, package)
+    load_font(renderer, files, path, package)
 }
 
 #[cfg(test)]

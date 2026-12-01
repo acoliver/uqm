@@ -44,7 +44,7 @@ mod tests {
         let display =
             uqm_engine::test_support::campaign_display::CampaignDisplay::install(&mut game)
                 .unwrap();
-        let frame = ContextFrame::retain(game.kernel.screen);
+        let frame = ContextFrame::retain(&game.kernel.renderer, game.kernel.screen);
         assert!(
             std::thread::spawn(|| {
                 assert!(ContextFrame::default().alpha_occupancy().is_none());
@@ -65,7 +65,7 @@ mod tests {
         let display =
             uqm_engine::test_support::campaign_display::CampaignDisplay::install(&mut game)
                 .unwrap();
-        let owner = LoadedDrawable::create(8, 2, 2, 16).unwrap();
+        let owner = LoadedDrawable::create(&game.kernel.renderer, 8, 2, 2, 16).unwrap();
         let lease = owner.lease();
         lease.set_hotspot(0, HotSpot { x: 1, y: -2 });
         let pixels = [0, 1, 127, 255].map(|a| Color {
@@ -75,6 +75,7 @@ mod tests {
             a,
         });
         assert!(uqm_engine::test_support::native_probe::write_pixels(
+            &game.kernel.renderer,
             lease.frame(0).unwrap(),
             &pixels,
             2,

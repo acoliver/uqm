@@ -5,6 +5,8 @@ use crate::strings::owned_table::LoadedTextTable;
 
 #[derive(Debug)]
 pub struct ShipAssets {
+    /// The renderer the frames below were loaded into.
+    renderer: crate::graphics::renderer::Renderer,
     catalog: CatalogAssets,
     combat: CombatAssets,
 }
@@ -57,7 +59,7 @@ fn icon_frame(owner: &Option<LoadedDrawable>) -> FrameId {
 }
 
 impl RaceDesc {
-    pub fn label(&self, index: u16) -> (&std::ffi::CStr, u16) {
+    pub fn label(&self, index: u16) -> (&[u8], u16) {
         self.raw.label(index)
     }
 
@@ -73,20 +75,23 @@ impl RaceDesc {
                 .strings
                 .as_ref()
                 .and_then(|table| table.entry(0)),
-            crate::battle::frames::FrameSelection::retain(icon_frame(&assets.catalog.icons)),
+            crate::battle::frames::FrameSelection::retain(
+                &assets.renderer,
+                icon_frame(&assets.catalog.icons),
+            ),
         )
     }
 }
 
 impl RaceDescriptor {
-    pub fn label(&self, index: u16) -> (&std::ffi::CStr, u16) {
+    pub fn label(&self, index: u16) -> (&[u8], u16) {
         self.assets
             .as_ref()
             .unwrap_or_else(|| panic!("ship labels require loaded assets"))
             .catalog
             .strings
             .as_ref()
-            .map_or((c"", 0), |table| table.label(index))
+            .map_or((b"".as_slice(), 0), |table| table.label(index))
     }
     /// Give a fixture descriptor `count` silent sounds, the first current.
     #[cfg(any(test, feature = "test-support"))]
@@ -100,6 +105,7 @@ impl RaceDescriptor {
         self.assets
             .get_or_insert_with(|| {
                 Box::new(ShipAssets {
+                    renderer: crate::graphics::renderer::Renderer::new(),
                     catalog: CatalogAssets::default(),
                     combat: CombatAssets::default(),
                 })
@@ -129,19 +135,20 @@ impl RaceDescriptor {
 }
 
 fn load_animation_set(
+    renderer: &crate::graphics::renderer::Renderer,
     content: &crate::resource::Content,
     trace: &Sink,
     keys: [Option<&'static std::ffi::CStr>; 3],
 ) -> Result<Option<FrameArray>, crate::resource::AssetLoadError> {
     let mut raw = [FrameId::NULL; 3];
-    match load_animation(content, trace, &mut raw, keys, "animation") {
+    match load_animation(renderer, content, trace, &mut raw, keys, "animation") {
         Ok(true) => {}
         result => {
-            free_image(trace, &mut raw, "animation");
+            free_image(renderer, trace, &mut raw, "animation");
             return result.map(|_| None);
         }
     }
-    let array = FrameArray::from_native(raw);
+    let array = FrameArray::from_native(renderer, raw);
     array.observe(trace, "animation");
     Ok(Some(array))
 }
@@ -152,29 +159,38 @@ impl RaceDesc {
     /// by the descriptor's owner.
     pub fn initialize_assets(
         &mut self,
+        renderer: &crate::graphics::renderer::Renderer,
         content: &crate::resource::Content,
         trace: &Sink,
         battle: bool,
     ) -> Result<bool, crate::resource::AssetLoadError> {
-        let catalog = self.initialize_catalog(content);
+        let catalog = self.initialize_catalog(renderer, content);
         let mut combat = CombatAssets::default();
         let loaded = if battle {
-            self.initialize_combat(content, trace, &mut combat)
+            self.initialize_combat(renderer, content, trace, &mut combat)
         } else {
             Ok(true)
         };
-        self.raw.assets = Some(Box::new(ShipAssets { catalog, combat }));
+        self.raw.assets = Some(Box::new(ShipAssets {
+            renderer: renderer.clone(),
+            catalog,
+            combat,
+        }));
         loaded
     }
 
-    fn initialize_catalog(&mut self, content: &crate::resource::Content) -> CatalogAssets {
+    fn initialize_catalog(
+        &mut self,
+        renderer: &crate::graphics::renderer::Renderer,
+        content: &crate::resource::Content,
+    ) -> CatalogAssets {
         let resources = &self.raw.resources;
         let icons = resources
             .icons
-            .and_then(|key| LoadedDrawable::load(content, key).ok());
+            .and_then(|key| LoadedDrawable::load(renderer, content, key).ok());
         let melee_icon = resources
             .melee_icon
-            .and_then(|key| LoadedDrawable::load(content, key).ok());
+            .and_then(|key| LoadedDrawable::load(renderer, content, key).ok());
         let strings = resources
             .strings
             .and_then(|key| LoadedTextTable::load(content, key).ok());
@@ -191,13 +207,14 @@ impl RaceDesc {
 
     fn initialize_combat(
         &mut self,
+        renderer: &crate::graphics::renderer::Renderer,
         content: &crate::resource::Content,
         trace: &Sink,
         combat: &mut CombatAssets,
     ) -> Result<bool, crate::resource::AssetLoadError> {
         let resources = self.raw.resources;
         let data = &mut self.raw.ship_data;
-        let Some(ship) = load_animation_set(content, trace, resources.ship)? else {
+        let Some(ship) = load_animation_set(renderer, content, trace, resources.ship)? else {
             return Ok(false);
         };
         data.ship = ship.clone();
@@ -207,26 +224,27 @@ impl RaceDesc {
             (resources.special, &mut data.special, 0),
         ] {
             if keys[0].is_some() {
-                let Some(loaded) = load_animation_set(content, trace, keys)? else {
+                let Some(loaded) = load_animation_set(renderer, content, trace, keys)? else {
                     return Ok(false);
                 };
                 *view = loaded.clone();
                 combat.animations[owner] = loaded;
             }
         }
-        self.initialize_captain_and_audio(content, combat)?;
+        self.initialize_captain_and_audio(renderer, content, combat)?;
         Ok(true)
     }
 
     fn initialize_captain_and_audio(
         &mut self,
+        renderer: &crate::graphics::renderer::Renderer,
         content: &crate::resource::Content,
         combat: &mut CombatAssets,
     ) -> Result<(), crate::resource::AssetLoadError> {
         let resources = self.raw.resources;
         let data = &mut self.raw.ship_data;
         if let Some(key) = resources.captain {
-            combat.captain = crate::battle::frames::load_graphic(content, key)?;
+            combat.captain = crate::battle::frames::load_graphic(renderer, content, key)?;
             data.captain_control.background = combat.captain;
         }
         if let Some(key) = resources.victory {
@@ -298,27 +316,26 @@ impl RaceDesc {
             .strings
             .as_ref()
             .and_then(|table| table.text(2))
-            .map(std::ffi::CStr::to_bytes)
     }
 }
 
 impl ShipAssets {
     fn release(self, trace: &Sink, battle: bool) {
         if battle {
-            self.combat.release(trace);
+            self.combat.release(&self.renderer, trace);
         }
         drop(self.catalog);
     }
 }
 
 impl CombatAssets {
-    fn release(self, trace: &Sink) {
+    fn release(self, renderer: &crate::graphics::renderer::Renderer, trace: &Sink) {
         for array in &self.animations {
             let mut raw = array.views().map(|frame| frame.raw());
-            free_image(trace, &mut raw, "animation");
+            free_image(renderer, trace, &mut raw, "animation");
             array.retire_views(trace);
         }
-        drop(LoadedDrawable::from_frame(self.captain));
+        drop(LoadedDrawable::from_frame(renderer, self.captain));
         drop(self.victory);
         drop(self.sounds);
     }
@@ -341,9 +358,10 @@ mod tests {
     #[test]
     fn campaign_owner_releases_melee_then_icons_and_keeps_retained_readers_alive() {
         let trace = Sink::recording();
-        crate::graphics::state::install_trace(trace.clone());
-        let melee_icon = LoadedDrawable::create(2, 0, 0, 1).unwrap();
-        let icons = LoadedDrawable::create(2, 0, 0, 2).unwrap();
+        let renderer = crate::graphics::renderer::Renderer::new();
+        renderer.install_trace(trace.clone());
+        let melee_icon = LoadedDrawable::create(&renderer, 2, 0, 0, 1).unwrap();
+        let icons = LoadedDrawable::create(&renderer, 2, 0, 0, 2).unwrap();
         let melee = melee_icon.lease();
         let icon_frames = icons.lease();
         let allocated: Vec<_> = trace
@@ -359,6 +377,7 @@ mod tests {
         let retained_text = strings.entry(0).unwrap();
         let mut descriptor = RaceDesc::empty();
         descriptor.raw.assets = Some(Box::new(ShipAssets {
+            renderer: renderer.clone(),
             catalog: CatalogAssets {
                 melee_icon: Some(melee_icon),
                 icons: Some(icons),
@@ -387,10 +406,10 @@ mod tests {
             })
             .collect();
         assert_eq!(released, allocated);
-        assert_eq!(retained_text.current_label(), (c"probe", 5));
+        assert_eq!(retained_text.current_label(), (b"probe".as_slice(), 5));
         assert_eq!(
             picker.strings.as_ref().unwrap().current_label(),
-            (c"probe", 5)
+            (b"probe".as_slice(), 5)
         );
         assert!(melee.frame(0).is_some());
         assert!(icon_frames.frame(1).is_some());
@@ -404,6 +423,7 @@ mod tests {
         let table = LoadedTextTable::fixture(vec![b"Z\xc3\xb6q\0extra\0".to_vec(), vec![0]]);
         let pointer = table.text(0).unwrap().as_ptr();
         descriptor.raw.assets = Some(Box::new(ShipAssets {
+            renderer: crate::graphics::renderer::Renderer::new(),
             catalog: CatalogAssets {
                 strings: Some(table),
                 ..CatalogAssets::default()
@@ -411,25 +431,26 @@ mod tests {
             combat: CombatAssets::default(),
         }));
         let (text, count) = descriptor.raw.label(0);
-        assert_eq!(text.to_bytes(), "Zöq".as_bytes());
+        assert_eq!(text, "Zöq".as_bytes());
         assert_eq!(count, 3);
         assert_eq!(text.as_ptr(), pointer);
         assert_eq!(descriptor.raw.label(2), (text, count));
-        assert_eq!(descriptor.raw.label(1), (c"", 0));
+        assert_eq!(descriptor.raw.label(1), (b"".as_slice(), 0));
     }
 
     #[test]
     fn early_captain_release_consumes_captured_authority_not_the_mutable_view() {
-        let captain = FrameId::from_bits(1 << 16);
+        let captain = FrameId::fixture(1 << 16);
         let mut descriptor = RaceDesc::empty();
         descriptor.raw.assets = Some(Box::new(ShipAssets {
+            renderer: crate::graphics::renderer::Renderer::new(),
             catalog: CatalogAssets::default(),
             combat: CombatAssets {
                 captain,
                 ..CombatAssets::default()
             },
         }));
-        descriptor.raw.ship_data.captain_control.background = FrameId::from_bits(1 << 16 | 1);
+        descriptor.raw.ship_data.captain_control.background = FrameId::fixture(1 << 16 | 1);
         assert_eq!(descriptor.raw.take_captain_background(), captain);
         assert!(descriptor
             .raw

@@ -289,15 +289,22 @@ pub mod live {
     }
     impl FleetPicker {
         pub(crate) fn new(content: &uqm_engine::resource::Content, context: &ContextLease) -> Self {
-            let drawable = uqm_engine::graphics::drawable::LoadedDrawable::create(2, 149, 55, 2)
-                .unwrap_or_else(|| panic!("fleet picker allocation"));
+            let drawable = uqm_engine::graphics::drawable::LoadedDrawable::create(
+                context.renderer(),
+                2,
+                149,
+                55,
+                2,
+            )
+            .unwrap_or_else(|| panic!("fleet picker allocation"));
             let mask = uqm_engine::graphics::drawable::LoadedDrawable::load(
+                context.renderer(),
                 content,
                 std::ffi::CStr::from_bytes_with_nul(MELEE_PICK_MASK_PMAP_ANIM)
                     .unwrap_or_else(|error| panic!("fleet mask resource: {error}")),
             )
             .unwrap_or_else(|error| panic!("fleet picker mask: {error}"));
-            context.with_selected(|| {
+            {
                 for player in 0..2 {
                     context.set_frame(drawable.lease().context_frame(player));
                     context.draw_stamp(
@@ -305,23 +312,34 @@ pub mod live {
                         uqm_engine::graphics::geometry::Point { x: 0, y: 0 },
                     );
                 }
-            });
+            };
             Self { drawable }
         }
         pub(crate) fn frames(&self) -> [uqm_engine::graphics::drawable::ContextFrame; 2] {
             std::array::from_fn(|player| self.drawable.lease().context_frame(player))
         }
     }
-    fn context(raw: Option<uqm_engine::graphics::context::ContextId>) -> ContextLease {
-        ContextLease::retain(raw.unwrap_or_else(|| panic!("picker context")))
+    fn context(
+        renderer: &uqm_engine::graphics::renderer::Renderer,
+        raw: Option<uqm_engine::graphics::context::ContextId>,
+    ) -> ContextLease {
+        ContextLease::retain(renderer, raw.unwrap_or_else(|| panic!("picker context")))
     }
     fn font(
+        renderer: &uqm_engine::graphics::renderer::Renderer,
         raw: Option<uqm_engine::graphics::font::FontId>,
     ) -> uqm_engine::graphics::font::FontLease {
-        uqm_engine::graphics::font::FontLease::retain(raw.unwrap_or_else(|| panic!("picker font")))
+        uqm_engine::graphics::font::FontLease::retain(
+            renderer,
+            raw.unwrap_or_else(|| panic!("picker font")),
+        )
     }
-    fn retained_frame(raw: FrameId, index: usize) -> uqm_engine::graphics::drawable::ContextFrame {
-        let leases = uqm_engine::graphics::drawable::retain_frames(&[raw]);
+    fn retained_frame(
+        renderer: &uqm_engine::graphics::renderer::Renderer,
+        raw: FrameId,
+        index: usize,
+    ) -> uqm_engine::graphics::drawable::ContextFrame {
+        let leases = uqm_engine::graphics::drawable::retain_frames(renderer, &[raw]);
         leases
             .first()
             .unwrap_or_else(|| panic!("picker drawable absent"))
@@ -353,9 +371,9 @@ pub mod live {
                 link = queue.succ(id);
             }
         }
-        let context = context(cx.kernel.off_screen_context);
-        let font = font(cx.kernel.tiny_font);
-        context.with_selected(|| {
+        let context = context(&cx.kernel.renderer, cx.kernel.off_screen_context);
+        let font = font(&cx.kernel.renderer, cx.kernel.tiny_font);
+        {
             context.set_frame(target.clone());
             let x = target.rect().extent.width - 4;
             context.fill_rectangle(
@@ -372,24 +390,22 @@ pub mod live {
                 .unwrap_or_else(|error| panic!("fleet worth: {error}"));
             context.draw_text(
                 &font,
-                &text,
+                text.to_bytes(),
                 uqm_engine::graphics::geometry::Point { x, y: 7 },
                 TextAlign::Right,
                 rgb(19, 0, 0),
             );
-        });
+        };
     }
     fn draw(cx: &uqm_engine::battle::Cx<'_>, player: usize) {
-        let context = context(cx.kernel.space_context);
-        context.with_selected(|| {
-            context.draw_stamp(
-                &frame(cx, player),
-                uqm_engine::graphics::geometry::Point {
-                    x: 54,
-                    y: 15 + (1 - player as i16) * 100,
-                },
-            )
-        });
+        let context = context(&cx.kernel.renderer, cx.kernel.space_context);
+        context.draw_stamp(
+            &frame(cx, player),
+            uqm_engine::graphics::geometry::Point {
+                x: 54,
+                y: 15 + (1 - player as i16) * 100,
+            },
+        );
     }
     fn build_fleet_ship(
         cx: &mut uqm_engine::battle::Cx<'_>,
@@ -398,12 +414,14 @@ pub mod live {
         index: u16,
         context: &uqm_engine::graphics::context::ContextLease,
     ) {
+        let renderer = cx.kernel.renderer.clone();
         let mut queue = cx.kernel.ships(side);
         let captain = queue.captain_name(master.species.id(), &mut cx.world.random);
         let built = queue
             .build(master.species.id())
             .unwrap_or_else(|| panic!("battle ship pool exhausted"));
-        let icon = uqm_engine::graphics::drawable::ContextFrame::retain(master.info.icons);
+        let icon =
+            uqm_engine::graphics::drawable::ContextFrame::retain(&renderer, master.info.icons);
         context.draw_stamp(
             &icon,
             uqm_engine::graphics::geometry::Point {
@@ -425,11 +443,11 @@ pub mod live {
         cx: &mut uqm_engine::battle::Cx<'_>,
         setup: &crate::supermelee::setup::team::MeleeSetup,
     ) {
-        let context = context(cx.kernel.off_screen_context);
-        let font = font(cx.kernel.tiny_font);
+        let context = context(&cx.kernel.renderer, cx.kernel.off_screen_context);
+        let font = font(&cx.kernel.renderer, cx.kernel.tiny_font);
         let order = [cx.kernel.player_order(0), cx.kernel.player_order(1)];
         let catalog = uqm_content::ships::catalog::snapshot(cx.kernel);
-        context.with_selected(|| {
+        {
             for side_i in order {
                 let side = usize::from(side_i == 0);
                 let frame = frame(cx, side);
@@ -451,7 +469,7 @@ pub mod live {
                 context.fill_rectangle(rgb(0, 1, 15), rect);
                 context.draw_text(
                     &font,
-                    setup.teams[side_i as usize].c_name(),
+                    setup.teams[side_i as usize].c_name().to_bytes(),
                     baseline,
                     TextAlign::Center,
                     rgb(10, 10, 31),
@@ -460,7 +478,7 @@ pub mod live {
                     .unwrap_or_else(|error| panic!("fleet value: {error}"));
                 context.draw_text(
                     &font,
-                    &text,
+                    text.to_bytes(),
                     uqm_engine::graphics::geometry::Point { x: 4, y: 7 },
                     TextAlign::Left,
                     rgb(4, 5, 31),
@@ -477,15 +495,15 @@ pub mod live {
                     build_fleet_ship(cx, master, side, index, &context);
                 }
             }
-        });
+        };
     }
     pub(crate) fn ship_death(cx: &mut uqm_engine::battle::Cx<'_>, owner: ShipId) {
         cx.set_ship_species(owner, 0);
         let ship = cx.pick_ship(owner);
         let target = frame(cx, ship.player as usize);
-        let context = context(cx.kernel.off_screen_context);
-        let icon = retained_frame(cx.kernel.status_frame, 3);
-        context.with_selected(|| {
+        let context = context(&cx.kernel.renderer, cx.kernel.off_screen_context);
+        let icon = retained_frame(&cx.kernel.renderer, cx.kernel.status_frame, 3);
+        {
             context.set_frame(target.clone());
             context.draw_stamp(
                 &icon,
@@ -494,7 +512,7 @@ pub mod live {
                     y: 9 + 18 * (ship.index / 7) as i16,
                 },
             );
-        });
+        };
         value(cx, &target, ship.player as usize);
     }
 
@@ -527,7 +545,7 @@ pub mod live {
                     pressed = button;
                     button = false;
                 }
-                cx.kernel.input_runtime().process_async();
+                cx.kernel.input_runtime().process_async(&cx.kernel.renderer);
                 cx.kernel.input_runtime().sleep(cx, 840 / 40);
                 if cx.world.activity() & CHECK_ABORT != 0
                     || button
@@ -562,6 +580,7 @@ pub mod live {
             p.row = 0;
             p.col = 7;
             let context = ContextLease::retain(
+                &cx.kernel.renderer,
                 screen_context.unwrap_or_else(|| panic!("picker screen context")),
             );
             let mut highlight = context.highlight(uqm_engine::graphics::geometry::Rect {
@@ -630,7 +649,7 @@ pub mod live {
             });
             let mut ships = [None; 2];
             {
-                wait_for_sound_end(0);
+                wait_for_sound_end(&cx.kernel.renderer, 0);
                 for (player, p) in state.player.iter_mut().enumerate() {
                     if !p.selecting {
                         continue;
@@ -665,6 +684,7 @@ pub mod live {
             draw(cx, player);
         }
         let screen = ContextLease::retain(
+            &cx.kernel.renderer,
             cx.kernel
                 .screen_context
                 .unwrap_or_else(|| panic!("melee selection screen")),

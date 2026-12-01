@@ -11,8 +11,7 @@ pub(super) fn advance(cx: &mut Cx<'_>, io: &mut Io<'_>, state: &mut Presentation
         let table = state.table.clone();
         let source = table
             .text(usize::from(state.oper_index))
-            .unwrap_or(c"")
-            .to_bytes();
+            .unwrap_or_default();
         state.oper_index = state.oper_index.wrapping_add(1);
         let mut args = Arguments::new(source);
         let Some(opcode) = args.word(15) else {
@@ -175,8 +174,12 @@ fn text_command(cx: &mut Cx<'_>, state: &mut PresentationState, opcode: &[u8], s
             let font = &mut state.fonts[index as usize];
             if let Some(path) = args.line(255) {
                 drop(font.take());
-                *font =
-                    LoadedFont::load_file(cx.kernel.content().files(), &bounded(path, 255)).ok();
+                *font = LoadedFont::load_file(
+                    &cx.kernel.renderer,
+                    cx.kernel.content().files(),
+                    &bounded(path, 255),
+                )
+                .ok();
             }
             state
                 .context
@@ -187,7 +190,7 @@ fn text_command(cx: &mut Cx<'_>, state: &mut PresentationState, opcode: &[u8], s
             {
                 render::text(
                     state,
-                    &bounded(line, 255),
+                    line,
                     Point {
                         x: x as i16,
                         y: y as i16,
@@ -198,10 +201,9 @@ fn text_command(cx: &mut Cx<'_>, state: &mut PresentationState, opcode: &[u8], s
             }
         }
         b"TFI" => {
-            state.lines = text::owned_lines(bounded(source, 511).to_bytes(), 15)
-                .into_iter()
+            state.lines = text::lines(&source[..source.len().min(511)], 15)
                 .map(|text| text::TextLine {
-                    text,
+                    text: text.to_vec(),
                     baseline: Point { x: 0, y: 0 },
                 })
                 .collect();
@@ -261,7 +263,9 @@ fn graphics_command(
         }
         b"ANI" => {
             drop(state.frame.take());
-            state.frame = LoadedDrawable::load_file(files, &bounded(source, 511)).ok();
+            state.frame =
+                LoadedDrawable::load_file(state.context.renderer(), files, &bounded(source, 511))
+                    .ok();
         }
         b"LINE" => {
             if let (Some(x1), Some(y1), Some(x2), Some(y2)) = (

@@ -7,11 +7,15 @@ use uqm_engine::{
 };
 
 struct Driver<'a> {
+    renderer: uqm_engine::graphics::renderer::Renderer,
     receive: &'a mut dyn FnMut(ProtocolNotice),
     before_wait: &'a mut dyn FnMut(),
     waits: usize,
 }
 impl ProtocolDriver for Driver<'_> {
+    fn renderer(&self) -> &uqm_engine::graphics::renderer::Renderer {
+        &self.renderer
+    }
     fn notice(&mut self, notice: ProtocolNotice) {
         (self.receive)(notice);
     }
@@ -56,6 +60,7 @@ fn selection_notice_is_immediate_and_does_not_hold_the_connection() {
     };
     let mut before_wait = || panic!("selection must not wait");
     let mut driver = Driver {
+        renderer: uqm_engine::graphics::renderer::Renderer::new(),
         receive: &mut receive,
         before_wait: &mut before_wait,
         waits: 0,
@@ -92,6 +97,7 @@ fn reset_reply_is_flushed_before_the_borrowed_notice_handler() {
     };
     let mut before_wait = || panic!("reset must not wait");
     let mut driver = Driver {
+        renderer: uqm_engine::graphics::renderer::Renderer::new(),
         receive: &mut receive,
         before_wait: &mut before_wait,
         waits: 0,
@@ -120,6 +126,7 @@ fn ready_exchange_uses_the_supplied_wait_frame() {
         remote.send(peer, &Packet::Ready.encode()).unwrap();
     };
     let mut driver = Driver {
+        renderer: uqm_engine::graphics::renderer::Renderer::new(),
         receive: &mut receive,
         before_wait: &mut before_wait,
         waits: 0,
@@ -143,6 +150,7 @@ fn reset_reports_a_failed_reply_before_the_reset_notice() {
     };
     let mut before_wait = || panic!("reset must not wait");
     let mut driver = Driver {
+        renderer: uqm_engine::graphics::renderer::Renderer::new(),
         receive: &mut receive,
         before_wait: &mut before_wait,
         waits: 0,

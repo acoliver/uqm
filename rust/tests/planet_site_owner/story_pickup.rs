@@ -17,7 +17,10 @@ fn pickup(
     body: Body,
     scan: ScanType,
 ) -> (PickupDisposition, SpecialPickupEffects) {
-    let context = uqm_engine::graphics::context::LoadedContext::create(c"registered pickup");
+    let context = uqm_engine::graphics::context::LoadedContext::create(
+        &game.kernel.renderer,
+        c"registered pickup",
+    );
     let mut result = None;
     visit(game, index, |cx, io, solar| {
         solar.sys.sun.num_planets = 9;
@@ -103,7 +106,8 @@ fn roundtrip_masks(
 #[test]
 #[serial_test::serial]
 fn registered_artifact_pickups_keep_story_masks_and_takeoff_independent() {
-    let _queue = uqm_engine::test_support::native_probe::DrawQueue::init();
+    let renderer = uqm_engine::graphics::renderer::Renderer::new();
+    let _queue = uqm_engine::test_support::native_probe::DrawQueue::init(&renderer);
     use Body::{Moon, Planet};
     let cases = [
         (
@@ -207,6 +211,7 @@ fn registered_artifact_pickups_keep_story_masks_and_takeoff_independent() {
     ];
     for (index, body, acquired, aboard, retrieved) in cases {
         let mut game = campaign();
+        game.kernel.renderer = renderer.clone();
         let independent = campaign();
         let (disposition, effects) = pickup(&mut game, index, body, ScanType::Energy);
         assert_eq!(disposition.is_retrieved(), retrieved, "identity {index}");
@@ -233,7 +238,8 @@ fn registered_artifact_pickups_keep_story_masks_and_takeoff_independent() {
 #[test]
 #[serial_test::serial]
 fn retained_ruins_and_vault_progress_do_not_hide_the_report_node() {
-    let _queue = uqm_engine::test_support::native_probe::DrawQueue::init();
+    let renderer = uqm_engine::graphics::renderer::Renderer::new();
+    let _queue = uqm_engine::test_support::native_probe::DrawQueue::init(&renderer);
     for index in [
         YEHAT_DEFINED,
         UTWIG_DEFINED,
@@ -246,6 +252,7 @@ fn retained_ruins_and_vault_progress_do_not_hide_the_report_node() {
         ZOQFOT_DEFINED,
     ] {
         let mut game = campaign();
+        game.kernel.renderer = renderer.clone();
         assert_eq!(
             pickup(&mut game, index, Body::Planet(0), ScanType::Energy),
             (PickupDisposition::Retain, SpecialPickupEffects::default()),
@@ -253,6 +260,7 @@ fn retained_ruins_and_vault_progress_do_not_hide_the_report_node() {
         );
     }
     let mut game = campaign();
+    game.kernel.renderer = renderer.clone();
     let vault = Body::Moon { planet: 0, moon: 0 };
     assert_eq!(
         pickup(&mut game, SHIP_VAULT_DEFINED, vault, ScanType::Energy),
@@ -276,8 +284,10 @@ fn retained_ruins_and_vault_progress_do_not_hide_the_report_node() {
 #[test]
 #[serial_test::serial]
 fn biological_plot_pickups_and_ruin_visit_bits_use_the_selected_world() {
-    let _queue = uqm_engine::test_support::native_probe::DrawQueue::init();
+    let renderer = uqm_engine::graphics::renderer::Renderer::new();
+    let _queue = uqm_engine::test_support::native_probe::DrawQueue::init(&renderer);
     let mut game = campaign();
+    game.kernel.renderer = renderer.clone();
     assert_eq!(
         pickup(
             &mut game,
@@ -291,6 +301,7 @@ fn biological_plot_pickups_and_ruin_visit_bits_use_the_selected_world() {
     assert_eq!(game.world.flag(StoryKey::SPATHI_CREATURES_EXAMINED), 1);
     assert_eq!(game.world.flag(StoryKey::SPATHI_CREATURES_ELIMINATED), 0);
     let mut game = campaign();
+    game.kernel.renderer = renderer.clone();
     assert!(
         pickup(
             &mut game,
@@ -304,6 +315,7 @@ fn biological_plot_pickups_and_ruin_visit_bits_use_the_selected_world() {
     assert_eq!(game.world.flag(StoryKey::VUX_BEAST), 1);
     assert_eq!(game.world.flag(StoryKey::VUX_BEAST_ON_SHIP), 1);
     let mut game = campaign();
+    game.kernel.renderer = renderer.clone();
     assert_eq!(
         pickup(
             &mut game,

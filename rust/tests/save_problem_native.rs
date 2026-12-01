@@ -5,8 +5,7 @@ use uqm_engine::battle::Cx;
 use uqm_engine::graphics::context::{ContextLease, LoadedContext};
 use uqm_engine::graphics::drawable::{FrameId, LoadedDrawable};
 use uqm_engine::graphics::{
-    geometry::Color, geometry::Extent, geometry::Point, geometry::Rect,
-    menu::clear as ClearDrawable, menu::select as SetContext, present::GraphicsOptions,
+    geometry::Color, geometry::Extent, geometry::Point, geometry::Rect, present::GraphicsOptions,
 };
 use uqm_engine::input::Frame;
 use uqm_engine::input::InputRuntime;
@@ -42,7 +41,7 @@ impl Observer for WaitObserver {
             "release and press waits each poll before admission"
         );
         assert!(campaign.is_some());
-        let pixel = GetFramePixel(self.frame, Point { x: 118, y: 110 });
+        let pixel = GetFramePixel(&cx.kernel.renderer, self.frame, Point { x: 118, y: 110 });
         assert_ne!(
             (pixel.r, pixel.g, pixel.b),
             (9, 17, 25),
@@ -100,6 +99,7 @@ impl InputRuntime for Runtime {
 #[test]
 #[serial_test::serial]
 fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
+    let renderer = uqm_engine::graphics::renderer::Renderer::new();
     std::env::set_var("SDL_VIDEODRIVER", "dummy");
     std::env::set_var("SDL_AUDIODRIVER", "dummy");
     let fixture_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -123,37 +123,35 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
     std::fs::write(directory.path().join("font/0041.png"), png).unwrap();
     {
         let options = GraphicsOptions::default();
-        uqm_engine::graphics::present::init_graphics(
-            uqm_engine::host::platform(),
-            1,
-            0,
-            options,
-            640,
-            480,
-        )
-        .unwrap();
-        let context_id = LoadedContext::create(c"save-error fixture").into_id();
+        renderer
+            .init_graphics(uqm_engine::host::platform(), 1, 0, options, 640, 480)
+            .unwrap();
+        let context_id = LoadedContext::create(&renderer, c"save-error fixture").into_id();
         let context = Some(context_id);
-        let previous = Some(LoadedContext::create(c"previous context").into_id());
-        let drawable = LoadedDrawable::create(8, 320, 240, 1).unwrap();
+        let previous = Some(LoadedContext::create(&renderer, c"previous context").into_id());
+        let drawable = LoadedDrawable::create(&renderer, 8, 320, 240, 1).unwrap();
         let frame = drawable.first_frame();
-        SetContext(context);
-        uqm_engine::graphics::menu::set_frame(frame);
-        uqm_engine::graphics::menu::background(Color {
+        let fixture = ContextLease::require(&renderer, context);
+        fixture.set_frame(drawable.lease().context_frame(0));
+        fixture.set_background(Color {
             r: 9,
             g: 17,
             b: 25,
             a: 255,
         });
-        ClearDrawable();
-        uqm_engine::graphics::state::flush();
+        fixture.clear();
+        drop(fixture);
+        renderer.flush();
         let content = uqm_engine::test_support::native_session::ContentMount::new(directory.path());
-        let font_owner =
-            uqm_engine::graphics::font::LoadedFont::load_file(content.content_directory(), c"font")
-                .unwrap_or_else(|error| panic!("one-glyph font fixture did not load: {error}"));
+        let font_owner = uqm_engine::graphics::font::LoadedFont::load_file(
+            &renderer,
+            content.content_directory(),
+            c"font",
+        )
+        .unwrap_or_else(|error| panic!("one-glyph font fixture did not load: {error}"));
         let font = Some(font_owner.font());
         drop(content);
-        native_probe::with_font_mut(font_owner.font(), |font| {
+        native_probe::with_font_mut(&renderer, font_owner.font(), |font| {
             font.leading = 2;
             font.leading_width = 2;
             let glyph = font.glyph_mut(65).unwrap_or_else(|| panic!("glyph A"));
@@ -164,11 +162,14 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
         });
         let mut strings = vec![Vec::new(); 457];
         strings[456] = c"A".to_bytes_with_nul().to_vec();
-        let context_lease = uqm_engine::graphics::context::ContextLease::require(context);
-        let font_lease = uqm_engine::graphics::font::FontLease::retain(font_owner.font());
+        let context_lease =
+            uqm_engine::graphics::context::ContextLease::require(&renderer, context);
+        let font_lease =
+            uqm_engine::graphics::font::FontLease::retain(&renderer, font_owner.font());
         let waits = Rc::new(Cell::new(0));
         let polls = Rc::new(Cell::new(0));
         let mut game = Game::new();
+        game.kernel.renderer = renderer.clone();
         uqm_modes::battle::services::install(&mut game.kernel);
         game.kernel.space_context = context;
         game.kernel.star_con_font = font;
@@ -187,7 +188,8 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
         {
             {
                 use uqm_engine::host as source;
-                let process_one = || source::dispatch().process_one_alarm(source::now_ms());
+                let process_one =
+                    || source::dispatch().process_one_alarm(&renderer, source::now_ms());
                 let wait = || source::dispatch().time_before_next_alarm_ms(source::now_ms());
                 uqm_platform::install(true);
                 let region = |x| Rect {
@@ -214,9 +216,9 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                 assert!(process_one());
                 assert!(!process_one());
                 manual.process();
-                uqm_engine::graphics::state::flush();
+                game.kernel.renderer.flush();
                 let pixel = |x| {
-                    let p = GetFramePixel(frame, Point { x, y: 2 });
+                    let p = GetFramePixel(&renderer, frame, Point { x, y: 2 });
                     (p.r, p.g, p.b, p.a)
                 };
                 assert_eq!(pixel(2), pixel(11));
@@ -227,16 +229,16 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                 scheduled.resume();
                 assert!(process_one());
                 manual.process();
-                uqm_engine::graphics::state::flush();
+                game.kernel.renderer.flush();
                 assert_eq!(pixel(2), pixel(11));
                 scheduled.pre_update();
                 manual.pre_update();
-                uqm_engine::graphics::state::flush();
+                game.kernel.renderer.flush();
                 assert_eq!(pixel(2), (9, 17, 25, 255));
                 assert_eq!(pixel(2), pixel(11));
                 scheduled.post_update();
                 manual.post_update();
-                uqm_engine::graphics::state::flush();
+                game.kernel.renderer.flush();
                 // #890: post-update redraws the unchanged frame index over the
                 // original that pre-update restored.
                 assert_eq!(pixel(2), (13, 25, 37, 255));
@@ -245,7 +247,7 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                 drop(manual);
                 source::advance_to(1_000);
                 assert!(!process_one());
-                uqm_engine::graphics::state::flush();
+                game.kernel.renderer.flush();
                 assert_eq!(pixel(2), (9, 17, 25, 255));
                 let clip = Rect {
                     corner: Point { x: 20, y: 10 },
@@ -270,8 +272,8 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                     clip,
                     None,
                 );
-                uqm_engine::graphics::state::flush();
-                let translated = GetFramePixel(frame, Point { x: 22, y: 12 });
+                game.kernel.renderer.flush();
+                let translated = GetFramePixel(&renderer, frame, Point { x: 22, y: 12 });
                 assert_eq!((translated.r, translated.g, translated.b), (9, 17, 25));
                 assert_eq!(wait(), 0);
                 assert!(process_one());
@@ -282,9 +284,9 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                 flash_kernel.sis_highlight.continue_flash();
                 assert!(process_one());
                 reference.process();
-                uqm_engine::graphics::state::flush();
-                let translated = GetFramePixel(frame, Point { x: 22, y: 12 });
-                let original = GetFramePixel(frame, Point { x: 31, y: 2 });
+                game.kernel.renderer.flush();
+                let translated = GetFramePixel(&renderer, frame, Point { x: 22, y: 12 });
+                let original = GetFramePixel(&renderer, frame, Point { x: 31, y: 2 });
                 assert_eq!((translated.r, translated.g, translated.b), (13, 25, 37));
                 assert_eq!(
                     (translated.r, translated.g, translated.b),
@@ -299,8 +301,8 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                 drop(reference);
                 source::advance_to(2_000);
                 assert!(!process_one());
-                uqm_engine::graphics::state::flush();
-                let restored = GetFramePixel(frame, Point { x: 22, y: 12 });
+                game.kernel.renderer.flush();
+                let restored = GetFramePixel(&renderer, frame, Point { x: 22, y: 12 });
                 assert_eq!((restored.r, restored.g, restored.b), (9, 17, 25));
                 source::dispatch().clear();
             }
@@ -321,21 +323,22 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                             },
                         },
                     );
-                    uqm_engine::graphics::menu::select_font(None);
+                    context_lease.replace_font(None);
                     uqm_modes::ui::shipstat::draw_ship_name_text(
                         &context_lease,
                         &font_lease,
-                        c"AA",
+                        b"AA",
                         count,
                         offset,
                     );
                     assert!(
-                        native_probe::context_font(context_id).is_none(),
+                        native_probe::context_font(&game.kernel.renderer, context_id).is_none(),
                         "title must restore its font"
                     );
-                    let foreground = native_probe::context_foreground(context_id);
+                    let foreground =
+                        native_probe::context_foreground(&game.kernel.renderer, context_id);
                     assert_eq!((foreground.r, foreground.g, foreground.b), (0, 0, 0));
-                    uqm_engine::graphics::state::flush();
+                    game.kernel.renderer.flush();
                     for y in 0..77 {
                         for x in 0..65 {
                             let ink = match count {
@@ -350,7 +353,7 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                             } else {
                                 (9, 17, 25)
                             };
-                            let pixel = GetFramePixel(frame, Point { x, y });
+                            let pixel = GetFramePixel(&renderer, frame, Point { x, y });
                             assert_eq!(
                                 (pixel.r, pixel.g, pixel.b),
                                 expected,
@@ -362,7 +365,7 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
             }
             uqm_modes::ui::shipstat::outline_ship_status(&context_lease, 0);
             uqm_modes::ui::shipstat::clear_ship_status(&context_lease, 0);
-            uqm_engine::graphics::state::flush();
+            game.kernel.renderer.flush();
             for y in 0..66 {
                 for x in 0..65 {
                     let shade = if x >= 64 || y == 65 {
@@ -379,7 +382,7 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                         Some(82)
                     };
                     let expected = shade.map_or((9, 17, 25), |shade| (shade, shade, shade));
-                    let pixel = GetFramePixel(frame, Point { x, y });
+                    let pixel = GetFramePixel(&renderer, frame, Point { x, y });
                     assert_eq!((pixel.r, pixel.g, pixel.b), expected, "status ({x},{y})");
                 }
             }
@@ -411,7 +414,7 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                         max_energy,
                         offset,
                     );
-                    uqm_engine::graphics::state::flush();
+                    game.kernel.renderer.flush();
                     let bottom = 55 + offset;
                     let rectangles = [
                         (66, 3, bottom + 1, 9, 1),
@@ -435,7 +438,7 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                                     expected = (shade, shade, shade);
                                 }
                             }
-                            let pixel = GetFramePixel(frame, Point { x, y });
+                            let pixel = GetFramePixel(&renderer, frame, Point { x, y });
                             assert_eq!(
                                 (pixel.r, pixel.g, pixel.b), expected,
                                 "gauge crew={max_crew} energy={max_energy} offset={offset} ({x},{y})"
@@ -462,8 +465,14 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
             {
                 let target = context_lease.target();
                 // Loaded status stencils have alpha or a color key; an opaque canvas cannot mask a fill.
-                let labels =
-                    uqm_engine::graphics::drawable::LoadedDrawable::create(8, 1, 1, 6).unwrap();
+                let labels = uqm_engine::graphics::drawable::LoadedDrawable::create(
+                    &game.kernel.renderer,
+                    8,
+                    1,
+                    1,
+                    6,
+                )
+                .unwrap();
                 let frames = labels.lease();
                 for index in 0..6 {
                     context_lease.set_frame(frames.context_frame(index));
@@ -484,9 +493,13 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                     );
                 }
                 context_lease.set_frame(target);
-                uqm_engine::graphics::state::flush();
+                game.kernel.renderer.flush();
                 for index in 0..6 {
-                    let pixel = GetFramePixel(frames.frame(index).unwrap(), Point { x: 0, y: 0 });
+                    let pixel = GetFramePixel(
+                        &renderer,
+                        frames.frame(index).unwrap(),
+                        Point { x: 0, y: 0 },
+                    );
                     assert_eq!(
                         (pixel.r, pixel.g, pixel.b, pixel.a),
                         (30 + index as u8, 40 + index as u8, 50 + index as u8, 255),
@@ -517,7 +530,7 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                             0,
                             change,
                         );
-                        uqm_engine::graphics::state::flush();
+                        game.kernel.renderer.flush();
                         let index = if pc_menu { 4 } else { 0 };
                         for (x, expected) in [
                             (
@@ -537,14 +550,15 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                                 },
                             ),
                         ] {
-                            let pixel = GetFramePixel(frame, Point { x, y: 62 });
+                            let pixel = GetFramePixel(&renderer, frame, Point { x, y: 62 });
                             assert_eq!(
                                 (pixel.r, pixel.g, pixel.b),
                                 expected,
                                 "labels pc={pc_menu} change={change} x={x}"
                             );
                         }
-                        let foreground = native_probe::context_foreground(context_id);
+                        let foreground =
+                            native_probe::context_foreground(&game.kernel.renderer, context_id);
                         let expected = if change < 0 {
                             (255, 255, 82)
                         } else {
@@ -554,7 +568,8 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                     }
                 }
                 {
-                    let portrait = LoadedDrawable::create(8, 1, 1, 1).unwrap();
+                    let portrait =
+                        LoadedDrawable::create(&game.kernel.renderer, 8, 1, 1, 1).unwrap();
                     let icon = portrait.lease().frame(0).unwrap();
                     let target = context_lease.target();
                     context_lease.set_frame(portrait.lease().context_frame(0));
@@ -600,40 +615,38 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                         let record = cx.kernel.fixture_ship_mut(id);
                         record.descriptor = Some(descriptor);
                         record.state.player = 0;
-                        SetContext(previous);
                         uqm_modes::ui::shipstat::draw_battle_status(cx, id, None);
-                        let selected = native_probe::selected_context();
-                        assert_eq!(selected, previous);
                         let info = &cx.desc(id).stats.ship_info;
                         assert_eq!((info.crew_level, info.energy_level), (2, 3));
                         assert_eq!(
                             (info.icons, info.max_crew, info.max_energy, info.ship_cost),
                             (icon, 3, 4, 7)
                         );
-                        uqm_engine::graphics::state::flush();
-                        let pixel = GetFramePixel(frame, Point { x: 32, y: 31 });
+                        cx.kernel.renderer.flush();
+                        let pixel = GetFramePixel(&renderer, frame, Point { x: 32, y: 31 });
                         assert_eq!((pixel.r, pixel.g, pixel.b), (73, 91, 109));
-                        let active_canvas = LoadedDrawable::create(8, 65, 77, 1).unwrap();
+                        let active_canvas =
+                            LoadedDrawable::create(&cx.kernel.renderer, 8, 65, 77, 1).unwrap();
                         let active_frame = active_canvas.lease().frame(0).unwrap();
-                        let active_context = ContextLease::require(previous);
+                        let active_context = ContextLease::require(&cx.kernel.renderer, previous);
                         active_context.set_frame(active_canvas.lease().context_frame(0));
                         let gauge_pixel = Point { x: 8, y: 52 };
-                        let status_before = GetFramePixel(frame, gauge_pixel);
+                        let status_before = GetFramePixel(&renderer, frame, gauge_pixel);
+                        cx.kernel.status_context = previous;
                         cx.draw_statistics(id, 1, -1);
-                        uqm_engine::graphics::state::flush();
-                        let active_pixel = GetFramePixel(active_frame, gauge_pixel);
+                        cx.kernel.status_context = context;
+                        cx.kernel.renderer.flush();
+                        let active_pixel = GetFramePixel(&renderer, active_frame, gauge_pixel);
                         assert_eq!(
                             (active_pixel.r, active_pixel.g, active_pixel.b),
                             (0, 165, 0),
-                            "statistics must draw to the caller's selected context"
+                            "statistics draw through the status context"
                         );
-                        let status_after = GetFramePixel(frame, gauge_pixel);
+                        let status_after = GetFramePixel(&renderer, frame, gauge_pixel);
                         assert_eq!(
                             (status_after.r, status_after.g, status_after.b),
                             (status_before.r, status_before.g, status_before.b)
                         );
-                        let selected = native_probe::selected_context();
-                        assert_eq!(selected, previous);
                         let info = &cx.desc(id).stats.ship_info;
                         assert_eq!((info.crew_level, info.energy_level), (3, 2));
                         assert_eq!(
@@ -697,9 +710,8 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                         },
                     });
                     let original_clip = context_lease.clip_rect();
-                    let original_origin = frame.hot_spot();
-                    uqm_engine::graphics::menu::select_font(None);
-                    SetContext(previous);
+                    let original_origin = frame.hot_spot(&renderer);
+                    context_lease.replace_font(None);
                     uqm_modes::ui::shipstat::StatusGraphics {
                         context: context_lease.clone(),
                         frames: frames.clone(),
@@ -714,17 +726,15 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                         0,
                         clip,
                         Some(uqm_modes::ui::shipstat::StatusTitle {
-                            name: c"A",
+                            name: b"A",
                             name_count: 1,
-                            caption: Some((c"A", 1)),
+                            caption: Some((b"A", 1)),
                         }),
                     );
-                    let selected = native_probe::selected_context();
-                    assert_eq!(selected, previous);
-                    assert!(native_probe::context_font(context_id).is_none());
+                    assert!(native_probe::context_font(&renderer, context_id).is_none());
                     assert_eq!((ship.crew_level, ship.energy_level), (2, 2));
                     assert_eq!(
-                        (frame.hot_spot().x, frame.hot_spot().y),
+                        (frame.hot_spot(&renderer).x, frame.hot_spot(&renderer).y),
                         (original_origin.x, original_origin.y)
                     );
                     let restored = context_lease.clip_rect();
@@ -742,7 +752,7 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                             original_clip.extent.height
                         )
                     );
-                    uqm_engine::graphics::state::flush();
+                    renderer.flush();
                     // Offscreen native primitives use the clip for origin and intersection,
                     // not a per-pixel scissor; an entirely excluded region draws nothing.
                     for (x, y, color) in [
@@ -761,7 +771,7 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                         } else {
                             color
                         };
-                        let pixel = GetFramePixel(frame, Point { x, y });
+                        let pixel = GetFramePixel(&renderer, frame, Point { x, y });
                         assert_eq!(
                             (pixel.r, pixel.g, pixel.b),
                             expected,
@@ -786,8 +796,8 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                 );
             };
             let assert_pixel = |x, y, expected| {
-                uqm_engine::graphics::state::flush();
-                let pixel = GetFramePixel(frame, Point { x, y });
+                renderer.flush();
+                let pixel = GetFramePixel(&renderer, frame, Point { x, y });
                 assert_eq!(
                     (pixel.r, pixel.g, pixel.b),
                     expected,
@@ -825,22 +835,20 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
             stats.crew_level = 60;
             update(&mut stats, 1, 0);
             assert_eq!(stats.crew_level, 61);
-            let foreground = native_probe::context_foreground(context_id);
+            let foreground = native_probe::context_foreground(&renderer, context_id);
             assert_eq!((foreground.r, foreground.g, foreground.b), (0, 165, 0));
             update(&mut stats, 0, 0);
-            let foreground = native_probe::context_foreground(context_id);
+            let foreground = native_probe::context_foreground(&renderer, context_id);
             assert_eq!((foreground.r, foreground.g, foreground.b), (0, 165, 0));
             for saving in [true, false] {
-                SetContext(previous);
                 let saved = uqm_modes::ui::save_problem::render_save_confirmation(
                     &context_lease,
                     &font_lease,
-                    c"A",
+                    b"A",
                     saving,
                 );
                 assert_eq!(saved.is_some(), saving);
-                assert_eq!(SetContext(previous), previous);
-                uqm_engine::graphics::state::flush();
+                renderer.flush();
                 // Recorded from the original ConfirmSaveLoad with the same one-glyph font.
                 let rows = [
                     "lllllllll",
@@ -869,7 +877,7 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                         } else {
                             (9, 17, 25)
                         };
-                        let pixel = GetFramePixel(frame, Point { x, y });
+                        let pixel = GetFramePixel(&renderer, frame, Point { x, y });
                         assert_eq!(
                             (pixel.r, pixel.g, pixel.b),
                             expected,
@@ -879,11 +887,10 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                 }
                 if let Some(saved) = saved {
                     saved.restore();
-                    assert_eq!(SetContext(previous), previous);
-                    uqm_engine::graphics::state::flush();
+                    renderer.flush();
                     for y in 119..129 {
                         for x in 156..165 {
-                            let pixel = GetFramePixel(frame, Point { x, y });
+                            let pixel = GetFramePixel(&renderer, frame, Point { x, y });
                             assert_eq!((pixel.r, pixel.g, pixel.b), (9, 17, 25));
                         }
                     }
@@ -905,8 +912,7 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                     );
                 }
             }
-            for text in [c"A", c""] {
-                SetContext(previous);
+            for text in [b"A".as_slice(), b""] {
                 game.with_context(|cx| {
                     let mut observer = cx.kernel_mut().input_runtime().observer();
                     let mut io = Io {
@@ -920,18 +926,13 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                         text,
                     );
                 });
-                assert_eq!(
-                    SetContext(previous),
-                    previous,
-                    "previous context must be restored"
-                );
-                assert_eq!(native_probe::context_font(context_id), font);
-                let foreground = native_probe::context_foreground(context_id);
+                assert_eq!(native_probe::context_font(&renderer, context_id), font);
+                let foreground = native_probe::context_foreground(&renderer, context_id);
                 assert_eq!((foreground.r, foreground.g, foreground.b), (165, 165, 165));
-                uqm_engine::graphics::state::flush();
+                renderer.flush();
                 for y in 108..120 {
                     for x in 116..128 {
-                        let pixel = GetFramePixel(frame, Point { x, y });
+                        let pixel = GetFramePixel(&renderer, frame, Point { x, y });
                         assert_eq!(
                             (pixel.r, pixel.g, pixel.b),
                             (9, 17, 25),
@@ -945,13 +946,12 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
         assert_eq!(polls.get(), 4);
         game.kernel.star_con_font = None;
         game.kernel.space_context = None;
-        SetContext(None);
         drop(drawable);
         drop(context_lease);
         drop(font_lease);
-        drop(context.map(LoadedContext::from_id));
-        drop(previous.map(LoadedContext::from_id));
+        drop(context.map(|value| LoadedContext::from_id(&renderer, value)));
+        drop(previous.map(|value| LoadedContext::from_id(&renderer, value)));
         drop(font_owner);
-        uqm_engine::graphics::present::uninit_graphics();
+        renderer.uninit_graphics();
     }
 }

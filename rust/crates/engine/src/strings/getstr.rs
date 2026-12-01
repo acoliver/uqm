@@ -8,6 +8,8 @@
 
 use std::ffi::CStr;
 
+use super::binary::table_from_binary;
+pub use super::binary::BinaryTableError;
 use super::conversation::ConversationTable;
 use super::owned_table::{LoadedBinaryTable, LoadedTextTable};
 use crate::host::{FileStream, Files};
@@ -21,6 +23,18 @@ use std::path::Path;
 const MAX_STRINGS: usize = 2048;
 /// `CurrentLine` size in the original loader; longer lines are split.
 const LINE_SIZE: usize = 1024;
+
+#[derive(Debug, thiserror::Error)]
+pub enum TextLoadError {
+    #[error(transparent)]
+    Read(#[from] std::io::Error),
+    #[error("text table entry {entry} is not UTF-8: {source}")]
+    Encoding {
+        entry: usize,
+        #[source]
+        source: std::str::Utf8Error,
+    },
+}
 
 /// Line-oriented view of a stream with `fgets` semantics.
 trait LineSource {
@@ -111,6 +125,19 @@ impl Pool {
         self.lens.push(0);
     }
 
+    fn into_text_table(self, count: usize) -> Result<LoadedTextTable, TextLoadError> {
+        let entries = self.into_entries(count);
+        for (entry, bytes) in entries.iter().enumerate() {
+            let end = bytes
+                .iter()
+                .position(|&byte| byte == 0)
+                .unwrap_or(bytes.len());
+            std::str::from_utf8(&bytes[..end])
+                .map_err(|source| TextLoadError::Encoding { entry, source })?;
+        }
+        Ok(LoadedTextTable::from_strings(entries))
+    }
+
     /// The first `count` strings, each with its NUL; an empty string has none.
     fn into_entries(self, count: usize) -> Vec<Vec<u8>> {
         let mut offset = 0;
@@ -183,10 +210,13 @@ fn read_strings(
 fn load_plain_table(
     src: &mut impl LineSource,
     length: u32,
-) -> std::io::Result<Option<LoadedTextTable>> {
+) -> Result<Option<LoadedTextTable>, TextLoadError> {
     let mut strings = Pool::default();
     let count = read_strings(src, length, &mut strings, |_, _| {})?;
-    Ok((count != 0).then(|| LoadedTextTable::from_strings(strings.into_entries(count))))
+    if count == 0 {
+        return Ok(None);
+    }
+    Ok(Some(strings.into_text_table(count)?))
 }
 
 /// Opens `path` in `dir` with its length.
@@ -295,7 +325,7 @@ fn load_conversation_table<T: LineSource>(
     length: u32,
     clip_dir: Option<Vec<u8>>,
     timestamp_src: Option<T>,
-) -> std::io::Result<Option<ConversationTable>> {
+) -> Result<Option<ConversationTable>, TextLoadError> {
     let mut strings = Pool::default();
     let mut extra = Companions {
         names: Pool::default(),
@@ -312,7 +342,7 @@ fn load_conversation_table<T: LineSource>(
     }
     let column = |pool: Pool| (!pool.bytes.is_empty()).then(|| pool.into_entries(count));
     Ok(Some(ConversationTable {
-        strings: LoadedTextTable::from_strings(strings.into_entries(count)),
+        strings: strings.into_text_table(count)?,
         names: extra.names.into_entries(count),
         clips: column(extra.clips),
         timestamps: column(extra.timestamps),
@@ -424,39 +454,10 @@ pub(super) fn load_binary_table(
         ));
     }
     let data_len = (length as usize).saturating_sub(4);
-    if data_len == 0 {
-        return Err(FileError::invalid(
-            path.to_string_lossy().as_ref(),
-            "empty binary table",
-        ));
-    }
     let mut bytes = vec![0; data_len];
     file.read_exact(&mut bytes)
         .map_err(|error| FileError::at(path.to_string_lossy().as_ref(), error))?;
-    Ok(table_from_binary(&bytes))
-}
-
-fn table_from_binary(file: &[u8]) -> LoadedBinaryTable {
-    let word = |index: usize| {
-        let offset = index * 4;
-        u32::from_be_bytes([
-            file[offset],
-            file[offset + 1],
-            file[offset + 2],
-            file[offset + 3],
-        ]) as usize
-    };
-    let size = word(0);
-    let extra_words = word(1);
-    let mut data = &file[(2 + size + extra_words) * 4..];
-    let entries = (0..size)
-        .map(|index| {
-            let (entry, rest) = data.split_at(word(2 + index));
-            data = rest;
-            entry.to_vec()
-        })
-        .collect();
-    LoadedBinaryTable::from_entries(entries)
+    table_from_binary(&bytes).map_err(|error| FileError::at(path.to_string_lossy().as_ref(), error))
 }
 
 #[cfg(test)]
@@ -500,15 +501,16 @@ mod tests {
     }
 
     fn plain(text: &[u8]) -> Option<LoadedTextTable> {
-        load_plain_table(&mut Memory::new(text), text.len() as u32).unwrap()
+        load_plain_table(&mut Memory::new(text), text.len() as u32)
+            .unwrap_or_else(|error| panic!("fixture text table: {error}"))
     }
 
     #[test]
     fn plain_table_joins_lines_and_trims_trailing_newlines() {
         let table = plain(b"junk\n#(A)\nhello\nworld\n\n\n#(B)\nsecond\n#(C)\n").unwrap();
         assert_eq!(table.len(), 3);
-        assert_eq!(table.text(0), Some(c"hello\nworld"));
-        assert_eq!(table.text(1), Some(c"second"));
+        assert_eq!(table.text(0), Some(b"hello\nworld".as_slice()));
+        assert_eq!(table.text(1), Some(b"second".as_slice()));
         assert_eq!(table.text(2), None);
     }
 
@@ -516,6 +518,51 @@ mod tests {
     fn plain_table_without_headers_is_absent() {
         assert!(plain(b"no headers\nat all\n").is_none());
         assert!(plain(b"").is_none());
+    }
+
+    #[test]
+    fn text_resources_reject_invalid_utf8_instead_of_loading_a_prefix() {
+        let mount = crate::io::fixture::TempMount::new();
+        for invalid in [
+            &[0xc3][..],
+            &[0xff][..],
+            &[0xc0, 0xaf][..],
+            &[0xed, 0xa0, 0x80][..],
+            &[0xf4, 0x90, 0x80, 0x80][..],
+        ] {
+            let mut bytes = b"#(A)\nvalid ".to_vec();
+            bytes.extend_from_slice(invalid);
+            mount.write("broken.txt", &bytes);
+            for error in [
+                load_text_table(&mount.dir(), c"broken.txt").err().unwrap(),
+                load_conversation(&mount.dir(), c"broken.txt")
+                    .err()
+                    .unwrap(),
+            ] {
+                assert_eq!(error.path, Path::new("broken.txt"));
+                let Some(TextLoadError::Encoding { entry, source }) =
+                    error.source.downcast_ref::<TextLoadError>()
+                else {
+                    panic!("lost UTF-8 error: {error}");
+                };
+                assert_eq!(*entry, 0);
+                assert_eq!(source.valid_up_to(), 6);
+                assert_eq!(source.error_len().is_none(), invalid == [0xc3]);
+            }
+        }
+    }
+
+    #[test]
+    fn text_validation_joins_split_unicode_and_preserves_nul_boundaries() {
+        let mount = crate::io::fixture::TempMount::new();
+        let text = format!("{}é", "a".repeat(LINE_SIZE - 2));
+        let mut bytes = format!("#(A)\n{text}\n#(B)\nvisible").into_bytes();
+        bytes.extend_from_slice(&[0, 0xff, b'\n']);
+        mount.write("unicode.txt", &bytes);
+        let table = load_text_table(&mount.dir(), c"unicode.txt").unwrap();
+        assert_eq!(table.text(0), Some(text.as_bytes()));
+        assert_eq!(table.label(0).1, (LINE_SIZE - 1) as u16);
+        assert_eq!(table.text(1), Some(b"visible".as_slice()));
     }
 
     #[test]
@@ -562,7 +609,7 @@ mod tests {
         .unwrap()
         .unwrap();
         let first = table.phrase(0).unwrap();
-        assert_eq!(first.text, Some(c"Hi there"));
+        assert_eq!(first.text, Some(b"Hi there".as_slice()));
         assert_eq!(first.name, Some(c"HELLO"));
         assert_eq!(first.clip, Some(c"voice/h.ogg"));
         assert_eq!(first.timestamp, Some(c"10,20\n"));
@@ -605,7 +652,7 @@ mod tests {
             file.extend_from_slice(&w.to_be_bytes());
         }
         file.extend_from_slice(b"abcde");
-        let owner = table_from_binary(&file);
+        let owner = table_from_binary(&file).unwrap();
         assert_eq!(owner.entries(), [b"abc".to_vec(), b"de".to_vec()]);
     }
 
@@ -624,7 +671,7 @@ mod tests {
         mount.write("packed.bin", &[0, 0, 0, 1, 0, 0, 0, 0]);
         mount.write("talk.txt", b"#(GREET) hi.ogg\nHello\n");
         let text = load_text_table(&mount.dir(), c"text.txt").unwrap();
-        assert_eq!(text.text(0), Some(c"alpha"));
+        assert_eq!(text.text(0), Some(b"alpha".as_slice()));
         assert!(load_text_table(&mount.dir(), c"empty.txt").is_err());
         assert!(load_text_table(&mount.dir(), c"missing.txt").is_err());
         assert_eq!(
@@ -638,7 +685,7 @@ mod tests {
         let phrase = talk.phrase(0).unwrap();
         assert_eq!(
             (phrase.text, phrase.clip),
-            (Some(c"Hello"), Some(c"voice/hi.ogg"))
+            (Some(b"Hello".as_slice()), Some(c"voice/hi.ogg"))
         );
         assert!(load_conversation(&mount.dir(), c"missing.txt").is_err());
         assert!(load_conversation(&mount.dir(), c"empty.txt").is_err());
@@ -652,7 +699,7 @@ mod tests {
         }
         file.extend(std::iter::repeat_n(0x7b, 65537));
         file.extend_from_slice(&[1, 2, 0, 4]);
-        let owner = table_from_binary(&file);
+        let owner = table_from_binary(&file).unwrap();
         file.fill(0);
         assert_eq!(
             owner.entries(),
@@ -660,20 +707,68 @@ mod tests {
         );
         assert_eq!(owner.entry(5), Some([1, 2, 0, 4].as_slice()));
         assert_eq!(owner.entry(1), Some([].as_slice()));
-        let empty = table_from_binary(&[0; 8]);
+        let empty = table_from_binary(&[0; 8]).unwrap();
         assert!(empty.entries().is_empty());
         assert!(empty.entry(0).is_none());
     }
 
     #[test]
     fn binary_table_rejects_truncated_headers_and_entries() {
-        for bytes in [
-            vec![],
-            vec![0; 7],
-            vec![0, 0, 0, 1, 0, 0, 0, 0],
-            vec![0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 2, 0],
+        for (bytes, expected) in [
+            (vec![], BinaryTableError::Header),
+            (vec![0; 7], BinaryTableError::Header),
+            (
+                vec![0, 0, 0, 1, 0, 0, 0, 0],
+                BinaryTableError::Lengths { count: 1 },
+            ),
+            (
+                vec![0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 2, 0],
+                BinaryTableError::Entry {
+                    index: 0,
+                    length: 2,
+                    remaining: 1,
+                },
+            ),
         ] {
-            assert!(std::panic::catch_unwind(|| table_from_binary(&bytes)).is_err());
+            assert_eq!(table_from_binary(&bytes).err(), Some(expected));
+        }
+    }
+
+    #[test]
+    fn binary_resource_errors_keep_the_path_and_typed_cause() {
+        let mount = crate::io::fixture::TempMount::new();
+        for (words, expected) in [
+            (vec![], BinaryTableError::Header),
+            (
+                vec![u32::MAX, 0],
+                BinaryTableError::Lengths { count: u32::MAX },
+            ),
+            (
+                vec![0, u32::MAX],
+                BinaryTableError::ExtraWords { count: u32::MAX },
+            ),
+            (
+                vec![1, 0, u32::MAX],
+                BinaryTableError::Entry {
+                    index: 0,
+                    length: u32::MAX,
+                    remaining: 0,
+                },
+            ),
+        ] {
+            let mut bytes = u32::MAX.to_ne_bytes().to_vec();
+            for word in words {
+                bytes.extend_from_slice(&word.to_be_bytes());
+            }
+            mount.write("broken.bin", &bytes);
+            let error = load_binary_table(&mount.dir(), c"broken.bin")
+                .err()
+                .unwrap();
+            assert_eq!(error.path, Path::new("broken.bin"));
+            assert_eq!(
+                error.source.downcast_ref::<BinaryTableError>(),
+                Some(&expected)
+            );
         }
     }
 }

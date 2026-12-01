@@ -10,13 +10,23 @@ pub mod live {
     use crate::planets::sphere::SphereState;
     use uqm_engine::graphics::{context::LoadedContext, drawable::ContextFrame, geometry::Point};
 
-    fn init_orbit(state: &mut SphereState, width: usize, shielded: bool) {
-        state.images = Some(crate::planets::sphere::images::OrbitImages::new(width));
+    fn init_orbit(
+        state: &mut SphereState,
+        renderer: &uqm_engine::graphics::renderer::Renderer,
+        width: usize,
+        shielded: bool,
+    ) {
+        state.images = Some(crate::planets::sphere::images::OrbitImages::new(
+            renderer, width,
+        ));
         state.allocate_pixels(width, shielded);
     }
 
-    fn create_shield(state: &mut SphereState) -> uqm_engine::graphics::drawable::LoadedDrawable {
-        let image = crate::planets::sphere::images::image(2 | 8, 89, 89, 1);
+    fn create_shield(
+        state: &mut SphereState,
+        renderer: &uqm_engine::graphics::renderer::Renderer,
+    ) -> uqm_engine::graphics::drawable::LoadedDrawable {
+        let image = crate::planets::sphere::images::image(renderer, 2 | 8, 89, 89, 1);
         let target = image.lease().context_frame(0);
         let pixels = &mut state.scratch;
         for y in -44_i32..=44 {
@@ -211,7 +221,7 @@ pub mod live {
         planet: &uqm_engine::world::planet::PlanetDesc,
         info: &uqm_engine::world::planet::PlanetInfo,
     ) -> crate::planets::sphere::palette::SurfacePalette {
-        let topography = crate::planets::sphere::images::image(2, width, 75, 1);
+        let topography = crate::planets::sphere::images::image(context.renderer(), 2, width, 75, 1);
         let palette = load_surface_palette(content, planet.data_index & !128, info.temperature);
         render_native_topography(
             context,
@@ -227,6 +237,7 @@ pub mod live {
     }
 
     pub struct SurfaceInputs<'a> {
+        pub renderer: &'a uqm_engine::graphics::renderer::Renderer,
         pub content: &'a uqm_engine::resource::Content,
         pub rng: &'a mut uqm_engine::math::RandomContext,
         pub planet: &'a uqm_engine::world::planet::PlanetDesc,
@@ -243,6 +254,7 @@ pub mod live {
         definition: Option<uqm_engine::graphics::drawable::LoadedDrawable>,
     ) {
         let SurfaceInputs {
+            renderer,
             content,
             rng,
             planet,
@@ -252,75 +264,66 @@ pub mod live {
         } = source;
         let shielded = planet.data_index & 128 != 0;
         rng.reseed(planet.rand_seed);
-        let context = LoadedContext::create(c"Plangen.TopoContext");
+        let context = LoadedContext::create(renderer, c"Plangen.TopoContext");
         let retained_context = context.lease();
-        retained_context.with_selected(|| {
-            init_orbit(state, width, shielded);
-            let data = crate::planets::tables::PLANET_ARRAY[usize::from(planet.data_index & !128)];
-            let algo = data.type_ & 12;
-            let palette = if let Some(definition) = definition {
-                load_definition(state, definition, width);
-                None
-            } else {
-                let depth = &mut state.elevation;
-                generate_elevation(rng, depth, width, &data);
-                let palette = render_generated_topography(
-                    state,
-                    &retained_context,
-                    width,
-                    content,
-                    planet,
-                    info,
-                );
-                Some(palette)
-            };
-            if !shielded && info.atmo_density != 65535 {
-                let depth = &state.elevation;
-                let mut scaler = TopoScaler::with_seed(animation.topography_seed());
-                let scaled = scaler.scale(
-                    depth,
-                    width,
-                    75,
-                    i32::from(data.num_faults),
-                    i32::from(data.fault_depth) * if algo == 4 { 2 } else { 1 },
-                );
-                animation.set_topography_seed(scaler.seed());
-                render_native_topography(
-                    &retained_context,
-                    state.zoomed_topography().context_frame(0),
-                    &scaled,
-                    (width * 4) as i32,
-                    300,
-                    palette.as_ref().map(|palette| palette.view()),
-                )
-                .unwrap_or_else(|error| panic!("render scaled planet topography: {error:?}"));
-            }
-            state.topography().context_frame(0).read_colors(
-                &mut state.colors,
-                (width + 75) as i32,
-                75,
-            );
-            for y in 0..75 {
-                let row = y * (width + 75);
-                state.colors.copy_within(row..row + 75, row + width);
-            }
+        init_orbit(state, renderer, width, shielded);
+        let data = crate::planets::tables::PLANET_ARRAY[usize::from(planet.data_index & !128)];
+        let algo = data.type_ & 12;
+        let palette = if let Some(definition) = definition {
+            load_definition(state, definition, width);
+            None
+        } else {
             let depth = &mut state.elevation;
-            if algo != 8 {
-                topo_gen::generate_light_map(depth, width);
-            } else {
-                depth.fill(0);
-            }
-            state.generate(location, i32::from(info.axial_tilt));
-            if shielded {
-                let shield = create_shield(state);
-                state.images_mut().shield = Some(shield);
-            }
-            let direction = 1 - 2 * (i32::from(info.axial_tilt) & 1);
-            init_sphere_rotation(state, direction, pulsing_shield);
-            if shielded {
-                overlay_shield(&retained_context, state);
-            }
-        });
+            generate_elevation(rng, depth, width, &data);
+            let palette =
+                render_generated_topography(state, &retained_context, width, content, planet, info);
+            Some(palette)
+        };
+        if !shielded && info.atmo_density != 65535 {
+            let depth = &state.elevation;
+            let mut scaler = TopoScaler::with_seed(animation.topography_seed());
+            let scaled = scaler.scale(
+                depth,
+                width,
+                75,
+                i32::from(data.num_faults),
+                i32::from(data.fault_depth) * if algo == 4 { 2 } else { 1 },
+            );
+            animation.set_topography_seed(scaler.seed());
+            render_native_topography(
+                &retained_context,
+                state.zoomed_topography().context_frame(0),
+                &scaled,
+                (width * 4) as i32,
+                300,
+                palette.as_ref().map(|palette| palette.view()),
+            )
+            .unwrap_or_else(|error| panic!("render scaled planet topography: {error:?}"));
+        }
+        state
+            .topography()
+            .context_frame(0)
+            .read_colors(&mut state.colors, (width + 75) as i32, 75);
+        for y in 0..75 {
+            let row = y * (width + 75);
+            state.colors.copy_within(row..row + 75, row + width);
+        }
+        let depth = &mut state.elevation;
+        if algo != 8 {
+            topo_gen::generate_light_map(depth, width);
+        } else {
+            depth.fill(0);
+        }
+        state.generate(location, i32::from(info.axial_tilt));
+        if shielded {
+            let shield = create_shield(state, renderer);
+            state.images_mut().shield = Some(shield);
+        }
+        let direction = 1 - 2 * (i32::from(info.axial_tilt) & 1);
+        init_sphere_rotation(state, direction, pulsing_shield);
+        if shielded {
+            overlay_shield(&retained_context, state);
+        }
     }
 
     fn overlay_shield(context: &uqm_engine::graphics::context::ContextLease, state: &SphereState) {

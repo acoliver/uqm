@@ -45,23 +45,19 @@ fn response_text(comm: &Comm, phrase: u16, fragments: &[i32]) -> Result<CString,
             .ok_or("response phrase has no text")
     };
     if fragments.is_empty() {
-        return Ok(phrase_text(phrase - 1)?.to_owned());
+        let text = phrase_text(phrase - 1)?;
+        return Ok(CString::new(text).unwrap_or_else(|_| unreachable!("table text holds no NUL")));
     }
     let mut text = Vec::new();
     for &fragment in fragments {
         let part = match fragment {
-            GLOBAL_PLAYER_NAME => comm.conversation_resources().commander_name.as_c_str(),
-            GLOBAL_SHIP_NAME => comm.conversation_resources().ship_name.as_c_str(),
+            GLOBAL_PLAYER_NAME => comm.conversation_resources().commander_name.as_bytes(),
+            GLOBAL_SHIP_NAME => comm.conversation_resources().ship_name.as_bytes(),
             _ => {
                 phrase_text(u16::try_from(fragment - 1).map_err(|_| "invalid response fragment")?)?
             }
         };
-        text.extend(
-            part.to_bytes()
-                .iter()
-                .copied()
-                .map_while(std::num::NonZeroU8::new),
-        );
+        text.extend(part.iter().copied().map_while(std::num::NonZeroU8::new));
     }
     assert!(
         text.len() < 2048,
@@ -157,7 +153,7 @@ impl<H> DialogueHost<H> for Host<'_, '_, H> {
         let comm = &mut **self.comm.borrow_mut();
 
         if let Some(palette) = &comm.assets().palette {
-            palette.transform(index, duration);
+            palette.transform(&comm.presentation.renderer, index, duration);
         }
     }
 }
@@ -175,8 +171,8 @@ mod tests {
         );
         comm.set_conversation_phrases(Some(
             uqm_engine::strings::owned_table::LoadedTextTable::new(vec![
-                c"éclair ".to_owned(),
-                c"船".to_owned(),
+                "éclair ".as_bytes().to_vec(),
+                "船".as_bytes().to_vec(),
             ])
             .into(),
         ));

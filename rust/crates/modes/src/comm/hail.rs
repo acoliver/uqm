@@ -36,23 +36,28 @@ pub fn prepare(
     let mut retained = ConversationResources::new(world)?;
     comm.reset_for_encounter();
     comm.set_talking_finished(false);
-    let space = ContextLease::require(comm.presentation.space_context);
-    let mut assets = space
-        .with_selected(|| Assets::load(&kernel.content(), &comm.data.definition, dimensions))?;
+    let space = ContextLease::require(&kernel.renderer, comm.presentation.space_context);
+    let mut assets = Assets::load(
+        &kernel.renderer,
+        &kernel.content(),
+        &comm.data.definition,
+        dimensions,
+    )?;
     let display = ConversationDisplay::new(comm, &assets, kernel)?;
     load_conversation_text(&kernel.content(), comm);
     comm.set_comm_data(super::locdata::session_view(&comm.data));
     super::comm_abi::setup_subtitle_text_from_comm_data(comm);
     assets.old_font = space.font_lease();
-    space.select();
     space.set_font(&assets.player.lease());
     let animation = assets
         .animation
         .as_ref()
         .unwrap_or_else(|| panic!("animation context not loaded"))
         .lease();
-    animation.select();
-    animation.set_frame(ContextFrame::retain(comm.presentation.screen));
+    animation.set_frame(ContextFrame::retain(
+        &kernel.renderer,
+        comm.presentation.screen,
+    ));
     comm.display.window.width = (dimensions.0 - 78) as i16;
     comm.display.window.height = assets.frame.lease().context_frame(0).rect().extent.height;
     if let Some(window) = &comm.options.window {
@@ -87,7 +92,6 @@ pub fn finish(comm: &mut Comm, cx: &mut Cx<'_>) {
             .display
             .take(),
     );
-    space.select();
     drop(
         comm.display
             .assets
@@ -109,7 +113,7 @@ pub fn finish(comm: &mut Comm, cx: &mut Cx<'_>) {
     crate::ui::settings::stop_music();
     uqm_engine::sound::heart_ffi::stop_sound();
     uqm_engine::sound::heart_ffi::stop_track();
-    let fade_end = uqm_engine::sound::heart_ffi::fade_music(128, 0);
+    let fade_end = uqm_engine::sound::heart_ffi::fade_music(&cx.kernel.renderer, 128, 0);
     uqm_engine::threading::pacing::GameThreadPacer::new(
         space.clone(),
         cx.kernel.input_runtime().input().clone(),
@@ -121,7 +125,6 @@ pub fn finish(comm: &mut Comm, cx: &mut Cx<'_>) {
         .assets
         .take()
         .unwrap_or_else(|| panic!("conversation assets not loaded"));
-    space.select();
     space.replace_font(assets.old_font.take());
     drop(comm.display.phrases.take());
     assets.release(&space);
@@ -242,7 +245,7 @@ mod tests {
             "comm::hail::tests::conversation_text_admission_retains_the_supplied_game_labels",
             |comm, _, _content| {
                 super::load_conversation_text(_content, comm);
-                assert_eq!(comm.conversation_display().game_strings.label(256).0, c"A");
+                assert_eq!(comm.conversation_display().game_strings.label(256).0, b"A");
                 assert!(comm.display.phrases.is_none());
             },
         );

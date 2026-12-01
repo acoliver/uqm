@@ -152,7 +152,7 @@ fn event_dump_walks_the_supplied_fifo_without_mutating_it() {
 
 #[test]
 #[serial_test::serial]
-fn battle_refills_borrow_the_player_descriptor_and_restore_status_selection() {
+fn battle_refills_borrow_the_player_descriptor() {
     use uqm_engine::battle::{Race, RaceTemplate};
     use uqm_engine::graphics::context::LoadedContext;
     fn descriptor(_: &mut World) -> uqm_engine::battle::RaceDesc {
@@ -170,11 +170,8 @@ fn battle_refills_borrow_the_player_descriptor_and_restore_status_selection() {
     game.world.story = Some(StoryState::new());
     game.world.set_activity(IN_BATTLE);
     game.kernel.reset_ship_capacity(RPG_PLAYER_NUM as usize, 1);
-    let status = LoadedContext::create(c"refill status");
+    let status = LoadedContext::create(&game.kernel.renderer, c"refill status");
     game.kernel.status_context = Some(status.context());
-    let previous = LoadedContext::create(c"refill previous");
-    let previous_context = previous.lease();
-    previous_context.select();
     let ship = {
         let mut ships = game.kernel.ships(RPG_PLAYER_NUM as usize);
         let id = ships.build(1).unwrap();
@@ -208,14 +205,6 @@ fn battle_refills_borrow_the_player_descriptor_and_restore_status_selection() {
             assert_eq!(id, element);
             assert_eq!(supplied.owner(id), ship);
             assert_eq!(delta, 20 - crew as i16);
-            assert_eq!(
-                previous_context
-                    .selected_context()
-                    .unwrap()
-                    .diagnostic_name()
-                    .as_bytes(),
-                b"refill status"
-            );
             true
         });
         reset_energy_battle(&mut cx, |_, id, delta| {
@@ -223,14 +212,6 @@ fn battle_refills_borrow_the_player_descriptor_and_restore_status_selection() {
             assert_eq!(delta, 10 - i16::from(energy));
             true
         });
-        assert_eq!(
-            previous_context
-                .selected_context()
-                .unwrap()
-                .diagnostic_name()
-                .as_bytes(),
-            b"refill previous"
-        );
     }
     drop(status);
 }
@@ -256,12 +237,15 @@ fn debug_key_uses_the_supplied_rng_and_real_status_resources() {
         .install_game_text(uqm_engine::strings::owned_table::LoadedTextTable::fixture(
             vec![b"A\0".to_vec(); GAMESTR_COUNT as usize],
         ));
-    let art = LoadedDrawable::create(8, 64, 140, 100).unwrap();
+    let art = LoadedDrawable::create(&game.kernel.renderer, 8, 64, 140, 100).unwrap();
     let frame = art.lease().frame(0).unwrap();
     game.kernel.flag_stat_frame = frame;
     game.kernel.font_grad_frame = frame;
-    let context = ContextLease::require(game.kernel.status_context);
-    context.set_frame(ContextFrame::retain(game.kernel.screen));
+    let context = ContextLease::require(&game.kernel.renderer, game.kernel.status_context);
+    context.set_frame(ContextFrame::retain(
+        &game.kernel.renderer,
+        game.kernel.screen,
+    ));
     for species in 0..=u32::from(BLACK_URQUAN_SHIP) {
         let mut fleets = game.world.avail_races();
         let id = fleets.alloc().unwrap();
@@ -269,7 +253,7 @@ fn debug_key_uses_the_supplied_rng_and_real_status_resources() {
         fleets.put(id);
         game.world.retain_fleet_resources(
             species,
-            ShipPickerResources::new(None, FrameSelection::retain(frame)),
+            ShipPickerResources::new(None, FrameSelection::retain(&game.kernel.renderer, frame)),
         );
     }
     let mut battle = uqm_engine::battle::Battle::new();
@@ -317,8 +301,11 @@ fn event_skip_uses_the_supplied_calendar_and_dispatches_equal_date_events() {
     game.world.clock.init();
     let display =
         uqm_engine::test_support::campaign_display::CampaignDisplay::install(&mut game).unwrap();
-    let context = ContextLease::require(game.kernel.status_context);
-    context.set_frame(ContextFrame::retain(game.kernel.screen));
+    let context = ContextLease::require(&game.kernel.renderer, game.kernel.status_context);
+    context.set_frame(ContextFrame::retain(
+        &game.kernel.renderer,
+        game.kernel.screen,
+    ));
     let clock = &mut game.world.clock.phase;
     clock.year_index = 2155;
     clock.month_index = 2;

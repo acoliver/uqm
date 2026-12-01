@@ -1,29 +1,18 @@
-use std::ffi::CString;
 use uqm_engine::graphics::{geometry::Point, geometry::Rect};
 
-pub(in crate::front_end) fn owned_lines(bytes: &[u8], capacity: usize) -> Vec<CString> {
+pub(in crate::front_end) fn lines(bytes: &[u8], capacity: usize) -> impl Iterator<Item = &[u8]> {
     let end = bytes
         .iter()
         .position(|&byte| byte == 0)
         .unwrap_or(bytes.len());
-    let mut bytes = &bytes[..end];
-    let mut lines = Vec::new();
-    while !bytes.is_empty() && lines.len() < capacity {
-        let end = bytes
-            .iter()
-            .position(|&byte| byte == b'\n')
-            .unwrap_or(bytes.len());
-        lines.push(
-            CString::new(&bytes[..end])
-                .unwrap_or_else(|error| panic!("bounded presentation text contains NUL: {error}")),
-        );
-        bytes = &bytes[(end + 1).min(bytes.len())..];
-    }
-    lines
+    bytes[..end]
+        .split_inclusive(|&byte| byte == b'\n')
+        .take(capacity)
+        .map(|line| line.strip_suffix(b"\n").unwrap_or(line))
 }
 
 pub(super) struct TextLine {
-    pub text: CString,
+    pub text: Vec<u8>,
     pub baseline: Point,
 }
 
@@ -72,14 +61,14 @@ mod tests {
             },
         };
         let mut lines: [_; 2] = std::array::from_fn(|_| TextLine {
-            text: c"hello".to_owned(),
+            text: b"hello".to_vec(),
             baseline: Point { x: 0, y: 0 },
         });
         let fade = position_lines(&mut lines, clip, 8, 77, 320);
         assert_eq!((lines[0].baseline.x, lines[0].baseline.y), (160, 42));
         assert_eq!((lines[1].baseline.x, lines[1].baseline.y), (160, 50));
         assert_eq!((fade.corner.y, fade.extent.height), (44, 24));
-        assert!(lines.iter().all(|line| line.text.as_c_str() == c"hello"));
+        assert!(lines.iter().all(|line| line.text == b"hello"));
     }
 
     #[test]

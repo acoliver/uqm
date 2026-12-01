@@ -2,10 +2,7 @@
 use super::{rgb15, STATUS_MESSAGE_HEIGHT, STATUS_MESSAGE_WIDTH};
 use crate::starbase::ids;
 use crate::starbase::platform::StatusMessageMode;
-use std::{
-    borrow::Cow,
-    ffi::{CStr, CString},
-};
+use std::borrow::Cow;
 use uqm_engine::graphics::{
     context::ContextLease, drawable::ContextFrame, geometry::Extent, geometry::Point,
     geometry::Rect, geometry::TextAlign,
@@ -14,60 +11,43 @@ use uqm_engine::Kernel;
 use uqm_engine::StoryKey;
 use uqm_engine::World;
 
-pub fn format_date(month: &CStr, day: u8, year: u16) -> CString {
-    let mut bytes = month.to_bytes().to_vec();
+pub fn format_date(month: &[u8], day: u8, year: u16) -> Vec<u8> {
+    let mut bytes = month.to_vec();
     bytes.extend_from_slice(format!(" {day:02}·{year:04}").as_bytes());
-    CString::new(bytes).unwrap_or_else(|error| panic!("invalid date label: {error}"))
+    bytes
 }
 
-pub fn status_message_text(kernel: &Kernel, world: &World) -> CString {
+pub fn status_message_text(kernel: &Kernel, world: &World) -> Vec<u8> {
     let mut bytes = Vec::new();
     match kernel.status_message_mode {
         mode if mode == StatusMessageMode::Credits as u32 => {
             let credits = u16::from(world.story_state(StoryKey::MELNORME_CREDIT0) as u8)
                 | (u16::from(world.story_state(StoryKey::MELNORME_CREDIT1) as u8) << 8);
             bytes.extend_from_slice(format!("{credits} ").as_bytes());
-            bytes.extend_from_slice(
-                kernel
-                    .game_text(ids::STATUS_STRING_BASE as usize)
-                    .to_bytes(),
-            );
+            bytes.extend_from_slice(kernel.game_text(ids::STATUS_STRING_BASE as usize));
         }
         mode if mode == StatusMessageMode::ResUnits as u32 => {
             if (world.story_state(StoryKey::CHMMR_BOMB_STATE) as u8) < 2 {
                 bytes.extend_from_slice(world.data.flagship.res_units.to_string().as_bytes());
             } else if kernel.configuration.preferences().menu == 2 {
-                bytes.extend_from_slice(
-                    kernel
-                        .game_text((ids::STATUS_STRING_BASE + 2) as usize)
-                        .to_bytes(),
-                );
+                bytes.extend_from_slice(kernel.game_text((ids::STATUS_STRING_BASE + 2) as usize));
             } else {
                 bytes.extend_from_slice("∞".as_bytes());
             }
             bytes.push(b' ');
-            bytes.extend_from_slice(
-                kernel
-                    .game_text((ids::STATUS_STRING_BASE + 1) as usize)
-                    .to_bytes(),
-            );
+            bytes.extend_from_slice(kernel.game_text((ids::STATUS_STRING_BASE + 1) as usize));
         }
         _ => {
             let (month, day, year) = world.clock.date();
-            bytes.extend_from_slice(
-                format_date(
-                    kernel.game_text((ids::MONTHS_STRING_BASE + i32::from(month) - 1) as usize),
-                    day,
-                    year,
-                )
-                .as_bytes(),
-            );
+            bytes.extend_from_slice(&format_date(
+                kernel.game_text((ids::MONTHS_STRING_BASE + i32::from(month) - 1) as usize),
+                day,
+                year,
+            ));
         }
     }
     bytes.truncate(127);
-    bytes.push(0);
-    CString::from_vec_with_nul(bytes)
-        .unwrap_or_else(|error| panic!("invalid status label: {error}"))
+    bytes
 }
 
 pub fn message_rect() -> Rect {
@@ -80,10 +60,10 @@ pub fn message_rect() -> Rect {
     }
 }
 
-pub fn draw_status_message(kernel: &Kernel, world: &World, text: Option<&CStr>) {
-    let status = ContextLease::require(kernel.status_context);
-    let context = ContextLease::require(kernel.off_screen_context);
-    let screen = ContextFrame::retain(kernel.screen);
+pub fn draw_status_message(kernel: &Kernel, world: &World, text: Option<&[u8]>) {
+    let status = ContextLease::require(&kernel.renderer, kernel.status_context);
+    let context = ContextLease::require(&kernel.renderer, kernel.off_screen_context);
+    let screen = ContextFrame::retain(&kernel.renderer, kernel.screen);
     let font = kernel
         .tiny_font_lease()
         .unwrap_or_else(|| panic!("status message requires the tiny font"));
@@ -91,9 +71,9 @@ pub fn draw_status_message(kernel: &Kernel, world: &World, text: Option<&CStr>) 
         || Cow::Owned(status_message_text(kernel, world)),
         Cow::Borrowed,
     );
-    status.with_selected(|| {
+    {
         let origin = status.clip_rect().corner;
-        context.with_selected(|| {
+        {
             context.set_frame(screen);
             let mut clip = message_rect();
             clip.corner.x = clip.corner.x.wrapping_add(origin.x);
@@ -114,6 +94,6 @@ pub fn draw_status_message(kernel: &Kernel, world: &World, text: Option<&CStr>) 
                 );
             });
             context.clear_clip();
-        });
-    });
+        };
+    };
 }

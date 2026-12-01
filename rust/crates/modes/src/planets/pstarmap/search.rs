@@ -43,7 +43,7 @@ impl Query {
 }
 
 struct SearchModel {
-    text: CString,
+    text: Vec<u8>,
     query: Query,
     first: Option<usize>,
     current: Option<usize>,
@@ -55,7 +55,7 @@ struct SearchModel {
 impl SearchModel {
     fn new(sorted: Vec<usize>) -> Self {
         Self {
-            text: c"".into(),
+            text: Vec::new(),
             query: Query::default(),
             first: None,
             current: Some(0),
@@ -71,15 +71,15 @@ impl SearchModel {
         from: usize,
         within: bool,
         stars: &[CStarDesc],
-        cluster_name: &impl Fn(u8) -> &'a CStr,
-        full_name: &impl Fn(&CStarDesc) -> CString,
+        cluster_name: &impl Fn(u8) -> &'a [u8],
+        full_name: &impl Fn(&CStarDesc) -> Vec<u8>,
     ) -> Option<usize> {
         let cluster = self.query.cluster.as_deref()?;
         let cluster_length = count_utf8_bytes(cluster);
         let mut index = from;
         while index < stars.len() {
             let star = &stars[self.sorted[index]];
-            let name = cluster_name(star.postfix).to_bytes();
+            let name = cluster_name(star.postfix);
             if cluster_length > count_utf8_bytes(name)
                 || !case_prefix_matches(cluster, name, cluster_length)
             {
@@ -102,8 +102,8 @@ impl SearchModel {
             };
             let name = full_name(star);
             let prefix_length = count_utf8_bytes(prefix);
-            if prefix_length <= count_utf8_bytes(name.to_bytes())
-                && case_prefix_matches(prefix, name.to_bytes(), prefix_length)
+            if prefix_length <= count_utf8_bytes(&name)
+                && case_prefix_matches(prefix, &name, prefix_length)
             {
                 break;
             }
@@ -125,8 +125,8 @@ impl SearchModel {
         &mut self,
         reset: bool,
         stars: &[CStarDesc],
-        cluster_name: impl Fn(u8) -> &'a CStr,
-        full_name: impl Fn(&CStarDesc) -> CString,
+        cluster_name: impl Fn(u8) -> &'a [u8],
+        full_name: impl Fn(&CStarDesc) -> Vec<u8>,
     ) {
         if reset {
             self.first = None;
@@ -136,7 +136,7 @@ impl SearchModel {
             self.last = None;
             self.single_cluster = false;
             self.single_match = false;
-            self.query = Query::new(self.text.to_bytes());
+            self.query = Query::new(&self.text);
         }
         self.current = self.find(
             self.current.map_or(0, |index| index + 1),
@@ -163,15 +163,13 @@ impl SearchModel {
     }
 }
 
-fn sorted_stars<'a>(stars: &[CStarDesc], cluster: impl Fn(u8) -> &'a CStr) -> Vec<usize> {
+fn sorted_stars<'a>(stars: &[CStarDesc], cluster: impl Fn(u8) -> &'a [u8]) -> Vec<usize> {
     let mut sorted: Vec<_> = (0..stars.len()).collect();
     sorted.sort_by(|&first, &second| {
         let first = &stars[first];
         let second = &stars[second];
         if first.postfix != second.postfix {
-            cluster(first.postfix)
-                .to_bytes()
-                .cmp(cluster(second.postfix).to_bytes())
+            cluster(first.postfix).cmp(cluster(second.postfix))
         } else {
             first.prefix.cmp(&second.prefix)
         }
@@ -224,12 +222,11 @@ impl Search<'_> {
                 .as_deref()
                 .unwrap_or_else(|| panic!("match requires a cluster"));
             let extra = (self.model.query.cluster_pos + count_utf8_bytes(cluster)) as i16;
-            let (prefix, _) =
-                split_utf8_prefix(self.model.text.to_bytes(), self.model.query.cluster_pos);
+            let (prefix, _) = split_utf8_prefix(&self.model.text, self.model.query.cluster_pos);
             let mut text = prefix.to_vec();
-            text.extend_from_slice(cx.kernel.game_text(usize::from(star.postfix)).to_bytes());
+            text.extend_from_slice(cx.kernel.game_text(usize::from(star.postfix)));
             (
-                CString::new(text).unwrap_or_else(|error| panic!("invalid matched label: {error}")),
+                text,
                 entry.cursor as i16,
                 extra,
                 2 | if entry.joystick { 4 } else { 0 },
@@ -268,8 +265,8 @@ impl TextEntryCallbacks for Search<'_> {
         cx: &mut Cx<'_>,
         _input: &InputSession,
     ) -> bool {
-        if entry.text != self.model.text.as_c_str() {
-            self.model.text = entry.text.into();
+        if entry.text != self.model.text.as_slice() {
+            self.model.text = entry.text.to_vec();
             self.advance(cx, true);
         }
         if self.model.current.is_none() {
@@ -296,7 +293,7 @@ impl TextEntryCallbacks for Search<'_> {
         io: &mut Io<'_>,
         input: &InputSession,
     ) -> bool {
-        self.model.text = entry.text.into();
+        self.model.text = entry.text.to_vec();
         if input.pulsed().menu[22] != 0 {
             self.advance(cx, false);
             if self.model.current.is_none() {
@@ -326,7 +323,7 @@ pub(super) fn run(
         model: SearchModel::new(sorted),
     };
     let mut buffer = [0; 256];
-    crate::ui::sis::draw_message(cx.kernel, search.map.dimensions().0, c"", 0, 0, 1);
+    crate::ui::sis::draw_message(cx.kernel, search.map.dimensions().0, b"", 0, 0, 1);
     input.set_menu_sounds(15, 16);
     input.configure_repeat(
         ONE_SECOND / 12,
@@ -336,8 +333,7 @@ pub(super) fn run(
         input.now().0,
     );
     let success = edit_text(cx, io, input, buffer.len(), &mut buffer, 0, &mut search);
-    let text = CStr::from_bytes_until_nul(&buffer)
-        .unwrap_or_else(|error| panic!("search editor lost text terminator: {error}"));
+    let text = uqm_engine::strings::unicode::terminated_text(&buffer);
     crate::ui::sis::draw_message(cx.kernel, search.map.dimensions().0, text, -1, -1, 2);
     success
 }
@@ -357,15 +353,15 @@ mod tests {
     }
     struct Catalog {
         stars: Vec<CStarDesc>,
-        clusters: Vec<CString>,
-        full: Vec<CString>,
+        clusters: Vec<Vec<u8>>,
+        full: Vec<Vec<u8>>,
     }
     impl Catalog {
         fn new() -> Self {
             Self {
                 stars: vec![star(1, 0), star(2, 0), star(1, 1), star(2, 1), star(0, 2)],
                 clusters: ["Centauri", "Ceti", "Sol"]
-                    .map(|s| CString::new(s).unwrap())
+                    .map(|s| s.as_bytes().to_vec())
                     .into(),
                 full: [
                     "Alpha Centauri",
@@ -374,11 +370,11 @@ mod tests {
                     "Beta Ceti",
                     "Sol",
                 ]
-                .map(|s| CString::new(s).unwrap())
+                .map(|s| s.as_bytes().to_vec())
                 .into(),
             }
         }
-        fn name(&self, star: &CStarDesc) -> CString {
+        fn name(&self, star: &CStarDesc) -> Vec<u8> {
             self.full[self
                 .stars
                 .iter()
@@ -390,7 +386,7 @@ mod tests {
             model.advance(
                 reset,
                 &self.stars,
-                |postfix| self.clusters[usize::from(postfix)].as_c_str(),
+                |postfix| self.clusters[usize::from(postfix)].as_slice(),
                 |star| self.name(star),
             );
         }
@@ -437,7 +433,7 @@ mod tests {
                 from,
                 within,
                 &catalog.stars,
-                &|postfix| catalog.clusters[usize::from(postfix)].as_c_str(),
+                &|postfix| catalog.clusters[usize::from(postfix)].as_slice(),
                 &|star| catalog.name(star),
             ) {
                 indices.push(found);
@@ -450,7 +446,7 @@ mod tests {
     fn wraps_and_expands_a_single_cluster_then_resets_cache_on_edits() {
         let catalog = Catalog::new();
         let mut model = SearchModel::new((0..5).collect());
-        model.text = c"Cent".into();
+        model.text = b"Cent".to_vec();
         catalog.advance(&mut model, true);
         assert_eq!(model.current, Some(0));
         assert!(!model.single_cluster);
@@ -461,14 +457,14 @@ mod tests {
         assert_eq!(model.current, Some(1));
         catalog.advance(&mut model, false);
         assert_eq!(model.current, Some(0));
-        model.text = c"Beta Ceti".into();
+        model.text = b"Beta Ceti".to_vec();
         catalog.advance(&mut model, true);
         assert_eq!(model.current, Some(3));
         assert!(!model.single_cluster);
         catalog.advance(&mut model, false);
         assert_eq!(model.current, Some(3));
         assert!(model.single_match);
-        model.text = c"absent".into();
+        model.text = b"absent".to_vec();
         catalog.advance(&mut model, true);
         assert_eq!(model.current, None);
         assert_eq!(model.first, None);
@@ -478,7 +474,8 @@ mod tests {
     fn sorting_uses_localized_cluster_bytes_then_numeric_prefix() {
         let stars = [star(2, 0), star(1, 0), star(1, 1)];
         assert_eq!(
-            sorted_stars(&stars, |postfix| [c"Zeta", c"Alpha"][usize::from(postfix)]),
+            sorted_stars(&stars, |postfix| [b"Zeta".as_slice(), b"Alpha".as_slice()]
+                [usize::from(postfix)]),
             vec![2, 1, 0]
         );
     }
@@ -522,41 +519,41 @@ mod tests {
             let mut io = Io {
                 observer: &mut observer,
             };
-            let view = |text| TextEntryView {
+            let view = |text: &'static [u8]| TextEntryView {
                 text,
                 cursor: 3,
                 joystick: false,
             };
-            assert!(search.changed(view(c"cen"), cx, input));
+            assert!(search.changed(view(b"cen"), cx, input));
             assert_eq!(search.model.current, Some(0));
             assert_eq!(search.map.state.cursor, cx.world.catalog()[0].star_pt);
             driver.press(&[22]);
-            assert!(search.frame(view(c"cen"), cx, &mut io, input));
+            assert!(search.frame(view(b"cen"), cx, &mut io, input));
             assert!(search.model.single_cluster);
             assert_eq!(search.model.current, Some(0));
             driver.press(&[]);
             driver.press(&[22]);
-            assert!(search.frame(view(c"cen"), cx, &mut io, input));
+            assert!(search.frame(view(b"cen"), cx, &mut io, input));
             assert_eq!(search.model.current, Some(1));
             assert_eq!(search.map.state.cursor, cx.world.catalog()[1].star_pt);
             driver.press(&[]);
             driver.press(&[22]);
-            assert!(search.frame(view(c"cen"), cx, &mut io, input));
+            assert!(search.frame(view(b"cen"), cx, &mut io, input));
             assert_eq!(search.model.current, Some(0));
-            assert!(search.changed(view(c"Alpha Centauri"), cx, input));
+            assert!(search.changed(view(b"Alpha Centauri"), cx, input));
             driver.press(&[]);
             driver.press(&[22]);
-            assert!(search.frame(view(c"Alpha Centauri"), cx, &mut io, input));
+            assert!(search.frame(view(b"Alpha Centauri"), cx, &mut io, input));
             assert!(search.model.single_match);
-            assert!(search.changed(view(c"absent"), cx, input));
+            assert!(search.changed(view(b"absent"), cx, input));
             assert_eq!(search.model.current, None);
             driver.press(&[]);
             driver.press(&[22]);
-            assert!(search.frame(view(c"absent"), cx, &mut io, input));
-            assert!(search.changed(view(c""), cx, input));
+            assert!(search.frame(view(b"absent"), cx, &mut io, input));
+            assert!(search.changed(view(b""), cx, input));
             assert!(search.changed(
                 TextEntryView {
-                    text: c"missing",
+                    text: b"missing",
                     cursor: 7,
                     joystick: true
                 },

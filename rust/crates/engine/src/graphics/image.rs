@@ -14,14 +14,29 @@ use super::font::Glyph;
 use super::geometry::{Color, DrawMode, Extent, HotSpot, Point, Rect};
 use std::sync::Arc;
 
-pub type ImageId = Handle<Image>;
+pub type ImageRef = Handle<Image>;
+
+#[derive(Clone, Debug)]
+enum Mipmap {
+    Same(u64),
+    Companion(ImageRef),
+}
+
+impl Mipmap {
+    fn key(&self) -> u64 {
+        match self {
+            Self::Same(key) => *key,
+            Self::Companion(image) => image.key(),
+        }
+    }
+}
 
 /// C: `TFB_Image`.
 #[derive(Debug)]
 pub struct Image {
     normal: Canvas,
     scaled: Option<Canvas>,
-    mipmap: Option<ImageId>,
+    mipmap: Option<Mipmap>,
     filled: Option<Canvas>,
     pub colormap_index: i32,
     colormap_version: i32,
@@ -174,7 +189,7 @@ impl Image {
 
     /// The handle key of the trilinear mipmap, if one is set.
     pub fn mipmap_key(&self) -> Option<u64> {
-        self.mipmap.map(Handle::key)
+        self.mipmap.as_ref().map(Mipmap::key)
     }
 
     pub fn last_scale_hot_spot(&self) -> HotSpot {
@@ -203,7 +218,7 @@ impl Image {
 /// must not read it.
 pub(crate) fn draw_into<R>(
     images: &mut Arena<Image>,
-    target: ImageId,
+    target: &ImageRef,
     draw: impl FnOnce(&mut Arena<Image>, &mut Canvas) -> R,
 ) -> R {
     let mut canvas = std::mem::replace(
@@ -211,7 +226,7 @@ pub(crate) fn draw_into<R>(
         Canvas::new(PixelFormat::Rgbx, 0, 0),
     );
     let result = draw(images, &mut canvas);
-    let image = images.get_mut(target);
+    let mut image = images.get_mut(target);
     image.normal = canvas;
     image.dirty = true;
     result
@@ -270,21 +285,26 @@ impl Placement {
 /// C: `TFB_DrawCanvas_Image`.
 pub(crate) fn draw(
     images: &mut Arena<Image>,
-    id: ImageId,
+    id: &ImageRef,
     place: Placement,
     cmap: Option<Arc<ColorMap>>,
     mode: DrawMode,
     dst: &mut Canvas,
 ) {
-    let (Placement { x, y, scale, .. }, mut scale_mode) = (place, place.scale_mode);
+    let Placement {
+        x,
+        y,
+        scale,
+        scale_mode,
+    } = place;
     let changed = |image: &Image| {
         cmap.as_ref()
             .is_some_and(|c| image.colormap_version != c.version)
     };
     {
-        let image = images.get_mut(id);
+        let mut image = images.get_mut(id);
         // only install the new palette if it changed
-        if image.normal.is_indexed() && changed(image) {
+        if image.normal.is_indexed() && changed(&image) {
             let palette = cmap
                 .as_ref()
                 .map(|c| c.palette)
@@ -294,36 +314,9 @@ pub(crate) fn draw(
     }
     let scaled = scale != 0 && scale != GSCALE_IDENTITY;
     if scaled {
-        let mipmap = images.get(id).mipmap;
-        if scale_mode == TFB_SCALE_TRILINEAR {
-            match mipmap {
-                Some(mipmap) => {
-                    if images.get(mipmap).normal.is_indexed() && changed(images.get(id)) {
-                        let palette = cmap
-                            .as_ref()
-                            .map(|c| c.palette)
-                            .unwrap_or_else(|| unreachable!());
-                        images.get_mut(mipmap).normal.set_palette(&palette);
-                    }
-                }
-                // bilinear when no mipmap is available
-                None => scale_mode = TFB_SCALE_BILINEAR,
-            }
-        }
-        match mipmap.filter(|_| scale_mode == TFB_SCALE_TRILINEAR) {
-            Some(mipmap) if mipmap != id => {
-                let (image, mipmap) = images.pair_mut(id, mipmap);
-                image.fix_scaling(Some(&mipmap.normal), scale, scale_mode);
-            }
-            Some(_) => {
-                let image = images.get_mut(id);
-                let mipmap = image.normal.clone();
-                image.fix_scaling(Some(&mipmap), scale, scale_mode);
-            }
-            None => images.get_mut(id).fix_scaling(None, scale, scale_mode),
-        }
+        prepare_scale(images, id, scale, scale_mode, cmap.as_deref());
     }
-    let image = images.get_mut(id);
+    let image = &mut *images.get_mut(id);
     let (source, src_rect, hot) = if scaled {
         let palette = image.normal.palette().copied();
         let scaled = image.scaled.as_mut().unwrap_or_else(|| unreachable!());
@@ -348,10 +341,55 @@ pub(crate) fn draw(
     image.take_colormap(cmap.as_deref());
 }
 
+fn prepare_scale(
+    images: &mut Arena<Image>,
+    id: &ImageRef,
+    scale: i32,
+    mut scale_mode: i32,
+    cmap: Option<&ColorMap>,
+) {
+    let changed = |image: &Image| {
+        cmap.as_ref()
+            .is_some_and(|c| image.colormap_version != c.version)
+    };
+    let mipmap = images.get(id).mipmap.clone();
+    if scale_mode == TFB_SCALE_TRILINEAR {
+        match mipmap.as_ref() {
+            Some(Mipmap::Companion(mipmap)) => {
+                if images.get(mipmap).normal.is_indexed() && changed(&images.get(id)) {
+                    let palette = cmap
+                        .as_ref()
+                        .map(|c| c.palette)
+                        .unwrap_or_else(|| unreachable!());
+                    images.get_mut(mipmap).normal.set_palette(&palette);
+                }
+            }
+            // bilinear when no mipmap is available
+            Some(Mipmap::Same(_)) => {}
+            None => scale_mode = TFB_SCALE_BILINEAR,
+        }
+    }
+    match mipmap
+        .as_ref()
+        .filter(|_| scale_mode == TFB_SCALE_TRILINEAR)
+    {
+        Some(Mipmap::Companion(mipmap)) => {
+            let (mut image, mipmap) = images.pair_mut(id, mipmap);
+            image.fix_scaling(Some(&mipmap.normal), scale, scale_mode);
+        }
+        Some(Mipmap::Same(_)) => {
+            let mut image = images.get_mut(id);
+            let mipmap = image.normal.clone();
+            image.fix_scaling(Some(&mipmap), scale, scale_mode);
+        }
+        None => images.get_mut(id).fix_scaling(None, scale, scale_mode),
+    }
+}
+
 /// C: `TFB_DrawCanvas_FilledImage`.
 pub(crate) fn draw_filled(
     images: &mut Arena<Image>,
-    id: ImageId,
+    id: &ImageRef,
     place: Placement,
     mut color: Color,
     mut mode: DrawMode,
@@ -359,7 +397,7 @@ pub(crate) fn draw_filled(
 ) {
     let (Placement { x, y, scale, .. }, mut scale_mode) = (place, place.scale_mode);
     check_primitive_mode(dst, &mut color, &mut mode);
-    let image = images.get_mut(id);
+    let image = &mut *images.get_mut(id);
     let mut force_fill = false;
     let scaled = scale != 0 && scale != GSCALE_IDENTITY;
     let (src_rect, hot) = if scaled {
@@ -514,7 +552,7 @@ fn fill(src: &Canvas, mut fill_color: u32, dst: &mut Canvas) {
 pub(crate) fn draw_font_char(
     images: &mut Arena<Image>,
     glyph: &Glyph,
-    backing: ImageId,
+    backing: &ImageRef,
     x: i32,
     y: i32,
     mut mode: DrawMode,
@@ -524,7 +562,8 @@ pub(crate) fn draw_font_char(
         i32::from(glyph.extent.width),
         i32::from(glyph.extent.height),
     );
-    let surface = &mut images.get_mut(backing).normal;
+    let mut backing_image = images.get_mut(backing);
+    let surface = &mut backing_image.normal;
     if !surface.format().has_alpha() || surface.width() < w || surface.height() < h {
         log::warn!(
             "ERROR: TFB_DrawCanvas_FontChar bad backing surface: {}x{}x{}; char: {}x{}",
@@ -569,7 +608,7 @@ pub(crate) fn draw_font_char(
     );
     let src_rect = PixelRect::new(0, 0, w, h);
     blit_mode(
-        &images.get(backing).normal,
+        &backing_image.normal,
         Some(src_rect),
         dst,
         &mut target_rect,
@@ -578,29 +617,54 @@ pub(crate) fn draw_font_char(
 }
 
 /// C: `TFB_DrawImage_SetMipmap`.
-pub(crate) fn set_mipmap(images: &mut Arena<Image>, id: ImageId, mipmap: ImageId, hot: HotSpot) {
+pub(crate) fn set_mipmap(
+    images: &mut Arena<Image>,
+    id: &ImageRef,
+    mipmap: &ImageRef,
+    hot: HotSpot,
+) {
     let (image_indexed, image_cmap) = {
         let image = images.get(id);
         (image.normal.is_indexed(), image.colormap_index)
     };
-    let mipmap_image = images.get(mipmap);
-    let accepted = !mipmap_image.normal.is_indexed()
-        || image_indexed && image_cmap == mipmap_image.colormap_index;
-    let image = images.get_mut(id);
+    let accepted = {
+        let mipmap_image = images.get(mipmap);
+        !mipmap_image.normal.is_indexed()
+            || image_indexed && image_cmap == mipmap_image.colormap_index
+    };
+    if accepted && id != mipmap {
+        assert_acyclic_mipmap(images, id, mipmap);
+    }
+    let mut image = images.get_mut(id);
     if accepted {
-        image.mipmap = Some(mipmap);
+        image.mipmap = Some(if id == mipmap {
+            Mipmap::Same(id.key())
+        } else {
+            Mipmap::Companion(mipmap.clone())
+        });
         image.mipmap_hs = hot;
     } else {
         image.mipmap = None;
     }
 }
 
+fn assert_acyclic_mipmap(images: &Arena<Image>, target: &ImageRef, mipmap: &ImageRef) {
+    let mut next = Some(mipmap.clone());
+    while let Some(image) = next {
+        assert_ne!(&image, target, "cyclic mipmap ownership");
+        next = match &images.get(&image).mipmap {
+            Some(Mipmap::Companion(companion)) => Some(companion.clone()),
+            _ => None,
+        };
+    }
+}
+
 /// C: `TFB_DrawImage_Intersect`.
 pub(crate) fn intersect(
     images: &Arena<Image>,
-    a: ImageId,
+    a: &ImageRef,
     ao: Point,
-    b: ImageId,
+    b: &ImageRef,
     bo: Point,
     area: Rect,
 ) -> bool {
@@ -631,7 +695,7 @@ pub(crate) fn copy_rect(source: &Canvas, area: Rect, target: &mut Canvas, to: Po
 /// C, the image's scaled cache is not invalidated.
 pub(crate) fn copy_screen_into(
     images: &mut Arena<Image>,
-    id: ImageId,
+    id: &ImageRef,
     screen: &Canvas,
     area: Rect,
 ) {
@@ -646,12 +710,12 @@ pub(crate) fn copy_screen_into(
 /// C: `TFB_DrawImage_CopyRect` between two images.
 pub(crate) fn copy_image_rect(
     images: &mut Arena<Image>,
-    source: ImageId,
+    source: &ImageRef,
     area: Rect,
-    target: ImageId,
+    target: &ImageRef,
     to: Point,
 ) {
-    let (source, target) = images.pair_mut(source, target);
+    let (source, mut target) = images.pair_mut(source, target);
     copy_rect(&source.normal, area, &mut target.normal, to);
     target.dirty = true;
 }
@@ -706,6 +770,90 @@ mod tests {
     use super::*;
 
     #[test]
+    fn mipmap_retains_live_pixels_after_its_original_holder_drops() {
+        let mut images = Arena::new();
+        let image = images.insert(Image::true_color(2, 2, false));
+        let mipmap = images.insert(Image::true_color(1, 1, false));
+        let storage = mipmap.downgrade();
+        set_mipmap(&mut images, &image, &mipmap, HotSpot::new(1, 2));
+        images
+            .get_mut(&mipmap)
+            .canvas_mut()
+            .set_pixel(0, 0, 0x1122_3300);
+        drop(mipmap);
+        let retained = storage
+            .upgrade()
+            .unwrap_or_else(|| panic!("mipmap retired"));
+        assert_eq!(images.get(&retained).canvas().pixel(0, 0), 0x1122_3300);
+        assert_eq!(images.get(&image).mipmap_key(), Some(retained.key()));
+        assert_eq!(images.get(&image).mipmap_hs, HotSpot::new(1, 2));
+        drop(retained);
+        drop(image);
+        assert!(storage.upgrade().is_none());
+        assert!(images.is_empty());
+    }
+
+    #[test]
+    fn self_mipmap_scales_without_a_retention_cycle() {
+        let mut images = Arena::new();
+        let image = images.insert(Image::true_color(2, 2, false));
+        images
+            .get_mut(&image)
+            .canvas_mut()
+            .words_mut()
+            .fill(0x1122_3300);
+        set_mipmap(&mut images, &image, &image, HotSpot::default());
+        assert_eq!(images.get(&image).mipmap_key(), Some(image.key()));
+        let mut target = Canvas::new(PixelFormat::Rgbx, 3, 3);
+        draw(
+            &mut images,
+            &image,
+            Placement {
+                x: 0,
+                y: 0,
+                scale: 128,
+                scale_mode: TFB_SCALE_TRILINEAR,
+            },
+            None,
+            DrawMode::REPLACE,
+            &mut target,
+        );
+        assert!(target.words().iter().any(|pixel| *pixel != 0));
+        drop(image);
+        assert!(images.is_empty());
+    }
+
+    #[test]
+    fn cyclic_mipmap_assignment_fails_before_changing_the_companion() {
+        let mut images = Arena::new();
+        let a = images.insert(Image::true_color(2, 2, false));
+        let b = images.insert(Image::true_color(1, 1, false));
+        set_mipmap(&mut images, &a, &b, HotSpot::default());
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            set_mipmap(&mut images, &b, &a, HotSpot::default());
+        }));
+        assert!(result.is_err());
+        assert_eq!(images.get(&b).mipmap_key(), None);
+        drop(a);
+        drop(b);
+        assert!(images.is_empty());
+    }
+
+    #[test]
+    fn incompatible_indexed_mipmap_releases_the_previous_companion() {
+        let mut images = Arena::new();
+        let image = images.insert(Image::true_color(2, 2, false));
+        let previous = images.insert(Image::true_color(1, 1, false));
+        let weak = previous.downgrade();
+        set_mipmap(&mut images, &image, &previous, HotSpot::default());
+        drop(previous);
+        let indexed = images.insert(Image::new(Canvas::new(PixelFormat::Indexed, 1, 1)));
+        set_mipmap(&mut images, &image, &indexed, HotSpot::default());
+        assert_eq!(images.get(&image).mipmap_key(), None);
+        assert!(weak.upgrade().is_none());
+    }
+
+    #[test]
     fn unscaled_images_are_drawn_relative_to_their_hot_spot() {
         let mut images = Arena::new();
         let mut canvas = Canvas::new(PixelFormat::Rgbx, 2, 2);
@@ -716,7 +864,7 @@ mod tests {
         let mut screen = Canvas::new(PixelFormat::Rgbx, 4, 4);
         draw(
             &mut images,
-            id,
+            &id,
             Placement::at(2, 2),
             None,
             DrawMode::REPLACE,
@@ -803,14 +951,14 @@ mod tests {
         let mut screen = Canvas::new(PixelFormat::Rgbx, 2, 1);
         draw_filled(
             &mut images,
-            id,
+            &id,
             Placement::at(0, 0),
             Color::rgb(9, 8, 7),
             DrawMode::REPLACE,
             &mut screen,
         );
         assert_eq!(screen.words(), &[0, 0x0908_0700]);
-        assert_eq!(images.get(id).last_fill, Color::rgb(9, 8, 7));
+        assert_eq!(images.get(&id).last_fill, Color::rgb(9, 8, 7));
     }
 
     #[test]
@@ -829,14 +977,14 @@ mod tests {
         let mut screen = Canvas::new(PixelFormat::Rgbx, 1, 1);
         draw(
             &mut images,
-            id,
+            &id,
             Placement::at(0, 0),
             Some(map),
             DrawMode::REPLACE,
             &mut screen,
         );
         assert_eq!(screen.words(), &[0x0102_0300]);
-        assert_eq!(images.get(id).colormap_version, 7);
+        assert_eq!(images.get(&id).colormap_version, 7);
     }
 
     #[test]
@@ -856,7 +1004,7 @@ mod tests {
         draw_font_char(
             &mut images,
             &glyph,
-            backing,
+            &backing,
             0,
             0,
             DrawMode::REPLACE,

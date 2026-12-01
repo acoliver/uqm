@@ -43,7 +43,8 @@ impl SessionCore {
 }
 impl BattleNet for SessionCore {
     fn poll(&self, driver: &mut dyn ProtocolDriver) {
-        self.with_notices(driver, |emit| self.net_input_with(0, emit));
+        let renderer = driver.renderer().clone();
+        self.with_notices(driver, |emit| self.net_input_with(&renderer, 0, emit));
     }
     fn flush(&self, driver: &mut dyn ProtocolDriver) {
         self.with_notices(driver, |emit| self.flush_packet_queues(emit));

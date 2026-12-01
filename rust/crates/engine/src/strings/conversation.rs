@@ -25,7 +25,7 @@ impl From<LoadedTextTable> for ConversationTable {
 }
 
 pub struct ConversationPhrase<'a> {
-    pub text: Option<&'a CStr>,
+    pub text: Option<&'a [u8]>,
     pub name: Option<&'a CStr>,
     pub clip: Option<&'a CStr>,
     pub timestamp: Option<&'a CStr>,
@@ -99,7 +99,7 @@ mod tests {
         assert_eq!(owner.len(), 2);
         assert!(!owner.is_empty());
         let first = owner.phrase(0).unwrap();
-        assert_eq!(first.text, Some(c"First\néclair"));
+        assert_eq!(first.text, Some("First\néclair".as_bytes()));
         assert_eq!(first.name, Some(c"FIRST_PHRASE"));
         assert_eq!(first.clip, Some(c"comm/first.ogg"));
         assert_eq!(first.timestamp, Some(c"1000,2000"));
@@ -115,11 +115,11 @@ mod tests {
         let empty = ConversationTable::from(LoadedTextTable::new(Vec::new()));
         assert!(empty.is_empty());
         assert!(empty.phrase(0).is_none());
-        let plain = ConversationTable::from(LoadedTextTable::new(vec![c"Phrase".to_owned()]));
+        let plain = ConversationTable::from(LoadedTextTable::new(vec![b"Phrase".to_vec()]));
         let phrase = plain.phrase(0).unwrap();
         assert_eq!(
             (phrase.text, phrase.name, phrase.clip, phrase.timestamp),
-            (Some(c"Phrase"), None, None, None)
+            (Some(b"Phrase".as_slice()), None, None, None)
         );
     }
 }

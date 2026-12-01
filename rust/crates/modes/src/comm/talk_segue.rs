@@ -21,6 +21,7 @@ use intro::sis_space_rect;
 use super::response::ResponseFunc;
 use super::response_ui::{refresh_responses, select_conversation_summary};
 use super::state::Comm;
+use c_bridge::music_volume::{BACKGROUND, FOREGROUND};
 use std::ffi::c_int;
 use uqm_engine::input::InputSession;
 use uqm_engine::observe::CheckpointView;
@@ -136,7 +137,7 @@ pub(super) mod c_bridge {
 
     pub fn set_color_map_from_comm_data(comm: &mut Comm) {
         if let Some(palette) = &comm.assets().palette {
-            palette.apply();
+            palette.apply(&comm.presentation.renderer);
         }
     }
 }
@@ -337,30 +338,24 @@ pub mod dinput {
         let cancel_pressed = lrs.cancel.pressed(input, KEY_MENU_CANCEL);
         let left_pressed = lrs.left.pressed(input, KEY_MENU_LEFT);
 
-        if cancel_pressed && !won_last_battle {
-            let speech = cx.kernel.using_speech;
-            c_bridge::FadeMusic(
-                super::communication_background_volume(
-                    uqm_engine::sound::types::NORMAL_VOLUME as u8,
-                    speech,
-                ),
-                c_bridge::ONE_SECOND_TICKS as i16,
+        let summary = cancel_pressed && !won_last_battle;
+        if summary || left_pressed {
+            // The summary and the replay both lower the music first and fade
+            // it out afterwards.
+            let renderer = cx.kernel.renderer.clone();
+            let volume = super::communication_background_volume(
+                uqm_engine::sound::types::NORMAL_VOLUME as u8,
+                cx.kernel.using_speech,
             );
-            super::super::sis_graphics::select_conversation_summary(comm, cx, io);
-            lrs.time_out = c_bridge::FadeMusic(0, (c_bridge::ONE_SECOND_TICKS * 2) as i16)
-                + (c_bridge::ONE_SECOND_TICKS as u32) / 60;
-        } else if left_pressed {
-            let speech = cx.kernel.using_speech;
-            c_bridge::FadeMusic(
-                super::communication_background_volume(
-                    uqm_engine::sound::types::NORMAL_VOLUME as u8,
-                    speech,
-                ),
-                c_bridge::ONE_SECOND_TICKS as i16,
-            );
-            run_talk_segue_dinput(comm, input, cx, io, 0);
-            lrs.time_out = c_bridge::FadeMusic(0, (c_bridge::ONE_SECOND_TICKS * 2) as i16)
-                + (c_bridge::ONE_SECOND_TICKS as u32) / 60;
+            c_bridge::FadeMusic(&renderer, volume, c_bridge::ONE_SECOND_TICKS as i16);
+            if summary {
+                super::super::sis_graphics::select_conversation_summary(comm, cx, io);
+            } else {
+                run_talk_segue_dinput(comm, input, cx, io, 0);
+            }
+            lrs.time_out =
+                c_bridge::FadeMusic(&renderer, 0, (c_bridge::ONE_SECOND_TICKS * 2) as i16)
+                    + (c_bridge::ONE_SECOND_TICKS as u32) / 60;
         }
 
         super::do_update_animations(comm, input, false, &mut cx.world.random);
@@ -779,7 +774,7 @@ pub fn alien_talk_first_call_init(comm: &mut Comm, cx: &mut Cx<'_>) {
         rust_update_speech_graphics(comm);
         comm_intro_transition(comm, cx.kernel.input_runtime().input());
         c_bridge::play_alien_music(comm, enabled);
-        c_bridge::FadeMusic((c_bridge::music_volume::BACKGROUND) as u8, 0i16);
+        c_bridge::FadeMusic(&cx.kernel.renderer, BACKGROUND as u8, 0);
         c_bridge::init_comm_animations(
             comm,
             cx.kernel.input_runtime().input().now().0,
@@ -796,9 +791,10 @@ use crate::comm::ffi::rust_update_speech_graphics;
 /// # Safety
 ///
 /// This is an FFI function called from C. The caller must ensure pointers are valid.
-pub fn fade_music_to_foreground_bridge() {
+pub fn fade_music_to_foreground_bridge(renderer: &uqm_engine::graphics::renderer::Renderer) {
     c_bridge::FadeMusic(
-        c_bridge::music_volume::FOREGROUND as u8,
+        renderer,
+        FOREGROUND as u8,
         c_bridge::ONE_SECOND_TICKS as i16,
     );
 }
@@ -971,8 +967,8 @@ pub fn run_last_replay_bridge(
 
 /// Fade music to background volume (no lock needed).
 #[cfg(not(test))]
-pub fn fade_music_to_background_bridge() {
-    c_bridge::FadeMusic((c_bridge::music_volume::BACKGROUND) as u8, 0i16);
+pub fn fade_music_to_background_bridge(renderer: &uqm_engine::graphics::renderer::Renderer) {
+    c_bridge::FadeMusic(renderer, BACKGROUND as u8, 0);
 }
 
 // Test stubs for lock-free external functions (prod versions are cfg(not(test)))
@@ -985,7 +981,7 @@ pub fn run_last_replay_bridge(
 ) {
 }
 #[cfg(test)]
-pub fn fade_music_to_background_bridge() {}
+pub fn fade_music_to_background_bridge(_renderer: &uqm_engine::graphics::renderer::Renderer) {}
 
 // ---------- track operations -----------------------------------------------
 
@@ -1133,9 +1129,11 @@ fn init_speech_graphics(comm: &mut Comm) {
 }
 
 fn set_slider_image_frame(comm: &mut Comm, index: u16) {
-    let frame =
-        uqm_engine::graphics::drawable::ContextFrame::retain(comm.presentation.activity_frame)
-            .wrapped_frame(index);
+    let frame = uqm_engine::graphics::drawable::ContextFrame::retain(
+        &comm.presentation.renderer,
+        comm.presentation.activity_frame,
+    )
+    .wrapped_frame(index);
     super::oscill_abi::runtime::set_slider_image(comm, frame);
 }
 
@@ -1173,19 +1171,17 @@ fn do_update_animations(comm: &mut Comm, input: &InputSession, seeking: bool, rn
     comm.apply_phrase_events();
     let do_clear = c_bridge::clear_subtitles_pending(comm);
     let context = comm.animation_context();
-    context.with_selected(|| {
-        context.with_batch(|| {
-            let change = c_bridge::process_comm_animations(
-                comm,
-                do_clear,
-                i32::from(seeking),
-                input.now().0,
-                rng,
-            );
-            if change != 0 || do_clear != 0 {
-                c_bridge::comm_redraw_subtitles(comm, input.preferences().subtitles != 0);
-            }
-        })
+    context.with_batch(|| {
+        let change = c_bridge::process_comm_animations(
+            comm,
+            do_clear,
+            i32::from(seeking),
+            input.now().0,
+            rng,
+        );
+        if change != 0 || do_clear != 0 {
+            c_bridge::comm_redraw_subtitles(comm, input.preferences().subtitles != 0);
+        }
     });
     c_bridge::reset_clear_subtitles(comm);
 }
@@ -1268,8 +1264,8 @@ fn play_alien_music(comm: &mut Comm, enabled: bool) {
     c_bridge::play_alien_music(comm, enabled);
 }
 
-fn set_music_background_vol(_comm: &mut Comm) {
-    c_bridge::FadeMusic((c_bridge::music_volume::BACKGROUND) as u8, 0i16);
+fn set_music_background_vol(comm: &mut Comm) {
+    c_bridge::FadeMusic(&comm.presentation.renderer, BACKGROUND as u8, 0);
 }
 
 fn fade_music_to_foreground(comm: &mut Comm) {
@@ -1277,7 +1273,8 @@ fn fade_music_to_foreground(comm: &mut Comm) {
     {
         let _ = comm;
         c_bridge::FadeMusic(
-            c_bridge::music_volume::FOREGROUND as u8,
+            &comm.presentation.renderer,
+            FOREGROUND as u8,
             60i16, // ONE_SECOND
         );
     }
@@ -1292,7 +1289,8 @@ fn fade_music_to_background(comm: &mut Comm) {
     {
         let _ = comm;
         c_bridge::FadeMusic(
-            c_bridge::music_volume::BACKGROUND as u8,
+            &comm.presentation.renderer,
+            BACKGROUND as u8,
             60i16, // ONE_SECOND
         );
     }

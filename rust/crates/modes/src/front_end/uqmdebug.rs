@@ -185,8 +185,7 @@ fn refill(cx: &mut Cx<'_>, energy: bool, apply: impl FnOnce(&mut Cx<'_>, Element
     } else {
         i32::from(info.max_crew) - i32::from(info.crew_level)
     } as i16;
-    let context = ContextLease::require(cx.kernel.status_context);
-    context.with_selected(|| apply(cx, cx.ship_element(ship), delta));
+    apply(cx, cx.ship_element(ship), delta);
 }
 
 pub fn reset_crew_battle(cx: &mut Cx<'_>, apply: impl FnOnce(&mut Cx<'_>, ElementId, i16) -> bool) {

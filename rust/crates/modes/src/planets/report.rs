@@ -25,16 +25,15 @@ fn needs_page_marker(row: i32, rows: i32, remaining: u16, columns: i32, lf_remai
     row == rows - 1 && (i32::from(remaining) > columns || lf_remaining > 1)
 }
 
-fn take_character(text: &mut &std::ffi::CStr) -> u32 {
-    let Some((character, bytes)) = uqm_engine::strings::unicode::utf8_character(text.to_bytes())
-    else {
+fn take_character(text: &mut &[u8]) -> u32 {
+    let Some((character, bytes)) = uqm_engine::strings::unicode::utf8_character(text) else {
         return 0;
     };
     *text = &text[bytes..];
     character
 }
 
-fn word_character_count(mut text: &std::ffi::CStr) -> usize {
+fn word_character_count(mut text: &[u8]) -> usize {
     let mut count = 0;
     while uqm_engine::strings::unicode::uni_char_is_graph(take_character(&mut text)) != 0 {
         count += 1;
@@ -48,7 +47,6 @@ pub(crate) mod live {
     use crate::ui::util::{
         wait_for_any_button, wait_for_any_button_until, wait_for_no_input, SavedContext,
     };
-    use std::ffi::{CStr, CString};
     use uqm_engine::graphics::{
         context::BatchGuard, context::ContextLease, drawable::ContextFrame, font::FontLease,
         geometry::Color, geometry::Point,
@@ -107,7 +105,7 @@ pub(crate) mod live {
     use crate::battle::sounds::engine::play_sound;
 
     struct ReportText<'a> {
-        string: &'a CStr,
+        string: &'a [u8],
         baseline: crate::comm::locdata::CPoint,
     }
 
@@ -173,15 +171,15 @@ pub(crate) mod live {
         cx: &mut Cx<'_>,
         io: &mut Io<'_>,
         printer: &mut ReportPrinter,
-        text: &CStr,
+        text: &[u8],
         mut remaining: u16,
     ) {
         let runtime = cx.kernel.input_runtime();
         let input = runtime.input();
-        let end_page = CString::new(format!("{}\n", cx.kernel.game_text(308).to_string_lossy()))
-            .unwrap_or_else(|error| panic!("report page marker contains NUL: {error}"));
+        let end_page =
+            format!("{}\n", String::from_utf8_lossy(cx.kernel.game_text(308))).into_bytes();
         let r = printer.junk.wrapped_frame(18).rect();
-        let end_len = uqm_engine::strings::unicode::count_utf8_bytes(end_page.as_bytes()) as u16;
+        let end_len = uqm_engine::strings::unicode::count_utf8_bytes(&end_page) as u16;
         let columns = (printer.width - 78) / 6;
         let rows = 75 / 6;
         let mut t = ReportText {
@@ -206,7 +204,7 @@ pub(crate) mod live {
             let mut col: u16 = 0;
             if needs_page_marker(row, rows, remaining, columns, lf_remaining) {
                 col = ((columns >> 1) - (i32::from(end_len) >> 1)) as u16;
-                t.string = end_page.as_c_str();
+                t.string = &end_page;
                 remaining = remaining.wrapping_add(end_len);
             }
             t.baseline.x = ((r.extent.width >> 1) as i32
@@ -261,7 +259,7 @@ pub(crate) mod live {
         let runtime = cx.kernel.input_runtime();
         let input = runtime.input();
         let sound = cx.kernel.menu_sound_bank().map(|bank| bank.clip(0));
-        let width = ContextLease::require(cx.kernel.space_context)
+        let width = ContextLease::require(&cx.kernel.renderer, cx.kernel.space_context)
             .screen_dimensions()
             .0;
         let (context, owned) = match scan {
@@ -283,7 +281,7 @@ pub(crate) mod live {
             sound,
             sleepy: true,
         };
-        context.with_selected(|| {
+        {
             let saved = SavedContext::capture(&context, None);
             context.with_text_state(|| {
                 context.with_font_effect(effect.as_ref(), || {
@@ -294,7 +292,7 @@ pub(crate) mod live {
                 context.set_foreground(GREEN);
             }
             saved.restore();
-        });
+        };
         drop(owned);
         wait_for_no_input(cx, io, u32::MAX, 1);
     }
@@ -307,9 +305,10 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn retained_report_batch_releases_on_return_and_panic() {
+        let renderer = uqm_engine::graphics::renderer::Renderer::new();
         use uqm_engine::graphics::context::LoadedContext;
-        let _queue = uqm_engine::test_support::native_probe::DrawQueue::init();
-        let owner = LoadedContext::create(c"report-batch-test");
+        let _queue = uqm_engine::test_support::native_probe::DrawQueue::init(&renderer);
+        let owner = LoadedContext::create(&renderer, c"report-batch-test");
         let context = owner.lease();
         {
             let _batch = context.batch();
@@ -327,25 +326,24 @@ mod tests {
 
     #[test]
     fn borrowed_report_cursor_advances_utf8_bytes_without_losing_the_suffix() {
-        let mut text = c"Aé中";
+        let mut text = "Aé中".as_bytes();
         assert_eq!(take_character(&mut text), u32::from(b'A'));
-        assert_eq!(text, c"é中");
+        assert_eq!(text, "é中".as_bytes());
         assert_eq!(take_character(&mut text), 0xe9);
         assert_eq!(take_character(&mut text), 0x4e2d);
-        assert_eq!(text, c"");
+        assert!(text.is_empty());
         assert_eq!(take_character(&mut text), 0);
-        let mut extended =
-            std::ffi::CStr::from_bytes_with_nul(&[0xf4, 0x90, 0x80, 0x80, 0]).unwrap();
+        let mut extended: &[u8] = &[0xf4, 0x90, 0x80, 0x80];
         assert_eq!(take_character(&mut extended), 0x110000);
-        assert_eq!(extended, c"");
+        assert!(extended.is_empty());
     }
 
     #[test]
     fn borrowed_report_words_keep_engine_graphical_character_boundaries() {
-        assert_eq!(word_character_count(c"é中, next"), 3);
-        assert_eq!(word_character_count(c"A\nB"), 1);
-        assert_eq!(word_character_count(c"A\u{e000}B"), 1);
-        assert_eq!(word_character_count(c""), 0);
+        assert_eq!(word_character_count("é中, next".as_bytes()), 3);
+        assert_eq!(word_character_count(b"A\nB"), 1);
+        assert_eq!(word_character_count("A\u{e000}B".as_bytes()), 1);
+        assert_eq!(word_character_count(b""), 0);
     }
 
     #[test]

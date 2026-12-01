@@ -6,7 +6,7 @@
 use super::colormap::ColorMap;
 use super::font::Glyph;
 use super::geometry::{Color, DrawMode, HotSpot, Rect};
-use super::image::ImageId;
+use super::image::ImageRef;
 use super::state::VideoMode;
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -48,7 +48,7 @@ pub enum DrawCommand {
         dest: Screen,
     },
     Image {
-        image: ImageId,
+        image: ImageRef,
         x: i32,
         y: i32,
         colormap: Option<Arc<ColorMap>>,
@@ -58,7 +58,7 @@ pub enum DrawCommand {
         dest: Screen,
     },
     FilledImage {
-        image: ImageId,
+        image: ImageRef,
         x: i32,
         y: i32,
         color: Color,
@@ -69,7 +69,7 @@ pub enum DrawCommand {
     },
     FontChar {
         glyph: Glyph,
-        backing: ImageId,
+        backing: ImageRef,
         x: i32,
         y: i32,
         mode: DrawMode,
@@ -81,21 +81,21 @@ pub enum DrawCommand {
         dest: Screen,
     },
     CopyToImage {
-        image: ImageId,
+        image: ImageRef,
         rect: Rect,
         source: Screen,
     },
     ScissorEnable(Rect),
     ScissorDisable,
     SetMipmap {
-        image: ImageId,
-        mipmap: ImageId,
+        image: ImageRef,
+        mipmap: ImageRef,
         hot: HotSpot,
     },
-    DeleteImage(ImageId),
-    /// C: `DELETEDATA`: font glyph pixels released after the draws queued
-    /// before them.
-    DeleteData(Arc<[u8]>),
+    /// C: `TFB_DrawScreen_DeleteImage`: a released owner's image, held by
+    /// the queue until every draw queued before it has run. Its queue slot is
+    /// observable through visibility, capacity and the flush's swap choice.
+    ReleaseImage(ImageRef),
     ReinitVideo(VideoMode),
     Callback(Callback),
 }
@@ -129,8 +129,7 @@ impl std::fmt::Debug for DrawCommand {
             Self::ScissorEnable(_) => "ScissorEnable",
             Self::ScissorDisable => "ScissorDisable",
             Self::SetMipmap { .. } => "SetMipmap",
-            Self::DeleteImage(_) => "DeleteImage",
-            Self::DeleteData(_) => "DeleteData",
+            Self::ReleaseImage(_) => "ReleaseImage",
             Self::ReinitVideo(_) => "ReinitVideo",
             Self::Callback(_) => "Callback",
         };
@@ -213,7 +212,7 @@ impl Queue {
         self.synchronize();
     }
 
-    /// Drop every queued command, keeping what still has to be released.
+    /// Remove every queued command, including hidden work.
     pub fn drain(&mut self) -> impl Iterator<Item = DrawCommand> + '_ {
         self.visible = 0;
         self.commands.drain(..)

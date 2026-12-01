@@ -15,11 +15,15 @@ fn rgba(color: Color) -> (u8, u8, u8, u8) {
 }
 
 fn gradient(game: &mut Game) -> LoadedDrawable {
-    let drawable = LoadedDrawable::create(8, 1, 1, 6).unwrap();
-    let first = drawable.lease().frame(0).unwrap();
-    let owner = LoadedContext::create(c"equipment gradient fixture");
+    let drawable = LoadedDrawable::create(&game.kernel.renderer, 8, 1, 1, 6)
+        .unwrap_or_else(|| panic!("equipment fixture gradient allocation failed"));
+    let first = drawable
+        .lease()
+        .frame(0)
+        .unwrap_or_else(|| panic!("fixture gradient frame absent"));
+    let owner = LoadedContext::create(&game.kernel.renderer, c"equipment gradient fixture");
     let context = owner.lease();
-    let first = ContextFrame::retain(first);
+    let first = ContextFrame::retain(&game.kernel.renderer, first);
     for index in 0..6 {
         context.set_frame(first.indexed_frame(index));
         context.fill_rectangle(
@@ -34,15 +38,21 @@ fn gradient(game: &mut Game) -> LoadedDrawable {
         );
     }
     context.flush();
-    game.kernel.font_grad_frame = drawable.lease().frame(0).unwrap();
+    game.kernel.font_grad_frame = drawable
+        .lease()
+        .frame(0)
+        .unwrap_or_else(|| panic!("fixture gradient frame absent"));
     drawable
 }
 
 fn check_equipment(game: &Game, context: &ContextLease, screen: &ContextFrame) {
-    let font = game.kernel.battle_font().unwrap();
+    let font = game
+        .kernel
+        .battle_font()
+        .unwrap_or_else(|| panic!("fixture battle font absent"));
     let point = font
         .measure(
-            c"A",
+            b"A",
             Point {
                 x: 40,
                 y: 227 - 3 * font.leading(),
@@ -82,8 +92,8 @@ fn real_sis_and_menu_services_draw_with_retained_resources() {
             vec![b"A\0".to_vec(); GAMESTR_COUNT],
         ));
     let effect = gradient(&mut game);
-    let context = ContextLease::require(game.kernel.status_context);
-    let screen = ContextFrame::retain(game.kernel.screen);
+    let context = ContextLease::require(&game.kernel.renderer, game.kernel.status_context);
+    let screen = ContextFrame::retain(&game.kernel.renderer, game.kernel.screen);
     context.set_frame(screen.clone());
     context.clear_clip();
     repair_sis_border(&game.kernel, (320, 240));
@@ -123,7 +133,7 @@ fn real_sis_and_menu_services_draw_with_retained_resources() {
     check_equipment(&game, &context, &screen);
     assert_eq!(
         campaign_date(&game.kernel, 1, 9, 2155),
-        c"A 09\xc2\xb72155".to_owned()
+        b"A 09\xc2\xb72155".to_vec()
     );
     let rect = Rect {
         corner: Point { x: 10, y: 10 },
@@ -158,7 +168,7 @@ fn real_sis_and_menu_services_draw_with_retained_resources() {
             "shipyard selection sampled RNG"
         );
     }
-    highlight_rect(&game.kernel, rect);
+    highlight_rect(&game.kernel, &context, rect);
     assert!(game.kernel.sis_highlight.context.borrow().is_some());
     set_menu_flash(&game.kernel, (320, 240), false);
     assert!(game.kernel.sis_highlight.context.borrow().is_none());
@@ -184,24 +194,24 @@ fn conversation_headers_use_the_campaign_display_resources() {
     }
     let mut game = crate::test_support::native_game();
     let display = conversation_display::ConversationDisplay::install(&mut game).unwrap();
-    let frames = LoadedDrawable::create(8, 64, 140, 100).unwrap();
+    let frames = LoadedDrawable::create(&game.kernel.renderer, 8, 64, 140, 100).unwrap();
     game.kernel.flag_stat_frame = frames.lease().frame(0).unwrap();
     game.kernel.star_con_font = game.kernel.tiny_font;
     game.kernel.play_frame = game.kernel.screen;
     game.world.story = Some(uqm_engine::state::game_state::StoryState::new());
     game.world.data.flagship.planet_name[..2].copy_from_slice(b"A\0");
     let effect = gradient(&mut game);
-    let screen = ContextFrame::retain(game.kernel.screen);
+    let screen = ContextFrame::retain(&game.kernel.renderer, game.kernel.screen);
     for raw in [
         game.kernel.status_context,
         game.kernel.screen_context,
         game.kernel.space_context,
     ] {
-        let context = ContextLease::require(raw);
+        let context = ContextLease::require(&game.kernel.renderer, raw);
         context.set_frame(screen.clone());
         context.clear_clip();
     }
-    let context = ContextLease::require(game.kernel.screen_context);
+    let context = ContextLease::require(&game.kernel.renderer, game.kernel.screen_context);
     for title in [None, Some(0)] {
         crate::ui::border::draw_conversation_frame(
             &game.kernel,
@@ -215,7 +225,7 @@ fn conversation_headers_use_the_campaign_display_resources() {
             .tiny_font_lease()
             .unwrap()
             .measure(
-                c"A",
+                b"A",
                 Point {
                     x: SIS_TITLE_WIDTH >> 1,
                     y: SIS_TITLE_HEIGHT - 2,
@@ -236,7 +246,7 @@ fn conversation_headers_use_the_campaign_display_resources() {
             rgba(screen.pixel(Point { x: 6, y: 9 })),
             rgba(rgb15(16, 16, 16))
         );
-        let space = ContextLease::require(game.kernel.space_context);
+        let space = ContextLease::require(&game.kernel.renderer, game.kernel.space_context);
         assert_eq!(space.clip_rect().corner.x, 7);
         assert_eq!(space.clip_rect().corner.y, 10);
         assert_eq!(space.clip_rect().extent.width, 242);

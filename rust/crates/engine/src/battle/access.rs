@@ -141,7 +141,7 @@ impl Cx<'_> {
 impl Cx<'_> {
     #[inline]
     pub fn weapon_origin(&self, id: ElementId) -> super::Subject {
-        Subject::decode(&self.kernel.elements[id])
+        Subject::decode(&self.kernel.renderer, &self.kernel.elements[id])
     }
 
     pub fn set_frame(&mut self, id: ElementId, next: bool, frame: FrameSelection) {
@@ -315,10 +315,11 @@ impl Cx<'_> {
     /// Stamp the ship's captain background into the status context and release it.
     pub fn draw_final_captain(&mut self, ship: ShipId) {
         let frame = self.desc_mut(ship).take_captain_background();
-        let old = crate::graphics::menu::select(self.kernel.status_context);
-        crate::graphics::menu::stamp(frame, crate::graphics::geometry::Point { x: 0, y: 0 });
-        drop(crate::graphics::drawable::LoadedDrawable::from_frame(frame));
-        crate::graphics::menu::select(old);
+        self.draw_status_stamp(frame, crate::graphics::geometry::Point { x: 0, y: 0 });
+        drop(crate::graphics::drawable::LoadedDrawable::from_frame(
+            &self.kernel.renderer,
+            frame,
+        ));
     }
 }
 
@@ -359,7 +360,11 @@ impl Cx<'_> {
 
 impl Cx<'_> {
     pub fn shared_frame_set(&self, role: SharedFrames) -> Frames {
-        Frames::retain_shared(role, self.kernel.shared_frame_source(role))
+        Frames::retain_shared(
+            &self.kernel.renderer,
+            role,
+            self.kernel.shared_frame_source(role),
+        )
     }
     pub fn setup_element(&mut self, id: ElementId) {
         self.copy_current_to_next(id);
@@ -421,10 +426,10 @@ impl Cx<'_> {
         let mipmap = (view == 1).then(|| {
             let adjacent = frames.view(view + 1).raw().at(index);
             let selected = frame
-                .image_identity()
+                .image_identity(&self.kernel.renderer)
                 .unwrap_or_else(|| panic!("zoom frame has no image"));
             let adjacent = adjacent
-                .image_identity()
+                .image_identity(&self.kernel.renderer)
                 .unwrap_or_else(|| panic!("zoom frame has no image"));
             (selected.1.unwrap_or(0) as usize, adjacent.0 as usize)
         });
@@ -446,7 +451,7 @@ impl Cx<'_> {
         frame.to_owned().with_raw(frame.raw().relative(offset))
     }
     pub fn frame_rect(&self, frame: FrameRef<'_>) -> crate::graphics::geometry::Rect {
-        frame.raw().rect().unwrap_or_default()
+        frame.raw().rect(&self.kernel.renderer).unwrap_or_default()
     }
     pub fn set_ship_frame(
         &mut self,
@@ -582,7 +587,8 @@ impl Cx<'_> {
         id: ElementId,
         stamp: crate::graphics::intersection::Stamp,
     ) {
-        self.primitive(id).set_stamp(stamp);
+        let renderer = self.kernel.renderer.clone();
+        self.primitive(id).set_stamp(&renderer, stamp);
     }
 
     pub fn copy_current_to_next(&mut self, id: ElementId) {
@@ -633,6 +639,7 @@ impl Cx<'_> {
         assert_ne!(a, b, "collision operands alias");
         let (left, right) = self.kernel.elements.pair_mut(a, b);
         crate::graphics::intersection::drawables_intersect(
+            &self.kernel.renderer,
             &mut left.intersect_control,
             &mut right.intersect_control,
             time,
@@ -796,7 +803,7 @@ impl Cx<'_> {
         self.kernel.display.insert_before(index, None);
     }
     pub fn display_batch(&self) -> crate::graphics::batch::NativeBatch {
-        self.kernel.display.batch()
+        self.kernel.display.batch(&self.kernel.renderer)
     }
 }
 
@@ -813,18 +820,36 @@ mod ship_assets;
 pub use ship_assets::CampaignProbeAssets;
 
 impl Cx<'_> {
+    /// C: `DrawStamp` into the queue's current context; nothing is drawn
+    /// without one.
     pub fn draw_stamp(
         &self,
         frame: super::frames::FrameRef<'_>,
         origin: crate::graphics::geometry::Point,
-        in_status_context: bool,
     ) {
-        let old =
-            in_status_context.then(|| crate::graphics::menu::select(self.kernel.status_context));
-        crate::graphics::menu::stamp(frame.raw(), origin);
-        if let Some(old) = old {
-            crate::graphics::menu::select(old);
+        if let Some(context) = self.queue_drawing_context() {
+            context.stamp_frame(frame.raw(), origin);
         }
+    }
+
+    /// C: `SetContext (StatusContext)` around `DrawStamp`.
+    pub fn draw_status_stamp(&self, frame: FrameId, origin: crate::graphics::geometry::Point) {
+        if let Some(context) = self.kernel.status_context {
+            crate::graphics::context::ContextLease::retain(&self.kernel.renderer, context)
+                .stamp_frame(frame, origin);
+        }
+    }
+
+    /// The context the queue has current for status drawing (see
+    /// [`super::QueueContext`]); none when the kernel has no such context.
+    pub fn queue_drawing_context(&self) -> Option<crate::graphics::context::ContextLease> {
+        match self.b.queue_context {
+            super::QueueContext::Status => self.kernel.status_context,
+            super::QueueContext::Space => self.kernel.space_context,
+        }
+        .map(|context| {
+            crate::graphics::context::ContextLease::retain(&self.kernel.renderer, context)
+        })
     }
 }
 
@@ -838,7 +863,7 @@ impl Cx<'_> {
             !frame.is_absent() && !mipmap.is_absent(),
             "mipmap requires two loaded frames"
         );
-        frame.raw().set_mipmap(mipmap.raw());
+        frame.raw().set_mipmap(&self.kernel.renderer, mipmap.raw());
     }
 }
 

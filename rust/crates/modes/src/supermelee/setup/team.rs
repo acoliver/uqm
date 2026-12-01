@@ -125,11 +125,10 @@ impl MeleeTeam {
             .unwrap_or_else(|_| panic!("team name is not terminated"))
     }
 
-    pub fn rename(&mut self, name: &std::ffi::CStr) -> bool {
-        if self.c_name() == name {
+    pub fn rename(&mut self, bytes: &[u8]) -> bool {
+        if self.c_name().to_bytes() == bytes {
             return false;
         }
-        let bytes = name.to_bytes();
         let count = bytes.len().min(TEAM_NAME_BUF - 1);
         self.name[..count].copy_from_slice(&bytes[..count]);
         self.name[count..].fill(0);
@@ -414,7 +413,7 @@ mod tests {
         let mut team = MeleeTeam::new();
         team.ships[0] = MeleeShip::Chmmr;
         team.ships[13] = MeleeShip::ZoqFotPik;
-        team.rename(c"A fleet name that exceeds thirty characters by a bit");
+        team.rename(b"A fleet name that exceeds thirty characters by a bit");
         let bytes = uqm_save::mle::Team::from(&team).to_bytes();
         assert_eq!(bytes[0], 3);
         assert_eq!(bytes[13], 24);
@@ -440,7 +439,7 @@ mod tests {
     fn live_setup_owns_pending_acknowledgments_independently_of_editable_teams() {
         let mut setup = MeleeSetup::new();
         assert!(setup.sent.iter().all(SentTeam::is_synchronized));
-        setup.teams[0].rename(c"Live fleet");
+        setup.teams[0].rename(b"Live fleet");
         setup.teams[0].ships[3] = MeleeShip::Chmmr;
         setup.sent[0].ships[3] = MeleeShip::Chmmr;
         setup.sent[0].set_name(Some(c""));
@@ -489,12 +488,11 @@ mod tests {
     fn live_names_preserve_non_utf8_and_use_the_full_native_buffer() {
         let mut team = MeleeTeam::new();
         let bytes = [0xe9; 70];
-        let value = std::ffi::CString::new(bytes).unwrap();
-        assert!(team.rename(&value));
+        assert!(team.rename(&bytes));
         assert_eq!(team.c_name().to_bytes(), [0xe9; 54]);
         assert_eq!(team.name[54], 0);
-        assert!(!team.rename(team.c_name().to_owned().as_c_str()));
-        assert!(team.rename(c""));
+        assert!(!team.rename(&[0xe9; 54]));
+        assert!(team.rename(b""));
         assert_eq!(team.c_name(), c"");
         assert_eq!(team.name, [0; TEAM_NAME_BUF]);
     }

@@ -125,10 +125,11 @@ pub fn dispatch() -> &'static Dispatch {
     platform().dispatch()
 }
 
-/// Run the pending callbacks and every due alarm.
+/// Run the pending callbacks and every due alarm; alarms draw through
+/// `renderer`.
 #[track_caller]
-pub fn process_async() {
-    dispatch().process(now_ms);
+pub fn process_async(renderer: &crate::graphics::renderer::Renderer) {
+    dispatch().process(renderer, now_ms);
 }
 
 /// Milliseconds the game thread may wait before callbacks or alarms are due.

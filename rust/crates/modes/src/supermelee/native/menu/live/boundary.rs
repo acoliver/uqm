@@ -81,7 +81,8 @@ pub(crate) fn poll_menu(
     timeout: u32,
 ) {
     let session = state.netplay.clone();
-    session.net_input_with(timeout, &mut |event| {
+    let renderer = cx.kernel.renderer.clone();
+    session.net_input_with(&renderer, timeout, &mut |event| {
         changes::apply_protocol_event(state, cx, io, event)
     });
 }

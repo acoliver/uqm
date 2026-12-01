@@ -10,7 +10,7 @@ thread_local! { static EVENTS: RefCell<Vec<&'static str>> = const { RefCell::new
 fn event(value: &'static str) {
     EVENTS.with_borrow_mut(|events| events.push(value));
 }
-fn present(boundary: PresentationBoundary) {
+fn present(_: &uqm_engine::graphics::renderer::Renderer, boundary: PresentationBoundary) {
     event(match boundary {
         PresentationBoundary::LoopEntry => "entry",
         PresentationBoundary::CallbackComplete => "present",

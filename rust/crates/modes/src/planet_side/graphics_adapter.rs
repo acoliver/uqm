@@ -144,7 +144,7 @@ impl PlanetSideGraphics for CffiPlanetSideGraphics<'_> {
             .borrow()
             .zoomed_topography()
             .context_frame(0);
-        self.drawing.planet.draw_batch(|| {
+        self.drawing.planet.with_batch(|| {
             draw_surface_tiles(&self.drawing.planet, &topography, snapshot.lander.position);
             draw_surface_entities(
                 &self.drawing.planet,
@@ -164,12 +164,10 @@ impl PlanetSideGraphics for CffiPlanetSideGraphics<'_> {
                 },
             );
         });
-        self.drawing.planet.with_selected(|| {
-            self.drawing.radar.draw_batch(|| {
-                let lander = self.assets.graphic(super::resources::LanderGraphic::Lander);
-                draw_cargo_meters(&self.drawing.radar, &lander, snapshot);
-                draw_crew_meter(&self.drawing.radar, &lander, snapshot.lander.crew.get());
-            })
+        self.drawing.radar.with_batch(|| {
+            let lander = self.assets.graphic(super::resources::LanderGraphic::Lander);
+            draw_cargo_meters(&self.drawing.radar, &lander, snapshot);
+            draw_crew_meter(&self.drawing.radar, &lander, snapshot.lander.crew.get());
         });
         self.drawing.planet.present_retained();
         Ok(())
@@ -429,6 +427,7 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn presentation_requires_initialized_display() {
+        let renderer = uqm_engine::graphics::renderer::Renderer::new();
         if !uqm_engine::test_support::native_process::own_graphics_process(concat!(
             module_path!(),
             "::presentation_requires_initialized_display"
@@ -436,8 +435,10 @@ mod tests {
             return;
         }
         {
-            let owner =
-                uqm_engine::graphics::context::LoadedContext::create(c"uninitialized display");
+            let owner = uqm_engine::graphics::context::LoadedContext::create(
+                &renderer,
+                c"uninitialized display",
+            );
             assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 owner.lease().present_retained();
             }))
@@ -447,8 +448,11 @@ mod tests {
         let display =
             uqm_engine::test_support::campaign_display::CampaignDisplay::install(&mut game)
                 .unwrap();
-        uqm_engine::graphics::context::ContextLease::require(game.kernel.status_context)
-            .present_retained();
+        uqm_engine::graphics::context::ContextLease::require(
+            &game.kernel.renderer,
+            game.kernel.status_context,
+        )
+        .present_retained();
         display.finish(game);
     }
 

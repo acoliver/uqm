@@ -21,10 +21,15 @@ fn png(width: u32, height: u32, color: png::ColorType, pixels: &[u8]) -> Vec<u8>
     output
 }
 
-fn check_font(files: &uqm_engine::io::Dir, path: &std::ffi::CStr, alpha: &[u8]) {
-    let font =
-        LoadedFont::load_file(files, path).unwrap_or_else(|error| panic!("font loads: {error}"));
-    native_probe::with_font(font.font(), |font| {
+fn check_font(
+    renderer: &uqm_engine::graphics::renderer::Renderer,
+    files: &uqm_engine::io::Dir,
+    path: &std::ffi::CStr,
+    alpha: &[u8],
+) {
+    let font = LoadedFont::load_file(renderer, files, path)
+        .unwrap_or_else(|error| panic!("font loads: {error}"));
+    native_probe::with_font(renderer, font.font(), |font| {
         assert_eq!((font.leading, font.leading_width), (10, 4));
         assert_eq!(font.page_layout(), [(0, 65, 2)]);
         let a = font.glyph(65).unwrap_or_else(|| panic!("glyph A"));
@@ -57,14 +62,18 @@ fn check_font(files: &uqm_engine::io::Dir, path: &std::ffi::CStr, alpha: &[u8]) 
     });
 }
 
-fn check_animation(files: &uqm_engine::io::Dir, path: &std::ffi::CStr) {
-    let drawable = LoadedDrawable::load_file(files, path)
+fn check_animation(
+    renderer: &uqm_engine::graphics::renderer::Renderer,
+    files: &uqm_engine::io::Dir,
+    path: &std::ffi::CStr,
+) {
+    let drawable = LoadedDrawable::load_file(renderer, files, path)
         .unwrap_or_else(|error| panic!("animation loads: {error}"));
     let first = drawable.first_frame();
     assert_eq!(first.count(), 2);
     for i in 0..2u16 {
         let frame = first.at(i);
-        let probe = native_probe::probe_frame(frame);
+        let probe = native_probe::probe_frame(renderer, frame);
         assert_eq!(
             (probe.kind, probe.index, probe.bounds),
             (Some(FrameKind::Rom), i, Extent::new(3, 2))
@@ -80,13 +89,17 @@ fn check_animation(files: &uqm_engine::io::Dir, path: &std::ffi::CStr) {
         assert_eq!(probe.colormap_index, if i == 0 { 17 } else { 0 });
         assert_eq!(probe.key, (i == 0).then_some(1));
         for y in 0..2 {
-            assert_eq!(native_probe::frame_index_row(frame, y, 3), [0, 1, 2]);
+            assert_eq!(
+                native_probe::frame_index_row(renderer, frame, y, 3),
+                [0, 1, 2]
+            );
         }
     }
 }
 
 #[test]
 fn native_loaders_preserve_directory_zip_glyphs_and_animation_metadata() {
+    let renderer = uqm_engine::graphics::renderer::Renderer::new();
     let tmp_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .unwrap()
@@ -149,12 +162,19 @@ sprite.png -1 0 0 0
     archive.finish().unwrap();
     {
         let mount = uqm_engine::test_support::native_session::ContentMount::new(temp.path());
-        let _graphics = native_probe::DrawQueue::init();
-        check_font(mount.content_directory(), c"font", &alpha);
-        check_font(mount.content_directory(), c"font.zip", &alpha);
-        assert!(LoadedDrawable::load_file(mount.content_directory(), c"missing.ani").is_err());
-        check_animation(mount.content_directory(), c"frames.ani");
-        check_animation(mount.content_directory(), c"/animation/packed.ani");
+        let _graphics = native_probe::DrawQueue::init(&renderer);
+        check_font(&renderer, mount.content_directory(), c"font", &alpha);
+        check_font(&renderer, mount.content_directory(), c"font.zip", &alpha);
+        assert!(
+            LoadedDrawable::load_file(&renderer, mount.content_directory(), c"missing.ani")
+                .is_err()
+        );
+        check_animation(&renderer, mount.content_directory(), c"frames.ani");
+        check_animation(
+            &renderer,
+            mount.content_directory(),
+            c"/animation/packed.ani",
+        );
         drop(mount);
     }
 }

@@ -1,7 +1,6 @@
 //! Campaign menus rendered from retained display and text owners.
 use super::*;
 use crate::starbase::ids;
-use std::ffi::CString;
 use uqm_engine::graphics::{
     context::ContextLease, drawable::ContextFrame, font::FontLease, geometry::Color,
     geometry::Extent, geometry::Point, geometry::Rect, geometry::TextAlign,
@@ -54,6 +53,7 @@ fn draw_pc_menu(
     rect.extent.height = i16::from(count) * ITEM_HEIGHT + 4;
     draw_pc_frame(context, rect);
     let font = FontLease::retain(
+        &kernel.renderer,
         kernel
             .star_con_font
             .unwrap_or_else(|| panic!("PC menu requires its font")),
@@ -69,7 +69,6 @@ fn draw_pc_menu(
         for item in begin..=end {
             let mut label = kernel
                 .game_text((ids::MAINMENU_STRING_BASE + i32::from(item)) as usize)
-                .to_bytes()
                 .to_vec();
             let limit = if item == PM_FUEL || item == PM_CREW {
                 let cost = if item == PM_FUEL {
@@ -83,8 +82,6 @@ fn draw_pc_menu(
                 255
             };
             label.truncate(limit);
-            let label =
-                CString::new(label).unwrap_or_else(|error| panic!("invalid menu label: {error}"));
             color = if highlight && selected_item == item {
                 rect.corner.y = baseline.y - ITEM_HEIGHT + 2;
                 rect.extent.height = ITEM_HEIGHT - 1;
@@ -124,14 +121,13 @@ fn draw_cost(kernel: &Kernel, world: &World, context: &ContextLease, begin: u8, 
     } else {
         world.data.game.fuel_cost
     };
-    let text = CString::new(value.to_string())
-        .unwrap_or_else(|error| panic!("invalid menu cost: {error}"));
+    let text = value.to_string();
     let font = kernel
         .tiny_font_lease()
         .unwrap_or_else(|| panic!("3DO menu requires its font"));
     context.draw_text(
         &font,
-        &text,
+        text.as_bytes(),
         Point {
             x: origin.x + 54,
             y: origin.y + 51,
@@ -164,10 +160,13 @@ pub fn draw_menu_state(
     let frame = (state <= i16::from(end_state(begin)) - i16::from(begin))
         .then_some(kernel.play_frame.non_null())
         .flatten()
-        .map(|raw| ContextFrame::retain(raw).wrapped_frame((i16::from(begin) + state) as u16));
+        .map(|raw| {
+            ContextFrame::retain(&kernel.renderer, raw)
+                .wrapped_frame((i16::from(begin) + state) as u16)
+        });
     kernel.sis_highlight.pre_update_flash_rect();
-    let context = ContextLease::require(kernel.status_context);
-    context.with_selected(|| {
+    let context = ContextLease::require(&kernel.renderer, kernel.status_context);
+    {
         let clip = context.clip_rect();
         let origin = Point {
             x: (dimensions.0 - 60) as i16 - clip.corner.x,
@@ -214,6 +213,6 @@ pub fn draw_menu_state(
                 }
             }
         });
-    });
+    };
     kernel.sis_highlight.post_update_flash_rect();
 }

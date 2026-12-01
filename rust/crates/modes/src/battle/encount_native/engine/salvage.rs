@@ -12,11 +12,12 @@ use uqm_engine::{battle::Cx, observe::Io};
 
 fn draw_salvage_line(
     kernel: &uqm_engine::Kernel,
-    string: &std::ffi::CStr,
+    string: &[u8],
     baseline: Point,
     style: SalvageText,
 ) {
     let context = uqm_engine::graphics::context::ContextLease::retain(
+        &kernel.renderer,
         kernel
             .space_context
             .unwrap_or_else(|| panic!("salvage requires a space context")),
@@ -40,8 +41,7 @@ fn draw_salvage_captions(kernel: &uqm_engine::Kernel, name: &[std::ffi::c_char; 
         y: rect.corner.y.wrapping_add(68),
     };
     let bytes = name.map(|byte| byte as u8);
-    let name = std::ffi::CStr::from_bytes_until_nul(&bytes)
-        .unwrap_or_else(|error| panic!("unterminated salvage name: {error}"));
+    let name = uqm_engine::strings::unicode::terminated_text(&bytes);
     draw_salvage_line(kernel, name, baseline, SalvageText::Caption);
     draw_salvage_line(
         kernel,
@@ -57,12 +57,13 @@ fn draw_salvage_captions(kernel: &uqm_engine::Kernel, name: &[std::ffi::c_char; 
 fn draw_fade_text(
     cx: &mut uqm_engine::battle::Cx<'_>,
     input: &uqm_engine::input::InputSession,
-    str1: &std::ffi::CStr,
-    str2: &std::ffi::CStr,
+    str1: &[u8],
+    str2: &[u8],
     fade_in: u32,
     rect: &Rect,
 ) {
     let context = uqm_engine::graphics::context::ContextLease::retain(
+        &cx.kernel.renderer,
         cx.kernel
             .space_context
             .unwrap_or_else(|| panic!("salvage requires a space context")),
@@ -127,8 +128,8 @@ pub(super) struct Salvage {
     salvage_rect: Rect,
     stamp_origin: Point,
     stamp_frame: ContextFrame,
-    str1: std::ffi::CString,
-    str2: std::ffi::CString,
+    str1: Vec<u8>,
+    str2: Vec<u8>,
     buf: [std::ffi::c_char; 80],
     recycle: u16,
     pub(super) victory: i16,
@@ -144,13 +145,13 @@ impl Salvage {
             },
         };
         Self {
-            context: ContextLease::require(kernel.space_context),
+            context: ContextLease::require(&kernel.renderer, kernel.space_context),
             rect,
             salvage_rect: rect,
             stamp_origin: Point { x: 0, y: 0 },
             stamp_frame: ContextFrame::default(),
-            str1: std::ffi::CString::default(),
-            str2: std::ffi::CString::default(),
+            str1: Vec::new(),
+            str2: Vec::new(),
             buf: [0; 80],
             recycle: 0,
             victory,
@@ -178,7 +179,6 @@ impl Salvage {
             DSME_NONE as u16,
         );
         display::draw_title(cx);
-        uqm_engine::graphics::context::ContextLease::require(cx.kernel.space_context).select();
         if self.victory != 0 {
             let mut panel = crate::comm::locdata::CRect {
                 corner: crate::comm::locdata::CPoint { x: 0, y: 0 },
@@ -210,12 +210,14 @@ impl Salvage {
         self.stamp_origin.x = self.salvage_rect.corner.x.wrapping_add(32);
         self.stamp_origin.y = self.salvage_rect.corner.y.wrapping_add(56);
         let resources = cx.world.fleet_resources(frag.species_id);
-        self.stamp_frame =
-            uqm_engine::graphics::drawable::ContextFrame::retain(resources.icon().raw());
+        self.stamp_frame = uqm_engine::graphics::drawable::ContextFrame::retain(
+            &cx.kernel.renderer,
+            resources.icon().raw(),
+        );
         self.context
             .draw_stamp(&self.stamp_frame.next_frame(), self.stamp_origin);
         let (name, _) = resources.label(0);
-        uqm_content::ships::native::copy_display_name(&mut self.buf, name.to_bytes());
+        uqm_content::ships::native::copy_display_name(&mut self.buf, name);
         for byte in &mut self.buf {
             *byte = (*byte as u8).to_ascii_uppercase() as std::ffi::c_char;
         }
@@ -223,10 +225,10 @@ impl Salvage {
 
         self.str1 = kernel
             .game_text((ENCOUNTER_STRING_BASE + 4) as usize)
-            .to_owned();
+            .to_vec();
         self.str2 = kernel
             .game_text((ENCOUNTER_STRING_BASE + 5) as usize)
-            .to_owned();
+            .to_vec();
         draw_fade_text(cx, input, &self.str1, &self.str2, 1, &self.salvage_rect);
     }
     pub(super) fn reward(&mut self, cx: &mut Cx<'_>, input: &uqm_engine::input::InputSession) {
@@ -239,11 +241,10 @@ impl Salvage {
         self.context.fill_rectangle(rgb15(0, 0, 0), self.rect);
         let bounty = RACE_BOUNTY[cx.world.encounter_race as usize] >> 3;
         self.recycle = self.recycle.wrapping_add(bounty);
-        let amount = std::ffi::CString::new(self.recycle.to_string())
-            .unwrap_or_else(|error| panic!("invalid salvage amount: {error}"));
+        let amount = self.recycle.to_string();
         draw_salvage_line(
             cx.kernel,
-            &amount,
+            amount.as_bytes(),
             Point {
                 x: (self.rect.corner.x as i32 + self.rect.extent.width as i32 - 1) as i16,
                 y: self.rect.corner.y.wrapping_add(14),
@@ -303,13 +304,7 @@ impl Salvage {
                     self.rect.extent.width = 132;
                     self.context.fill_rectangle(rgb15(0, 0, 0), self.rect);
                     let mut total = format!("{} ", self.recycle).into_bytes();
-                    total.extend_from_slice(
-                        cx.kernel
-                            .game_text((STATUS_STRING_BASE + 1) as usize)
-                            .to_bytes(),
-                    );
-                    let total = std::ffi::CString::new(total)
-                        .unwrap_or_else(|error| panic!("invalid salvage total: {error}"));
+                    total.extend_from_slice(cx.kernel.game_text((STATUS_STRING_BASE + 1) as usize));
                     draw_salvage_line(
                         cx.kernel,
                         &total,
@@ -323,11 +318,11 @@ impl Salvage {
                     self.str1 = cx
                         .kernel
                         .game_text((ENCOUNTER_STRING_BASE + 6) as usize)
-                        .to_owned();
+                        .to_vec();
                     self.str2 = cx
                         .kernel
                         .game_text((ENCOUNTER_STRING_BASE + 7) as usize)
-                        .to_owned();
+                        .to_vec();
                     draw_fade_text(cx, input, &self.str1, &self.str2, 1, &self.salvage_rect);
                     wait(cx, io, ONE_SECOND * 2);
                     if !escape_pressed(input) {
@@ -429,8 +424,8 @@ mod tests {
         game.world.data.flagship.jet_slots.fill(NUM_MODULES as u8);
         game.kernel
             .set_status_message_mode(crate::comm::dispatch::smm::RES_UNITS);
-        let frames =
-            LoadedDrawable::create(8, 64, 140, 100).unwrap_or_else(|| panic!("salvage frames"));
+        let frames = LoadedDrawable::create(&game.kernel.renderer, 8, 64, 140, 100)
+            .unwrap_or_else(|| panic!("salvage frames"));
         let frame = frames
             .lease()
             .frame(0)
@@ -440,7 +435,10 @@ mod tests {
         let names = LoadedTextTable::fixture(vec![b"vux\0".to_vec()]);
         game.world.retain_fleet_resources(
             1,
-            ShipPickerResources::new(names.entry(0), FrameSelection::retain(frame)),
+            ShipPickerResources::new(
+                names.entry(0),
+                FrameSelection::retain(&game.kernel.renderer, frame),
+            ),
         );
         let fragment = {
             let mut fleet = game.world.npc_built_ships();

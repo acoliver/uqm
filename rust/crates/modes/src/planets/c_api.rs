@@ -129,10 +129,7 @@ pub fn fade_to_black_for_two_seconds(
 ) {
     let interval = i16::try_from(ONE_SECOND * 2)
         .unwrap_or_else(|_| panic!("two seconds must fit the fade interval"));
-    let deadline = context.fade_screen(
-        uqm_engine::graphics::menu::ScreenFade::Black as u32,
-        interval,
-    );
+    let deadline = context.fade_screen(uqm_engine::graphics::colormap::FADE_ALL_TO_BLACK, interval);
     uqm_engine::threading::pacing::GameThreadPacer::new(context, input.clone())
         .sleep_until(deadline);
 }

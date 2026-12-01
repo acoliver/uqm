@@ -76,9 +76,15 @@ fn supplied_day_passage_and_tick_dispatch_with_real_status_drawing() {
         assert_eq!(cx.world.clock.events_ref().count(), 0);
         assert_eq!(cx.world.random.seed(), INITIAL_SEED, "clock RNG");
     }
-    let context = uqm_engine::graphics::context::ContextLease::require(game.kernel.status_context);
+    let context = uqm_engine::graphics::context::ContextLease::require(
+        &game.kernel.renderer,
+        game.kernel.status_context,
+    );
     context.flush();
-    let frame = uqm_engine::graphics::drawable::ContextFrame::retain(game.kernel.screen);
+    let frame = uqm_engine::graphics::drawable::ContextFrame::retain(
+        &game.kernel.renderer,
+        game.kernel.screen,
+    );
     let pixel = frame.pixel(uqm_engine::graphics::geometry::Point { x: 2, y: 130 });
     assert_eq!((pixel.r, pixel.g, pixel.b), (0, 66, 0));
     display.finish(game);

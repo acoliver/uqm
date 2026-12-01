@@ -118,17 +118,17 @@ fn focus_wraps_in_widget_order_and_cancel_does_not_apply_edits() {
 fn text_bounds_keep_complete_utf8_and_edit_cancel_restores_the_value() {
     for text in ["a".repeat(100), "é".repeat(40), "abc🦀".repeat(20)] {
         let mut value = TextValue::new(&text);
-        assert!(value.text().to_bytes().len() <= 49);
-        assert!(text.starts_with(value.text().to_str().unwrap()));
+        assert!(value.text().len() <= 49);
+        assert!(text.as_bytes().starts_with(value.text()));
         assert!(value.bytes.contains(&0));
         let saved = value.clone();
-        value.finish_edit(c"changed", false);
+        value.finish_edit(b"changed", false);
         assert_eq!(value.text(), saved.text());
-        value.finish_edit(c"hôte", true);
-        assert_eq!(value.text(), c"hôte");
+        value.finish_edit("hôte".as_bytes(), true);
+        assert_eq!(value.text(), "hôte".as_bytes());
     }
-    assert_eq!(TextValue::new(&"a".repeat(49)).text().to_bytes().len(), 49);
-    assert_eq!(TextValue::new("a\0ignored").text(), c"a");
+    assert_eq!(TextValue::new(&"a".repeat(49)).text().len(), 49);
+    assert_eq!(TextValue::new("a\0ignored").text(), b"a");
 }
 
 #[test]
@@ -161,11 +161,11 @@ fn sequential_dialogs_start_with_their_own_values_and_focus() {
     let second_values = DialogValues::new(&second, 1);
     assert_eq!(second_values.focus, 0);
     assert_eq!(second_values.delay, 2);
-    assert_eq!(second_values.text[0].text(), c"localhost");
+    assert_eq!(second_values.text[0].text(), b"localhost");
     let again = DialogValues::new(&first, 0);
     assert_eq!(again.focus, 0);
     assert_eq!(again.delay, 1);
-    assert_eq!(again.text[0].text(), c"first");
+    assert_eq!(again.text[0].text(), b"first");
 }
 
 #[test]
@@ -190,22 +190,27 @@ struct Display {
 
 impl Display {
     fn new() -> Self {
+        let renderer = uqm_engine::graphics::renderer::Renderer::new();
         let files = uqm_engine::test_support::native_session::FixtureFiles::new();
         files.write_font(32..=127);
         files.write("fixture.rmp", "fixture.font = FONTRES:font\n");
-        let graphics = uqm_engine::test_support::native_session::Graphics::start();
+        let graphics = uqm_engine::test_support::native_session::Graphics::start(&renderer);
         let (content, player, button) = {
             let mount = uqm_engine::test_support::native_session::ContentMount::new(files.path());
             mount.load_index("fixture.rmp");
             (
                 mount.content(),
-                LoadedFont::load(&mount.content(), c"fixture.font").unwrap(),
-                LoadedFont::load(&mount.content(), c"fixture.font").unwrap(),
+                LoadedFont::load(&renderer, &mount.content(), c"fixture.font")
+                    .unwrap_or_else(|error| panic!("connection fixture font: {error}")),
+                LoadedFont::load(&renderer, &mount.content(), c"fixture.font")
+                    .unwrap_or_else(|error| panic!("connection fixture font: {error}")),
             )
         };
-        let context = uqm_engine::graphics::context::LoadedContext::create(c"connection fixture");
+        let context =
+            uqm_engine::graphics::context::LoadedContext::create(&renderer, c"connection fixture");
         let screen =
-            uqm_engine::graphics::drawable::LoadedDrawable::create(8, 320, 240, 1).unwrap();
+            uqm_engine::graphics::drawable::LoadedDrawable::create(&renderer, 8, 320, 240, 1)
+                .unwrap_or_else(|| panic!("connection fixture screen allocation failed"));
         context.lease().set_frame(screen.lease().context_frame(0));
         Self {
             content,
@@ -220,9 +225,17 @@ impl Display {
     fn resources(&self) -> DialogResources {
         DialogResources {
             context: self.context.lease(),
-            player_font: self.player.as_ref().unwrap().lease(),
-            button_font: self.button.as_ref().unwrap().lease(),
-            labels: std::array::from_fn(|_| c"A".to_owned()),
+            player_font: self
+                .player
+                .as_ref()
+                .unwrap_or_else(|| panic!("fixture player font absent"))
+                .lease(),
+            button_font: self
+                .button
+                .as_ref()
+                .unwrap_or_else(|| panic!("fixture button font absent"))
+                .lease(),
+            labels: std::array::from_fn(|_| b"A".to_vec()),
             width: 320,
             height: 240,
         }
@@ -244,7 +257,7 @@ fn renderer_draws_box_focus_slider_and_edit_cursor_pixels_after_font_release() {
     let measured =
         resources
             .button_font
-            .measure(c"A", Point { x: 160, y: 83 }, TextAlign::Center, 1);
+            .measure(b"A", Point { x: 160, y: 83 }, TextAlign::Center, 1);
     assert!(measured.visible);
     assert_eq!(
         (
@@ -321,7 +334,7 @@ impl uqm_engine::input::InputRuntime for Driver {
                 .keys
                 .borrow_mut()
                 .pop_front()
-                .expect("input script exhausted");
+                .unwrap_or_else(|| panic!("input script exhausted"));
             self.input.clear_menu_state();
             let mut pulse = uqm_engine::input::frames::InputState::default();
             if key == usize::MAX {
@@ -428,7 +441,7 @@ fn safe_editor_applies_utf8_deletions_and_rolls_back_cancelled_edits() {
         });
         assert!(state.confirmed);
         assert!(!state.values.text[0].editing);
-        assert_eq!(state.values.text[0].text().to_str().unwrap(), expected);
+        assert_eq!(state.values.text[0].text(), expected.as_bytes());
         drop(state);
         assert_eq!(session.options.peer[1].host, expected);
         assert!(!session.options.peer[1].server);

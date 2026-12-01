@@ -62,7 +62,10 @@ pub(super) fn lander(kernel: &uqm_engine::Kernel, summary: &uqm_save::Summary) {
     if let Some(owner) = &kernel.lander_resources {
         let assets = crate::planet_side::resources::PlanetSideAssets::retain(owner);
         crate::planet_side::init_lander::draw_lander(
-            &uqm_engine::graphics::context::ContextLease::require(kernel.radar_context),
+            &uqm_engine::graphics::context::ContextLease::require(
+                &kernel.renderer,
+                kernel.radar_context,
+            ),
             &assets,
             crate::planet_side::init_lander::LanderStatus::preview(
                 &(&summary.sis).into(),
@@ -85,8 +88,11 @@ mod tests {
                 geometry::Rect,
             };
             game.kernel.radar_context = game.kernel.status_context;
-            let radar = ContextLease::require(game.kernel.radar_context);
-            radar.set_frame(ContextFrame::retain(game.kernel.screen));
+            let radar = ContextLease::require(&game.kernel.renderer, game.kernel.radar_context);
+            radar.set_frame(ContextFrame::retain(
+                &game.kernel.renderer,
+                game.kernel.screen,
+            ));
             radar.set_clip(Rect {
                 corner: Point { x: 0, y: 0 },
                 extent: Extent {
@@ -100,8 +106,11 @@ mod tests {
             };
             lander(&game.kernel, &summary);
             game.kernel.lander_resources = Some(
-                uqm_engine::kernel::lander_resources::LanderResources::load(&game.kernel.content())
-                    .unwrap(),
+                uqm_engine::kernel::lander_resources::LanderResources::load(
+                    &game.kernel.renderer,
+                    &game.kernel.content(),
+                )
+                .unwrap(),
             );
             let current = game.world.data.flagship;
             let mut saved = current;
@@ -112,9 +121,13 @@ mod tests {
             summary.flags = 0x52;
             lander(&game.kernel, &summary);
             radar.flush();
-            let pixels =
-                uqm_engine::test_support::native_probe::read_pixels(game.kernel.screen, 320, 240)
-                    .unwrap();
+            let pixels = uqm_engine::test_support::native_probe::read_pixels(
+                &game.kernel.renderer,
+                game.kernel.screen,
+                320,
+                240,
+            )
+            .unwrap();
             assert!(pixels
                 .iter()
                 .any(|pixel| pixel.r != 0 || pixel.g != 0 || pixel.b != 0));

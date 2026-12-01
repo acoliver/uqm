@@ -107,9 +107,12 @@ fn real_sol_site_preserves_pluto_fatal_survivor_and_luna_acceptance() {
 #[test]
 #[serial_test::serial]
 fn production_provider_threads_pickup_effects_and_only_persists_accepted_nodes() {
-    let _queue = uqm_engine::test_support::native_probe::DrawQueue::init();
+    let renderer = uqm_engine::graphics::renderer::Renderer::new();
+    let _queue = uqm_engine::test_support::native_probe::DrawQueue::init(&renderer);
 
     let mut game = campaign();
+
+    game.kernel.renderer = renderer.clone();
     game.world.set_catalog(std::borrow::Cow::Borrowed(
         &uqm_modes::planets::tables::STARMAP_ARRAY,
     ));
@@ -124,7 +127,8 @@ fn production_provider_threads_pickup_effects_and_only_persists_accepted_nodes()
         uqm_modes::planets::solar_system::SolarSystem::new(owner.world, uqm_engine::StarId(82));
     solar.sys.sun.num_planets = 9;
     solar.sys.planets[2].num_planets = 2;
-    let scan = uqm_engine::graphics::context::LoadedContext::create(c"pickup-provider-test");
+    let scan =
+        uqm_engine::graphics::context::LoadedContext::create(&renderer, c"pickup-provider-test");
     for (pluto, crew) in [(true, 3), (true, 12), (false, 12)] {
         let target = if pluto {
             Body::Planet(8)
@@ -185,7 +189,7 @@ fn production_site_keeps_its_report_when_typography_is_missing() {
     let mut game = campaign();
     let display = campaign_display::CampaignDisplay::install(&mut game).unwrap();
     with_site(&mut game, SOL_DEFINED, |host, system| {
-        let table = LoadedTextTable::new(vec![c"Unconsumed report".to_owned()]);
+        let table = LoadedTextTable::new(vec![b"Unconsumed report".to_vec()]);
         system.report = ReportSlot::new(table.entry(0));
         drop(table);
         let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -198,7 +202,7 @@ fn production_site_keeps_its_report_when_typography_is_missing() {
         );
         assert_eq!(
             system.report.current().unwrap().current_label().0,
-            c"Unconsumed report"
+            b"Unconsumed report"
         );
     });
     display.finish(game);
@@ -217,21 +221,25 @@ fn production_site_presents_and_consumes_an_empty_report_with_supplied_owners() 
     };
     let mut game = campaign();
     let resources = ReportResources::default();
+    let renderer = game.kernel.renderer.clone();
     let display = campaign_display::CampaignDisplay::install_with_resources(&mut game, |content| {
-        resources.load(content)
+        resources.load(&renderer, content)
     })
     .unwrap();
     game.kernel.space_context = game.kernel.off_screen_context;
-    let context = ContextLease::require(game.kernel.space_context);
-    context.set_frame(ContextFrame::retain(game.kernel.screen));
+    let context = ContextLease::require(&game.kernel.renderer, game.kernel.space_context);
+    context.set_frame(ContextFrame::retain(
+        &game.kernel.renderer,
+        game.kernel.screen,
+    ));
     game.kernel.solar_presentation.assets =
         Some(uqm_engine::kernel::solar_resources::SolarResources {
-            flagship: LoadedDrawable::create(8, 1, 1, 1).unwrap(),
-            sun: LoadedDrawable::create(8, 1, 1, 1).unwrap(),
+            flagship: LoadedDrawable::create(&game.kernel.renderer, 8, 1, 1, 1).unwrap(),
+            sun: LoadedDrawable::create(&game.kernel.renderer, 8, 1, 1, 1).unwrap(),
             sun_palettes: vec![vec![0, 0]],
             orbital_palettes: vec![vec![0, 0]],
-            orbital: LoadedDrawable::create(8, 1, 1, 1).unwrap(),
-            junk: LoadedDrawable::create(8, 1, 1, 22).unwrap(),
+            orbital: LoadedDrawable::create(&game.kernel.renderer, 8, 1, 1, 1).unwrap(),
+            junk: LoadedDrawable::create(&game.kernel.renderer, 8, 1, 1, 22).unwrap(),
             music: None,
         });
     {
@@ -262,7 +270,7 @@ fn production_site_presents_and_consumes_an_empty_report_with_supplied_owners() 
             SOL_DEFINED,
             uqm_engine::math::RandomContext::with_seed(123),
         );
-        let table = LoadedTextTable::new(vec![c"".to_owned()]);
+        let table = LoadedTextTable::new(vec![b"".to_vec()]);
         system.report = ReportSlot::new(table.entry(0));
         drop(table);
         assert!(ReportSite::report(

@@ -17,9 +17,9 @@ pub(super) struct Display {
 impl Display {
     pub fn new(kernel: &Kernel, dimensions: (i32, i32)) -> Self {
         Self {
-            context: ContextLease::require(kernel.space_context),
+            context: ContextLease::require(&kernel.renderer, kernel.space_context),
             input: kernel.input_runtime().input().clone(),
-            frame: ContextFrame::retain(kernel.misc_data_frame).indexed_frame(48),
+            frame: ContextFrame::retain(&kernel.renderer, kernel.misc_data_frame).indexed_frame(48),
             font: kernel
                 .tiny_font_lease()
                 .unwrap_or_else(|| panic!("map requires the tiny font")),
@@ -187,7 +187,6 @@ impl OvalGfx for Display {
 impl StarMap {
     pub(super) fn draw_map(&mut self, world: &World, race: u16, clip: Option<Rect>, cursor: bool) {
         let context = self.display.context.clone();
-        context.select();
         if let Some(clip) = clip {
             let old = context.clip_rect();
             let mut screen = clip;

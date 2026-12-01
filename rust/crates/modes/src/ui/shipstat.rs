@@ -63,7 +63,7 @@ pub fn draw_crew_energy_labels(
 pub fn draw_ship_name_text(
     context: &uqm_engine::graphics::context::ContextLease,
     font: &uqm_engine::graphics::font::FontLease,
-    text: &std::ffi::CStr,
+    text: &[u8],
     char_count: u16,
     y: i16,
 ) {
@@ -134,9 +134,9 @@ pub fn outline_ship_status(context: &uqm_engine::graphics::context::ContextLease
 }
 
 pub struct StatusTitle<'a> {
-    pub name: &'a std::ffi::CStr,
+    pub name: &'a [u8],
     pub name_count: u16,
-    pub caption: Option<(&'a std::ffi::CStr, u16)>,
+    pub caption: Option<(&'a [u8], u16)>,
 }
 
 pub struct StatusGraphics {
@@ -154,18 +154,24 @@ impl StatusGraphics {
 
         Self {
             context: ContextLease::retain(
+                &kernel.renderer,
                 kernel
                     .status_context
                     .unwrap_or_else(|| panic!("status context not admitted")),
             ),
-            frames: uqm_engine::graphics::drawable::retain_frames(&[kernel.status_frame])[0]
-                .clone(),
+            frames: uqm_engine::graphics::drawable::retain_frames(
+                &kernel.renderer,
+                &[kernel.status_frame],
+            )[0]
+            .clone(),
             font: FontLease::retain(
+                &kernel.renderer,
                 kernel
                     .star_con_font
                     .unwrap_or_else(|| panic!("status font not admitted")),
             ),
             tiny_font: FontLease::retain(
+                &kernel.renderer,
                 kernel
                     .tiny_font
                     .unwrap_or_else(|| panic!("status tiny font not admitted")),
@@ -185,7 +191,7 @@ impl StatusGraphics {
     ) {
         let context = &self.context;
         let draw = || {
-            context.draw_batch(|| {
+            context.with_batch(|| {
                 outline_ship_status(context, y);
                 clear_ship_status(context, y);
                 context.draw_stamp(
@@ -230,26 +236,24 @@ impl StatusGraphics {
                 );
             })
         };
-        context.with_selected(|| {
-            if let Some(clip) = clip {
-                let mut bounds = context.clip_rect();
-                bounds.corner.x += clip.corner.x;
-                bounds.corner.y += clip.corner.y & !1;
-                bounds.extent = clip.extent;
-                bounds.extent.height += clip.corner.y & 1;
-                context.with_clip(bounds, || {
-                    context.with_origin(
-                        Point {
-                            x: -clip.corner.x,
-                            y: -(clip.corner.y & !1),
-                        },
-                        draw,
-                    )
-                });
-            } else {
-                draw();
-            }
-        });
+        if let Some(clip) = clip {
+            let mut bounds = context.clip_rect();
+            bounds.corner.x += clip.corner.x;
+            bounds.corner.y += clip.corner.y & !1;
+            bounds.extent = clip.extent;
+            bounds.extent.height += clip.corner.y & 1;
+            context.with_clip(bounds, || {
+                context.with_origin(
+                    Point {
+                        x: -clip.corner.x,
+                        y: -(clip.corner.y & !1),
+                    },
+                    draw,
+                )
+            });
+        } else {
+            draw();
+        };
     }
 }
 
@@ -266,7 +270,9 @@ pub fn draw_battle_status(
     let y = cx.kernel.status_offsets[selected.player as usize];
     let descriptor = cx.desc(id);
     let mut info = descriptor.stats.ship_info;
-    let portrait = uqm_engine::graphics::drawable::ContextFrame::retain(info.icons).next_frame();
+    let portrait =
+        uqm_engine::graphics::drawable::ContextFrame::retain(&cx.kernel.renderer, info.icons)
+            .next_frame();
     let title = battle_title(descriptor, selected, &cx.world.data.flagship.ship_name);
     graphics.draw(&mut info, &portrait, y, clip, title);
     let stats = cx.race_stats_mut(id);
@@ -288,8 +294,7 @@ fn battle_title<'a>(
         })
     } else if ship.player == RPG_PLAYER_NUM {
         Some(StatusTitle {
-            name: std::ffi::CStr::from_bytes_until_nul(flagship)
-                .unwrap_or_else(|error| panic!("flagship name: {error}")),
+            name: uqm_engine::strings::unicode::terminated_text(flagship),
             name_count: u16::MAX,
             caption: None,
         })

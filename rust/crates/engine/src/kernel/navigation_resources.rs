@@ -68,7 +68,7 @@ impl crate::Kernel {
             "campaign play art already loaded"
         );
         self.assets.navigation.play =
-            LoadedDrawable::load(&self.content(), c"graphics.playmenu").ok();
+            LoadedDrawable::load(&self.renderer, &self.content(), c"graphics.playmenu").ok();
         self.play_frame = first_frame(&self.assets.navigation.play);
     }
 
@@ -79,6 +79,7 @@ impl crate::Kernel {
         let content = self.admitted_content();
         self.assets.navigation.load_display_with(|key| {
             LoadedDrawable::load(
+                &self.renderer,
                 content
                     .as_ref()
                     .unwrap_or_else(|| panic!("content not admitted")),
@@ -95,12 +96,10 @@ impl crate::Kernel {
         self.misc_data_frame = display.misc.first_frame();
         self.font_grad_frame = first_frame(&display.gradient);
         if self.assets.navigation.radar.is_none() {
-            let radar = LoadedContext::create(c"RadarContext");
+            let radar = LoadedContext::create(&self.renderer, c"RadarContext");
             let context = radar.lease();
-            context.with_selected(|| {
-                context.set_frame(ContextFrame::retain(self.screen));
-                context.set_clip(radar_clip);
-            });
+            context.set_frame(ContextFrame::retain(&self.renderer, self.screen));
+            context.set_clip(radar_clip);
             self.assets.navigation.radar = Some(radar);
         }
         self.radar_context = Some(
@@ -147,6 +146,7 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn load_failures_preserve_resource_order_and_the_optional_gradient() {
+        let renderer = crate::graphics::renderer::Renderer::new();
         let expected = [
             c"graphics.flagshipstatus",
             c"graphics.miscdata",
@@ -159,7 +159,7 @@ mod tests {
                 let index = keys.len();
                 keys.push(key.to_owned());
                 if index != failed {
-                    Ok(LoadedDrawable::create(2, 0, 0, 1).unwrap())
+                    Ok(LoadedDrawable::create(&renderer, 2, 0, 0, 1).unwrap())
                 } else {
                     Err(missing(key))
                 }
@@ -179,13 +179,14 @@ mod tests {
     #[serial_test::serial]
     fn failed_required_load_releases_staged_status_before_retry() {
         use crate::collections::observation::{Event, Sink};
+        let renderer = crate::graphics::renderer::Renderer::new();
         let trace = Sink::recording();
-        crate::graphics::state::install_trace(trace.clone());
+        renderer.install_trace(trace.clone());
         let mut assets = NavigationResources::default();
         let error = assets
             .load_display_with(|key| {
                 if key == c"graphics.flagshipstatus" {
-                    Ok(LoadedDrawable::create(2, 0, 0, 1).unwrap())
+                    Ok(LoadedDrawable::create(&renderer, 2, 0, 0, 1).unwrap())
                 } else {
                     Err(missing(key))
                 }
@@ -202,7 +203,7 @@ mod tests {
             1
         );
         assets
-            .load_display_with(|_| Ok(LoadedDrawable::create(2, 0, 0, 1).unwrap()))
+            .load_display_with(|_| Ok(LoadedDrawable::create(&renderer, 2, 0, 0, 1).unwrap()))
             .unwrap();
         let status = assets.display.as_ref().unwrap().status.first_frame();
         assets
@@ -216,18 +217,19 @@ mod tests {
 
     #[test]
     #[serial_test::serial]
-    fn radar_setup_projects_owned_assets_and_restores_the_selected_context() {
+    fn radar_setup_projects_owned_assets() {
+        let renderer = crate::graphics::renderer::Renderer::new();
         use crate::graphics::geometry::{Extent, Point};
-        let screen = LoadedDrawable::create(2, 0, 0, 1).unwrap();
-        let previous = LoadedContext::create(c"navigation-previous");
-        let selected = previous.lease();
-        selected.select();
+        let screen = LoadedDrawable::create(&renderer, 2, 0, 0, 1).unwrap();
         let mut kernel = crate::Kernel::new();
+        kernel.renderer = renderer.clone();
         kernel.screen = screen.lease().frame(0).unwrap();
         kernel
             .assets
             .navigation
-            .load_display_with(|_| Ok(LoadedDrawable::create(2, 0, 0, 1).unwrap()))
+            .load_display_with(
+                |_| Ok(LoadedDrawable::create(&kernel.renderer, 2, 0, 0, 1).unwrap()),
+            )
             .unwrap();
         let clip = Rect {
             corner: Point { x: 256, y: 184 },
@@ -237,12 +239,11 @@ mod tests {
             },
         };
         kernel.load_navigation_graphics(clip).unwrap();
-        assert_eq!(
-            selected.selected_context().unwrap().context(),
-            selected.context()
+        let radar = crate::graphics::context::ContextLease::retain(
+            &kernel.renderer,
+            kernel.radar_context.unwrap(),
         );
-        let radar = crate::graphics::context::ContextLease::retain(kernel.radar_context.unwrap());
-        let (target, actual) = radar.with_selected(|| (radar.target(), radar.clip_rect()));
+        let (target, actual) = (radar.target(), radar.clip_rect());
         assert_eq!(target.frame(), kernel.screen);
         assert_eq!(
             (
@@ -285,10 +286,6 @@ mod tests {
         kernel.release_navigation_graphics();
         drop(screen);
         assert!(target.frame_count() > 0);
-        assert_eq!(
-            selected.selected_context().unwrap().context(),
-            selected.context()
-        );
     }
 
     #[test]
@@ -296,15 +293,18 @@ mod tests {
     fn graphics_and_play_release_use_owners_not_mutable_projections() {
         use crate::collections::observation::{Event, Sink};
         let trace = Sink::recording();
-        crate::graphics::state::install_trace(trace.clone());
         let mut kernel = crate::Kernel::new();
-        kernel.assets.navigation.play = LoadedDrawable::create(2, 0, 0, 1);
+        kernel.renderer.install_trace(trace.clone());
+        kernel.assets.navigation.play = LoadedDrawable::create(&kernel.renderer, 2, 0, 0, 1);
         kernel
             .assets
             .navigation
-            .load_display_with(|_| Ok(LoadedDrawable::create(2, 0, 0, 1).unwrap()))
+            .load_display_with(
+                |_| Ok(LoadedDrawable::create(&kernel.renderer, 2, 0, 0, 1).unwrap()),
+            )
             .unwrap();
-        kernel.assets.navigation.radar = Some(LoadedContext::create(c"navigation-test"));
+        kernel.assets.navigation.radar =
+            Some(LoadedContext::create(&kernel.renderer, c"navigation-test"));
         let radar = kernel.assets.navigation.radar.as_ref().unwrap().lease();
         let play = kernel.assets.navigation.play.as_ref().unwrap().lease();
         let display = kernel.assets.navigation.display.as_ref().unwrap();
@@ -345,6 +345,7 @@ mod tests {
         assert!(kernel.assets.navigation.play.is_some());
         // the projection's lease keeps the released radar context alive (#961)
         drop(crate::graphics::context::ContextLease::retain(
+            &kernel.renderer,
             radar.context(),
         ));
         assert!(gradient.frame(0).is_some());

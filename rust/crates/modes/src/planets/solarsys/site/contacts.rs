@@ -117,8 +117,10 @@ impl UrquanEncounterSite for Site<'_, '_, '_> {
         begin_urquan_encounter(self.game.world, loc)
     }
     fn fade_to_black(&mut self) {
-        let context =
-            uqm_engine::graphics::context::ContextLease::require(self.game.kernel.screen_context);
+        let context = uqm_engine::graphics::context::ContextLease::require(
+            &self.game.kernel.renderer,
+            self.game.kernel.screen_context,
+        );
         let input = self.game.kernel.input_runtime().input().clone();
         fade_to_black_for_two_seconds(&input, context)
     }
@@ -215,7 +217,8 @@ impl vux::VuxSite for Site<'_, '_, '_> {
                 Site::load_scene(self, system, c"graphics.maidens", c"text.maidens", 0)
             }
             vux::Scene::Beast => {
-                self.report_resources.load(self.content());
+                self.report_resources
+                    .load(&self.game.kernel.renderer, self.content());
                 system.frames[1] = None;
                 self.load_report(system, c"text.vuxbeast", 0);
             }

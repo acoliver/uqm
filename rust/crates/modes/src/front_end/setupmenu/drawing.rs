@@ -50,7 +50,7 @@ impl SetupResources {
             uqm_engine::strings::owned_table::LoadedTextTable::load(content, c"text.setupmenu")
                 .unwrap_or_else(|error| panic!("setup menu strings not loaded: {error}"));
         let strings = SetupStrings::parse(&table);
-        let background = LoadedDrawable::load(content, c"graphics.setupmenu")
+        let background = LoadedDrawable::load(context.renderer(), content, c"graphics.setupmenu")
             .unwrap_or_else(|error| panic!("setup background not loaded: {error}"));
         Self {
             context,
@@ -61,7 +61,7 @@ impl SetupResources {
     }
 
     pub(super) fn draw(&self, view: &View<'_>) {
-        self.context.draw_batch(|| {
+        self.context.with_batch(|| {
             self.context.with_text_state(|| {
                 self.context.with_font_effect(None, || {
                     let screen = self.context.target().rect().extent;
@@ -111,7 +111,7 @@ impl SetupResources {
     fn text(&self, text: &CStr, x: i16, y: i16, color: Color, centered: bool) {
         self.context.draw_text(
             &self.font,
-            text,
+            text.to_bytes(),
             Point { x, y },
             if centered {
                 TextAlign::Center
@@ -277,7 +277,7 @@ impl SetupResources {
             return;
         }
         let measured = self.font.measure_bounded::<50>(
-            &entry.text,
+            entry.text.to_bytes(),
             Point { x: 90, y },
             TextAlign::Left,
             u16::MAX,
@@ -334,7 +334,7 @@ impl SetupResources {
             },
             extent: Extent { width, height },
         };
-        self.context.draw_batch(|| {
+        self.context.with_batch(|| {
             self.context.with_text_state(|| {
                 self.context.with_font_effect(None, || {
                     self.context.draw_shadowed_box(

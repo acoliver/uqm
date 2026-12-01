@@ -16,11 +16,7 @@ impl PrimitiveServices for ModeServices {
             return;
         }
         let y = cx.status_offset(ship);
-        let context = cx
-            .kernel
-            .status_context
-            .map(uqm_engine::graphics::context::ContextLease::retain)
-            .and_then(|context| context.selected_context());
+        let context = cx.queue_drawing_context();
         let font = cx.kernel.battle_font();
         let mut info = cx.desc(ship).stats.ship_info;
         crate::ui::shipstat::update_statistics(
@@ -39,10 +35,9 @@ impl PrimitiveServices for ModeServices {
     fn init_ship_status(&self, cx: &mut Cx<'_>, ship: ShipId, clip: Option<Rect>) {
         crate::ui::shipstat::draw_battle_status(cx, ship, clip);
         if clip.is_none() {
-            let context = cx
-                .kernel
-                .status_context
-                .map(uqm_engine::graphics::context::ContextLease::retain);
+            let context = cx.kernel.status_context.map(|value| {
+                uqm_engine::graphics::context::ContextLease::retain(&cx.kernel.renderer, value)
+            });
             let height = (cx.screen_dimensions().1 >> 1) as i16;
             let pc_menu = cx.kernel.configuration.preferences().menu == OPT_PC;
             crate::battle::status_native::draw_captains_window(

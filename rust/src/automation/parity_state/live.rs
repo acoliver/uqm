@@ -194,7 +194,7 @@ mod tests {
         let directory = super::super::test_directory();
         let mut journal = Journal::create(directory.path())
             .unwrap_or_else(|error| panic!("create visual test journal: {error}"));
-        let views = [uqm_engine::graphics::drawable::FrameId::from_bits(7 << 16)];
+        let views = [uqm_engine::graphics::drawable::FrameId::fixture(7 << 16)];
         let mut elements = ElementTable::with_capacity(1);
         let id = elements.alloc().unwrap();
         elements.fixture_record_mut(id).state.current.image.frame = observed_frame(views[0]);
@@ -212,7 +212,7 @@ mod tests {
     fn linked_element_keeps_retired_frame_binding_until_its_slot_is_reallocated() {
         let directory = super::super::test_directory();
         let mut journal = Journal::create(directory.path()).expect("journal");
-        let pointer = uqm_engine::graphics::drawable::FrameId::from_bits(9 << 16);
+        let pointer = uqm_engine::graphics::drawable::FrameId::fixture(9 << 16);
         let views = [pointer];
         let mut elements = ElementTable::with_capacity(1);
         let id = elements.alloc().unwrap();
@@ -273,7 +273,7 @@ mod tests {
                         owner,
                         index: 0,
                     });
-                    *frame = uqm_engine::graphics::drawable::FrameId::from_bits(address);
+                    *frame = uqm_engine::graphics::drawable::FrameId::fixture(address);
                     owners.push(owner);
                 }
                 trace.observe_views(&views, "engine-global:test-animation", |frame| frame.bits());

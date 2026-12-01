@@ -95,12 +95,14 @@ fn picker_frame(
 }
 
 fn open_from_restart_while_select_is_held(input: &uqm_engine::input::InputSession, occupied: bool) {
+    let renderer = crate::battle_context::renderer();
     flush_input(input);
     crate::battle_context::with(|cx| cx.world.set_activity(0));
     key_event(input, RETURN, true, false);
     crate::battle_context::with(|cx| update_input_state(cx, input));
     assert_ne!(input.pulsed().menu[SELECT], 0);
-    let context = uqm_engine::graphics::context::LoadedContext::create(c"load-picker-restart");
+    let context =
+        uqm_engine::graphics::context::LoadedContext::create(&renderer, c"load-picker-restart");
     let mut owner = RestartMenu::default();
     let mut host = NoLifecycle;
     let mut menu = DoRestartState {
@@ -166,6 +168,7 @@ fn open_from_restart_while_select_is_held(input: &uqm_engine::input::InputSessio
 #[test]
 fn first_load_entry_flushes_held_keys_and_enumeration_cannot_exit_the_picker() {
     battle_context::run(|input| {
+        let renderer = crate::battle_context::renderer();
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .unwrap()
@@ -173,7 +176,7 @@ fn first_load_entry_flushes_held_keys_and_enumeration_cannot_exit_the_picker() {
         std::fs::create_dir_all(&root).unwrap();
         let profile = tempfile::tempdir_in(root).unwrap();
         {
-            uqm_engine::graphics::state::init_headless(Default::default());
+            renderer.init_headless(Default::default());
             input.set_default_menu_repeat(uqm_engine::time::counter_abi::get_time_counter());
             uqm_engine::input_port::sdl_input::init_input(
                 uqm_engine::host::platform(),
@@ -259,7 +262,7 @@ fn first_load_entry_flushes_held_keys_and_enumeration_cannot_exit_the_picker() {
                 PickerAction::Select
             );
             uqm_engine::input_port::sdl_input::uninit_input(input, uqm_engine::host::platform());
-            uqm_engine::graphics::state::uninit_headless();
+            renderer.uninit_headless();
         }
     });
 }

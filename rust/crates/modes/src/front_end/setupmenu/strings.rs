@@ -1,5 +1,5 @@
 //! Owned setup text and bounded parsing of the external string table.
-use std::ffi::{CStr, CString};
+use std::ffi::CString;
 use uqm_engine::strings::owned_table::LoadedTextTable;
 
 pub(super) struct ChoiceText {
@@ -25,12 +25,14 @@ pub(super) struct SetupStrings {
     pub control_categories: [CString; 7],
 }
 
-pub(super) fn split_lines(text: &CStr, limit: usize) -> Vec<CString> {
-    text.to_bytes()
-        .splitn(limit, |byte| *byte == b'\n')
-        .map(|line| {
-            CString::new(line).unwrap_or_else(|_| unreachable!("CStr contains no interior NUL"))
-        })
+/// Table text holds no NUL, so each line is a valid C string.
+fn c_text(text: &[u8]) -> CString {
+    CString::new(text).unwrap_or_else(|_| unreachable!("table text contains no NUL"))
+}
+
+pub(super) fn split_lines(text: &[u8], limit: usize) -> Vec<CString> {
+    text.splitn(limit, |byte| *byte == b'\n')
+        .map(c_text)
         .collect()
 }
 
@@ -45,7 +47,7 @@ impl Reader<'_> {
             "setup string table cut short at {}",
             self.index
         );
-        let text = self.table.text(self.index).unwrap_or(c"");
+        let text = self.table.text(self.index).unwrap_or_default();
         self.index += 1;
         split_lines(text, 100)
     }
@@ -73,7 +75,7 @@ impl Reader<'_> {
 impl SetupStrings {
     pub(super) fn parse(table: &LoadedTextTable) -> Self {
         assert!(table.len() >= 3, "setup string table has no indices");
-        let title = table.text(0).unwrap_or(c"").to_owned();
+        let title = c_text(table.text(0).unwrap_or_default());
         let mut reader = Reader { table, index: 1 };
         let subtitles = reader.names();
         let categories = reader.names::<24>();

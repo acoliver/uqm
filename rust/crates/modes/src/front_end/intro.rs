@@ -133,8 +133,8 @@ fn show_slides(
     if ending {
         io.observer.checkpoint(&CheckpointView::PresentationStarted);
     }
-    let context = ContextLease::require(cx.kernel.screen_context);
-    context.with_selected(|| {
+    let context = ContextLease::require(&cx.kernel.renderer, cx.kernel.screen_context);
+    {
         let restore = DisplayRestore {
             font: context.font_lease(),
             clip: context.clip_rect(),
@@ -152,17 +152,17 @@ fn show_slides(
         cx.run_input(io, true, |cx, io| presentation_frame(cx, io, &mut state));
         cx.kernel.input_runtime().sleep_until(
             cx,
-            uqm_engine::sound::heart_ffi::fade_music(0, ONE_SECOND as i16),
+            uqm_engine::sound::heart_ffi::fade_music(&cx.kernel.renderer, 0, ONE_SECOND as i16),
         );
         music::stop_requested_music();
-        uqm_engine::sound::heart_ffi::fade_music(160, 0);
+        uqm_engine::sound::heart_ffi::fade_music(&cx.kernel.renderer, 160, 0);
         drop(state.music.take());
         drop(state.rotated.take());
         drop(state.frame.take());
         state.fonts = std::array::from_fn(|_| None);
         drop(restore);
         true
-    })
+    }
 }
 
 pub fn show_presentation(cx: &mut Cx<'_>, io: &mut Io<'_>, presentation: &CStr) -> bool {
@@ -212,7 +212,7 @@ fn video_input(cx: &mut Cx<'_>, video: &VideoPlayback) -> bool {
         };
         video.seek(position.max(0) as u32);
     } else {
-        if !video.process_frame() {
+        if !video.process_frame(&cx.kernel.renderer) {
             return false;
         }
         runtime.sleep(cx, ONE_SECOND / 40);
@@ -221,10 +221,9 @@ fn video_input(cx: &mut Cx<'_>, video: &VideoPlayback) -> bool {
 }
 
 fn fade_clear_screen(cx: &mut Cx<'_>) {
-    let context = ContextLease::require(cx.kernel.screen_context);
+    let context = ContextLease::require(&cx.kernel.renderer, cx.kernel.screen_context);
     let deadline = context.fade_screen(252, (ONE_SECOND / 2) as i16);
     cx.kernel.input_runtime().sleep_until(cx, deadline);
-    context.select();
     context.set_background(BLACK_COLOR);
     context.clear();
     context.fade_screen(253, 0);
@@ -268,15 +267,14 @@ mod tests {
     }
     #[test]
     fn line_parser_preserves_empty_rows_and_ignores_trailing_newline() {
-        let lines = text::owned_lines(b"first\n\nlast\n\0", 5);
-        let result: Vec<_> = lines.iter().map(|line| line.to_bytes()).collect();
+        let result: Vec<_> = text::lines(b"first\n\nlast\n\0", 5).collect();
         assert_eq!(result, vec![b"first".as_slice(), b"", b"last"]);
     }
     #[test]
     fn line_parser_honors_capacity_and_empty_input() {
-        let lines = text::owned_lines(b"a\nb\nc\0", 2);
+        let lines: Vec<_> = text::lines(b"a\nb\nc\0", 2).collect();
         assert_eq!(lines.len(), 2);
-        assert_eq!(lines[1].as_c_str(), c"b");
-        assert!(text::owned_lines(b"\0", 2).is_empty());
+        assert_eq!(lines[1], b"b");
+        assert!(text::lines(b"\0", 2).next().is_none());
     }
 }

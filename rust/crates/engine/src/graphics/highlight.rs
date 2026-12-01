@@ -8,7 +8,8 @@ use super::context::{ContextId, ContextLease};
 use super::drawable::{ContextFrame, FrameId, LoadedDrawable, WANT_PIXMAP};
 use super::flash_math;
 use super::geometry::{Color, DrawMode, Point, Rect};
-use super::state::{self, Graphics};
+use super::renderer::Renderer;
+use super::state::Graphics;
 use crate::callback::AlarmId;
 use crate::time::counter_abi::{get_time_counter, ONE_SECOND};
 use std::cell::RefCell;
@@ -77,13 +78,9 @@ impl Graphics {
     }
 }
 
-fn select(context: Option<ContextId>) -> Option<ContextId> {
-    state::with(|g| g.set_context(context))
-}
-
 impl Flash {
     fn new(context: ContextLease, kind: Kind) -> Self {
-        state::with(|g| g.flash_work_context());
+        context.renderer().with(|g| g.flash_work_context());
         Self {
             context,
             rect: Rect::default(),
@@ -107,6 +104,10 @@ impl Flash {
         }
     }
 
+    fn renderer(&self) -> &Renderer {
+        self.context.renderer()
+    }
+
     fn original_frame(&self) -> FrameId {
         self.original
             .as_ref()
@@ -121,18 +122,18 @@ impl Flash {
 
     fn grab_original(&mut self) {
         self.original = None;
-        let old = select(Some(self.context.context()));
-        let rect = self.rect;
-        self.original = state::with(|g| g.copy_context_rect(Some(rect))).map(LoadedDrawable::adopt);
-        select(old);
-        state::wait_for_signal();
+        let (context, rect) = (self.context.context(), self.rect);
+        let renderer = self.renderer().clone();
+        self.original = renderer
+            .with(|g| g.copy_context_rect(context, Some(rect)))
+            .map(|drawable| LoadedDrawable::adopt(&renderer, drawable));
+        renderer.wait_for_signal();
     }
 
     fn draw_frame(&self, frame: FrameId) {
-        let old = select(Some(self.context.context()));
-        let corner = self.rect.corner;
-        state::with(|g| g.draw_stamp(frame, corner));
-        select(old);
+        let (context, corner) = (self.context.context(), self.rect.corner);
+        self.renderer()
+            .with(|g| g.draw_stamp(context, frame, corner));
     }
 
     /// C: `Flash_makeFrame`: draw the blend `n/d` into `dest`.
@@ -145,30 +146,28 @@ impl Flash {
             Kind::Highlight => None,
             Kind::Overlay(frame) => Some(frame.as_ref().map_or(FrameId::NULL, ContextFrame::frame)),
         };
-        state::with(|g| {
+        self.renderer().with(|g| {
             let work = g.flash_work_context();
-            let old = g.set_context(Some(work));
-            g.set_context_fg_frame(dest);
+            g.set_context_fg_frame(work, dest);
             let origin = Point::default();
             let additive = DrawMode::new(DRAW_ADDITIVE, (DRAW_FACTOR_1 * bn / bd) as i16);
             match overlay {
                 None => {
-                    g.set_background(Color::rgba(0, 0, 0, 0));
-                    g.clear_drawable();
-                    g.set_draw_mode(additive);
-                    g.draw_stamp(original, origin);
+                    g.set_background(work, Color::rgba(0, 0, 0, 0));
+                    g.clear_drawable(work);
+                    g.set_draw_mode(work, additive);
+                    g.draw_stamp(work, original, origin);
                 }
                 Some(overlay) => {
-                    g.set_draw_mode(DrawMode::new(DRAW_REPLACE, 0));
-                    g.draw_stamp(original, origin);
-                    g.set_draw_mode(additive);
+                    g.set_draw_mode(work, DrawMode::new(DRAW_REPLACE, 0));
+                    g.draw_stamp(work, original, origin);
+                    g.set_draw_mode(work, additive);
                     let hot = overlay.hot_spot_in(g);
                     let previous = std::mem::replace(&mut g.frame_mut(dest).hot_spot, hot);
-                    g.draw_stamp(overlay, origin);
+                    g.draw_stamp(work, overlay, origin);
                     g.frame_mut(dest).hot_spot = previous;
                 }
             }
-            g.set_context(old);
         });
     }
 
@@ -177,6 +176,7 @@ impl Flash {
             return;
         }
         let drawable = LoadedDrawable::create(
+            self.renderer(),
             WANT_PIXMAP,
             self.rect.extent.width,
             self.rect.extent.height,
@@ -417,8 +417,9 @@ impl Highlight {
     /// Start the flash and keep it running from alarms until dropped.
     pub fn schedule(mut self) -> ScheduledHighlight {
         self.start();
-        let id = SCHEDULED.with(|scheduled| {
-            let mut scheduled = scheduled.borrow_mut();
+        let renderer = self.0.renderer().clone();
+        let id = renderer.with(|g| {
+            let scheduled = &mut g.highlights;
             scheduled.next = scheduled
                 .next
                 .checked_add(1)
@@ -432,12 +433,7 @@ impl Highlight {
             paused: false,
             update_depth: 0,
         }));
-        SCHEDULED.with(|scheduled| {
-            scheduled
-                .borrow_mut()
-                .live
-                .insert(id, Rc::downgrade(&state));
-        });
+        renderer.with(|g| g.highlights.live.insert(id, Rc::downgrade(&state)));
         state.borrow_mut().schedule();
         ScheduledHighlight(state)
     }
@@ -494,14 +490,11 @@ impl Overlay {
     }
 }
 
+/// The renderer's alarm-driven highlights, by the ID their alarms carry.
 #[derive(Default)]
-struct Scheduled {
+pub(crate) struct Scheduled {
     next: u64,
     live: BTreeMap<u64, Weak<RefCell<ScheduledState>>>,
-}
-
-thread_local! {
-    static SCHEDULED: RefCell<Scheduled> = RefCell::new(Scheduled::default());
 }
 
 struct ScheduledState {
@@ -525,7 +518,11 @@ impl ScheduledState {
 impl Drop for ScheduledState {
     fn drop(&mut self) {
         cancel_alarm(self.alarm.take());
-        SCHEDULED.with(|scheduled| scheduled.borrow_mut().live.remove(&self.id));
+        let id = self.id;
+        self.highlight
+            .0
+            .renderer()
+            .with(|g| g.highlights.live.remove(&id));
     }
 }
 
@@ -535,10 +532,11 @@ fn cancel_alarm(alarm: Option<AlarmId>) {
     }
 }
 
-/// An alarm for a scheduled highlight: process it and schedule the next.
-fn tick(id: u64) {
-    let state = SCHEDULED
-        .with(|scheduled| scheduled.borrow().live.get(&id).and_then(Weak::upgrade))
+/// An alarm for a scheduled highlight of `renderer`: process it and
+/// schedule the next.
+fn tick(renderer: &Renderer, id: u64) {
+    let state = renderer
+        .with(|g| g.highlights.live.get(&id).and_then(Weak::upgrade))
         .unwrap_or_else(|| panic!("alarm fired for an unregistered highlight"));
     let mut state = state.borrow_mut();
     state.alarm = None;

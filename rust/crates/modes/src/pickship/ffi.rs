@@ -145,7 +145,7 @@ fn change_selection(cx: &mut Cx<'_>, state: &mut PickerState, io: &mut Io<'_>) {
             // Preserve the legacy empty flagship captain strip without its dangling pointer.
             context.draw_text_bounded(
                 &state.font,
-                c"",
+                b"",
                 baseline,
                 uqm_engine::graphics::geometry::TextAlign::Center,
                 color(Rgba::rgb15(20, 10, 0)),
@@ -183,11 +183,9 @@ fn change_selection(cx: &mut Cx<'_>, state: &mut PickerState, io: &mut Io<'_>) {
     let crew_area = crew_strip(name);
     context.fill_rectangle(color(Rgba::BLACK), rectangle(crew_area));
     if let Some(label) = crew_label(crew, max_crew) {
-        let text = std::ffi::CString::new(label)
-            .unwrap_or_else(|_| panic!("a crew count has no NUL byte"));
         context.draw_text(
             &state.font,
-            &text,
+            label.as_bytes(),
             uqm_engine::graphics::geometry::Point {
                 x: crew_area.x + (crew_area.width >> 1),
                 y: name.y + name.height - 1,
@@ -260,11 +258,12 @@ fn get_armada_star_ship(
         return None;
     }
     let context = ContextLease::retain(
+        &cx.kernel.renderer,
         cx.kernel
             .space_context
             .unwrap_or_else(|| panic!("picker context")),
     );
-    context.with_selected(|| {
+    {
         let mut pick = CRect::default();
         draw_armada_pick_ship_in(cx.kernel, cx.world, 0, &mut pick);
         let mut state = PickerState {
@@ -275,6 +274,7 @@ fn get_armada_star_ship(
             frame: (pick.corner.x, pick.corner.y),
             context: context.clone(),
             screen: ContextLease::retain(
+                &cx.kernel.renderer,
                 cx.kernel
                     .screen_context
                     .unwrap_or_else(|| panic!("picker screen")),
@@ -305,10 +305,10 @@ fn get_armada_star_ship(
             if Some(chosen) == links::last_ship(cx.kernel, RPG_PLAYER_NUM) {
                 cx.b.counters[RPG_PLAYER_NUM] = 1;
             }
-            WaitForSoundEnd(0);
+            WaitForSoundEnd(&cx.kernel.renderer, 0);
         }
         state.chosen
-    })
+    }
 }
 
 pub use crate::battle::context_access::reader_legacy::{
@@ -391,31 +391,33 @@ pub(crate) fn draw_armada_pick_ship_in(
     draw_salvage_frame: c_int,
     pick_rect: &mut CRect,
 ) {
-    use std::ffi::CStr;
     use uqm_engine::graphics::{context::ContextLease, drawable::LoadedDrawable, font::FontLease};
     let (context, font, status_frame) = {
         (
             ContextLease::retain(
+                &kernel.renderer,
                 kernel
                     .space_context
                     .unwrap_or_else(|| panic!("missing picker context")),
             ),
             FontLease::retain(
+                &kernel.renderer,
                 kernel
                     .star_con_font
                     .unwrap_or_else(|| panic!("missing picker font")),
             ),
-            uqm_engine::graphics::drawable::retain_frames(&[kernel.status_frame])[0]
-                .context_frame(3),
+            uqm_engine::graphics::drawable::retain_frames(&kernel.renderer, &[kernel.status_frame])
+                [0]
+            .context_frame(3),
         )
     };
-    let owner = LoadedDrawable::load(&kernel.content(), c"graphics.pickship")
+    let owner = LoadedDrawable::load(&kernel.renderer, &kernel.content(), c"graphics.pickship")
         .unwrap_or_else(|error| panic!("missing picker graphic: {error}"));
     let frames = owner.lease();
     let frame = frames.context_frame(0);
     frame.replace_hotspot(uqm_engine::graphics::geometry::Point { x: 0, y: 0 });
     let mut pick = frame.rect();
-    let result = context.draw_batch(|| {
+    let result = context.with_batch(|| {
         use uqm_engine::graphics::geometry::Point;
         let clip = context.clip_rect();
         pick.corner.x = (clip.extent.width >> 1) - (pick.extent.width >> 1);
@@ -440,8 +442,7 @@ pub(crate) fn draw_armada_pick_ship_in(
         };
         context.draw_stamp(&frame, pick.corner);
         let ship_name = world.data.flagship.ship_name;
-        let ship_name = CStr::from_bytes_until_nul(&ship_name)
-            .unwrap_or_else(|error| panic!("unterminated flagship name: {error}"));
+        let ship_name = uqm_engine::strings::unicode::terminated_text(&ship_name);
         context.draw_text(
             &font,
             ship_name,
@@ -483,7 +484,7 @@ fn draw_escort_icon(
     }
     let (x, y) = icon_origin((pick.corner.x, pick.corner.y), ship.index);
     let icon = links::with_ship_resources(kernel, id, |resources| {
-        ContextFrame::retain(resources.icon().raw())
+        ContextFrame::retain(&kernel.renderer, resources.icon().raw())
     });
     context.fill_rectangle(
         color(Rgba::BLACK),

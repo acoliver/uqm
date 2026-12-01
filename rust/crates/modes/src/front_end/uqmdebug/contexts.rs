@@ -22,13 +22,13 @@ pub fn debug_contexts(cx: &mut Cx<'_>, io: &mut Io<'_>, out: &mut impl Write) ->
     let Some(_active) = cx.kernel.diagnostics.enter_contexts() else {
         return Ok(());
     };
-    let screen = ContextLease::require(cx.kernel.screen_context);
-    screen.with_selected(|| {
+    let screen = ContextLease::require(&cx.kernel.renderer, cx.kernel.screen_context);
+    {
         let contexts = screen.diagnostic_contexts();
-        let target = ContextFrame::retain(cx.kernel.screen);
+        let target = ContextFrame::retain(&cx.kernel.renderer, cx.kernel.screen);
         let visible = contexts
             .iter()
-            .filter(|context| context.with_selected(|| context.target().same_frame(&target)))
+            .filter(|context| context.target().same_frame(&target))
             .count();
         if visible == 0 {
             return Ok(());
@@ -46,7 +46,7 @@ pub fn debug_contexts(cx: &mut Cx<'_>, io: &mut Io<'_>, out: &mut impl Write) ->
         )
         .unwrap_or_else(|| panic!("debug screen capture failed"));
         screen.flush();
-        let owner = LoadedContext::create(c"debugDrawContext");
+        let owner = LoadedContext::create(&cx.kernel.renderer, c"debugDrawContext");
         let context = owner.lease();
         let saved_frame = saved.lease().context_frame(0);
         context.set_frame(saved_frame.clone());
@@ -60,7 +60,7 @@ pub fn debug_contexts(cx: &mut Cx<'_>, io: &mut Io<'_>, out: &mut impl Write) ->
         let increment = 360.0 / visible as f64;
         let mut count = 0;
         for source in contexts {
-            if source.with_selected(|| source.target().same_frame(&target)) {
+            if source.target().same_frame(&target) {
                 draw_context(&context, &source, &font, count as f64 * increment);
                 count += 1;
             }
@@ -72,7 +72,6 @@ pub fn debug_contexts(cx: &mut Cx<'_>, io: &mut Io<'_>, out: &mut impl Write) ->
         };
         screen.draw_stamp(&clone.lease().context_frame(0), Point { x: 0, y: 0 });
         let runtime = cx.kernel.input_runtime();
-        context.select();
         runtime.run(cx, io, true, &mut |cx: &mut Cx<'_>, _: &mut Io<'_>| {
             let input = runtime.input().pulsed();
             if input.menu[KEY_MENU_SELECT as usize] != 0
@@ -87,7 +86,7 @@ pub fn debug_contexts(cx: &mut Cx<'_>, io: &mut Io<'_>, out: &mut impl Write) ->
         drop(clone);
         drop(restore);
         Ok(())
-    })
+    }
 }
 
 fn draw_context(
@@ -98,7 +97,7 @@ fn draw_context(
 ) {
     let rectangle = colors::hsva_to_rgba(hue, 1.0, 0.5, 100);
     let line = colors::hsva_to_rgba(hue, 1.0, 1.0, 90);
-    let rect = source.with_selected(|| source.clip_rect());
+    let rect = source.clip_rect();
     let p1 = rect.corner;
     let p2 = Point {
         x: (i32::from(p1.x) + i32::from(rect.extent.width) - 1) as i16,
@@ -117,7 +116,7 @@ fn draw_context(
         let name = source.diagnostic_name();
         context.draw_text_alpha(
             font,
-            &name,
+            name.to_bytes(),
             Point {
                 x: ((i32::from(p1.x) + i32::from(p2.x) + 1) / 2) as i16,
                 y: (i32::from(p1.y) + 8) as i16,
@@ -129,7 +128,7 @@ fn draw_context(
 }
 
 fn describe_context(out: &mut impl Write, source: &ContextLease) -> io::Result<()> {
-    let rect = source.with_selected(|| source.clip_rect());
+    let rect = source.clip_rect();
     let name = source.diagnostic_name();
     out.write_all(b"Context '")?;
     out.write_all(name.as_bytes())?;

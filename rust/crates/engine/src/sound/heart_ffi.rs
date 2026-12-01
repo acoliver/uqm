@@ -233,7 +233,7 @@ pub fn set_music_stream_fade(how_long: i32, end_volume: c_int) -> bool {
 pub fn splice_track(
     files: Option<&crate::io::Dir>,
     track_name: Option<&CStr>,
-    track_text: Option<&CStr>,
+    track_text: Option<&[u8]>,
     timestamp: Option<&CStr>,
     callback: Option<std::sync::Arc<dyn Fn(i32) + Send + Sync>>,
 ) {
@@ -242,7 +242,7 @@ pub fn splice_track(
         .map(CStr::to_string_lossy);
     let text = track_text
         .filter(|s| !s.is_empty())
-        .map(CStr::to_string_lossy);
+        .map(String::from_utf8_lossy);
     let timestamp = timestamp
         .filter(|s| !s.is_empty())
         .map(CStr::to_string_lossy);
@@ -275,11 +275,11 @@ pub fn splice_track(
 pub fn splice_multi_track(
     files: Option<&crate::io::Dir>,
     track_names: &[&CStr],
-    track_text: Option<&CStr>,
+    track_text: Option<&[u8]>,
 ) {
     let Some(text) = track_text
         .filter(|s| !s.is_empty())
-        .map(CStr::to_string_lossy)
+        .map(String::from_utf8_lossy)
     else {
         return;
     };
@@ -368,9 +368,14 @@ pub fn set_music_volume(volume: c_int) {
     music::set_music_volume(volume);
 }
 
-pub fn fade_music(end_vol: u8, how_long: i16) -> u32 {
+/// Fade the music; a quit posted on `renderer`'s window skips the fade.
+pub fn fade_music(
+    renderer: &crate::graphics::renderer::Renderer,
+    end_vol: u8,
+    how_long: i16,
+) -> u32 {
     let interval = if how_long < 0 { 0u32 } else { how_long as u32 };
-    if crate::sound::types::quit_posted() {
+    if crate::sound::types::quit_posted(renderer) {
         // Don't make users wait for fades on quit
         music::set_music_volume(end_vol as i32);
         return crate::sound::types::get_time_counter();
@@ -424,14 +429,14 @@ pub fn sound_playing() -> c_int {
     c_int::from(control::sound_playing())
 }
 
-pub fn wait_for_sound_end(channel: u16) {
+pub fn wait_for_sound_end(renderer: &crate::graphics::renderer::Renderer, channel: u16) {
     // COUNT is u16; TFBSOUND_WAIT_ALL is (COUNT)~0 = 0xFFFF
     let ch = if channel == 0xFFFF {
         None
     } else {
         Some(channel as usize)
     };
-    control::wait_for_sound_end(ch);
+    control::wait_for_sound_end(renderer, ch);
 }
 
 // =============================================================================

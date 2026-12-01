@@ -77,6 +77,8 @@ pub struct Injected {
 pub struct Presented {
     pub frame: Option<PresentedFrame>,
     pub stop: bool,
+    /// The renderer that showed the frame.
+    pub renderer: crate::graphics::renderer::Renderer,
 }
 
 /// Setup operations lent synchronously by the admitted frame, not stored by observation.
@@ -179,6 +181,7 @@ mod tests {
         let mut presented = Presented {
             frame: None,
             stop: false,
+            renderer: crate::graphics::renderer::Renderer::new(),
         };
         io.observer.presented(&mut presented);
         assert!(!presented.stop);

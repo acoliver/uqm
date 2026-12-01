@@ -26,7 +26,7 @@ pub(crate) mod live {
     }
 
     pub fn update_input_state(cx: &mut Cx<'_>, input: &InputSession) {
-        if !uqm_engine::graphics::state::game_active() {
+        if !cx.kernel.renderer.game_active() {
             crate::ui::util::sleep_game(cx);
         }
         if input.paused() {

@@ -5,7 +5,9 @@ use crate::ui::shipyard_layout::{
     SHIP_WIN_WIDTH,
 };
 use crate::ui::sis::{highlight_rect, set_menu_flash};
-use uqm_engine::graphics::{geometry::Extent, geometry::Point, geometry::Rect};
+use uqm_engine::graphics::{
+    context::ContextLease, geometry::Extent, geometry::Point, geometry::Rect,
+};
 use uqm_engine::input::InputSession;
 
 #[derive(Clone, Copy)]
@@ -33,18 +35,21 @@ pub(super) fn dms_flash_flag_ship(cx: &mut uqm_engine::battle::Cx<'_>) {
             height: 61,
         },
     };
-    highlight_rect(cx.kernel, r);
+    highlight_rect(cx.kernel, &space(cx), r);
+}
+
+/// The shipyard's ship windows are placed in the space context.
+fn space(cx: &uqm_engine::battle::Cx<'_>) -> ContextLease {
+    ContextLease::require(&cx.kernel.renderer, cx.kernel.space_context)
 }
 
 pub(super) fn dms_flash_escort_ship(cx: &mut uqm_engine::battle::Cx<'_>, slot: u8) {
-    highlight_rect(cx.kernel, escort_ship_rect(slot));
+    highlight_rect(cx.kernel, &space(cx), escort_ship_rect(slot));
 }
 
 pub(super) fn dms_flash_flag_ship_crew_count(cx: &mut uqm_engine::battle::Cx<'_>) {
-    uqm_engine::graphics::context::ContextLease::require(cx.kernel.status_context).select();
-    let r = crate::ui::sis::gauges::gauge_rect(true);
-    highlight_rect(cx.kernel, r);
-    uqm_engine::graphics::context::ContextLease::require(cx.kernel.space_context).select();
+    let status = ContextLease::require(&cx.kernel.renderer, cx.kernel.status_context);
+    highlight_rect(cx.kernel, &status, crate::ui::sis::gauges::gauge_rect(true));
 }
 
 pub(super) fn dms_flash_escort_ship_crew_count(cx: &mut uqm_engine::battle::Cx<'_>, slot: u8) {
@@ -60,8 +65,7 @@ pub(super) fn dms_flash_escort_ship_crew_count(cx: &mut uqm_engine::battle::Cx<'
             height: 5,
         },
     };
-    uqm_engine::graphics::context::ContextLease::require(cx.kernel.space_context).select();
-    highlight_rect(cx.kernel, r);
+    highlight_rect(cx.kernel, &space(cx), r);
 }
 
 pub(super) fn dms_flash_active_ship(cx: &mut uqm_engine::battle::Cx<'_>, state: u8) {

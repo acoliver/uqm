@@ -1,11 +1,17 @@
 use uqm_engine::graphics::{drawable::DrawableLease, drawable::LoadedDrawable};
 
-pub(crate) fn image(flags: u8, width: usize, height: usize, count: u16) -> LoadedDrawable {
+pub(crate) fn image(
+    renderer: &uqm_engine::graphics::renderer::Renderer,
+    flags: u8,
+    width: usize,
+    height: usize,
+    count: u16,
+) -> LoadedDrawable {
     let width =
         i16::try_from(width).unwrap_or_else(|_| panic!("orbit image width exceeds native bounds"));
     let height = i16::try_from(height)
         .unwrap_or_else(|_| panic!("orbit image height exceeds native bounds"));
-    LoadedDrawable::create(flags, width, height, count)
+    LoadedDrawable::create(renderer, flags, width, height, count)
         .unwrap_or_else(|| panic!("allocating orbit image"))
 }
 
@@ -21,11 +27,11 @@ pub(crate) struct OrbitImages {
 }
 
 impl OrbitImages {
-    pub fn new(width: usize) -> Self {
+    pub fn new(renderer: &uqm_engine::graphics::renderer::Renderer, width: usize) -> Self {
         Self {
-            sphere: image(2 | 8, 75, 75, 2),
-            tint: image(2, width, 75, 1),
-            zoom: image(2, width * 4, 75 * 4, 1),
+            sphere: image(renderer, 2 | 8, 75, 75, 2),
+            tint: image(renderer, 2, width, 75, 1),
+            zoom: image(renderer, 2, width * 4, 75 * 4, 1),
             topography: None,
             shield: None,
             throb: None,
@@ -66,11 +72,11 @@ mod tests {
             uqm_engine::test_support::campaign_display::CampaignDisplay::install(&mut game)
                 .unwrap();
         let trace = Sink::recording();
-        uqm_engine::graphics::state::install_trace(trace.clone());
-        let mut images = OrbitImages::new(4);
-        images.topography = Some(image(2, 4, 75, 1));
-        images.shield = Some(image(2 | 8, 89, 89, 1));
-        images.throb = Some(image(2 | 8, 89, 89, 2));
+        game.kernel.renderer.install_trace(trace.clone());
+        let mut images = OrbitImages::new(&game.kernel.renderer, 4);
+        images.topography = Some(image(&game.kernel.renderer, 2, 4, 75, 1));
+        images.shield = Some(image(&game.kernel.renderer, 2 | 8, 89, 89, 1));
+        images.throb = Some(image(&game.kernel.renderer, 2 | 8, 89, 89, 2));
         let allocated: Vec<_> = trace
             .drain()
             .into_iter()

@@ -7,7 +7,7 @@ use crate::ui::{
     sis::delta_sis_gauges,
 };
 use uqm_engine::graphics::{
-    geometry::Color, geometry::Point, geometry::Rect, geometry::TextAlign, menu as draw,
+    context::ContextLease, geometry::Color, geometry::Point, geometry::Rect, geometry::TextAlign,
 };
 use uqm_engine::input::InputSession;
 use uqm_engine::{
@@ -76,7 +76,13 @@ pub(super) fn label(world: &mut World, id: LinkId<Fragment>) -> (bool, String) {
     (ship.crew_level != 0, buffer)
 }
 
-pub(super) fn show_ship_crew(world: &mut World, id: LinkId<Fragment>, rect: &Rect) {
+/// Draw an escort's crew label through `context`, with its font.
+pub(super) fn show_ship_crew(
+    context: &ContextLease,
+    world: &mut World,
+    id: LinkId<Fragment>,
+    rect: &Rect,
+) {
     let (has_crew, buffer) = label(world, id);
     let mut r = *rect;
     let baseline = Point {
@@ -87,15 +93,14 @@ pub(super) fn show_ship_crew(world: &mut World, id: LinkId<Fragment>, rect: &Rec
         r.corner.y = baseline.y - 6;
         r.extent.width = SHIP_WIN_WIDTH;
         r.extent.height = 6;
-        draw::foreground(BLACK);
-        draw::fill(r);
+        context.fill_rectangle(BLACK, r);
     }
-    draw::foreground(if has_crew {
+    context.set_foreground(if has_crew {
         rgb15(0, 0x14, 0)
     } else {
         rgb15(0x12, 0, 0)
     });
-    super::session::text(&buffer, baseline, TextAlign::Center);
+    super::session::text(context, &buffer, baseline, TextAlign::Center);
 }
 
 pub(super) fn dms_hire_escort_ship_crew(cx: &mut Cx<'_>, id: LinkId<Fragment>) -> i16 {
@@ -125,7 +130,8 @@ pub(super) fn dms_hire_escort_ship_crew(cx: &mut Cx<'_>, id: LinkId<Fragment>) -
     cx.kernel.sis_highlight.pre_update_flash_rect();
     let slot = cx.world.built_ships().get(id).index;
     let r = escort_ship_rect(slot);
-    show_ship_crew(cx.world, id, &r);
+    let space = ContextLease::require(&cx.kernel.renderer, cx.kernel.space_context);
+    show_ship_crew(&space, cx.world, id, &r);
     cx.kernel.sis_highlight.post_update_flash_rect();
     1
 }
@@ -154,7 +160,8 @@ pub(super) fn dms_dismiss_escort_ship_crew(cx: &mut Cx<'_>, id: LinkId<Fragment>
     cx.kernel.sis_highlight.pre_update_flash_rect();
     let slot = cx.world.built_ships().get(id).index;
     let r = escort_ship_rect(slot);
-    show_ship_crew(cx.world, id, &r);
+    let space = ContextLease::require(&cx.kernel.renderer, cx.kernel.space_context);
+    show_ship_crew(&space, cx.world, id, &r);
     cx.kernel.sis_highlight.post_update_flash_rect();
     delta
 }
@@ -166,7 +173,10 @@ pub(super) fn dms_hire_flag_ship_crew(cx: &mut Cx<'_>, input: &InputSession) -> 
     ) else {
         return 0;
     };
-    let context = uqm_engine::graphics::context::ContextLease::require(cx.kernel.space_context);
+    let context = uqm_engine::graphics::context::ContextLease::require(
+        &cx.kernel.renderer,
+        cx.kernel.space_context,
+    );
     if cx.world.data.flagship.res_units < cx.world.data.game.crew_cost as u32 {
         context.set_foreground(cell.foreground);
         return 0;
@@ -201,7 +211,10 @@ pub(super) fn dms_dismiss_flag_ship_crew(cx: &mut Cx<'_>, input: &InputSession) 
         input.preferences().fonts == crate::ui::settings::OPT_PC,
     )
     .unwrap_or_else(|| panic!("dismissed flagship crew exceeds capacity"));
-    let context = uqm_engine::graphics::context::ContextLease::require(cx.kernel.space_context);
+    let context = uqm_engine::graphics::context::ContextLease::require(
+        &cx.kernel.renderer,
+        cx.kernel.space_context,
+    );
     context.set_foreground(cell.foreground);
     context.draw_point(BLACK, cell.point);
     -1

@@ -47,7 +47,7 @@ pub fn dump_system(
 ) -> io::Result<()> {
     let name =
         crate::planets::starmap::naming::cluster_name(kernel, star, STAR_NUMBER_BASE as usize);
-    padded(out, name.as_bytes(), 22)?;
+    padded(out, &name, 22)?;
     let color = body_color_string(crate::planets::generate::consts::star_color(star.star_type));
     let kind = star_type_string(crate::planets::generate::consts::star_type(star.star_type));
     write!(
@@ -66,17 +66,13 @@ pub fn dump_system(
 
 pub fn planet_type_string(kernel: &Kernel, index: i32) -> Vec<u8> {
     let mut bytes = if index >= i32::from(FIRST_GAS_GIANT) {
-        kernel
-            .game_text(SCAN_STRING_BASE as usize + 55)
-            .to_bytes()
-            .to_vec()
+        kernel.game_text(SCAN_STRING_BASE as usize + 55).to_vec()
     } else {
         let mut bytes = kernel
             .game_text((SCAN_STRING_BASE + 4 + index) as usize)
-            .to_bytes()
             .to_vec();
         bytes.push(b' ');
-        bytes.extend_from_slice(kernel.game_text(SCAN_STRING_BASE as usize + 54).to_bytes());
+        bytes.extend_from_slice(kernel.game_text(SCAN_STRING_BASE as usize + 54));
         bytes
     };
     bytes.truncate(39);
@@ -254,7 +250,7 @@ pub fn tally_resources<G: Generation, W: Write>(
                     star,
                     STAR_NUMBER_BASE as usize,
                 );
-                tally.out.write_all(name.as_bytes())?;
+                tally.out.write_all(&name)?;
                 writeln!(tally.out, "\t{}\t{}", tally.minerals, tally.bio)
             }),
             planet_func_pre: Some(tally::<G, W>),
@@ -288,20 +284,14 @@ pub fn dump_planet_type(
             u32::from(quality) * 5
         )?;
         out.write_all(
-            kernel
-                .game_text(ELEMENTS_STRING_BASE as usize + entry.element_type as usize)
-                .to_bytes(),
+            kernel.game_text(ELEMENTS_STRING_BASE as usize + entry.element_type as usize),
         )?;
         out.write_all(b" (")?;
-        out.write_all(
-            kernel
-                .game_text(
-                    CARGO_STRING_BASE as usize
-                        + 2
-                        + traversal::element_category(entry.element_type as usize),
-                )
-                .to_bytes(),
-        )?;
+        out.write_all(kernel.game_text(
+            CARGO_STRING_BASE as usize
+                + 2
+                + traversal::element_category(entry.element_type as usize),
+        ))?;
         out.write_all(b")\n")?;
     }
     out.write_all(b"\n")
@@ -346,7 +336,7 @@ pub fn dump_strings(
             STRING_CATEGORIES[category].0,
             index - STRING_CATEGORIES[category].1
         )?;
-        out.write_all(text.to_bytes())?;
+        out.write_all(text)?;
         out.write_all(b"\n")?;
     }
     Ok(())

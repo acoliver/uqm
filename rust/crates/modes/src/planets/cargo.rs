@@ -23,21 +23,18 @@ fn next_element(current: u8, back: bool, forward: bool) -> u8 {
 
 pub(crate) mod live {
     use super::next_element;
-    use std::ffi::CString;
     use uqm_engine::input_port::frames::*;
     use uqm_engine::{battle::Cx, observe::Io};
 
     const CARGO_STRINGS: i32 = 162;
 
     fn description(cx: &mut Cx<'_>, element: u8) {
-        let message = CString::new(
+        let message = String::from_utf8_lossy(
             cx.kernel
-                .game_text((CARGO_STRINGS + 2 + i32::from(element)) as usize)
-                .to_string_lossy()
-                .as_ref(),
+                .game_text((CARGO_STRINGS + 2 + i32::from(element)) as usize),
         )
-        .unwrap_or_else(|error| panic!("invalid cargo description: {error}"));
-        crate::ui::sis::draw_status_message(cx.kernel, cx.world, Some(&message));
+        .into_owned();
+        crate::ui::sis::draw_status_message(cx.kernel, cx.world, Some(message.as_bytes()));
     }
 
     struct Menu {
@@ -121,21 +118,22 @@ mod tests {
     }
 
     fn fixture(mut game: Game) -> Fixture {
+        let renderer = game.kernel.renderer.clone();
         let mut heading = None;
         let display =
             uqm_engine::test_support::campaign_display::CampaignDisplay::install_with_resources(
                 &mut game,
                 |content| {
-                    heading = LoadedFont::load(content, c"fixture.tiny").ok();
+                    heading = LoadedFont::load(&renderer, content, c"fixture.tiny").ok();
                 },
             )
             .unwrap();
         let heading = heading.unwrap();
         game.kernel.star_con_font = Some(heading.font());
-        let icons = LoadedDrawable::create(2, 1, 1, 74).unwrap();
+        let icons = LoadedDrawable::create(&renderer, 2, 1, 1, 74).unwrap();
         game.kernel.misc_data_frame = icons.lease().frame(0).unwrap();
-        let context = ContextLease::require(game.kernel.status_context);
-        let canvas = LoadedDrawable::create(2, 64, 160, 1).unwrap();
+        let context = ContextLease::require(&renderer, game.kernel.status_context);
+        let canvas = LoadedDrawable::create(&renderer, 2, 64, 160, 1).unwrap();
         context.set_frame(canvas.lease().context_frame(0));
         Fixture {
             game,
@@ -158,9 +156,11 @@ mod tests {
             canvas,
             context,
         } = fixture(crate::test_support::native_game());
+        let renderer = game.kernel.renderer.clone();
         let cargo = super::display::CargoDisplay::new(&game.kernel);
         drop((icons, heading));
         let mut other = uqm_engine::Game::new();
+        other.kernel.renderer = renderer.clone();
         game.world.data.flagship.module_slots[0] =
             crate::starbase::sis_modules::ModuleType::StorageBay as u8;
         game.world.data.flagship.total_element_mass = 1;
@@ -175,6 +175,7 @@ mod tests {
         let pixel = || {
             context.flush();
             let pixels = uqm_engine::test_support::native_probe::read_pixels(
+                &renderer,
                 canvas.lease().frame(0).unwrap(),
                 64,
                 160,
@@ -261,6 +262,7 @@ mod tests {
             canvas,
             context,
         } = fixture(Game::new());
+        let renderer = game.kernel.renderer.clone();
         let flagship = &mut game.world.data.flagship;
         for slots in [
             &mut flagship.drive_slots[..],
@@ -269,7 +271,7 @@ mod tests {
         ] {
             slots.fill(u8::MAX);
         }
-        let panel = LoadedDrawable::create(8, 64, 140, 100).unwrap();
+        let panel = LoadedDrawable::create(&renderer, 8, 64, 140, 100).unwrap();
         game.kernel.flag_stat_frame = panel.lease().frame(0).unwrap();
         game.world.data.flagship.total_element_mass = 3;
         game.world.data.flagship.element_amounts[0] = 2;

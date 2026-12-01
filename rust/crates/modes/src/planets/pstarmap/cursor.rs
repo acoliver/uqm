@@ -23,7 +23,7 @@ impl StarMap {
         if !self.initialized {
             self.initialized = true;
             self.flash(cx.kernel);
-            self.last_label = c"".into();
+            self.last_label = Vec::new();
             self.update_cursor_info(cx.kernel, cx.world);
             self.fuel(cx.kernel, cx.world);
             return true;
@@ -66,7 +66,7 @@ impl StarMap {
             if !search::run(self, cx, io, input) {
                 self.move_cursor(cx.world, 0, 0, Some(old));
             }
-            self.last_label = c"  <random garbage>  ".into();
+            self.last_label = b"  <random garbage>  ".to_vec();
             self.update_cursor_info(cx.kernel, cx.world);
             self.fuel(cx.kernel, cx.world);
             input.configure_repeat(14, 105, 7, true, input.now().0);

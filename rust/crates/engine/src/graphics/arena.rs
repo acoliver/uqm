@@ -1,65 +1,68 @@
-//! Generational slot storage for graphics objects. A handle names one live
-//! value; using it after the value is removed is a bug and panics.
-use std::marker::PhantomData;
+//! Session-local image names whose holders own the live mutable storage.
+use std::cell::{Cell, Ref, RefCell, RefMut};
+use std::rc::Rc;
 
-/// A copyable reference to a value in an [`Arena`].
-pub struct Handle<T> {
-    index: u32,
-    generation: u32,
-    marker: PhantomData<fn() -> T>,
+struct Value<T> {
+    key: u64,
+    owner: Rc<Cell<usize>>,
+    value: RefCell<T>,
 }
 
+impl<T> Drop for Value<T> {
+    fn drop(&mut self) {
+        self.owner.set(self.owner.get() - 1);
+    }
+}
+
+/// An owned reference to a live value in one graphics session.
+pub struct Handle<T>(Rc<Value<T>>);
+
 impl<T> Handle<T> {
-    /// A stable number for diagnostics and replay journals, unique among
-    /// live and retired handles of the same arena.
-    pub fn key(self) -> u64 {
-        u64::from(self.generation) << 32 | u64::from(self.index)
+    #[cfg(test)]
+    pub(crate) fn downgrade(&self) -> WeakHandle<T> {
+        WeakHandle(Rc::downgrade(&self.0))
+    }
+
+    pub fn key(&self) -> u64 {
+        self.0.key
+    }
+}
+
+#[cfg(test)]
+pub(crate) struct WeakHandle<T>(std::rc::Weak<Value<T>>);
+
+#[cfg(test)]
+impl<T> WeakHandle<T> {
+    pub(crate) fn upgrade(&self) -> Option<Handle<T>> {
+        self.0.upgrade().map(Handle)
     }
 }
 
 impl<T> Clone for Handle<T> {
     fn clone(&self) -> Self {
-        *self
+        Self(self.0.clone())
     }
 }
-impl<T> Copy for Handle<T> {}
+
 impl<T> PartialEq for Handle<T> {
     fn eq(&self, other: &Self) -> bool {
-        self.index == other.index && self.generation == other.generation
+        Rc::ptr_eq(&self.0, &other.0)
     }
 }
 impl<T> Eq for Handle<T> {}
-impl<T> std::hash::Hash for Handle<T> {
-    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        self.key().hash(state);
-    }
-}
-impl<T> PartialOrd for Handle<T> {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        Some(self.cmp(other))
-    }
-}
-impl<T> Ord for Handle<T> {
-    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        self.key().cmp(&other.key())
-    }
-}
 impl<T> std::fmt::Debug for Handle<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "#{}.{}", self.index, self.generation)
+        write!(f, "#{}", self.key())
     }
 }
 
-struct Slot<T> {
-    generation: u32,
-    value: Option<T>,
-}
-
-/// Values addressed by [`Handle`]s. Freed slots are reused with a new
-/// generation, so a stale handle never reaches the new value.
+/// Allocates names without owning the values. Frames, backing surfaces and
+/// queued commands retain storage directly; their last drop frees it without
+/// calling into renderer state.
 pub struct Arena<T> {
-    slots: Vec<Slot<T>>,
-    free: Vec<u32>,
+    next: u64,
+    live: Rc<Cell<usize>>,
+    marker: std::marker::PhantomData<fn() -> T>,
 }
 
 impl<T> Default for Arena<T> {
@@ -69,123 +72,60 @@ impl<T> Default for Arena<T> {
 }
 
 impl<T> Arena<T> {
-    pub const fn new() -> Self {
+    pub fn new() -> Self {
         Self {
-            slots: Vec::new(),
-            free: Vec::new(),
+            next: 0,
+            live: Rc::new(Cell::new(0)),
+            marker: std::marker::PhantomData,
         }
     }
 
     pub fn insert(&mut self, value: T) -> Handle<T> {
-        let index = if let Some(index) = self.free.pop() {
-            let slot = &mut self.slots[index as usize];
-            slot.generation = slot.generation.wrapping_add(1);
-            slot.value = Some(value);
-            index
-        } else {
-            self.slots.push(Slot {
-                generation: 0,
-                value: Some(value),
-            });
-            u32::try_from(self.slots.len() - 1).unwrap_or_else(|_| panic!("arena is full"))
-        };
-        Handle {
-            index,
-            generation: self.slots[index as usize].generation,
-            marker: PhantomData,
-        }
+        let key = self.next;
+        self.next = self
+            .next
+            .checked_add(1)
+            .unwrap_or_else(|| panic!("image names exhausted"));
+        self.live.set(self.live.get() + 1);
+        Handle(Rc::new(Value {
+            key,
+            owner: self.live.clone(),
+            value: RefCell::new(value),
+        }))
     }
 
-    pub fn remove(&mut self, handle: Handle<T>) -> T {
-        let value = self
-            .slot_mut(handle)
-            .take()
-            .unwrap_or_else(|| panic!("graphics handle {handle:?} was already released"));
-        self.free.push(handle.index);
-        value
-    }
-
-    pub fn contains(&self, handle: Handle<T>) -> bool {
-        self.slots
-            .get(handle.index as usize)
-            .is_some_and(|slot| slot.generation == handle.generation && slot.value.is_some())
-    }
-
-    pub fn get(&self, handle: Handle<T>) -> &T {
-        let slot = self
-            .slots
-            .get(handle.index as usize)
-            .filter(|slot| slot.generation == handle.generation);
-        slot.and_then(|slot| slot.value.as_ref())
-            .unwrap_or_else(|| panic!("stale graphics handle {handle:?}"))
-    }
-
-    pub fn get_mut(&mut self, handle: Handle<T>) -> &mut T {
-        self.slot_mut(handle)
-            .as_mut()
-            .unwrap_or_else(|| panic!("stale graphics handle {handle:?}"))
-    }
-
-    fn slot_mut(&mut self, handle: Handle<T>) -> &mut Option<T> {
-        let slot = self
-            .slots
-            .get_mut(handle.index as usize)
-            .filter(|slot| slot.generation == handle.generation)
-            .unwrap_or_else(|| panic!("stale graphics handle {handle:?}"));
-        &mut slot.value
-    }
-
-    /// Two distinct values at once.
-    pub fn pair_mut(&mut self, a: Handle<T>, b: Handle<T>) -> (&mut T, &mut T) {
-        assert_ne!(a, b, "graphics handle {a:?} borrowed twice");
-        let (low, high, swapped) = if a.index < b.index {
-            (a, b, false)
-        } else {
-            (b, a, true)
-        };
-        let (head, tail) = self.slots.split_at_mut(high.index as usize);
-        let first = &mut head[low.index as usize];
-        let second = &mut tail[0];
+    fn check(&self, handle: &Handle<T>) {
         assert!(
-            first.generation == low.generation && second.generation == high.generation,
-            "stale graphics handle"
+            Rc::ptr_eq(&self.live, &handle.0.owner),
+            "foreign graphics image {handle:?}"
         );
-        let first = first
-            .value
-            .as_mut()
-            .unwrap_or_else(|| panic!("stale graphics handle {low:?}"));
-        let second = second
-            .value
-            .as_mut()
-            .unwrap_or_else(|| panic!("stale graphics handle {high:?}"));
-        if swapped {
-            (second, first)
-        } else {
-            (first, second)
-        }
+    }
+
+    pub fn get<'a>(&self, handle: &'a Handle<T>) -> Ref<'a, T> {
+        self.check(handle);
+        handle.0.value.borrow()
+    }
+
+    pub fn get_mut<'a>(&self, handle: &'a Handle<T>) -> RefMut<'a, T> {
+        self.check(handle);
+        handle.0.value.borrow_mut()
+    }
+
+    pub fn pair_mut<'a>(
+        &self,
+        a: &'a Handle<T>,
+        b: &'a Handle<T>,
+    ) -> (RefMut<'a, T>, RefMut<'a, T>) {
+        assert_ne!(a, b, "graphics image {a:?} borrowed twice");
+        (self.get_mut(a), self.get_mut(b))
     }
 
     pub fn len(&self) -> usize {
-        self.slots.len() - self.free.len()
+        self.live.get()
     }
 
     pub fn is_empty(&self) -> bool {
         self.len() == 0
-    }
-
-    pub fn iter(&self) -> impl Iterator<Item = (Handle<T>, &T)> {
-        self.slots.iter().enumerate().filter_map(|(index, slot)| {
-            slot.value.as_ref().map(|value| {
-                (
-                    Handle {
-                        index: index as u32,
-                        generation: slot.generation,
-                        marker: PhantomData,
-                    },
-                    value,
-                )
-            })
-        })
     }
 }
 
@@ -194,16 +134,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reused_slots_reject_stale_handles() {
+    fn the_last_holder_releases_storage_without_the_allocator() {
         let mut arena = Arena::new();
         let first = arena.insert(1);
-        assert_eq!(arena.remove(first), 1);
-        let second = arena.insert(2);
-        assert!(!arena.contains(first));
-        assert_eq!(*arena.get(second), 2);
-        assert_ne!(first.key(), second.key());
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| *arena.get(first)));
-        assert!(result.is_err());
+        let held = first.clone();
+        let storage = Rc::downgrade(&first.0);
+        drop(first);
+        assert_eq!(arena.len(), 1);
+        *arena.get_mut(&held) = 7;
+        assert_eq!(*arena.get(&held), 7);
+        drop(arena);
+        assert!(storage.upgrade().is_some());
+        drop(held);
+        assert!(storage.upgrade().is_none());
     }
 
     #[test]
@@ -211,10 +154,31 @@ mod tests {
         let mut arena = Arena::new();
         let a = arena.insert(1);
         let b = arena.insert(2);
-        let (y, x) = arena.pair_mut(b, a);
+        let (mut y, mut x) = arena.pair_mut(&b, &a);
         *x += 10;
         *y += 20;
-        assert_eq!((*arena.get(a), *arena.get(b)), (11, 22));
+        drop((x, y));
+        assert_eq!((*arena.get(&a), *arena.get(&b)), (11, 22));
         assert_eq!(arena.len(), 2);
+        drop(a);
+        drop(b);
+        assert!(arena.is_empty());
+    }
+
+    #[test]
+    fn independent_allocators_reject_foreign_images_even_with_the_same_key() {
+        let mut first = Arena::new();
+        let mut second = Arena::new();
+        let a = first.insert(1);
+        let b = second.insert(2);
+        assert_eq!(a.key(), b.key());
+        assert_ne!(a, b);
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| first.get(&b)));
+        assert!(result.is_err());
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| second.get_mut(&a)));
+        assert!(result.is_err());
+        let result =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| first.pair_mut(&a, &a)));
+        assert!(result.is_err());
     }
 }

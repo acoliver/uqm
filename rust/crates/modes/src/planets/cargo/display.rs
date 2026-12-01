@@ -1,6 +1,5 @@
 //! Mineral display resources retained independently of the input callback owner.
 
-use std::ffi::CString;
 use uqm_engine::graphics::{
     context::ContextLease, drawable::ContextFrame, font::FontLease, geometry::Color,
     geometry::Extent, geometry::Point, geometry::Rect, geometry::TextAlign,
@@ -33,25 +32,26 @@ pub struct CargoDisplay {
     tiny: FontLease,
     heading: FontLease,
     icons: ContextFrame,
-    title: CString,
-    capacity_label: CString,
+    title: Vec<u8>,
+    capacity_label: Vec<u8>,
 }
 
 impl CargoDisplay {
     pub fn new(kernel: &Kernel) -> Self {
         Self {
-            context: ContextLease::require(kernel.status_context),
+            context: ContextLease::require(&kernel.renderer, kernel.status_context),
             tiny: kernel
                 .tiny_font_lease()
                 .unwrap_or_else(|| panic!("cargo tiny font is not loaded")),
             heading: FontLease::retain(
+                &kernel.renderer,
                 kernel
                     .star_con_font
                     .unwrap_or_else(|| panic!("cargo heading font is not loaded")),
             ),
-            icons: ContextFrame::retain(kernel.misc_data_frame),
-            title: kernel.game_text(CARGO_STRINGS).to_owned(),
-            capacity_label: kernel.game_text(CARGO_STRINGS + 1).to_owned(),
+            icons: ContextFrame::retain(&kernel.renderer, kernel.misc_data_frame),
+            title: kernel.game_text(CARGO_STRINGS).to_vec(),
+            capacity_label: kernel.game_text(CARGO_STRINGS + 1).to_vec(),
         }
     }
 
@@ -66,10 +66,9 @@ impl CargoDisplay {
     }
 
     fn text(&self, x: i16, y: i16, align: TextAlign, value: impl ToString, color: Color) {
-        let text =
-            CString::new(value.to_string()).unwrap_or_else(|_| panic!("cargo text contains a NUL"));
+        let text = value.to_string();
         self.context
-            .draw_text(&self.tiny, &text, Point { x, y }, align, color);
+            .draw_text(&self.tiny, text.as_bytes(), Point { x, y }, align, color);
     }
 
     fn amount(&self, world: &World, element: u8, selected: bool) {
@@ -101,13 +100,13 @@ impl CargoDisplay {
     }
 
     pub fn show_capacity(&self, world: &World) {
-        self.context.with_selected(|| {
+        {
             self.context.set_font(&self.tiny);
             self.context.with_batch(|| {
                 self.fill(40, 107, 20, 7, BACK);
                 self.text(59, 113, TextAlign::Right, remaining_capacity(world), WORTH);
             });
-        });
+        };
     }
 
     fn display(&self, world: &World) {
@@ -184,7 +183,7 @@ impl CargoDisplay {
     }
 
     pub fn draw(&self, world: &World, mut old_element: u8, new_element: u8) {
-        self.context.with_selected(|| {
+        {
             self.context.set_font(&self.tiny);
             self.context.with_batch(|| {
                 if old_element > 8 {
@@ -198,7 +197,7 @@ impl CargoDisplay {
                     self.amount(world, new_element, true);
                 }
             });
-        });
+        };
     }
 }
 

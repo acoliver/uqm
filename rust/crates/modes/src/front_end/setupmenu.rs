@@ -162,7 +162,7 @@ impl<'a> SetupSession<'a> {
                     self.menu.binding_column as i32,
                     || {
                         runtime.yield_poll(cx);
-                        !uqm_engine::graphics::state::quit_posted()
+                        !cx.kernel.renderer.quit_posted()
                             && cx.world.activity() & 0x4000 == 0
                             && input.immediate().menu
                                 [uqm_engine::input::frames::KEY_MENU_CANCEL as usize]
@@ -271,7 +271,8 @@ impl TextEntryCallbacks for SetupEditor<'_, '_> {
         _cx: &mut Cx<'_>,
         _input: &InputSession,
     ) -> bool {
-        self.session.entry.text = entry.text.to_owned();
+        self.session.entry.text = CString::new(entry.text)
+            .unwrap_or_else(|error| panic!("edited template name: {error}"));
         self.session.entry.cursor = entry.cursor;
         self.session.entry.block = entry.joystick;
         true
@@ -307,7 +308,7 @@ fn do_setup_menu(state: &mut SetupSession<'_>, cx: &mut Cx<'_>, io: &mut Io<'_>)
     if state.transition {
         context.transition_source(None);
     }
-    context.draw_batch(|| {
+    context.with_batch(|| {
         state.draw();
         if state.transition {
             context.transition(&state.configuration.input, None);

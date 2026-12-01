@@ -42,9 +42,9 @@ impl ConversationDisplay {
             .tiny_font
             .ok_or("conversation history font")?;
         Ok(Self {
-            space: ContextLease::require(comm.presentation.space_context),
+            space: ContextLease::require(&kernel.renderer, comm.presentation.space_context),
             player_font: assets.player.lease(),
-            history_font: FontLease::retain(history),
+            history_font: FontLease::retain(&kernel.renderer, history),
             game_strings: kernel.game_text_table(),
             subtitles: assets.subtitles(),
         })
@@ -88,13 +88,13 @@ impl Comm {
 
 #[derive(Clone, Copy)]
 pub(crate) struct Text<'a> {
-    pub text: &'a CStr,
+    pub text: &'a [u8],
     pub baseline: Point,
     pub align: i32,
     pub char_count: u16,
 }
 impl<'a> Text<'a> {
-    pub fn new(text: &'a CStr, baseline: Point, align: i32, char_count: u16) -> Self {
+    pub fn new(text: &'a [u8], baseline: Point, align: i32, char_count: u16) -> Self {
         Self {
             text,
             baseline,
@@ -140,7 +140,7 @@ impl<'a> Text<'a> {
     }
 }
 
-pub(crate) fn suffix(text: &CStr, offset: usize) -> &CStr {
+pub(crate) fn suffix(text: &[u8], offset: usize) -> &[u8] {
     &text[offset..]
 }
 
@@ -198,12 +198,12 @@ fn player_font(comm: &Comm) -> FontLease {
     comm.conversation_display().player_font.clone()
 }
 
-fn game_string(comm: &Comm, index: u16) -> &CStr {
+fn game_string(comm: &Comm, index: u16) -> &[u8] {
     comm.conversation_display().game_strings.label(index).0
 }
 
 fn with_player_font<R>(context: &ContextLease, font: &FontLease, draw: impl FnOnce() -> R) -> R {
-    context.with_selected(|| {
+    {
         let (result, foreground) = context.with_text_state(|| {
             context.set_font(font);
             let result = draw();
@@ -212,14 +212,13 @@ fn with_player_font<R>(context: &ContextLease, font: &FontLease, draw: impl FnOn
         // Native feedback restores the font but leaves its last foreground color selected.
         context.set_foreground(foreground);
         result
-    })
+    }
 }
 
 pub(crate) fn draw_sis_com_window(comm: &Comm, activity: u16) {
     if activity as u8 != WON_LAST_BATTLE {
         let context = space_context(comm);
-        context
-            .with_selected(|| context.fill_rectangle(COMM_PLAYER_BACKGROUND_COLOR, window_rect()));
+        context.fill_rectangle(COMM_PLAYER_BACKGROUND_COLOR, window_rect());
     }
 }
 
@@ -249,40 +248,36 @@ fn draw_wrapped(
     text.baseline.y
 }
 
-pub fn feedback_player_phrase(comm: &Comm, activity: u16, text: Option<&CStr>) {
+pub fn feedback_player_phrase(comm: &Comm, activity: u16, text: Option<&[u8]>) {
     let context = space_context(comm);
-    context.with_selected(|| {
-        context.with_batch(|| {
-            draw_sis_com_window(comm, activity);
-            if let Some(input) = text.filter(|text| !text.is_empty()) {
-                let font = player_font(comm);
-                with_player_font(&context, &font, || {
-                    let mut text = Text::new(
-                        game_string(comm, FEEDBACK_STRING_BASE),
-                        Point {
-                            x: SIS_SCREEN_WIDTH >> 1,
-                            y: SLIDER_Y + SLIDER_HEIGHT + 13,
-                        },
-                        1,
-                        u16::MAX,
-                    );
-                    text.draw(&context, &font, COMM_RESPONSE_INTRO_TEXT_COLOR);
-                    text.text = input;
-                    text.baseline.y += 16 + font.leading();
-                    draw_wrapped(&context, &font, &mut text, COMM_FEEDBACK_TEXT_COLOR);
-                });
-            }
-        })
+    context.with_batch(|| {
+        draw_sis_com_window(comm, activity);
+        if let Some(input) = text.filter(|text| !text.is_empty()) {
+            let font = player_font(comm);
+            with_player_font(&context, &font, || {
+                let mut text = Text::new(
+                    game_string(comm, FEEDBACK_STRING_BASE),
+                    Point {
+                        x: SIS_SCREEN_WIDTH >> 1,
+                        y: SLIDER_Y + SLIDER_HEIGHT + 13,
+                    },
+                    1,
+                    u16::MAX,
+                );
+                text.draw(&context, &font, COMM_RESPONSE_INTRO_TEXT_COLOR);
+                text.text = input;
+                text.baseline.y += 16 + font.leading();
+                draw_wrapped(&context, &font, &mut text, COMM_FEEDBACK_TEXT_COLOR);
+            });
+        }
     });
 }
 
-fn response_page_text(text: &str) -> CString {
-    CString::from(
-        text.bytes()
-            .map_while(std::num::NonZeroU8::new)
-            .take(1023)
-            .collect::<Vec<_>>(),
-    )
+fn response_page_text(text: &str) -> Vec<u8> {
+    text.bytes()
+        .take_while(|&byte| byte != 0)
+        .take(1023)
+        .collect()
 }
 
 fn scroll_indicator(context: &ContextLease, comm: &Comm, index: u16, origin_y: i16) {
@@ -290,7 +285,7 @@ fn scroll_indicator(context: &ContextLease, comm: &Comm, index: u16, origin_y: i
         .presentation
         .activity_frame
         .non_null()
-        .map(ContextFrame::retain)
+        .map(|value| ContextFrame::retain(context.renderer(), value))
     {
         let frame = frame.wrapped_frame(index);
         context.draw_stamp(&frame, scroll_indicator_origin(&frame, origin_y));
@@ -332,7 +327,7 @@ pub fn refresh_responses(comm: &mut Comm, activity: u16, top: u8, count: u8, sel
                     u16::MAX,
                 );
                 let bullet = Text {
-                    text: c"•",
+                    text: "•".as_bytes(),
                     baseline: Point {
                         x: text.baseline.x - 8,
                         y: text.baseline.y,
@@ -373,29 +368,24 @@ fn copy_prompt_bytes(source: &[u8], buffer: &mut [u8; 80], offset: usize) -> usi
     offset + length
 }
 
-fn more_prompt(more: &CStr) -> CString {
+fn more_prompt(more: &[u8]) -> Vec<u8> {
     let mut buffer = [0; 80];
     let bullet = "·".as_bytes();
     let blen = copy_prompt_bytes(bullet, &mut buffer, 0);
-    let mlen = copy_prompt_bytes(more.to_bytes(), &mut buffer, blen);
+    let mlen = copy_prompt_bytes(more, &mut buffer, blen);
     copy_prompt_bytes(bullet, &mut buffer, blen + mlen);
-    CString::from(
-        buffer
-            .into_iter()
-            .map_while(std::num::NonZeroU8::new)
-            .collect::<Vec<_>>(),
-    )
+    buffer.into_iter().take_while(|&byte| byte != 0).collect()
 }
 
 fn draw_summary_page_contents(comm: &Comm, state: &mut SummaryLoopState) {
     let context = space_context(comm);
     let font = comm.conversation_display().history_font.clone();
-    context.with_selected(|| {
+    {
         context.fill_rectangle(COMM_HISTORY_BACKGROUND_COLOR, window_rect());
         context.set_foreground(COMM_HISTORY_TEXT_COLOR);
         context.set_font(&font);
         let mut text = Text::new(
-            c"",
+            b"",
             Point {
                 x: 2,
                 y: SLIDER_Y + SLIDER_HEIGHT + DELTA_Y_SUMMARY,
@@ -405,7 +395,7 @@ fn draw_summary_page_contents(comm: &Comm, state: &mut SummaryLoopState) {
         );
         let mut row = 0;
         while row < MAX_SUMM_ROWS && state.has_next() {
-            let page = state.history[state.next_sub].text.as_c_str();
+            let page = state.history[state.next_sub].text.as_bytes();
             let mut offset = state.left_over.take().unwrap_or(0);
             text.text = suffix(page, offset);
             text.char_count = u16::MAX;
@@ -443,7 +433,7 @@ fn draw_summary_page_contents(comm: &Comm, state: &mut SummaryLoopState) {
             )
             .draw(&context, &font, COMM_MORE_TEXT_COLOR);
         }
-    });
+    };
 }
 
 fn do_summary_page_frame(
@@ -483,7 +473,7 @@ pub fn select_conversation_summary(
     if comm.response_display[1] > 0 {
         if let Some(entry) = comm.responses().get(comm.response_display[2] as usize) {
             let text = response_page_text(&entry.response_text);
-            feedback_player_phrase(comm, cx.world.activity(), Some(&text));
+            feedback_player_phrase(comm, cx.world.activity(), Some(text.as_slice()));
         }
     }
     let mut state = SummaryLoopState {
@@ -530,23 +520,15 @@ mod tests {
 
     #[test]
     fn response_display_preserves_its_native_byte_limit_and_nul_boundary() {
-        assert_eq!(response_page_text("ab\0cd"), c"ab");
-        assert_eq!(
-            response_page_text(&"x".repeat(2048)).as_bytes(),
-            vec![b'x'; 1023]
-        );
-        assert_eq!(response_page_text("").as_c_str(), c"");
+        assert_eq!(response_page_text("ab\0cd"), b"ab");
+        assert_eq!(response_page_text(&"x".repeat(2048)), vec![b'x'; 1023]);
+        assert!(response_page_text("").is_empty());
     }
 
     #[test]
     fn history_prompt_preserves_legacy_offsets_and_byte_bounds() {
-        assert_eq!(more_prompt(c"MORE").as_c_str(), c"·MORE");
-        assert_eq!(
-            more_prompt(&CString::new("x".repeat(100)).unwrap())
-                .as_bytes()
-                .len(),
-            79
-        );
+        assert_eq!(more_prompt(b"MORE"), "·MORE".as_bytes());
+        assert_eq!(more_prompt("x".repeat(100).as_bytes()).len(), 79);
     }
 
     #[test]
@@ -561,6 +543,7 @@ mod tests {
     fn history_pages_and_scroll_indicators_use_real_retained_resources() {
         super::super::sis_graphics_font_tests::with_display("comm::sis_graphics::tests::history_pages_and_scroll_indicators_use_real_retained_resources", |comm, context, _content| {
             use uqm_engine::sound::trackplayer;
+            let renderer = context.renderer().clone();
             trackplayer::stop_track().unwrap();
             for _ in 0..20 {
                 trackplayer::splice_track(Some("history"), Some("A"), None, None, vec![]).unwrap();
@@ -580,7 +563,7 @@ mod tests {
             assert!(!do_summary_page_frame(comm, &input, &mut state, CHECK_ABORT));
             state.print_next = false;
             assert!(do_summary_page_frame(comm, &input, &mut state, 0));
-            let frames = uqm_engine::graphics::drawable::LoadedDrawable::create(8, 13, 5, 8).unwrap();
+            let frames = uqm_engine::graphics::drawable::LoadedDrawable::create(&renderer, 8, 13, 5, 8).unwrap();
             let frame = frames.lease().context_frame(0);
             assert_eq!(scroll_indicator_origin(&frame, 124), Point { x: 228, y: 124 });
             comm.presentation.activity_frame = frame.frame();
@@ -598,7 +581,7 @@ mod tests {
             |comm, context, _content| {
                 let font = player_font(comm);
                 let baseline = Point { x: 10, y: 135 };
-                let mut text = Text::new(c"AAA AAA", baseline, 0, u16::MAX);
+                let mut text = Text::new(b"AAA AAA", baseline, 0, u16::MAX);
                 let width = font.measure(text.text, baseline, uqm_engine::graphics::geometry::TextAlign::Left, u16::MAX).rect.extent.width;
                 let line = text.fit(&font, width, u16::MAX);
                 assert!(!line.end_of_line);

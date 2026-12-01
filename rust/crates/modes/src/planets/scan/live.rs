@@ -6,9 +6,7 @@ use crate::planets::orbit::OrbitServices;
 use crate::planets::solar_system::SolarSystem;
 use crate::starbase::gfx::{Gfx, Rgba};
 use crate::starbase::graphics::Graphics;
-use std::ffi::CString;
 use uqm_engine::battle::views::FrameSelection;
-use uqm_engine::graphics::menu as drawing;
 use uqm_engine::graphics::{context::ContextLease, drawable::ContextFrame};
 use uqm_engine::input_port::frames::{
     KEY_MENU_CANCEL, KEY_MENU_DOWN, KEY_MENU_LEFT, KEY_MENU_RIGHT, KEY_MENU_SELECT, KEY_MENU_UP,
@@ -50,6 +48,7 @@ impl ScanState {
     pub(crate) fn draw_surface(&self, tint_y: i32, color: CColor) {
         draw_planet(
             &self.offscreen,
+            &self.context(),
             &mut self.sphere.borrow_mut(),
             tint_y,
             color,
@@ -71,15 +70,20 @@ fn black() -> CColor {
 fn width(screen_width: i32) -> i16 {
     (screen_width - 78) as i16
 }
-fn draw(frame: FrameSelection, point: CPoint, filled: bool) {
+/// Stamp `frame` through `context`, filled with its foreground colour.
+fn draw(context: &ContextLease, frame: FrameSelection, point: CPoint, filled: bool) {
     let point = uqm_engine::graphics::geometry::Point {
         x: point.x,
         y: point.y,
     };
     if filled {
-        drawing::filled_stamp(frame.raw(), point);
+        context.draw_filled_stamp(
+            &ContextFrame::retain(context.renderer(), frame.raw()),
+            point,
+            context.foreground(),
+        );
     } else {
-        drawing::stamp(frame.raw(), point);
+        context.stamp_frame(frame.raw(), point);
     }
 }
 
@@ -90,8 +94,7 @@ fn cursor_frame(scan: &ScanState) -> ContextFrame {
 use super::repair_back_rect;
 
 fn erase_coarse(planet: &ContextLease, scan: &ScanState) {
-    planet.select();
-    drawing::batch();
+    let batch = planet.batch();
     draw_star_background(
         planet,
         scan.background
@@ -99,7 +102,7 @@ fn erase_coarse(planet: &ContextLease, scan: &ScanState) {
             .unwrap_or_else(|| panic!("scan background is not supplied")),
     );
     draw_default_planet_sphere(planet, &scan.sphere.borrow());
-    drawing::unbatch();
+    drop(batch);
 }
 
 fn save_location_image(scan: &ScanState) {
@@ -158,7 +161,6 @@ fn draw_cursor(scan: &ScanState, filled: bool) {
     }
 }
 fn set_location(scan: &ScanState, point: CPoint, restore_old: bool) {
-    scan.context().select();
     if restore_old {
         restore_location_image(scan);
     }
@@ -175,7 +177,6 @@ fn flash_location(
     let Some(shade) = animation.cursor_shade((position.x, position.y), now) else {
         return;
     };
-    scan.context().select();
     scan.context()
         .set_foreground(crate::ui::rgb15(shade, shade, shade));
     draw_cursor(scan, true);
@@ -187,24 +188,19 @@ pub fn redraw_surface_scan(
     location: Option<CPoint>,
     visible: impl Fn(u16, u16) -> bool,
 ) {
-    scan.context().with_selected(|| {
-        {
-            drawing::batch();
-            scan.draw_surface(0, black());
-        };
-        draw_scanned_objects(cx, true, visible);
-        {
-            if let Some(location) = location {
-                set_location(scan, location, false);
-                draw_cursor(scan, false);
-            }
-            drawing::unbatch();
-        };
-    });
+    let context = scan.context();
+    let batch = context.batch();
+    scan.draw_surface(0, black());
+    draw_scanned_objects(cx, &context, true, visible);
+    if let Some(location) = location {
+        set_location(scan, location, false);
+        draw_cursor(scan, false);
+    }
+    drop(batch);
 }
 
-fn draw_scanned(cx: &mut Cx<'_>, solar: &SolarSystem, reversed: bool) {
-    draw_scanned_objects(cx, reversed, |flags, life| {
+fn draw_scanned(cx: &mut Cx<'_>, scan: &ScanState, solar: &SolarSystem, reversed: bool) {
+    draw_scanned_objects(cx, &scan.context(), reversed, |flags, life| {
         crate::planet_side::orbit_scan::node_visible(flags, life, &solar.sys.info.planet_info)
     });
 }
@@ -238,7 +234,7 @@ fn dispatch_lander(
     services: &OrbitServices,
 ) -> bool {
     let runtime = cx.kernel.input_runtime();
-    let misc_data = ContextFrame::retain(cx.kernel.misc_data_frame);
+    let misc_data = ContextFrame::retain(&cx.kernel.renderer, cx.kernel.misc_data_frame);
     let (landing_fuel, old_callback) = {
         let landing_fuel = fuel(solar) as i16;
         erase_coarse(planet, scan);
@@ -252,7 +248,7 @@ fn dispatch_lander(
             planet: planet.clone(),
             scan,
             refresh: refresh_lander_scan,
-            radar: ContextLease::require(cx.kernel.radar_context),
+            radar: ContextLease::require(&cx.kernel.renderer, cx.kernel.radar_context),
         },
         runtime.input(),
         cx,
@@ -296,7 +292,6 @@ fn prepare_lander(
     solar: &SolarSystem,
     facing: u8,
 ) -> TripInput {
-    scan.context().select();
     draw_cursor(scan, false);
     solar.require_body();
     TripInput {
@@ -357,7 +352,7 @@ fn pick_input(
     if current.menu[KEY_MENU_DOWN as usize] != 0 {
         dy = 1;
     }
-    drawing::batch();
+    let batch = scan.context().batch();
     let point = scan.cursor.borrow().location;
     let next = move_cursor((point.x, point.y), dx, dy, width(cx.screen_dimensions().0));
     if next != (point.x, point.y) {
@@ -371,7 +366,7 @@ fn pick_input(
         );
     }
     flash_location(scan, animation, input.now().0);
-    drawing::unbatch();
+    drop(batch);
     cx.kernel
         .input_runtime()
         .sleep_until(cx, time_in.wrapping_add(840 / 40));
@@ -397,7 +392,7 @@ fn pick_side(
             .unwrap_or_else(|| panic!("lander resources not loaded")),
     );
     let status = LanderStatus::campaign(cx.world);
-    let radar = ContextLease::require(cx.kernel.radar_context);
+    let radar = ContextLease::require(&cx.kernel.renderer, cx.kernel.radar_context);
     prepare_pick_side(solar, cx, scan, &radar, &assets, status);
     io.observer.checkpoint(&CheckpointView::PlanetMenu(4));
     solar.run_input(cx, io, true, |cx, _, _| {
@@ -425,26 +420,19 @@ fn prepare_pick_side(
 ) {
     let runtime = cx.kernel.input_runtime();
     let input = runtime.input();
-    let g = Graphics::new(cx.kernel, cx.screen_dimensions());
+    let context = scan.context();
+    let g = Graphics::new(cx.kernel, cx.screen_dimensions(), &context);
     let fuel = fuel(solar);
     let dimensions = cx.screen_dimensions();
     crate::ui::sis::clear_sis_rect(cx.kernel, cx.world, dimensions, 1 << 2);
-    {
-        scan.context().select();
-        drawing::batch();
-        scan.draw_surface(0, black());
-    };
-    draw_scanned(cx, solar, false);
+    let batch = context.batch();
+    scan.draw_surface(0, black());
+    draw_scanned(cx, scan, solar, false);
     let message = {
-        drawing::unbatch();
-        CString::new(format!(
-            "{}{:.1}",
-            g.game_string(435 + 5),
-            f32::from(fuel) / 100.0
-        ))
-        .unwrap_or_else(|_| panic!("a fuel message has no NUL byte"))
+        drop(batch);
+        format!("{}{:.1}", g.game_string(435 + 5), f32::from(fuel) / 100.0)
     };
-    crate::ui::sis::draw_status_message(cx.kernel, cx.world, Some(&message));
+    crate::ui::sis::draw_status_message(cx.kernel, cx.world, Some(message.as_bytes()));
     {
         let location = scan.cursor.borrow().location;
         scan.cursor.borrow_mut().move_to(location);
@@ -454,8 +442,15 @@ fn prepare_pick_side(
     };
 }
 
-fn scanned_stuff(solar: &SolarSystem, cx: &mut uqm_engine::battle::Cx<'_>, y: u16, scan: u16) {
-    let g = Graphics::new(cx.kernel, cx.screen_dimensions());
+/// Reveal the scanned nodes through the scan context.
+fn scanned_stuff(
+    context: &ContextLease,
+    solar: &SolarSystem,
+    cx: &mut uqm_engine::battle::Cx<'_>,
+    y: u16,
+    scan: u16,
+) {
+    let g = Graphics::new(cx.kernel, cx.screen_dimensions(), context);
     let old_color = g.set_fg_color(Rgba::BLACK);
     {
         let mut handle = cx.elements().head();
@@ -477,7 +472,12 @@ fn scanned_stuff(solar: &SolarSystem, cx: &mut uqm_engine::battle::Cx<'_>, y: u1
                 y: cx.element(element).current.location.y,
             };
             if dy >= 8 {
-                draw(cx.element(element).next.image.frame.clone(), point, false);
+                draw(
+                    context,
+                    cx.element(element).next.image.frame.clone(),
+                    point,
+                    false,
+                );
             } else {
                 let gradient = (255 - 255 * dy / 7) as u8;
                 let mut c = Rgba::rgb15(31, 31, 31);
@@ -501,9 +501,14 @@ fn scanned_stuff(solar: &SolarSystem, cx: &mut uqm_engine::battle::Cx<'_>, y: u1
                 }
                 let frame = g.rel_frame((cx.element(element).current.image.frame.raw()).bits(), dy);
                 draw(
-                    FrameSelection::retain(uqm_engine::graphics::drawable::FrameId::from_bits(
-                        frame,
-                    )),
+                    context,
+                    FrameSelection::retain(
+                        &cx.kernel.renderer,
+                        uqm_engine::graphics::drawable::FrameId::from_bits(
+                            &cx.kernel.renderer,
+                            frame,
+                        ),
+                    ),
                     point,
                     true,
                 );
@@ -523,7 +528,8 @@ fn scan_planet(
     scan_type: u16,
 ) {
     let dimensions = cx.screen_dimensions();
-    let g = Graphics::new(cx.kernel, cx.screen_dimensions());
+    let g = Graphics::new(cx.kernel, cx.screen_dimensions(), planet);
+    let context = scan_state.context();
     let (start, end) = if scan_type == 4 {
         (0, 2)
     } else {
@@ -531,6 +537,7 @@ fn scan_planet(
     };
     let mut repair = CRect::default();
     let micro = FontLease::retain(
+        &cx.kernel.renderer,
         cx.kernel
             .micro_font
             .unwrap_or_else(|| panic!("scan micro font is not loaded")),
@@ -538,7 +545,6 @@ fn scan_planet(
     for scan in start..=end {
         let (mut timeout, tint) = {
             let baseline_y = dimensions.1 - 13 - 75 - 7;
-            planet.select();
             repair = CRect {
                 corner: CPoint {
                     x: 0,
@@ -557,10 +563,9 @@ fn scan_planet(
                 crate::starbase::gfx::Align::Center,
                 g.game_string(305 + i32::from(scan)),
             );
-            scan_state.context().select();
-            drawing::batch();
+            let batch = context.batch();
             scan_state.draw_surface(0, black());
-            drawing::unbatch();
+            drop(batch);
             (input.now().0, color(TINT_COLORS[usize::from(scan)]))
         };
         let mut line = 0;
@@ -569,33 +574,25 @@ fn scan_planet(
             if wait_for_any_button_until(cx, io, 1, timeout, 0) != 0 {
                 break;
             }
-            {
-                drawing::batch();
-                scan_state.draw_surface(line, tint);
-            };
-            scanned_stuff(solar, cx, line as u16, scan);
-            drawing::unbatch();
+            let batch = context.batch();
+            scan_state.draw_surface(line, tint);
+            scanned_stuff(&context, solar, cx, line as u16, scan);
+            drop(batch);
             line += 1;
         }
         if line < 84 {
-            {
-                drawing::batch();
-                scan_state.draw_surface(83, tint);
-            };
-            scanned_stuff(solar, cx, 83, scan);
-            drawing::unbatch();
+            let batch = context.batch();
+            scan_state.draw_surface(83, tint);
+            scanned_stuff(&context, solar, cx, 83, scan);
+            drop(batch);
         }
     }
     {
-        planet.select();
         repair_back_rect(planet, &repair);
-        scan_state.context().select();
     };
     if scan_type == 4 {
-        {
-            scan_state.draw_surface(0, black());
-        };
-        draw_scanned(cx, solar, false);
+        scan_state.draw_surface(0, black());
+        draw_scanned(cx, scan_state, solar, false);
     }
     cx.kernel.input_runtime().flush();
 }
@@ -681,7 +678,7 @@ pub fn scan_system(
     io: &mut Io<'_>,
     services: &OrbitServices,
 ) {
-    let g = Graphics::new(cx.kernel, cx.screen_dimensions());
+    let g = Graphics::new(cx.kernel, cx.screen_dimensions(), planet);
     let runtime = cx.kernel.input_runtime();
     let input = runtime.input();
     let mut menu = 0;
@@ -715,10 +712,9 @@ fn prepare_scan_system(
         let cursor = cursor_frame(scan).rect();
         scan.cursor.borrow_mut().rect.width = cursor.extent.width;
         scan.cursor.borrow_mut().rect.height = cursor.extent.height;
-        scan.context().select();
     };
     if *menu == 4 {
-        draw_scanned(cx, solar, false);
+        draw_scanned(cx, scan, solar, false);
     }
     let dimensions = cx.screen_dimensions();
     crate::ui::menu::draw_menu_state(
@@ -734,11 +730,10 @@ fn prepare_scan_system(
 
 fn finish_scan_system(scan: &ScanState, planet: &ContextLease, g: &Graphics) {
     g.set_flash(crate::starbase::gfx::FlashTarget::Off);
-    drawing::batch();
-    scan.context().select();
+    let batch = planet.batch();
     scan.draw_surface(0, black());
     erase_coarse(planet, scan);
-    drawing::unbatch();
+    drop(batch);
     scan.cursor.borrow_mut().erase = None;
 }
 

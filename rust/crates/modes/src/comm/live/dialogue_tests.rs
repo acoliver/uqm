@@ -108,6 +108,7 @@ fn all_set_story() -> Vec<(StoryKey, u32)> {
 }
 
 fn campaign(
+    renderer: &uqm_engine::graphics::renderer::Renderer,
     world: &mut World,
     art: uqm_engine::graphics::drawable::FrameId,
     story: &[(StoryKey, u32)],
@@ -124,7 +125,7 @@ fn campaign(
         fleets.put(id);
         world.retain_fleet_resources(
             species,
-            ShipPickerResources::new(None, FrameSelection::retain(art)),
+            ShipPickerResources::new(None, FrameSelection::retain(renderer, art)),
         );
     }
     let sis = &mut world.data.flagship;
@@ -222,18 +223,28 @@ fn with_fixture(mut body: impl FnMut(&mut Game, uqm_engine::graphics::drawable::
         &mut game,
         |_| {},
         |game| {
-            let space = ContextLease::require(game.kernel.status_context);
-            space.set_frame(ContextFrame::retain(game.kernel.screen));
+            let space = ContextLease::require(&game.kernel.renderer, game.kernel.status_context);
+            space.set_frame(ContextFrame::retain(
+                &game.kernel.renderer,
+                game.kernel.screen,
+            ));
             game.kernel.space_context = Some(space.context());
             game.kernel.radar_context = Some(space.context());
             space.set_font(&FontLease::retain(
+                &game.kernel.renderer,
                 game.kernel
                     .tiny_font
                     .unwrap_or_else(|| panic!("tiny font fixture")),
             ));
             // Cargo and status panels the starbase and trader scripts redraw.
-            let icons = uqm_engine::graphics::drawable::LoadedDrawable::create(8, 8, 8, 128)
-                .unwrap_or_else(|| panic!("icon fixture allocation failed"));
+            let icons = uqm_engine::graphics::drawable::LoadedDrawable::create(
+                &game.kernel.renderer,
+                8,
+                8,
+                8,
+                128,
+            )
+            .unwrap_or_else(|| panic!("icon fixture allocation failed"));
             let first = icons
                 .lease()
                 .frame(0)
@@ -260,7 +271,7 @@ fn run_all(story: &[(StoryKey, u32)]) {
     with_fixture(|game, art| {
         for kind in KINDS {
             for policy in POLICIES {
-                campaign(&mut game.world, art, story);
+                campaign(&game.kernel.renderer, &mut game.world, art, story);
                 let mut battle = Battle::new();
                 let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
                 walk(&mut cx, kind, policy);
@@ -698,7 +709,7 @@ fn every_response_handler_runs_from_its_callback_table() {
             for handler in handlers {
                 for story in &stories {
                     for reference in [0, 1, 2, 3] {
-                        campaign(&mut game.world, art, story);
+                        campaign(&game.kernel.renderer, &mut game.world, art, story);
                         let mut battle = Battle::new();
                         let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
                         converse(&mut cx, kind, |comm, cx| handler(comm, cx, reference));
@@ -740,7 +751,7 @@ fn host_queries_and_effects_read_and_change_the_supplied_campaign() {
         })
     }
     with_fixture(|game, art| {
-        campaign(&mut game.world, art, &[]);
+        campaign(&game.kernel.renderer, &mut game.world, art, &[]);
         game.world.clock.phase.year_index = 2157;
         game.world.clock.phase.month_index = 4;
         game.world.clock.phase.day_index = 9;
@@ -829,7 +840,7 @@ fn host_queries_and_effects_read_and_change_the_supplied_campaign() {
             "no Pkunk fleet, no gift"
         );
         cx.world.clock.uninit();
-        campaign(cx.world, art, &[]);
+        campaign(&cx.kernel.renderer, cx.world, art, &[]);
         cx.world.clock.phase.year_index = 2157;
         cx.world.clock.phase.month_index = 4;
 
@@ -935,7 +946,7 @@ fn first_talk_segue_presents_once_and_consumes_only_the_load_flag() {
         return;
     }
     with_fixture(|game, art| {
-        campaign(&mut game.world, art, &[]);
+        campaign(&game.kernel.renderer, &mut game.world, art, &[]);
         let mut battle = Battle::new();
         let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         converse(&mut cx, DialogueKind::Arilou, |comm, cx| {

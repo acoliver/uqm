@@ -53,7 +53,7 @@ fn change_name(
     side: u16,
     value: &std::ffi::CStr,
 ) -> bool {
-    if !state.melee_setup.teams[side as usize].rename(value) {
+    if !state.melee_setup.teams[side as usize].rename(value.to_bytes()) {
         return false;
     }
     if state.row != 2 || state.side != side || state.cur_index == u16::MAX {

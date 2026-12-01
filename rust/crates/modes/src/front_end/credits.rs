@@ -71,13 +71,14 @@ pub(crate) mod runtime {
         let runtime = cx.kernel.input_runtime();
         let input = runtime.input();
         let music = LoadedMusic::load(&cx.kernel.content(), c"music.credits").ok();
-        let context = ContextLease::require(cx.kernel.screen_context);
-        context.select();
+        let context = ContextLease::require(&cx.kernel.renderer, cx.kernel.screen_context);
         context.clear_clip();
         let screen = context.clip_rect();
         context.set_background(super::super::intro::BLACK_COLOR);
         context.clear();
-        let Some(resources) = Resources::load(&cx.kernel.content()).map(Rc::new) else {
+        let Some(resources) =
+            Resources::load(&cx.kernel.renderer, &cx.kernel.content()).map(Rc::new)
+        else {
             return;
         };
         context.draw_stamp(&resources.background_frame(), Point { x: 0, y: 0 });
@@ -132,16 +133,15 @@ pub(crate) mod runtime {
             });
         }
         drop(hook);
-        uqm_engine::sound::heart_ffi::fade_music(0, (ONE_SECOND / 2) as i16);
+        uqm_engine::sound::heart_ffi::fade_music(&cx.kernel.renderer, 0, (ONE_SECOND / 2) as i16);
         drop(session);
-        context.select();
         runtime.sleep_until(cx, context.fade_screen(252, (ONE_SECOND / 2) as i16));
         context.finish_color_transforms();
         if music.is_some() {
             music::stop_requested_music();
             drop(music);
         }
-        uqm_engine::sound::heart_ffi::fade_music(160, 0);
+        uqm_engine::sound::heart_ffi::fade_music(&cx.kernel.renderer, 160, 0);
         drop(resources);
     }
 }

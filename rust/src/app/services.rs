@@ -73,7 +73,7 @@ impl<'a> Services<'a> {
         }
         self.game.kernel.clear_save_slots();
         if std::mem::take(&mut self.display) {
-            uqm_engine::graphics::present::uninit_graphics();
+            self.game.kernel.renderer.uninit_graphics();
             #[cfg(test)]
             crate::mainloop::launch_probe::record(
                 crate::mainloop::launch_probe::Event::GraphicsUninitReturned,

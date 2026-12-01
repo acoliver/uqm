@@ -76,11 +76,14 @@ impl DisplayPool {
         }
     }
     /// Serialize a transient drawing command batch without exposing pool storage.
-    pub fn batch(&self) -> crate::graphics::batch::NativeBatch {
+    pub fn batch(
+        &self,
+        renderer: &crate::graphics::renderer::Renderer,
+    ) -> crate::graphics::batch::NativeBatch {
         crate::graphics::batch::NativeBatch::new(
             self.order()
                 .into_iter()
-                .map(|index| self.get(index).command())
+                .map(|index| self.get(index).command(renderer))
                 .collect(),
         )
     }
@@ -112,6 +115,7 @@ mod tests {
 
     #[test]
     fn batch_serializes_background_and_element_order_without_mutating_storage() {
+        let renderer = crate::graphics::renderer::Renderer::new();
         let mut display = DisplayPool::new();
         for index in 0..181 {
             assert_eq!(display.alloc(), Some(index));
@@ -120,7 +124,7 @@ mod tests {
         display.background_order(180);
         display.insert_before(180, None);
         let order_before = display.order();
-        let retained = display.batch();
+        let retained = display.batch(&renderer);
         let batch = retained.primitives();
         assert_eq!(batch.len(), 181);
         let red = |primitive: &crate::graphics::batch::Primitive| match primitive {
@@ -132,7 +136,7 @@ mod tests {
         assert_eq!(red(&batch[180]), 180);
         assert_eq!(display.order(), order_before);
         display.clear_order();
-        assert!(display.batch().is_empty());
+        assert!(display.batch(&renderer).is_empty());
         display.background_order(180);
         assert_eq!(display.order(), (0..180).rev().collect::<Vec<_>>());
     }

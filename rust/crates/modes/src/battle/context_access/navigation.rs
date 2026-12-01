@@ -171,7 +171,10 @@ impl NavigationOps for Cx<'_> {
     fn navigation_stars(&self) -> uqm_engine::battle::views::FrameSelection {
         // SAFETY: the loaded navigation resource is retained throughout the context borrow.
         {
-            uqm_engine::battle::views::FrameSelection::retain(self.kernel.stars_in_space)
+            uqm_engine::battle::views::FrameSelection::retain(
+                &self.kernel.renderer,
+                self.kernel.stars_in_space,
+            )
         }
     }
     fn group_icon(
@@ -179,7 +182,7 @@ impl NavigationOps for Cx<'_> {
         group: uqm_engine::battle::link_queue::LinkId<uqm_engine::world::queues::Group>,
     ) -> uqm_engine::battle::views::FrameSelection {
         let icon = self.group_record(group).melee_icon;
-        uqm_engine::battle::views::FrameSelection::retain(icon)
+        uqm_engine::battle::views::FrameSelection::retain(&self.kernel.renderer, icon)
     }
     fn set_group_image(
         &mut self,
@@ -188,8 +191,12 @@ impl NavigationOps for Cx<'_> {
     ) {
         let record = self.group_record(group);
         let role = uqm_engine::battle::views::SharedFrames::GroupIcon(group.slot_key());
-        let frame = uqm_engine::battle::views::FrameSelection::retain(record.melee_icon);
+        let frame = uqm_engine::battle::views::FrameSelection::retain(
+            &self.kernel.renderer,
+            record.melee_icon,
+        );
         let frames = uqm_engine::battle::views::Frames::retain_shared(
+            &self.kernel.renderer,
             role,
             std::slice::from_ref(&record.melee_icon),
         );
@@ -197,12 +204,13 @@ impl NavigationOps for Cx<'_> {
     }
     fn flagship_stamp_frame(&self) -> uqm_engine::battle::views::FrameSelection {
         let frame = self.navigation().game.ship_stamp.frame;
-        uqm_engine::battle::views::FrameSelection::retain(frame)
+        uqm_engine::battle::views::FrameSelection::retain(&self.kernel.renderer, frame)
     }
     fn set_flagship_image(&mut self, id: ElementId) {
         let frame = self.flagship_stamp_frame();
         let role = uqm_engine::battle::views::SharedFrames::Flagship;
         let frames = uqm_engine::battle::views::Frames::retain_shared(
+            &self.kernel.renderer,
             role,
             std::slice::from_ref(&self.navigation().game.ship_stamp.frame),
         );

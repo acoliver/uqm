@@ -189,7 +189,8 @@ impl super::session::SessionCore {
             if let Some(input) = self.pop_input(player) {
                 return input;
             }
-            self.with_notices(driver, |emit| self.net_input_with(0, emit));
+            let renderer = driver.renderer().clone();
+            self.with_notices(driver, |emit| self.net_input_with(&renderer, 0, emit));
             if let Some(input) = self.pop_input(player) {
                 return input;
             }
@@ -203,7 +204,8 @@ impl super::session::SessionCore {
             if activity.activity() & CHECK_ABORT != 0 {
                 return 0;
             }
-            self.with_notices(driver, |emit| self.net_input_blocking(500, emit));
+            let renderer = driver.renderer().clone();
+            self.with_notices(driver, |emit| self.net_input_blocking(&renderer, 500, emit));
             if !self
                 .connection(player)
                 .is_some_and(|conn| conn.flags.connected)

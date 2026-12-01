@@ -9,27 +9,32 @@ use uqm_modes::planets::generate::consts::{MAP_HEIGHT, MAP_WIDTH};
 use uqm_modes::planets::generate::Generator::Sol as GENERATE_SOL_FUNCTIONS;
 
 pub fn check(h: &mut Harness) {
+    let renderer = crate::battle_context::renderer();
     let content = crate::battle_context::with(|cx| cx.kernel.content());
     names(h, &content);
     binary_palettes(&content);
     scenes(h);
-    uqm_engine::graphics::state::flush_ex(true);
-    let baseline = native_probe::allocations();
-    indexed_rescale(&content);
-    let earth = CapturedSurface::load(&content, c"graphics.earthmask");
+    renderer.flush_ex(true);
+    let baseline = native_probe::allocations(&renderer);
+    indexed_rescale(&renderer, &content);
+    let earth = CapturedSurface::load(&renderer, &content, c"graphics.earthmask");
     assert!(
         !earth.first_frame().is_null(),
         "real Earth definition must load"
     );
     let raw = earth.first_frame();
-    let before_tint = frame_rgb(raw);
+    let before_tint = frame_rgb(&renderer, raw);
     let earth = earth
         .into_definition(MAP_WIDTH as i16, MAP_HEIGHT as i16)
         .unwrap_or_else(|error| panic!("normalize Earth's definition: {error}"));
     assert_eq!(
         (
-            native_probe::frame_bounds(earth.first_frame()).0.width,
-            native_probe::frame_bounds(earth.first_frame()).0.height
+            native_probe::frame_bounds(&renderer, earth.first_frame())
+                .0
+                .width,
+            native_probe::frame_bounds(&renderer, earth.first_frame())
+                .0
+                .height
         ),
         (MAP_WIDTH as i16, MAP_HEIGHT as i16)
     );
@@ -50,12 +55,14 @@ pub fn check(h: &mut Harness) {
         uqm_modes::planets::generate::special::Body::Planet(2),
     );
     let animation = crate::battle_context::with(|cx| cx.kernel.planet_animation.clone());
+    let renderer = crate::battle_context::renderer();
     let mut sphere = uqm_modes::planets::sphere::SphereState::default();
     uqm_modes::planets::plangen::live::generate_planet_surface(
         &mut sphere,
         &animation,
         false,
         uqm_modes::planets::plangen::live::SurfaceInputs {
+            renderer: &renderer,
             content: &content,
             rng: &mut h.state.sys.rng,
             planet: &h.state.sys.planets[2],
@@ -89,7 +96,7 @@ pub fn check(h: &mut Harness) {
     );
     let first_elevation = sphere.elevation()[0];
     assert_eq!(sphere.sphere_frame().rect().extent.width, 75);
-    let after_tint = frame_rgb(topo_frame);
+    let after_tint = frame_rgb(&renderer, topo_frame);
     assert_eq!(after_tint.len(), before_tint.len());
     for (index, (before, after)) in before_tint.iter().zip(&after_tint).enumerate() {
         assert_eq!(
@@ -103,29 +110,38 @@ pub fn check(h: &mut Harness) {
         after_tint.len()
     );
     let planet_system = &mut h.state;
-    crate::battle_context::with(|cx| c_api::free_planet(cx, planet_system));
+    c_api::free_planet(planet_system);
     assert_eq!(sphere.elevation()[0], first_elevation);
     drop(topography);
     drop(sphere);
-    uqm_engine::graphics::state::flush_ex(true);
+    renderer.flush_ex(true);
     println!("real Earth definition consumed by actual GeneratePlanetSurface, shield and sphere allocated, then FreePlanet plus owned release cleared surface/sphere/topography allocations");
     assert_eq!(
-        native_probe::allocations(),
+        native_probe::allocations(&renderer),
         baseline,
         "real Earth generation/rescale/cleanup must release all graphics allocations"
     );
 }
 
-fn frame_rgb(frame: uqm_engine::graphics::drawable::FrameId) -> Vec<[u8; 3]> {
-    let (bounds, _) = native_probe::frame_bounds(frame);
-    native_probe::read_pixels(frame, i32::from(bounds.width), i32::from(bounds.height))
-        .unwrap_or_else(|| panic!("Earth frame"))
-        .into_iter()
-        .map(|p| [p.r, p.g, p.b])
-        .collect()
+fn frame_rgb(
+    renderer: &uqm_engine::graphics::renderer::Renderer,
+    frame: uqm_engine::graphics::drawable::FrameId,
+) -> Vec<[u8; 3]> {
+    let (bounds, _) = native_probe::frame_bounds(renderer, frame);
+    native_probe::read_pixels(
+        renderer,
+        frame,
+        i32::from(bounds.width),
+        i32::from(bounds.height),
+    )
+    .unwrap_or_else(|| panic!("Earth frame"))
+    .into_iter()
+    .map(|p| [p.r, p.g, p.b])
+    .collect()
 }
 
 fn names(h: &mut Harness, content: &uqm_engine::resource::Content) {
+    let renderer = crate::battle_context::renderer();
     let strings_owner =
         uqm_engine::strings::owned_table::LoadedTextTable::load(content, c"text.starcon")
             .unwrap_or_else(|error| panic!("text.starcon loads: {error}"));
@@ -190,11 +206,12 @@ fn names(h: &mut Harness, content: &uqm_engine::resource::Content) {
         );
     }
     crate::battle_context::with(|cx| uqm_engine::Kernel::release_encounter_text(cx.kernel));
-    uqm_engine::graphics::state::flush_ex(true);
+    renderer.flush_ex(true);
     println!("Sol name ABI: real game strings, parent names and parent battle frames for planets and moons");
 }
 
 fn scenes(h: &mut Harness) {
+    let renderer = crate::battle_context::renderer();
     let _quiet = crate::battle_context::with(|cx| cx.kernel.diagnostics.suppress_interaction());
     for pluto in [true, false] {
         h.state.sys.info = Default::default();
@@ -254,7 +271,7 @@ fn scenes(h: &mut Harness) {
         let font = typography.font();
         let effect = typography.effect();
         let measured = font.measure(
-            c"A",
+            b"A",
             uqm_engine::graphics::geometry::Point { x: 0, y: 0 },
             uqm_engine::graphics::geometry::TextAlign::Left,
             1,
@@ -270,13 +287,13 @@ fn scenes(h: &mut Harness) {
         assert!(h.state.sys.frames[1].is_some());
         assert_eq!(info.planet_density, if pluto { 33 } else { 60 });
         let planet_system = &mut h.state;
-        crate::battle_context::with(|cx| c_api::free_planet(cx, planet_system));
-        uqm_engine::graphics::state::flush_ex(true);
+        c_api::free_planet(planet_system);
+        renderer.flush_ex(true);
         assert!(h.state.sys.report.current().is_none());
         drop(typography);
         assert!(
             font.measure(
-                c"A",
+                b"A",
                 uqm_engine::graphics::geometry::Point { x: 0, y: 0 },
                 uqm_engine::graphics::geometry::TextAlign::Left,
                 1
@@ -285,16 +302,19 @@ fn scenes(h: &mut Harness) {
         );
         assert!(effect.frame_rect(0).extent.width > 0);
         drop((font, effect));
-        uqm_engine::graphics::state::flush_ex(true);
+        renderer.flush_ex(true);
         assert!(h.state.sys.frames.iter().all(|frame| frame.is_none()));
         println!("Sol real scene {}: font + effect + mask + report loaded through actual orbital ABI, then explicit font leases survive FreePlanet and release after their final user", if pluto { "Pluto" } else { "moonbase" });
     }
 }
 
-fn indexed_rescale(content: &uqm_engine::resource::Content) {
-    let original = CapturedSurface::load(content, c"graphics.earthmask");
+fn indexed_rescale(
+    renderer: &uqm_engine::graphics::renderer::Renderer,
+    content: &uqm_engine::resource::Content,
+) {
+    let original = CapturedSurface::load(renderer, content, c"graphics.earthmask");
     let mut pixels = vec![0; usize::from(MAP_WIDTH) * usize::from(MAP_HEIGHT)];
-    uqm_engine::graphics::drawable::ContextFrame::retain(original.first_frame().at(1))
+    uqm_engine::graphics::drawable::ContextFrame::retain(renderer, original.first_frame().at(1))
         .read_indexes(&mut pixels, i32::from(MAP_WIDTH), i32::from(MAP_HEIGHT));
     let width = MAP_WIDTH / 2;
     let height = MAP_HEIGHT / 2;
@@ -302,7 +322,7 @@ fn indexed_rescale(content: &uqm_engine::resource::Content) {
         .into_definition(width as i16, height as i16)
         .unwrap_or_else(|error| panic!("normalize the rescaled definition: {error}"));
     let mut actual = vec![0; usize::from(width) * usize::from(height)];
-    uqm_engine::graphics::drawable::ContextFrame::retain(normalized.first_frame().at(1))
+    uqm_engine::graphics::drawable::ContextFrame::retain(renderer, normalized.first_frame().at(1))
         .read_indexes(&mut actual, i32::from(width), i32::from(height));
     let dx = ((u32::from(MAP_WIDTH) - 1) << 16) / (u32::from(width) - 1);
     let dy = ((u32::from(MAP_HEIGHT) - 1) << 16) / (u32::from(height) - 1);
@@ -317,7 +337,7 @@ fn indexed_rescale(content: &uqm_engine::resource::Content) {
         }
     }
     drop(normalized);
-    uqm_engine::graphics::state::flush_ex(true);
+    renderer.flush_ex(true);
     println!("real Earth rescale: every indexed elevation pixel matches nearest-neighbor mapping and both frame owners released");
 }
 

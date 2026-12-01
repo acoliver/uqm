@@ -67,7 +67,7 @@ pub(crate) mod live {
         };
         context.draw_text(
             font,
-            team.c_name(),
+            team.c_name().to_bytes(),
             origin,
             uqm_engine::graphics::geometry::TextAlign::Left,
             color,
@@ -83,7 +83,7 @@ pub(crate) mod live {
         .unwrap_or_else(|_| panic!("a decimal number has no NUL byte"));
         context.draw_text(
             font,
-            &value,
+            value.to_bytes(),
             uqm_engine::graphics::geometry::Point {
                 x: origin.x + 7 * 35 - 1,
                 y: origin.y,
@@ -103,7 +103,7 @@ pub(crate) mod live {
                         .map_or(uqm_engine::graphics::drawable::FrameId::NULL, |ship| {
                             ship.icon.raw()
                         });
-                    context.draw_stamp(&ContextFrame::retain(source), origin);
+                    context.draw_stamp(&ContextFrame::retain(context.renderer(), source), origin);
                     origin.x += 17;
                 }
             }
@@ -134,7 +134,7 @@ pub(crate) mod live {
             .menu_font
             .as_ref()
             .unwrap_or_else(|| panic!("menu font not admitted"));
-        context.draw_batch(|| {
+        context.with_batch(|| {
             draw_entry(
                 context,
                 font,
@@ -160,7 +160,7 @@ pub(crate) mod live {
             .as_ref()
             .unwrap_or_else(|| panic!("menu font not admitted"))
             .clone();
-        context.draw_batch(|| {
+        context.with_batch(|| {
             crate::supermelee::native::menu::live::drawing::draw_melee_icon(state, 28);
             if fill_view(state) {
                 for index in state.load.top..state.load.bottom {
@@ -284,7 +284,7 @@ pub(crate) mod live {
         filename.truncate(254);
         let filename = CString::new(filename)
             .unwrap_or_else(|_| panic!("a C string name plus an extension has no NUL byte"));
-        let ok = screen.with_selected(|| {
+        let ok = {
             let saved = crate::ui::save_problem::save_confirmation(cx.kernel, screen, true)
                 .unwrap_or_else(|| panic!("save confirmation background"));
             let team = &state.melee_setup.teams[state.side as usize];
@@ -293,7 +293,7 @@ pub(crate) mod live {
             state.load.current = 0;
             saved.restore();
             ok
-        });
+        };
         if !ok {
             crate::ui::save_problem::save_problem(cx, io);
         }

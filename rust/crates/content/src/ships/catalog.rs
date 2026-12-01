@@ -93,9 +93,15 @@ pub fn load_entry(
     if species == Species::Arilou {
         assert_eq!(kernel.master_queue.count(), 0, "catalog already loaded");
     }
-    let descriptor =
-        crate::ships::load_descriptor(&kernel.content(), kernel.trace(), world, species, false)
-            .ok_or(CatalogError::Unavailable(species))?;
+    let descriptor = crate::ships::load_descriptor(
+        &kernel.renderer,
+        &kernel.content(),
+        kernel.trace(),
+        world,
+        species,
+        false,
+    )
+    .ok_or(CatalogError::Unavailable(species))?;
     let Some(name) = descriptor.catalog_name().map(<[u8]>::to_vec) else {
         descriptor.unload(world, kernel.trace(), false);
         return Err(CatalogError::Unnamed(species));
@@ -127,14 +133,17 @@ pub fn free(world: &mut World, kernel: &mut Kernel) {
     queue.reinit();
 }
 
-pub fn choices(queue: &MasterCatalog) -> Vec<ShipChoice> {
+pub fn choices(
+    renderer: &uqm_engine::graphics::renderer::Renderer,
+    queue: &MasterCatalog,
+) -> Vec<ShipChoice> {
     entries(queue)
         .map(|id| {
             let info = queue.get(id).descriptor.info();
             ShipChoice {
                 cost: u16::from(info.ship_cost),
-                icon: FrameSelection::retain(info.icons),
-                melee_icon: FrameSelection::retain(info.melee_icon),
+                icon: FrameSelection::retain(renderer, info.icons),
+                melee_icon: FrameSelection::retain(renderer, info.melee_icon),
             }
         })
         .collect()
@@ -201,14 +210,26 @@ mod tests {
         let mut kernel = Kernel::new();
         let ships = &mut kernel.master_queue;
         let first = CatalogIndex::new(0);
-        assert_eq!(choice_cost(&choices(ships), first), 0);
+        assert_eq!(choice_cost(&choices(&kernel.renderer, ships), first), 0);
         push(ships, Species::Syreen, 23);
         push(ships, Species::Arilou, 16);
-        assert_eq!(choice_cost(&choices(ships), first), 23);
-        assert_eq!(choice_cost(&choices(ships), CatalogIndex::new(1)), 16);
-        assert_eq!(choice_cost(&choices(ships), CatalogIndex::new(2)), 0);
-        assert_eq!(choice_cost(&choices(ships), CatalogIndex::new(u16::MAX)), 0);
-        let retained = choices(ships);
+        assert_eq!(choice_cost(&choices(&kernel.renderer, ships), first), 23);
+        assert_eq!(
+            choice_cost(&choices(&kernel.renderer, ships), CatalogIndex::new(1)),
+            16
+        );
+        assert_eq!(
+            choice_cost(&choices(&kernel.renderer, ships), CatalogIndex::new(2)),
+            0
+        );
+        assert_eq!(
+            choice_cost(
+                &choices(&kernel.renderer, ships),
+                CatalogIndex::new(u16::MAX)
+            ),
+            0
+        );
+        let retained = choices(&kernel.renderer, ships);
         assert!(retained[0].icon.is_absent());
         assert!(retained[0].melee_icon.is_absent());
         let id = ships.head().unwrap();
@@ -216,7 +237,7 @@ mod tests {
         let retired = ships.free(id);
         assert_eq!(retired.species, Species::Syreen);
         assert_eq!(retired.descriptor.info().ship_cost, 23);
-        assert_eq!(choice_cost(&choices(ships), first), 16);
+        assert_eq!(choice_cost(&choices(&kernel.renderer, ships), first), 16);
     }
 
     #[test]

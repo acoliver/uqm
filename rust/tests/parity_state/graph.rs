@@ -155,8 +155,8 @@ pub(super) fn frame_fields(
     let native = battle::NativeFrameSet::new(8);
     let pointer = native.frame(7);
     let drawable = pointer.drawable().map_or(0, |drawable| drawable.bits());
-    let view = uqm_engine::battle::views::FrameSelection::retain(pointer);
-    let array = uqm_engine::battle::frames::FrameArray::retain([view.view(); 3]);
+    let view = uqm_engine::battle::views::FrameSelection::retain(native.renderer(), pointer);
+    let array = uqm_engine::battle::frames::FrameArray::retain(native.renderer(), [view.view(); 3]);
     let set = uqm_engine::battle::frames::Frames::shared(
         uqm_engine::battle::frames::SharedFrames::Fixture(0),
         array.clone(),

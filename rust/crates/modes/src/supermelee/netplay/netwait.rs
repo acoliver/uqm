@@ -72,8 +72,9 @@ impl super::session::SessionCore {
         driver: &mut dyn ProtocolDriver,
     ) {
         let mut poll = |driver: &mut dyn ProtocolDriver| {
+            let renderer = driver.renderer().clone();
             self.with_notices(driver, |emit| {
-                self.net_input_blocking(NETWORK_POLL_DELAY, emit)
+                self.net_input_blocking(&renderer, NETWORK_POLL_DELAY, emit)
             });
             self.connection(side).is_some_and(|conn| {
                 conn.flags.connected

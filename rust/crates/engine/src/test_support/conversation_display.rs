@@ -21,7 +21,7 @@ impl ConversationDisplay {
                 &mut game.kernel.screen_context,
             ),
         ] {
-            let context = LoadedContext::create(name);
+            let context = LoadedContext::create(&game.kernel.renderer, name);
             *slot = Some(context.context());
             contexts.push(context);
         }

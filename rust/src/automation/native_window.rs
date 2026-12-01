@@ -1620,36 +1620,34 @@ pub fn active_native_window_config() -> Option<&'static ActiveNativeWindowConfig
 #[cfg(feature = "debug-process")]
 pub(crate) fn record_native_window_presentation(
     observer: &crate::automation::AutomationObserver,
+    renderer: &uqm_engine::graphics::renderer::Renderer,
     committed_presentation: u64,
     boundary: bool,
 ) -> Result<(), String> {
     let Some(config) = active_native_window_config() else {
         return Ok(());
     };
-    let window = uqm_engine::graphics::present::native_window(committed_presentation == 1)
-        .map(|(id, (x, y, width, height))| {
-            (
-                id,
-                NativeWindowBounds {
-                    x,
-                    y,
-                    width,
-                    height,
-                },
-            )
-        })
-        .ok_or_else(|| "graphics state is unavailable for native-window proof".to_string())?;
+    let Some((sdl_window_id, (x, y, width, height))) =
+        renderer.native_window(committed_presentation == 1)
+    else {
+        return Err("graphics state is unavailable for native-window proof".to_string());
+    };
     let (trace_record_count, accepted_player_inputs, verified_battle_frames) =
         observer.native_window_semantic_snapshot();
     let state = NativeWindowChildState {
         schema: NATIVE_WINDOW_STATE_SCHEMA.to_string(),
         nonce: config.nonce.clone(),
         pid: std::process::id(),
-        sdl_window_id: window.0,
+        sdl_window_id,
         committed_presentation,
         shown: true,
         requested_client_bounds: config.client_bounds,
-        client_bounds: window.1,
+        client_bounds: NativeWindowBounds {
+            x,
+            y,
+            width,
+            height,
+        },
         semantic: NativeWindowSemanticSnapshot {
             trace_record_count,
             accepted_player_inputs,

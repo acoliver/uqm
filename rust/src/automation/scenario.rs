@@ -334,6 +334,7 @@ pub fn enter_scene(plan: &ScenePlan, ops: &mut impl SceneEntryOps) {
 }
 
 pub(crate) struct LinkedSceneEntry<'a> {
+    pub(crate) renderer: &'a uqm_engine::graphics::renderer::Renderer,
     pub(crate) world: &'a mut uqm_engine::World,
     pub(crate) screen_context: Option<uqm_engine::graphics::context::ContextId>,
 }
@@ -348,13 +349,13 @@ impl SceneEntryOps for LinkedSceneEntry<'_> {
     }
 
     fn clear_screen(&mut self) {
-        uqm_engine::graphics::menu::select(self.screen_context);
-        uqm_engine::graphics::menu::clear();
+        uqm_engine::graphics::context::ContextLease::require(self.renderer, self.screen_context)
+            .clear();
     }
 
     fn fade_screen_to_color(&mut self) {
         // The completion time is deliberately not awaited, as in the C entry.
-        uqm_engine::graphics::state::fade_screen(
+        self.renderer.fade_screen(
             uqm_engine::graphics::colormap::FADE_ALL_TO_COLOR,
             (crate::time::counter_abi::ONE_SECOND / 2) as i16,
         );

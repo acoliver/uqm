@@ -12,6 +12,7 @@ fn color(v: u8) -> Color {
 
 pub fn save_problem(cx: &mut Cx<'_>, io: &mut Io<'_>) {
     let context = ContextLease::retain(
+        &cx.kernel.renderer,
         cx.kernel
             .space_context
             .unwrap_or_else(|| panic!("save error context not admitted")),
@@ -20,7 +21,7 @@ pub fn save_problem(cx: &mut Cx<'_>, io: &mut Io<'_>) {
         .kernel
         .battle_font()
         .unwrap_or_else(|| panic!("save error font not admitted"));
-    let text = cx.kernel.game_text(454 + 2).to_owned();
+    let text = cx.kernel.game_text(454 + 2).to_vec();
     render_save_problem(cx, io, &context, &font, &text);
 }
 
@@ -29,9 +30,9 @@ pub fn render_save_problem(
     io: &mut Io<'_>,
     context: &ContextLease,
     font: &FontLease,
-    text: &std::ffi::CStr,
+    text: &[u8],
 ) {
-    context.with_selected(|| {
+    {
         context.set_font(font);
         let mut rect = if text.is_empty() {
             Rect {
@@ -56,7 +57,7 @@ pub fn render_save_problem(
         rect.extent.height += 8;
         let saved = LoadedDrawable::capture(context, Some(rect))
             .unwrap_or_else(|| panic!("save error background capture failed"));
-        context.draw_batch(|| {
+        context.with_batch(|| {
             box_rectangles(
                 rect,
                 2,
@@ -73,7 +74,7 @@ pub fn render_save_problem(
         context.flush();
         wait_for_any_button(cx, io, 1, u32::MAX, 0);
         context.draw_stamp(&saved.lease().context_frame(0), rect.corner);
-    });
+    };
 }
 
 pub struct SaveBackground {
@@ -84,10 +85,10 @@ pub struct SaveBackground {
 
 impl SaveBackground {
     pub fn restore(self) {
-        self.context.with_selected(|| {
+        {
             self.context
                 .draw_stamp(&self.drawable.lease().context_frame(0), self.origin);
-        });
+        };
     }
 }
 
@@ -97,6 +98,7 @@ pub fn save_confirmation(
     saving: bool,
 ) -> Option<SaveBackground> {
     let font = FontLease::retain(
+        &kernel.renderer,
         kernel
             .star_con_font
             .unwrap_or_else(|| panic!("save confirmation font")),
@@ -112,10 +114,10 @@ pub fn save_confirmation(
 pub fn render_save_confirmation(
     context: &ContextLease,
     font: &FontLease,
-    text: &std::ffi::CStr,
+    text: &[u8],
     saving: bool,
 ) -> Option<SaveBackground> {
-    context.with_selected(|| {
+    {
         context.set_font(font);
         let clip = context.clip_rect();
         let baseline = Point {
@@ -146,5 +148,5 @@ pub fn render_save_confirmation(
         context.set_foreground(color(20));
         context.draw_text(font, text, baseline, TextAlign::Center, color(20));
         saved
-    })
+    }
 }

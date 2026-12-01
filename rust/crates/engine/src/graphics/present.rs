@@ -1,12 +1,16 @@
 //! Presenting the screens on the display, ported from sdl_common.c and
 //! sdl2_common.c (GPL-2.0-or-later).
-use super::canvas::Canvas;
-use super::dcq::{DrawCommand, Screen};
+use super::committed_frame::CommittedFrame;
+use super::dcq::DrawCommand;
 use super::geometry::Rect;
 use super::presentation_diagnostics::PresentationSample;
 use super::presented_frame::PresentedFrame;
-use super::state::{self, VideoMode, GFXFLAGS_FULLSCREEN};
-use crate::host::{Display, Layer, PresentFrame};
+use super::renderer::Renderer;
+use super::state::{VideoMode, GFXFLAGS_FULLSCREEN};
+use crate::host::Display;
+#[cfg(test)]
+#[path = "present_tests.rs"]
+mod callback_tests;
 
 /// Watches the frames the display shows (automation and replay capture).
 pub trait PresentObserver {
@@ -15,8 +19,9 @@ pub trait PresentObserver {
     /// At the presentation boundary: the presentation count and the samples
     /// since the last one; a returned generation reads the frame back.
     fn capture(&mut self, count: u64, samples: &[PresentationSample]) -> Option<u64>;
-    /// After the frame is shown, with its readback if one was captured.
-    fn presented(&mut self, frame: Option<PresentedFrame>);
+    /// After `renderer` showed the frame, with its readback if one was
+    /// captured.
+    fn presented(&mut self, renderer: &Renderer, frame: Option<PresentedFrame>);
 }
 
 /// The display and the observer of what it shows.
@@ -34,155 +39,192 @@ pub enum Redraw {
     Yes = 3,
 }
 
-/// C: `TFB_SwapBuffers`: compose the main screen, a running transition, the
-/// fade and the system box, and show them when anything changed.
-pub fn swap_buffers(redraw: Redraw) {
-    let mut observer = state::with(|g| {
-        g.display
-            .as_mut()
-            .and_then(|presentation| presentation.observer.take())
-    });
-    if observer
-        .as_mut()
-        .is_some_and(|observer| observer.suppress_present())
-    {
-        restore_observer(observer);
-        return;
-    }
-    let fade = state::fade_amount();
-    let presented = state::with(|g| {
-        let transition = g.transition_amount;
-        let swap = &mut g.swap;
-        let mut force = redraw as i32;
-        if redraw == Redraw::No
-            && !g.bbox.valid
-            && fade == 255
-            && transition == 255
-            && swap.last_fade == 255
-            && swap.last_transition == 255
-        {
-            return None;
-        }
-        if redraw == Redraw::No
-            && (fade != 255
-                || transition != 255
-                || swap.last_fade != 255
-                || swap.last_transition != 255)
-        {
-            force = Redraw::Fading as i32;
-        }
-        swap.last_fade = fade;
-        swap.last_transition = transition;
-        let system_box = swap.system_box;
-        let Some(presentation) = g.display.as_mut() else {
-            return Some(None);
-        };
-        let layers = layers(
-            &g.screens,
-            (transition, g.transition_clip),
-            fade,
-            system_box,
-        );
-        let frame = PresentFrame {
-            force_redraw: force,
-            transition,
-            fade,
-            layers,
-        };
-        Some(presentation.display.present(&frame, &mut |count, samples| {
-            observer
+impl Renderer {
+    /// C: `TFB_SwapBuffers`: compose the main screen, a running transition,
+    /// the fade and the system box, and show them when anything changed.
+    pub fn swap_buffers(&self, redraw: Redraw) {
+        let mut observer = self.with(|g| {
+            g.display
                 .as_mut()
-                .and_then(|observer| observer.capture(count, samples))
-        }))
-    });
-    if let (Some(frame), Some(observer)) = (presented, observer.as_mut()) {
-        observer.presented(frame);
+                .and_then(|presentation| presentation.observer.take())
+        });
+        if observer
+            .as_mut()
+            .is_some_and(|observer| observer.suppress_present())
+        {
+            self.restore_observer(observer);
+            return;
+        }
+        let fade = self.fade_amount();
+        if let Some((mut presentation, committed)) = self.prepare_frame(redraw, fade) {
+            let frame = presentation
+                .display
+                .present(&committed.view(), &mut |count, samples| {
+                    observer
+                        .as_mut()
+                        .and_then(|observer| observer.capture(count, samples))
+                });
+            self.with(|g| {
+                assert!(g.display.is_none(), "display replaced during presentation");
+                g.display = Some(presentation);
+            });
+            if let Some(observer) = observer.as_mut() {
+                observer.presented(self, frame);
+            }
+        }
+        self.restore_observer(observer);
     }
-    restore_observer(observer);
-}
 
-/// The layers one presentation composes: the main screen, the transition
-/// screen while a transition runs, the fade colour, then the system box.
-fn layers(
-    screens: &[Canvas],
-    (transition, transition_clip): (i32, Rect),
-    fade: i32,
-    system_box: Option<Rect>,
-) -> Vec<Layer<'_>> {
-    let main = &screens[Screen::Main.index()];
-    let mut layers = vec![Layer::Screen {
-        screen: Screen::Main as i32,
-        canvas: main,
-        alpha: 255,
-        rect: None,
-    }];
-    if transition != 255 {
-        layers.push(Layer::Screen {
-            screen: Screen::Transition as i32,
-            canvas: &screens[Screen::Transition.index()],
-            alpha: (255 - transition) as u8,
-            rect: Some(transition_clip),
-        });
+    fn prepare_frame(&self, redraw: Redraw, fade: i32) -> Option<(Presentation, CommittedFrame)> {
+        self.with(|g| {
+            let transition = g.transition_amount;
+            let swap = &mut g.swap;
+            let mut force = redraw as i32;
+            if redraw == Redraw::No
+                && !g.bbox.valid
+                && fade == 255
+                && transition == 255
+                && swap.last_fade == 255
+                && swap.last_transition == 255
+            {
+                return None;
+            }
+            if redraw == Redraw::No
+                && (fade != 255
+                    || transition != 255
+                    || swap.last_fade != 255
+                    || swap.last_transition != 255)
+            {
+                force = Redraw::Fading as i32;
+            }
+            swap.last_fade = fade;
+            swap.last_transition = transition;
+            let system_box = swap.system_box;
+            let presentation = g.display.take()?;
+            let frame = CommittedFrame::new(
+                &g.screens,
+                force,
+                transition,
+                g.transition_clip,
+                fade,
+                system_box,
+            );
+            Some((presentation, frame))
+        })
     }
-    if fade != 255 {
-        layers.push(Layer::Color {
-            rgba: if fade < 255 {
-                [0, 0, 0, (255 - fade) as u8]
-            } else {
-                [255, 255, 255, (fade - 255) as u8]
-            },
-        });
-    }
-    if let Some(rect) = system_box {
-        layers.push(Layer::Screen {
-            screen: Screen::Main as i32,
-            canvas: main,
-            alpha: 255,
-            rect: Some(rect),
-        });
-    }
-    layers
-}
 
-fn restore_observer(observer: Option<Box<dyn PresentObserver>>) {
-    if observer.is_some() {
-        state::with(|g| {
+    fn restore_observer(&self, observer: Option<Box<dyn PresentObserver>>) {
+        if observer.is_some() {
+            self.with(|g| {
+                if let Some(presentation) = g.display.as_mut() {
+                    presentation.observer = observer;
+                }
+            });
+        }
+    }
+
+    /// Record a diagnostic sample with the display, if there is one.
+    pub(crate) fn record(&self, sample: PresentationSample) {
+        self.with(|g| {
             if let Some(presentation) = g.display.as_mut() {
-                presentation.observer = observer;
+                presentation.display.record(sample);
             }
         });
     }
-}
 
-/// Record a diagnostic sample with the display, if there is one.
-pub(crate) fn record(sample: PresentationSample) {
-    state::with(|g| {
-        if let Some(presentation) = g.display.as_mut() {
-            presentation.display.record(sample);
+    /// Whether a display is open.
+    pub fn has_display(&self) -> bool {
+        self.with(|g| g.display.is_some())
+    }
+
+    /// The display window's SDL id and client bounds; `None` without a
+    /// display.
+    #[cfg(feature = "debug-process")]
+    pub fn native_window(&self, show: bool) -> Option<(u32, (i32, i32, u32, u32))> {
+        self.with(|g| {
+            g.display
+                .as_mut()
+                .map(|presentation| presentation.display.native_window(show))
+        })
+    }
+
+    /// C: `SetSystemRect` / `ClearSystemRect`: an area of the main screen
+    /// drawn over the fade.
+    pub fn set_system_rect(&self, rect: Option<Rect>) {
+        self.with(|g| g.swap.system_box = rect);
+    }
+
+    /// Open the window and create the screens, leaving no display on
+    /// failure.
+    pub fn init_graphics(
+        &self,
+        platform: &dyn crate::host::Platform,
+        driver: i32,
+        flags: i32,
+        options: GraphicsOptions,
+        width: i32,
+        height: i32,
+    ) -> Result<(), String> {
+        let display = platform.open_display(flags, options.native_position, width, height)?;
+        self.init(
+            VideoMode {
+                driver,
+                flags,
+                width,
+                height,
+            },
+            Some(Presentation {
+                display,
+                observer: options.observer,
+            }),
+        );
+        Ok(())
+    }
+
+    /// C: `TFB_UninitGraphics`.
+    pub fn uninit_graphics(&self) {
+        drop(self.uninit());
+    }
+
+    /// C: `TFB_ReInitGraphics`: apply a new mode to the open display.
+    fn reinit_graphics(&self, mode: VideoMode) -> Result<(), String> {
+        self.with(|g| {
+            g.video.flags = mode.flags;
+            let presentation = g
+                .display
+                .as_mut()
+                .unwrap_or_else(|| panic!("video reinitialized without a display"));
+            presentation
+                .display
+                .reconfigure(mode.flags, mode.width, mode.height)?;
+            g.video = VideoMode { driver: 1, ..mode };
+            Ok(())
+        })
+    }
+
+    /// The queued `REINITVIDEO` command: switch modes, falling back to the
+    /// previous one, then redraw.
+    pub(super) fn apply_video_mode(&self, mode: VideoMode) {
+        let previous = self.video_mode();
+        if self.reinit_graphics(mode).is_err() {
+            log::error!("Could not provide requested mode: reverting to last known driver.");
+            if self.reinit_graphics(previous).is_err() {
+                panic!("Video reinitialization failed after restoring the previous mode");
+            }
         }
-    });
-}
+        self.swap_buffers(Redraw::Yes);
+    }
 
-/// Whether a display is open.
-pub fn has_display() -> bool {
-    state::with(|g| g.display.is_some())
-}
-
-/// The display window's SDL id and client bounds; `None` without a
-/// display.
-#[cfg(feature = "debug-process")]
-pub fn native_window(show: bool) -> Option<(u32, (i32, i32, u32, u32))> {
-    state::with(|g| {
-        g.display
-            .as_mut()
-            .map(|presentation| presentation.display.native_window(show))
-    })
-}
-
-/// C: `SetSystemRect` / `ClearSystemRect`: an area of the main screen drawn
-/// over the fade.
-pub fn set_system_rect(rect: Option<Rect>) {
-    state::with(|g| g.swap.system_box = rect);
+    /// Queue a switch between fullscreen and windowed.
+    pub fn toggle_fullscreen(&self) {
+        self.with(|g| {
+            let mode = VideoMode {
+                flags: g.video.flags ^ GFXFLAGS_FULLSCREEN,
+                ..g.video
+            };
+            g.enqueue(DrawCommand::ReinitVideo(mode));
+        });
+    }
 }
 
 /// Options for opening the display.
@@ -191,76 +233,6 @@ pub struct GraphicsOptions {
     /// A borderless window at this desktop position (automation).
     pub native_position: Option<(i32, i32)>,
     pub observer: Option<Box<dyn PresentObserver>>,
-}
-
-/// Open the window and create the screens, leaving no display on failure.
-pub fn init_graphics(
-    platform: &dyn crate::host::Platform,
-    driver: i32,
-    flags: i32,
-    options: GraphicsOptions,
-    width: i32,
-    height: i32,
-) -> Result<(), String> {
-    let display = platform.open_display(flags, options.native_position, width, height)?;
-    state::init(
-        VideoMode {
-            driver,
-            flags,
-            width,
-            height,
-        },
-        Some(Presentation {
-            display,
-            observer: options.observer,
-        }),
-    );
-    Ok(())
-}
-
-/// C: `TFB_UninitGraphics`.
-pub fn uninit_graphics() {
-    drop(state::uninit());
-}
-
-/// C: `TFB_ReInitGraphics`: apply a new mode to the open display.
-fn reinit_graphics(mode: VideoMode) -> Result<(), String> {
-    state::with(|g| {
-        g.video.flags = mode.flags;
-        let presentation = g
-            .display
-            .as_mut()
-            .unwrap_or_else(|| panic!("video reinitialized without a display"));
-        presentation
-            .display
-            .reconfigure(mode.flags, mode.width, mode.height)?;
-        g.video = VideoMode { driver: 1, ..mode };
-        Ok(())
-    })
-}
-
-/// The queued `REINITVIDEO` command: switch modes, falling back to the
-/// previous one, then redraw.
-pub(crate) fn reinit_video(mode: VideoMode) {
-    let previous = state::video_mode();
-    if reinit_graphics(mode).is_err() {
-        log::error!("Could not provide requested mode: reverting to last known driver.");
-        if reinit_graphics(previous).is_err() {
-            panic!("Video reinitialization failed after restoring the previous mode");
-        }
-    }
-    swap_buffers(Redraw::Yes);
-}
-
-/// Queue a switch between fullscreen and windowed.
-pub fn toggle_fullscreen() {
-    state::with(|g| {
-        let mode = VideoMode {
-            flags: g.video.flags ^ GFXFLAGS_FULLSCREEN,
-            ..g.video
-        };
-        g.enqueue(DrawCommand::ReinitVideo(mode));
-    });
 }
 
 /// C: `TFB_SetGamma`: the renderer has no gamma control.
@@ -278,12 +250,16 @@ pub fn supports_hardware_scaling() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::graphics::geometry::Color;
+    use crate::host::{Layer, PresentFrame};
     use std::cell::RefCell;
     use std::rc::Rc;
 
     #[derive(Default)]
     struct Shown {
         frames: Vec<(i32, i32, i32, usize)>,
+        pixels: Vec<Color>,
+        reconfigurations: Vec<(i32, i32, i32)>,
     }
 
     struct Recorder(Rc<RefCell<Shown>>);
@@ -300,6 +276,10 @@ mod tests {
                 frame.fade,
                 frame.layers.len(),
             ));
+            let Layer::Screen { canvas, .. } = &frame.layers[0] else {
+                panic!("first layer is the main screen");
+            };
+            self.0.borrow_mut().pixels.push(canvas.color_at(3, 4));
             None
         }
 
@@ -310,7 +290,14 @@ mod tests {
             (0, (0, 0, 0, 0))
         }
 
-        fn reconfigure(&mut self, _: i32, _: i32, _: i32) -> Result<(), String> {
+        fn reconfigure(&mut self, flags: i32, width: i32, height: i32) -> Result<(), String> {
+            self.0
+                .borrow_mut()
+                .reconfigurations
+                .push((flags, width, height));
+            if width == 800 {
+                return Err("requested mode unavailable".into());
+            }
             Ok(())
         }
     }
@@ -318,56 +305,108 @@ mod tests {
     #[test]
     fn swaps_skip_unchanged_frames_and_compose_the_system_box() {
         let shown = Rc::new(RefCell::new(Shown::default()));
-        state::init(
+        let renderer = Renderer::new();
+        renderer.init(
             VideoMode::default(),
             Some(Presentation {
                 display: Box::new(Recorder(shown.clone())),
                 observer: None,
             }),
         );
-        swap_buffers(Redraw::No);
+        renderer.swap_buffers(Redraw::No);
         assert!(shown.borrow().frames.is_empty());
-        swap_buffers(Redraw::Expose);
-        set_system_rect(Some(Rect::new(1, 2, 3, 4)));
-        swap_buffers(Redraw::Yes);
+        renderer.swap_buffers(Redraw::Expose);
+        renderer.set_system_rect(Some(Rect::new(1, 2, 3, 4)));
+        renderer.swap_buffers(Redraw::Yes);
         assert_eq!(shown.borrow().frames, [(2, 255, 255, 1), (3, 255, 255, 2)]);
-        set_system_rect(None);
-        drop(state::uninit());
+        renderer.set_system_rect(None);
+        drop(renderer.uninit());
+    }
+
+    #[test]
+    fn reconfigure_is_an_ordered_barrier_and_callback_appends_drain_without_a_final_swap() {
+        use crate::graphics::{context::LoadedContext, drawable::LoadedDrawable, geometry::Point};
+
+        let shown = Rc::new(RefCell::new(Shown::default()));
+        let previous = VideoMode {
+            driver: 1,
+            flags: 0,
+            width: 640,
+            height: 480,
+        };
+        let renderer = Renderer::new();
+        renderer.init(
+            previous,
+            Some(Presentation {
+                display: Box::new(Recorder(shown.clone())),
+                observer: None,
+            }),
+        );
+        let display = LoadedDrawable::display(&renderer, 0);
+        let owner = LoadedContext::create(&renderer, c"ordered reconfigure");
+        let context = owner.lease();
+        context.set_frame(display.lease().context_frame(0));
+        let first = Color::rgb(31, 67, 99);
+        let second = Color::rgb(113, 151, 193);
+        let pending = context.batch();
+        context.draw_point(first, Point::new(3, 4));
+        renderer.reinit_video(VideoMode {
+            width: 800,
+            height: 600,
+            flags: GFXFLAGS_FULLSCREEN,
+            ..previous
+        });
+        let appended = context.clone();
+        renderer.callback(move || appended.draw_point(second, Point::new(3, 4)));
+        drop(pending);
+        renderer.flush_ex(true);
+        assert_eq!(renderer.video_mode(), previous);
+        assert_eq!(
+            shown.borrow().reconfigurations,
+            [(GFXFLAGS_FULLSCREEN, 800, 600), (0, 640, 480)]
+        );
+        assert_eq!(shown.borrow().pixels, [first]);
+        assert_eq!(context.batch_depth(), 0);
+        renderer.swap_buffers(Redraw::No);
+        assert_eq!(shown.borrow().pixels, [first, second]);
+        drop(renderer.uninit());
     }
 
     #[test]
     fn reconfiguration_keeps_the_screen_canvases_and_records_the_mode() {
         use super::super::dcq::Screen;
-        init_graphics(
-            crate::host::platform(),
-            1,
-            0,
-            GraphicsOptions::default(),
-            640,
-            480,
-        )
-        .unwrap();
-        state::draw_on_screen(Screen::Main, |canvas| canvas.set_pixel(3, 4, 0x1234_5600));
-        state::reinit_video(VideoMode {
+        let renderer = Renderer::new();
+        renderer
+            .init_graphics(
+                crate::host::platform(),
+                1,
+                0,
+                GraphicsOptions::default(),
+                640,
+                480,
+            )
+            .unwrap();
+        renderer.draw_on_screen(Screen::Main, |canvas| canvas.set_pixel(3, 4, 0x1234_5600));
+        renderer.reinit_video(VideoMode {
             driver: 1,
             flags: GFXFLAGS_FULLSCREEN,
             width: 640,
             height: 480,
         });
-        state::reinit_video(VideoMode {
+        renderer.reinit_video(VideoMode {
             driver: 1,
             flags: 0,
             width: 800,
             height: 600,
         });
-        state::flush();
-        let mode = state::video_mode();
+        renderer.flush();
+        let mode = renderer.video_mode();
         assert_eq!((mode.width, mode.height, mode.flags), (800, 600, 0));
         assert_eq!(
-            state::draw_on_screen(Screen::Main, |canvas| canvas.pixel(3, 4)),
+            renderer.draw_on_screen(Screen::Main, |canvas| canvas.pixel(3, 4)),
             0x1234_5600
         );
-        uninit_graphics();
-        assert!(!state::initialized());
+        renderer.uninit_graphics();
+        assert!(!renderer.initialized());
     }
 }

@@ -38,15 +38,15 @@ fn script_colors_keep_hex_prefix_sign_and_zero_alpha() {
 #[test]
 fn owned_text_preserves_empty_rows_and_bounds_without_borrowing_the_buffer() {
     let mut source = b"first\n\nlast\n".to_vec();
-    let lines = text::owned_lines(&source, 15);
+    let lines: Vec<_> = text::lines(&source, 15).map(<[u8]>::to_vec).collect();
     source.fill(b'x');
     assert_eq!(
-        lines.iter().map(|line| line.to_bytes()).collect::<Vec<_>>(),
+        lines.iter().map(|line| line.as_slice()).collect::<Vec<_>>(),
         vec![b"first".as_slice(), b"", b"last"]
     );
-    let lines = text::owned_lines(b"a\nb\nc", 2);
+    let lines: Vec<_> = text::lines(b"a\nb\nc", 2).collect();
     assert_eq!(lines.len(), 2);
-    assert_eq!(lines[1].to_bytes(), b"b");
-    assert!(text::owned_lines(b"", 15).is_empty());
-    assert!(text::owned_lines(b"a", 0).is_empty());
+    assert_eq!(lines[1], b"b");
+    assert!(text::lines(b"", 15).next().is_none());
+    assert!(text::lines(b"a", 0).next().is_none());
 }

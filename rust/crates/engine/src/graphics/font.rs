@@ -1,8 +1,8 @@
 //! Bitmap fonts, ported from font.c and gfxload.c (GPL-2.0-or-later).
 use super::canvas::Canvas;
-use super::dcq::DrawCommand;
 use super::geometry::{Extent, HotSpot, Point, Rect, TextAlign};
-use super::state::{self, Graphics};
+use super::renderer::Renderer;
+use super::state::Graphics;
 use crate::strings::unicode::{next_char, UniChar};
 use std::ffi::CStr;
 use std::num::NonZeroU64;
@@ -356,8 +356,7 @@ impl Graphics {
             .leases += 1;
     }
 
-    /// Let go of a lease; the last one releases the glyphs through the
-    /// queue (C: `release_font_data`).
+    /// Release the font's storage; queued glyphs retain their own pixels.
     pub(crate) fn release_font(&mut self, font: FontId) {
         let entry = self
             .fonts
@@ -368,30 +367,24 @@ impl Graphics {
         if entry.leases != 0 {
             return;
         }
-        let entry = self
-            .fonts
+        self.fonts
             .entries
             .remove(&font.0)
             .unwrap_or_else(|| unreachable!());
-        if self.current.font == Some(font) {
-            self.set_context_font(None);
-        }
-        for page in entry.font.pages {
-            for glyph in page.chars.into_iter().flatten() {
-                self.enqueue(DrawCommand::DeleteData(glyph.data));
-            }
-        }
     }
 }
 
-/// A held font.
+/// A held font of one renderer.
 #[derive(Debug, PartialEq, Eq)]
-pub struct FontLease(FontId);
+pub struct FontLease {
+    renderer: Renderer,
+    font: FontId,
+}
 
 impl FontLease {
-    /// Hold a loaded font whose owner has not released it.
-    pub fn retain(font: FontId) -> Self {
-        state::with(|g| {
+    /// Hold a loaded font of `renderer` whose owner has not released it.
+    pub fn retain(renderer: &Renderer, font: FontId) -> Self {
+        renderer.with(|g| {
             let entry = g
                 .fonts
                 .entries
@@ -400,31 +393,42 @@ impl FontLease {
                 .unwrap_or_else(|| panic!("font is unowned or retired: {font:?}"));
             entry.leases += 1;
         });
-        Self(font)
+        Self {
+            renderer: renderer.clone(),
+            font,
+        }
     }
 
     /// Hold a font another holder keeps alive (a context's selection),
     /// whether or not its owner has released it.
-    pub(crate) fn held(font: FontId) -> Self {
-        state::with(|g| g.retain_font(font));
-        Self(font)
+    pub(crate) fn held(renderer: &Renderer, font: FontId) -> Self {
+        renderer.with(|g| g.retain_font(font));
+        Self {
+            renderer: renderer.clone(),
+            font,
+        }
     }
 
     pub fn font(&self) -> FontId {
-        self.0
+        self.font
+    }
+
+    /// The renderer that owns this font.
+    pub fn renderer(&self) -> &Renderer {
+        &self.renderer
     }
 
     pub fn same_font(&self, other: &Self) -> bool {
-        self.0 == other.0
+        self.font == other.font && self.renderer == other.renderer
     }
 
     pub fn leading(&self) -> i16 {
-        state::with(|g| g.font(self.0).leading as i16)
+        self.renderer.with(|g| g.font(self.font).leading as i16)
     }
 
     pub fn measure(
         &self,
-        string: &CStr,
+        string: &[u8],
         baseline: Point,
         align: TextAlign,
         characters: u16,
@@ -435,7 +439,7 @@ impl FontLease {
     /// C: `TextRect` with an `N`-entry delta buffer.
     pub fn measure_bounded<const N: usize>(
         &self,
-        string: &CStr,
+        string: &[u8],
         baseline: Point,
         align: TextAlign,
         characters: u16,
@@ -452,12 +456,12 @@ impl FontLease {
         };
         let mut text = Text {
             baseline,
-            bytes: string.to_bytes(),
+            bytes: string,
             align,
             char_count: measured.characters,
         };
-        state::with(|g| {
-            let font = g.font(self.0);
+        self.renderer.with(|g| {
+            let font = g.font(self.font);
             measured.leading = font.leading as i16;
             (measured.visible, measured.rect) =
                 Font::measure(Some(font), &mut text, Some(&mut measured.deltas));
@@ -469,14 +473,13 @@ impl FontLease {
 
 impl Clone for FontLease {
     fn clone(&self) -> Self {
-        state::with(|g| g.retain_font(self.0));
-        Self(self.0)
+        Self::held(&self.renderer, self.font)
     }
 }
 
 impl Drop for FontLease {
     fn drop(&mut self) {
-        state::with(|g| g.release_font(self.0));
+        self.renderer.with(|g| g.release_font(self.font));
     }
 }
 
@@ -497,30 +500,37 @@ pub struct LoadedFont {
 }
 
 impl LoadedFont {
-    /// Register a built font.
-    pub(crate) fn adopt(font: Font) -> Self {
+    /// Register a built font in `renderer`.
+    pub(crate) fn adopt(renderer: &Renderer, font: Font) -> Self {
+        let font = renderer.with(|g| g.add_font(font));
         Self {
-            lease: FontLease(state::with(|g| g.add_font(font))),
+            lease: FontLease {
+                renderer: renderer.clone(),
+                font,
+            },
         }
     }
 
     /// Load a font resource.
     pub fn load(
+        renderer: &Renderer,
         content: &crate::resource::Content,
         resource: &std::ffi::CStr,
     ) -> Result<Self, crate::resource::AssetLoadError> {
         let resolved = content.require(resource, crate::resource::AssetKind::Font)?;
         let path = std::ffi::CString::new(resolved.descriptor)
             .map_err(|error| resolved.load_error(resource, error))?;
-        Self::load_file(resolved.files, &path).map_err(|error| resolved.load_error(resource, error))
+        Self::load_file(renderer, resolved.files, &path)
+            .map_err(|error| resolved.load_error(resource, error))
     }
 
     /// Load a font directory or package.
     pub fn load_file(
+        renderer: &Renderer,
         files: &crate::io::Dir,
         path: &CStr,
     ) -> Result<Self, crate::resource::FileError> {
-        super::load::load_font_file(files, path)
+        super::load::load_font_file(renderer, files, path)
     }
 
     pub fn lease(&self) -> FontLease {
@@ -528,14 +538,14 @@ impl LoadedFont {
     }
 
     pub fn font(&self) -> FontId {
-        self.lease.0
+        self.lease.font
     }
 }
 
 impl Drop for LoadedFont {
     fn drop(&mut self) {
-        let font = self.lease.0;
-        state::with(|g| {
+        let font = self.lease.font;
+        self.lease.renderer.with(|g| {
             let entry = g
                 .fonts
                 .entries
@@ -596,5 +606,105 @@ mod tests {
             Font::measure(Some(&font), &mut text, None),
             (false, Rect::new(1, 2, 0, 0))
         );
+    }
+
+    #[test]
+    fn borrowed_text_draws_without_a_terminator_and_preserves_legacy_code_points() {
+        use super::super::{context::LoadedContext, drawable::LoadedDrawable, geometry::Color};
+
+        let renderer = Renderer::new();
+        renderer.init_headless(super::super::state::VideoMode::default());
+        let owner = LoadedContext::create(&renderer, c"borrowed byte text");
+        let context = owner.lease();
+        let target = LoadedDrawable::create(&renderer, 0, 4, 3, 1).unwrap();
+        context.set_frame(target.lease().context_frame(0));
+        let loaded = LoadedFont::adopt(
+            &renderer,
+            Font::build(vec![
+                (65, glyph_canvas(1, 1)),
+                (0xd800, glyph_canvas(1, 1)),
+                (0x1fffff, glyph_canvas(1, 1)),
+            ]),
+        );
+        let font = loaded.lease();
+        let baseline = Point::new(1, 2);
+        let color = Color::rgb(31, 67, 99);
+        for bytes in [
+            &b"A"[..],
+            &b"A\0A"[..],
+            &b"\xed\xa0\x80"[..],
+            &b"\xf7\xbf\xbf\xbf"[..],
+        ] {
+            let measured = font.measure(bytes, baseline, TextAlign::Left, u16::MAX);
+            assert_eq!(measured.characters, 1);
+            assert_eq!(measured.rect, Rect::new(1, 1, 1, 2));
+            context.clear();
+            context.draw_text(&font, bytes, baseline, TextAlign::Left, color);
+            assert_eq!(context.target().pixel(Point::new(1, 1)), color);
+            assert_eq!(
+                context.target().pixel(Point::new(3, 1)),
+                Color::rgb(0, 0, 0)
+            );
+        }
+        context.clear();
+        context.draw_text_bounded(&font, b"AA", baseline, TextAlign::Left, color, 1);
+        assert_eq!(context.target().pixel(Point::new(1, 1)), color);
+        assert_eq!(
+            context.target().pixel(Point::new(3, 1)),
+            Color::rgb(0, 0, 0)
+        );
+        renderer.uninit_headless();
+    }
+
+    #[test]
+    fn queued_glyph_owns_its_pixels_until_drain_or_purge() {
+        use super::super::context::LoadedContext;
+        use super::super::dcq::Screen;
+        use super::super::drawable::LoadedDrawable;
+        use super::super::geometry::Color;
+
+        for purge in [false, true] {
+            let renderer = Renderer::new();
+            renderer.init_headless(super::super::state::VideoMode::default());
+            let display = LoadedDrawable::display(&renderer, 0);
+            let context_owner = LoadedContext::create(&renderer, c"queued glyph lifetime");
+            let context = context_owner.lease();
+            context.set_frame(display.lease().context_frame(0));
+            let font = LoadedFont::adopt(&renderer, Font::build(vec![(65, glyph_canvas(1, 1))]));
+            let pixels =
+                renderer.with(|g| Arc::downgrade(&g.font(font.font()).glyph(65).unwrap().data));
+            let color = Color::rgb(31, 67, 99);
+
+            renderer.batch();
+            context.draw_text(
+                &font.lease(),
+                b"A",
+                Point::new(2, 3),
+                TextAlign::Left,
+                color,
+            );
+            drop(context);
+            drop(context_owner);
+            drop(font);
+            drop(display);
+            assert!(pixels.upgrade().is_some());
+            assert_eq!(
+                renderer.draw_on_screen(Screen::Main, |canvas| canvas.color_at(2, 2)),
+                Color::rgb(0, 0, 0)
+            );
+
+            if purge {
+                renderer.purge();
+            } else {
+                renderer.reset_batch();
+                renderer.flush_ex(true);
+            }
+            assert!(pixels.upgrade().is_none());
+            assert_eq!(
+                renderer.draw_on_screen(Screen::Main, |canvas| canvas.color_at(2, 2)),
+                if purge { Color::rgb(0, 0, 0) } else { color }
+            );
+            renderer.uninit_headless();
+        }
     }
 }

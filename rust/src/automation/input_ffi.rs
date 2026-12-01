@@ -420,12 +420,20 @@ impl uqm_engine::graphics::present::PresentObserver for PresentHooks {
         Some(self.0.runtime.mirror.capture_generation())
     }
 
-    fn presented(&mut self, frame: Option<uqm_engine::graphics::presented_frame::PresentedFrame>) {
+    fn presented(
+        &mut self,
+        renderer: &uqm_engine::graphics::renderer::Renderer,
+        frame: Option<uqm_engine::graphics::presented_frame::PresentedFrame>,
+    ) {
         let mut owner = super::observer::Handle(self.0.clone());
         let io = uqm_engine::observe::Io {
             observer: &mut owner,
         };
-        let mut frame = uqm_engine::observe::Presented { frame, stop: false };
+        let mut frame = uqm_engine::observe::Presented {
+            frame,
+            stop: false,
+            renderer: renderer.clone(),
+        };
         io.observer.presented(&mut frame);
     }
 }

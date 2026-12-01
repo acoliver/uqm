@@ -34,31 +34,26 @@ mod battle;
 mod battle_context;
 
 use uqm_content::ships::native::{cosine, facing_to_angle, sine};
-use uqm_engine::test_support::native_probe::{graphics_status, set_graphics_status};
 use uqm_modes::battle::tactrans_native::reset_winner;
 
 struct Battle {
     inner: battle::Battle,
     globals: uqm_engine::WorldData,
-    graphics_flags: u8,
     counters: [u8; 2],
 }
 impl Battle {
     fn new(capacity: u16) -> Self {
         let globals = crate::battle_context::with(|cx| cx.world.data);
-        let graphics_flags = graphics_status();
         let counters = crate::battle_context::with(|cx| cx.b.counters);
         let inner = battle::Battle::new(capacity);
         crate::battle_context::with(|cx| cx.world.set_activity(IN_ENCOUNTER as _));
         crate::battle_context::with(|cx| uqm_engine::state::ffi::rust_init_game_state(cx.world));
         set_recruited(true);
-        set_graphics_status(graphics_flags & !4);
         crate::battle_context::with(|cx| cx.b.counters = [10, 10]);
         crate::battle_context::with(|cx| reset_winner(cx.kernel));
         Self {
             inner,
             globals,
-            graphics_flags,
             counters,
         }
     }
@@ -67,7 +62,6 @@ impl Drop for Battle {
     fn drop(&mut self) {
         crate::battle_context::with(|cx| reset_winner(cx.kernel));
         crate::battle_context::with(|cx| cx.world.data = self.globals);
-        set_graphics_status(self.graphics_flags);
         crate::battle_context::with(|cx| cx.b.counters = self.counters);
     }
 }
@@ -95,11 +89,11 @@ impl<'a> Ship<'a> {
         let id = inner.id;
         let ship_frames = FrameSet::new(16);
         let weapon_frames = FrameSet::new(16);
+        let special_frames = FrameSet::new(10);
+        let captain = FrameSet::new(20);
         let mut desc = inner.descriptor_mut();
         desc.ship_data.ship = ship_frames.array();
         desc.ship_data.weapon = weapon_frames.array();
-        let special_frames = FrameSet::new(10);
-        let captain = FrameSet::new(20);
         desc.ship_data.special = special_frames.array();
         desc.ship_data.captain_control.special = captain.selection(14);
         drop(desc);
@@ -456,7 +450,6 @@ fn glory_ai_intercept_damage_and_random_parity_short_circuit_exactly() {
         let mut threat = Ship::new(&_battle, 1);
         ship.ship_frames.make_opaque();
         threat.ship_frames.make_opaque();
-        set_graphics_status(graphics_status() | 4);
         ship.inner
             .descriptor_mut()
             .ship_data
@@ -812,6 +805,7 @@ fn sample_weapon(input: &uqm_engine::input::InputSession, side: usize, pressed: 
 #[test]
 fn glory_mutual_loss_applies_both_rosters_and_selects_both_replacements() {
     battle_context::run(|input| {
+        let renderer = crate::battle_context::renderer();
         use uqm_modes::battle::tactrans_native as transitions;
         use uqm_modes::pickship::ffi::get_encounter_star_ship_with_picker;
         let fixture_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../tmp");
@@ -824,6 +818,7 @@ fn glory_mutual_loss_applies_both_rosters_and_selects_both_replacements() {
             let content =
                 uqm_engine::test_support::native_session::ContentMount::new(directory.path());
             let font = uqm_engine::graphics::font::LoadedFont::load_file(
+                &renderer,
                 content.content_directory(),
                 c"font",
             )
@@ -833,10 +828,13 @@ fn glory_mutual_loss_applies_both_rosters_and_selects_both_replacements() {
                     .finish();
             crate::battle_context::with(|cx| cx.kernel.admit_content(catalog));
             drop(content);
-            let context = uqm_engine::graphics::context::LoadedContext::create(c"melee-death-test");
-            let screens = uqm_engine::test_support::native_probe::DrawQueue::init();
-            let picker = LoadedDrawable::create(2, 149, 55, 2).unwrap();
-            let status = LoadedDrawable::create(2, 1, 1, 4).unwrap();
+            let context = uqm_engine::graphics::context::LoadedContext::create(
+                &renderer,
+                c"melee-death-test",
+            );
+            let screens = uqm_engine::test_support::native_probe::DrawQueue::init(&renderer);
+            let picker = LoadedDrawable::create(&renderer, 2, 149, 55, 2).unwrap();
+            let status = LoadedDrawable::create(&renderer, 2, 1, 1, 4).unwrap();
             let saved_graphics = crate::battle_context::with(|cx| {
                 let saved = (
                     cx.kernel.off_screen_context,

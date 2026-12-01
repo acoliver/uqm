@@ -112,9 +112,8 @@ pub(crate) mod runtime {
     }
 
     fn name_captain_or_ship(cx: &mut Cx<'_>, io: &mut Io<'_>, input: &InputSession, captain: bool) {
-        let status = ContextLease::require(cx.kernel.status_context);
-        let screen = ContextLease::require(cx.kernel.screen_context);
-        status.select();
+        let status = ContextLease::require(&cx.kernel.renderer, cx.kernel.status_context);
+        let screen = ContextLease::require(&cx.kernel.renderer, cx.kernel.screen_context);
         set_flash_rect(
             &cx.kernel.sis_highlight,
             &screen,
@@ -126,7 +125,7 @@ pub(crate) mod runtime {
             }),
         );
         let mut buffer = [0u8; SIS_NAME_SIZE];
-        draw_name_string(cx.kernel, cx.world, captain, c"", 0, DDSHS_EDIT);
+        draw_name_string(cx.kernel, cx.world, captain, b"", 0, DDSHS_EDIT);
         draw_status_message(
             cx.kernel,
             cx.world,
@@ -147,17 +146,15 @@ pub(crate) mod runtime {
             &mut cx.world.data.flagship.ship_name
         };
         if accepted {
-            let text = std::ffi::CStr::from_bytes_until_nul(&buffer)
-                .unwrap_or_else(|error| panic!("invalid entered name: {error}"));
+            let text = uqm_engine::strings::unicode::terminated_text(&buffer);
             setting.fill(0);
-            let count = text.to_bytes().len().min(setting.len() - 1);
-            setting[..count].copy_from_slice(&text.to_bytes()[..count]);
+            let count = text.len().min(setting.len() - 1);
+            setting[..count].copy_from_slice(&text[..count]);
         } else {
             buffer.copy_from_slice(setting);
         }
         set_menu_flash(cx.kernel, cx.screen_dimensions(), false);
-        let text = std::ffi::CStr::from_bytes_until_nul(&buffer)
-            .unwrap_or_else(|error| panic!("invalid saved name: {error}"));
+        let text = uqm_engine::strings::unicode::terminated_text(&buffer);
         draw_name_string(cx.kernel, cx.world, captain, text, 0, DDSHS_NORMAL);
         if let Some(callback) = cx.kernel.naming_callback {
             callback(cx.kernel, cx.world, cx.screen_dimensions().0);
@@ -293,7 +290,7 @@ pub(crate) mod runtime {
         draw_status_message(cx.kernel, cx.world, Some(&text));
     }
 
-    fn setting_feedback(kernel: &Kernel, flags: u8, menu: i32, setting: u8) -> std::ffi::CString {
+    fn setting_feedback(kernel: &Kernel, flags: u8, menu: i32, setting: u8) -> Vec<u8> {
         let mut text = Vec::new();
         let option = match setting {
             SOUND_ON_SETTING | SOUND_OFF_SETTING => Some((0, SOUND_DISABLED)),
@@ -302,11 +299,7 @@ pub(crate) mod runtime {
             _ => None,
         };
         if let Some((offset, flag)) = option {
-            text.extend_from_slice(
-                kernel
-                    .game_text((OPTION_STRING_BASE + offset) as usize)
-                    .to_bytes(),
-            );
+            text.extend_from_slice(kernel.game_text((OPTION_STRING_BASE + offset) as usize));
             text.push(b' ');
             let enabled = if flag == CYBORG_ENABLED {
                 flags & flag != 0
@@ -314,9 +307,7 @@ pub(crate) mod runtime {
                 flags & flag == 0
             };
             text.extend_from_slice(
-                kernel
-                    .game_text((OPTION_STRING_BASE + if enabled { 4 } else { 3 }) as usize)
-                    .to_bytes(),
+                kernel.game_text((OPTION_STRING_BASE + if enabled { 4 } else { 3 }) as usize),
             );
             if offset == 2 && menu == OPT_PC && setting > CYBORG_NORMAL_SETTING {
                 text.extend_from_slice(if setting == CYBORG_DOUBLE_SETTING {
@@ -326,11 +317,10 @@ pub(crate) mod runtime {
                 });
             }
         } else if setting == CHANGE_CAPTAIN_SETTING || setting == CHANGE_SHIP_SETTING {
-            text.extend_from_slice(kernel.game_text(NAMING_STRING_BASE as usize).to_bytes());
+            text.extend_from_slice(kernel.game_text(NAMING_STRING_BASE as usize));
         }
         text.truncate(126);
-        std::ffi::CString::new(text)
-            .unwrap_or_else(|error| panic!("invalid setting feedback: {error}"))
+        text
     }
 
     fn do_settings(cx: &mut Cx<'_>, io: &mut Io<'_>, input: &InputSession, state: &mut u8) -> bool {

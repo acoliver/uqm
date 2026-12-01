@@ -21,7 +21,6 @@ pub mod live {
     const FADE_ALL_TO_COLOR: u32 = 253;
     const FADE_ALL_TO_BLACK: u32 = 252;
     use crate::supermelee::native::load_teams::live::*;
-    use std::ffi::CString;
     mod battle;
     pub(crate) mod changes;
     pub(crate) mod drawing;
@@ -36,6 +35,7 @@ pub mod live {
     use editing::*;
     pub(crate) fn screen_context(kernel: &KernelOwner) -> ContextLease {
         ContextLease::retain(
+            &kernel.renderer,
             kernel
                 .screen_context
                 .unwrap_or_else(|| panic!("melee screen context")),
@@ -56,6 +56,7 @@ pub mod live {
     ) {
         state.menu_graphic = Some(
             LoadedDrawable::load(
+                offscreen.renderer(),
                 content,
                 std::ffi::CStr::from_bytes_with_nul(MELEE_SCREEN_PMAP_ANIM)
                     .unwrap_or_else(|error| panic!("menu graphic resource: {error}")),
@@ -137,6 +138,7 @@ pub mod live {
                 state.side = u16::from(state.melee_option != 2);
                 if state.melee_setup.fleet_value[state.side as usize] > 0 {
                     let screen = ContextLease::retain(
+                        &cx.kernel.renderer,
                         cx.kernel
                             .screen_context
                             .unwrap_or_else(|| panic!("melee save context")),
@@ -256,22 +258,26 @@ pub mod live {
     }
     fn admit_menu_rendering(state: &mut MeleeSession, kernel: &KernelOwner) -> ContextLease {
         let offscreen = ContextLease::retain(
+            &kernel.renderer,
             kernel
                 .off_screen_context
                 .unwrap_or_else(|| panic!("melee offscreen context")),
         );
         state.menu_context = Some(ContextLease::retain(
+            &kernel.renderer,
             kernel
                 .space_context
                 .unwrap_or_else(|| panic!("melee drawing context")),
         ));
         state.menu_target = Some(uqm_engine::graphics::drawable::ContextFrame::retain(
+            &kernel.renderer,
             kernel
                 .screen
                 .non_null()
                 .unwrap_or_else(|| panic!("melee screen frame")),
         ));
         state.menu_font = Some(uqm_engine::graphics::font::FontLease::retain(
+            &kernel.renderer,
             kernel
                 .micro_font
                 .unwrap_or_else(|| panic!("melee menu font")),
@@ -290,7 +296,7 @@ pub mod live {
         cx.world.reset_game_data();
         let mut state = MeleeSession::new(
             cx.world.activity_control(),
-            uqm_content::ships::catalog::choices(&cx.kernel.master_queue),
+            uqm_content::ships::catalog::choices(&cx.kernel.renderer, &cx.kernel.master_queue),
         );
         state.files = Some(crate::supermelee::session::MeleeFiles { config, teams });
         let offscreen = admit_menu_rendering(&mut state, cx.kernel);
@@ -342,7 +348,7 @@ pub mod live {
         }
         {
             crate::ui::settings::stop_loaded_music(state.h_music.as_ref());
-            wait_for_sound_end(u16::MAX);
+            wait_for_sound_end(&cx.kernel.renderer, u16::MAX);
         };
         state.save_config(cx.kernel.player_control);
         let session = state.netplay.clone();

@@ -783,9 +783,9 @@ pub mod engine {
     }
 
     pub fn redraw_queue(cx: &mut Cx<'_>, clear: bool) {
+        use uqm_engine::battle::QueueContext;
         use uqm_engine::graphics::context::ContextLease;
-        let status = ContextLease::require(cx.kernel.status_context);
-        status.select();
+        cx.b.queue_context = QueueContext::Status;
         let scale = cx.kernel.configuration.preferences().melee_scale;
         let (bounds, minimum) = preprocess_queue(cx, scale);
         let (w, h) = view_dimensions(cx);
@@ -798,8 +798,8 @@ pub mod engine {
         if cx.kernel.configuration.preferences().stereo_sfx != 0 {
             crate::battle::sounds::engine::update_positions(cx);
         }
-        let space = ContextLease::require(cx.kernel.space_context);
-        space.select();
+        cx.b.queue_context = QueueContext::Space;
+        let space = ContextLease::require(&cx.kernel.renderer, cx.kernel.space_context);
         let activity = cx.world.activity();
         if activity as u8 == SUPER_MELEE as u8 || activity & (CHECK_ABORT | CHECK_LOAD) == 0 {
             if draw_frame(&mut cx.b.nth_frame) {

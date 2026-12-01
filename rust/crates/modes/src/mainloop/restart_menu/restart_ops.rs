@@ -217,8 +217,8 @@ impl RestartMenuOps for Operations<'_, '_, '_> {
         }
     }
     fn set_screen_context(&mut self) {
-        let context = ContextLease::require(self.cx.kernel.screen_context);
-        context.select();
+        let context =
+            ContextLease::require(&self.cx.kernel.renderer, self.cx.kernel.screen_context);
         self.menu.context = Some(context);
     }
     fn fade_screen(&mut self, kind: u32, duration: i16) -> u32 {
@@ -273,8 +273,12 @@ impl RestartMenuOps for Operations<'_, '_, '_> {
     }
     fn load_menu_graphic(&mut self) {
         self.menu.graphic = Some(
-            LoadedDrawable::load(&self.cx.kernel.content(), c"graphics.newgame")
-                .unwrap_or_else(|error| panic!("restart graphic: {error}")),
+            LoadedDrawable::load(
+                &self.cx.kernel.renderer,
+                &self.cx.kernel.content(),
+                c"graphics.newgame",
+            )
+            .unwrap_or_else(|error| panic!("restart graphic: {error}")),
         );
         self.menu.font = Some(
             self.cx
@@ -315,7 +319,7 @@ impl RestartMenuOps for Operations<'_, '_, '_> {
                     .font
                     .as_ref()
                     .unwrap_or_else(|| panic!("restart tiny font")),
-                &version,
+                version.to_bytes(),
                 Point {
                     x: (width - 3) as i16,
                     y: (height - 2) as i16,
@@ -379,7 +383,7 @@ impl RestartMenuOps for Operations<'_, '_, '_> {
         self.menu.music = None;
     }
     fn fade_music(&mut self, end_volume: u8, duration: i16) -> u32 {
-        uqm_engine::sound::heart_ffi::fade_music(end_volume, duration)
+        uqm_engine::sound::heart_ffi::fade_music(&self.cx.kernel.renderer, end_volume, duration)
     }
     fn create_flash_overlay(&mut self) {
         self.menu.overlay = Some(self.menu.context().overlay());
@@ -442,7 +446,7 @@ impl RestartMenuOps for Operations<'_, '_, '_> {
     }
     fn do_popup_window_msg(&mut self, string_id: u16) {
         let index = (crate::starbase::ids::MAINMENU_STRING_BASE as u16).wrapping_add(string_id);
-        let text = self.cx.kernel.game_text(usize::from(index)).to_owned();
+        let text = self.cx.kernel.game_text(usize::from(index)).to_vec();
         crate::ui::confirm::do_popup_window(self.cx, self.io, &text);
     }
     fn set_player_control(&mut self, player: u8, control: u16) {

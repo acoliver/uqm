@@ -138,9 +138,9 @@ impl VideoPlayback {
     /// DUK movies retain the existing no-seek contract.
     pub fn seek(&self, _position: u32) {}
 
-    pub fn process_frame(&self) -> bool {
-        use crate::graphics::{dcq::Screen, present, state};
-        if !state::initialized() {
+    pub fn process_frame(&self, renderer: &crate::graphics::renderer::Renderer) -> bool {
+        use crate::graphics::{dcq::Screen, present};
+        if !renderer.initialized() {
             return false;
         }
         // Frame publication may enter another game loop. Do not hold the movie borrow there.
@@ -150,7 +150,7 @@ impl VideoPlayback {
                 return false;
             };
             let playing = player.process_frame(&mut |frame, x, y| {
-                state::draw_on_screen(Screen::Main, |canvas| {
+                renderer.draw_on_screen(Screen::Main, |canvas| {
                     super::player::blit_frame(canvas, frame, x, y)
                 })
             });
@@ -160,7 +160,7 @@ impl VideoPlayback {
             playing
         };
         if playing {
-            present::swap_buffers(present::Redraw::Fading);
+            renderer.swap_buffers(present::Redraw::Fading);
         }
         playing
     }

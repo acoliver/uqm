@@ -149,7 +149,7 @@ mod owner_tests {
         record.state.crew = 42;
         let mut descriptor = crate::battle::record::RaceDescriptor::EMPTY;
         descriptor.stats.ship_info.icons =
-            crate::graphics::drawable::FrameId::from_bits(0x1234 << 16);
+            crate::graphics::drawable::FrameId::fixture(0x1234 << 16);
         descriptor.stats.ship_info.race_strings =
             Some(crate::strings::owned_table::EntryRef::new(0x5678, 0));
         record.descriptor = Some(Box::new(descriptor));

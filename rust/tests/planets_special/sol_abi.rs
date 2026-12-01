@@ -119,23 +119,24 @@ fn check_bomb_queue(h: &mut Harness) {
     });
 }
 
-fn allocations() -> (usize, usize) {
-    uqm_engine::graphics::state::flush_ex(true);
-    native_probe::allocations()
+fn allocations(renderer: &uqm_engine::graphics::renderer::Renderer) -> (usize, usize) {
+    renderer.flush_ex(true);
+    native_probe::allocations(renderer)
 }
 
 fn check_drawable_ownership(h: &mut Harness) {
-    let _graphics = native_probe::DrawQueue::init();
-    let baseline = allocations();
+    let renderer = uqm_engine::graphics::renderer::Renderer::new();
+    let _graphics = native_probe::DrawQueue::init(&renderer);
+    let baseline = allocations(&renderer);
     let map_width = MAP_WIDTH as i16;
     let map_height = MAP_HEIGHT as i16;
     for (width, height) in [(map_width, map_height), (map_width / 2, map_height / 2)] {
-        let definition = CapturedSurface::pixmap(width, height, 2);
+        let definition = CapturedSurface::pixmap(&renderer, width, height, 2);
         let frame = definition.first_frame();
         assert!(!frame.is_null());
-        let created = allocations();
+        let created = allocations(&renderer);
         assert!(created.0 > baseline.0 && created.1 > baseline.1);
-        let (bounds, pixels) = native_probe::frame_bounds(frame);
+        let (bounds, pixels) = native_probe::frame_bounds(&renderer, frame);
         assert_eq!((bounds.width, bounds.height), (width, height));
         assert!(pixels);
         let retained = if (width, height) == (map_width, map_height) {
@@ -144,10 +145,10 @@ fn check_drawable_ownership(h: &mut Harness) {
             let scaled = definition.rescaled(i32::from(map_width), i32::from(map_height));
             assert!(!scaled.first_frame().is_null());
             assert_ne!(scaled.first_frame(), frame);
-            let both = allocations();
+            let both = allocations(&renderer);
             assert!(both.0 > created.0 && both.1 > created.1);
             drop(scaled);
-            assert_eq!(allocations(), created);
+            assert_eq!(allocations(&renderer), created);
             let normalized = definition
                 .into_definition(map_width, map_height)
                 .unwrap_or_else(|error| panic!("normalize the definition: {error}"));
@@ -155,14 +156,14 @@ fn check_drawable_ownership(h: &mut Harness) {
             let elevation = normalized.first_frame().at(1);
             assert_eq!(elevation.index(), 1);
             assert_eq!(elevation.drawable(), normalized.first_frame().drawable());
-            let (bounds, pixels) = native_probe::frame_bounds(elevation);
+            let (bounds, pixels) = native_probe::frame_bounds(&renderer, elevation);
             assert_eq!((bounds.width, bounds.height), (map_width, map_height));
             assert!(pixels);
-            assert_eq!(allocations(), created);
+            assert_eq!(allocations(&renderer), created);
             normalized
         };
         let live = retained.first_frame();
-        let (bounds, _) = native_probe::frame_bounds(live);
+        let (bounds, _) = native_probe::frame_bounds(&renderer, live);
         assert_eq!((bounds.width, bounds.height), (map_width, map_height));
         let owned = retained
             .into_drawable()
@@ -170,7 +171,7 @@ fn check_drawable_ownership(h: &mut Harness) {
         assert_eq!(owned.lease().frame(0), Some(live));
         drop(owned);
         assert_eq!(
-            allocations(),
+            allocations(&renderer),
             baseline,
             "source/rescale owners leaked graphics allocations"
         );
@@ -181,7 +182,8 @@ fn check_drawable_ownership(h: &mut Harness) {
     let quiet = crate::battle_context::with(|cx| cx.kernel.diagnostics.suppress_interaction());
     {
         crate::battle_context::with(|cx| {
-            let definition = CapturedSurface::pixmap(map_width / 2, map_height / 2, 2);
+            let definition =
+                CapturedSurface::pixmap(&cx.kernel.renderer, map_width / 2, map_height / 2, 2);
             assert!(c_api::load_planet(
                 cx,
                 &mut h.state.sys,
@@ -195,6 +197,6 @@ fn check_drawable_ownership(h: &mut Harness) {
         });
     }
     drop(quiet);
-    assert_eq!(allocations(), baseline);
+    assert_eq!(allocations(&renderer), baseline);
     super::sol_resources::check(h);
 }

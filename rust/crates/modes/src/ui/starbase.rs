@@ -7,7 +7,8 @@ use crate::starbase::platform::StatusMessageMode;
 use crate::starbase::starbase_menu::StarbaseState;
 use crate::ui::settings::stop_music;
 use crate::ui::sis;
-use uqm_engine::graphics::{drawable::LoadedDrawable, geometry::Color, menu as draw};
+use uqm_engine::graphics::colormap::{FADE_ALL_TO_BLACK, FADE_ALL_TO_COLOR};
+use uqm_engine::graphics::{context::ContextLease, drawable::LoadedDrawable, geometry::Color};
 use uqm_engine::input::{frames::*, InputSession};
 use uqm_engine::sound::resource_types::LoadedMusic;
 use uqm_engine::time::counter_abi::ONE_SECOND;
@@ -98,14 +99,19 @@ fn update_starbase_screen(
             menu.music = None;
         }
         menu.initialized = true;
-        menu.art = LoadedDrawable::load(&cx.kernel.content(), c"graphics.starbase").ok();
+        menu.art = LoadedDrawable::load(
+            &cx.kernel.renderer,
+            &cx.kernel.content(),
+            c"graphics.starbase",
+        )
+        .ok();
         menu.music = LoadedMusic::load(&cx.kernel.content(), c"music.starbase").ok();
-        draw::select(cx.kernel.screen_context);
-        draw::transition_source();
-        draw::batch();
-        draw::background(BLACK);
-        draw::clear();
-        let graphics = Graphics::new(cx.kernel, cx.screen_dimensions());
+        let screen = ContextLease::require(&cx.kernel.renderer, cx.kernel.screen_context);
+        screen.transition_source(None);
+        let batch = screen.batch();
+        screen.set_background(BLACK);
+        screen.clear();
+        let graphics = Graphics::new(cx.kernel, cx.screen_dimensions(), &screen);
         let frame = menu
             .art
             .as_ref()
@@ -120,9 +126,9 @@ fn update_starbase_screen(
             input.now().0,
         );
         draw_base_state_strings(&graphics, None, menu.state);
-        draw::transition(input);
+        screen.transition(input, None);
         crate::ui::settings::play_loaded_music(cx.world, menu.music.as_ref(), 1, 1);
-        draw::unbatch();
+        drop(batch);
     } else if input.pulsed().menu[KEY_MENU_SELECT as usize] != 0 {
         return false;
     } else {
@@ -136,15 +142,15 @@ fn update_starbase_screen(
         {
             state = state.next();
         }
-        draw::batch();
-        draw::select(cx.kernel.screen_context);
-        let graphics = Graphics::new(cx.kernel, cx.screen_dimensions());
+        let screen = ContextLease::require(&cx.kernel.renderer, cx.kernel.screen_context);
+        let batch = screen.batch();
+        let graphics = Graphics::new(cx.kernel, cx.screen_dimensions(), &screen);
         if state != menu.state {
             draw_base_state_strings(&graphics, Some(menu.state), state);
             menu.state = state;
         }
         rotate_starbase(&graphics, &mut menu.animation, None, input.now().0);
-        draw::unbatch();
+        drop(batch);
         cx.kernel.input_runtime().sleep(cx, ONE_SECOND / 30);
     }
     true
@@ -152,7 +158,8 @@ fn update_starbase_screen(
 
 fn do_time_passage(cx: &mut Cx<'_>) {
     let interval = (ONE_SECOND * 2) as i16;
-    let deadline = draw::fade_screen(draw::ScreenFade::Black, interval);
+    let deadline = ContextLease::require(&cx.kernel.renderer, cx.kernel.screen_context)
+        .fade_screen(FADE_ALL_TO_BLACK, interval);
     cx.kernel.input_runtime().sleep_until(cx, deadline);
     crate::navigation::events::advance_days(cx, 14);
 }
@@ -266,7 +273,6 @@ pub fn run_starbase_visit(cx: &mut Cx<'_>, io: &mut Io<'_>, services: &super::Me
         music: None,
         animation: StarbaseAnimation::default(),
     };
-    let old = draw::select(cx.kernel.screen_context);
     io.observer.checkpoint(&CheckpointView::StarbaseMenu(true));
     cx.run_input(io, true, |cx, io| {
         if update_starbase_screen(cx, input, &mut menu) {
@@ -276,19 +282,17 @@ pub fn run_starbase_visit(cx: &mut Cx<'_>, io: &mut Io<'_>, services: &super::Me
         }
     });
     io.observer.checkpoint(&CheckpointView::StarbaseMenu(false));
-    draw::select(old);
     cx.kernel.set_status_message_mode(previous);
     cleanup_after_star_base(cx.world);
 }
 /// Advance fourteen days, finish bomb installation and force a SolarSys reload.
 pub fn install_bomb_at_earth(cx: &mut Cx<'_>) {
-    let screen_context = cx.kernel.screen_context;
     do_time_passage(cx);
-    draw::select(screen_context);
-    draw::transition_source();
-    draw::background(BLACK);
-    draw::clear();
-    let deadline = draw::fade_screen(draw::ScreenFade::Color, 0);
+    let screen = ContextLease::require(&cx.kernel.renderer, cx.kernel.screen_context);
+    screen.transition_source(None);
+    screen.set_background(BLACK);
+    screen.clear();
+    let deadline = screen.fade_screen(FADE_ALL_TO_COLOR, 0);
     cx.kernel.input_runtime().sleep_until(cx, deadline);
     cx.world.set_story_state(StoryKey::CHMMR_BOMB_STATE, 3);
     cx.world.set_activity(activity_flags::CHECK_LOAD);
