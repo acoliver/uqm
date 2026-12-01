@@ -153,6 +153,87 @@ mod tests {
     }
 
     #[test]
+    #[serial_test::serial]
+    fn commander_dispatch_reselects_authored_post_effects_when_starbase_availability_changes() {
+        crate::comm::with_test_context(|cx| {
+            cx.world.story = Some(uqm_engine::world::story::StoryState::new());
+            cx.world.set_activity(IN_INTERPLANETARY);
+            let mut comm = Comm::new();
+            for (available, expected_moonbase, expected_bomb) in [(0, 1, 2), (1, 0, 3), (0, 1, 2)] {
+                cx.world
+                    .set_story_state(StoryKey::STARBASE_AVAILABLE, available);
+                cx.world.set_story_state(StoryKey::MOONBASE_ON_SHIP, 1);
+                cx.world.set_story_state(StoryKey::CHMMR_BOMB_STATE, 2);
+                cx.world.set_story_state(StoryKey::BATTLE_SEGUE, 1);
+
+                load_descriptor(&mut comm, cx, conv::COMMANDER);
+                assert_eq!(cx.world.story_state(StoryKey::BATTLE_SEGUE), 0);
+                assert_eq!(cx.world.story_state(StoryKey::MOONBASE_ON_SHIP), 1);
+                assert_eq!(cx.world.story_state(StoryKey::CHMMR_BOMB_STATE), 2);
+
+                finish_callbacks(&mut comm, cx);
+                assert_eq!(
+                    cx.world.story_state(StoryKey::MOONBASE_ON_SHIP),
+                    expected_moonbase,
+                    "STARBASE_AVAILABLE={available}"
+                );
+                assert_eq!(
+                    cx.world.story_state(StoryKey::CHMMR_BOMB_STATE),
+                    expected_bomb,
+                    "STARBASE_AVAILABLE={available}"
+                );
+                assert_eq!(
+                    cx.world.story_state(StoryKey::STARBASE_AVAILABLE),
+                    available
+                );
+            }
+        });
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn routed_spathi_peaceful_and_hostile_segues_survive_until_battle_selection() {
+        crate::comm::with_test_context(|cx| {
+            cx.world.story = Some(uqm_engine::world::story::StoryState::new());
+            cx.world.set_activity(IN_INTERPLANETARY);
+            cx.world.set_story_state(StoryKey::GLOBAL_FLAGS_AND_DATA, 0);
+            cx.world.set_story_state(StoryKey::FOUND_PLUTO_SPATHI, 0);
+            let mut comm = Comm::new();
+
+            for (manner, segue, expected_manner, expected_visits) in
+                [(3, 0, 3, 5), (0, 1, 1, 0), (3, 0, 3, 5)]
+            {
+                cx.world.set_story_state(StoryKey::SPATHI_MANNER, manner);
+                cx.world.set_story_state(StoryKey::SPATHI_VISITS, 5);
+                cx.world.set_story_state(StoryKey::SPATHI_HOME_VISITS, 4);
+                cx.world.set_story_state(StoryKey::BATTLE_SEGUE, 1 - segue);
+
+                load_descriptor(&mut comm, cx, conv::SPATHI);
+                assert_eq!(cx.world.story_state(StoryKey::BATTLE_SEGUE), segue);
+                assert_eq!(
+                    comm.data.definition.conversation_phrases_res,
+                    Some(c"comm.spathi.dialogue")
+                );
+
+                finish_callbacks(&mut comm, cx);
+                assert_eq!(cx.world.story_state(StoryKey::BATTLE_SEGUE), segue);
+                assert_eq!(
+                    cx.world.story_state(StoryKey::SPATHI_MANNER),
+                    expected_manner
+                );
+                assert_eq!(
+                    cx.world.story_state(StoryKey::SPATHI_VISITS),
+                    expected_visits
+                );
+                assert_eq!(
+                    cx.world.story_state(StoryKey::SPATHI_HOME_VISITS),
+                    if segue == 1 { 0 } else { 4 }
+                );
+            }
+        });
+    }
+
+    #[test]
     fn unhailed_teardown_skips_post_on_abort_or_load_but_always_uninitializes() {
         fn post(_comm: &mut crate::comm::Comm, cx: &mut uqm_engine::battle::Cx<'_>) {
             assert_eq!(
