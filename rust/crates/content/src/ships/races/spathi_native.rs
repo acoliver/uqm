@@ -34,8 +34,8 @@ pub mod engine {
     // Core characteristics
     use uqm_engine::battle::views::Missile;
     use uqm_engine::battle::{
-        Concerns, Cx, ElementId, IntelligenceHook, Race, RaceTemplate, ShipHook, ShipId,
-        UninitHook, WeaponHook, WeaponOrigin, WeaponSpawn,
+        Concerns, Cx, ElementHook, ElementId, IntelligenceHook, Race, RaceTemplate, ShipHook,
+        ShipId, WeaponHook, WeaponOrigin, WeaponSpawn,
     };
     pub static SPATHI: Race = Race {
         descriptor,
@@ -178,7 +178,7 @@ pub mod engine {
             index: face,
             life: DISCRIMINATOR_LIFE,
             frames: cx.ship_frame_set(ss, 2),
-            preprocess: Some(ShipHook::new(
+            preprocess: Some(ElementHook::new(
                 "ships::races::spathi_native::butt_missile_preprocess",
                 butt_missile_preprocess,
             )),

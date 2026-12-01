@@ -19,13 +19,17 @@ mod tests {
             0,
             "the shadow already bypassed preprocessing"
         );
-        assert_ne!(flags & (APPEARING | CHANGING) as u16, 0,
-            "a stationary first-use shadow must project its own frame before drawing a recycled primitive");
+        assert_ne!(
+            flags & (APPEARING | CHANGING) as u16,
+            0,
+            "a stationary first-use shadow must project its own frame before drawing a recycled primitive"
+        );
     }
 }
 
 pub mod engine {
     use crate::ships::native::{angle_to_facing, cosine, facing_to_angle, normalize_angle, sine};
+    use uqm_engine::battle::LINE_PRIMITIVE;
     use uqm_engine::battle::ai_constants::IGNORE_SIMILAR;
     use uqm_engine::battle::ai_constants::{
         ENEMY_SHIP_INDEX, FIRES_FORE, IMMEDIATE_WEAPON, MAX_CREW_SIZE, MAX_ENERGY_SIZE,
@@ -38,7 +42,6 @@ pub mod engine {
     };
     use uqm_engine::battle::hooks::animation_preprocess;
     use uqm_engine::battle::record::CharacteristicRecord;
-    use uqm_engine::battle::LINE_PRIMITIVE;
     use uqm_engine::battle::{CollisionHook, ElementHook};
     use uqm_engine::battle::{EMPTY_PRIMITIVE, STAMP_PRIMITIVE};
     use uqm_engine::graphics::geometry::Color;
@@ -48,8 +51,8 @@ pub mod engine {
 
     use uqm_engine::battle::views::Laser;
     use uqm_engine::battle::{
-        Concerns, Cx, ElementId, IntelligenceHook, Race, RaceTemplate, Selection, ShipHook, ShipId,
-        UninitHook, WeaponHook, WeaponOrigin, WeaponSpawn,
+        Concerns, Cx, ElementHook, ElementId, IntelligenceHook, Race, RaceTemplate, Selection,
+        ShipHook, ShipId, WeaponHook, WeaponOrigin, WeaponSpawn,
     };
     pub static CHMMR: Race = Race {
         descriptor,

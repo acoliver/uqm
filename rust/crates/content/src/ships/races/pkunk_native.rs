@@ -8,6 +8,7 @@
 
 pub mod engine {
     use crate::ships::native::{angle_to_facing, cosine, facing_to_angle, normalize_facing, sine};
+    use uqm_engine::battle::ElementHook;
     use uqm_engine::battle::ai_constants::{
         FIRES_FORE, FIRES_LEFT, FIRES_RIGHT, IGNORE_SIMILAR, LEFT, MAX_SHIP_MASS, RIGHT, SPECIAL,
         THRUST, WEAPON,
@@ -17,7 +18,6 @@ pub mod engine {
         PLAYER_SHIP, STAMPFILL_PRIMITIVE,
     };
     use uqm_engine::battle::record::CharacteristicRecord;
-    use uqm_engine::battle::ElementHook;
     use uqm_engine::battle::{
         Concerns, Cx, ElementId, IntelligenceHook, RaceState, Selection, ShipHook, ShipId,
         UninitHook, WeaponHook, WeaponOrigin, WeaponSpawn,
@@ -26,7 +26,7 @@ pub mod engine {
     use uqm_engine::graphics::geometry::Color;
     use uqm_engine::graphics::geometry::Point;
     use uqm_engine::math::battle_types::{FULL_CIRCLE, OCTANT, ONE_SHIFT, QUADRANT};
-    use uqm_engine::math::velocity::{VelocityDesc, VELOCITY_SHIFT};
+    use uqm_engine::math::velocity::{VELOCITY_SHIFT, VelocityDesc};
     use uqm_engine::world::fleet::SPHERE_RADIUS_INCREMENT;
     // Core characteristics
     const MAX_CREW: u16 = 8;

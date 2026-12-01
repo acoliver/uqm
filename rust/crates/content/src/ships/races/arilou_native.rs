@@ -72,7 +72,7 @@ pub mod engine {
         APPEARING, CHANGING, CREW_OBJECT, FINITE_LIFE, NONSOLID, NORMAL_LIFE, PLAYER_SHIP,
         SHIP_AT_MAX_SPEED,
     };
-    use uqm_engine::battle::race::{IntelligenceHook, ShipHook, UninitHook, WeaponHook};
+    use uqm_engine::battle::race::{IntelligenceHook, ShipHook, WeaponHook};
     use uqm_engine::battle::record::CharacteristicRecord;
     use uqm_engine::battle::{Concerns, Cx, ShipId, WeaponOrigin, WeaponSpawn};
     use uqm_engine::graphics::geometry::Color;

@@ -4,8 +4,8 @@
 pub mod engine {
     use uqm_engine::battle::views::Missile;
     use uqm_engine::battle::{
-        Concerns, Cx, ElementId, IntelligenceHook, Race, RaceDesc, RaceTemplate, Selection,
-        ShipHook, ShipId, UninitHook, WeaponHook, WeaponOrigin, WeaponSpawn, World,
+        Concerns, Cx, ElementHook, ElementId, IntelligenceHook, Race, RaceDesc, RaceTemplate,
+        Selection, ShipHook, ShipId, WeaponHook, WeaponOrigin, WeaponSpawn, World,
     };
 
     use crate::ships::native::{cosine, facing_to_angle, sine};
@@ -411,7 +411,7 @@ pub mod engine {
             hit_points: CMISSILE_HITS,
             damage: CMISSILE_DAMAGE,
             life: CMISSILE_LIFE,
-            preprocess: Some(ShipHook::new(
+            preprocess: Some(ElementHook::new(
                 "ships::races::melnorme_native::confuse_preprocess",
                 confuse_preprocess,
             )),
@@ -453,7 +453,13 @@ pub mod engine {
     }
 
     pub fn melnorme_intelligence(cx: &mut Cx<'_>, ss: ShipId, concerns: &mut Concerns) {
-        cx.set_weapon(ss, Selection::Override(initialize_test_pump_up));
+        cx.set_weapon(
+            ss,
+            Selection::Override(WeaponHook::new(
+                "ships::races::melnorme_native::initialize_test_pump_up",
+                initialize_test_pump_up,
+            )),
+        );
         let old = cx.ship_state(ss).weapon_counter;
         if old == WEAPON_WAIT {
             cx.ship_state_mut(ss).weapon_counter = 0;
@@ -486,7 +492,13 @@ pub mod engine {
             && cx.race_stats(ss).ship_info.energy_level >= SPECIAL_ENERGY_COST
         {
             let old_input = cx.ship_state(ss).input;
-            cx.set_weapon(ss, Selection::Override(initialize_confusion));
+            cx.set_weapon(
+                ss,
+                Selection::Override(WeaponHook::new(
+                    "ships::races::melnorme_native::initialize_confusion",
+                    initialize_confusion,
+                )),
+            );
             concerns.subject.turn = concerns.subject.turn.wrapping_add(1);
             concerns.subject.thrust = concerns.subject.thrust.wrapping_add(1);
             let count = concerns.count;
@@ -502,7 +514,13 @@ pub mod engine {
             cx.ship_state_mut(ss).input = old_input | (cx.ship_state(ss).input & SPECIAL as u8);
         }
         cx.ship_state_mut(ss).weapon_counter = old;
-        cx.set_weapon(ss, Selection::Override(initialize_pump_up));
+        cx.set_weapon(
+            ss,
+            Selection::Override(WeaponHook::new(
+                "ships::races::melnorme_native::initialize_pump_up",
+                initialize_pump_up,
+            )),
+        );
     }
 
     pub fn melnorme_postprocess(cx: &mut Cx<'_>, ss: ShipId) {

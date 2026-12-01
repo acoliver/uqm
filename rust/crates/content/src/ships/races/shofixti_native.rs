@@ -1,5 +1,7 @@
 //! Shofixti live callbacks translated from `sc2/src/uqm/ships/shofixti/shofixti.c`.
 pub mod engine {
+    use uqm_engine::battle::EMPTY_PRIMITIVE;
+    use uqm_engine::battle::ElementHook;
     use uqm_engine::battle::ai_constants::{
         ENEMY_SHIP_INDEX, ENEMY_WEAPON_INDEX, FIRES_FORE, IGNORE_SIMILAR, MAX_SHIP_MASS, SPECIAL,
     };
@@ -7,10 +9,8 @@ pub mod engine {
         APPEARING, CHANGING, DISAPPEARING, FINITE_LIFE, NEUTRAL_PLAYER_NUM, NONSOLID, PLAYER_SHIP,
         STAMPFILL_PRIMITIVE,
     };
-    use uqm_engine::battle::race::{IntelligenceHook, ShipHook, UninitHook, WeaponHook};
+    use uqm_engine::battle::race::{IntelligenceHook, ShipHook, WeaponHook};
     use uqm_engine::battle::record::CharacteristicRecord;
-    use uqm_engine::battle::ElementHook;
-    use uqm_engine::battle::EMPTY_PRIMITIVE;
     use uqm_engine::battle::{Concerns, Cx, ElementId, ShipId, WeaponOrigin, WeaponSpawn};
     use uqm_engine::graphics::geometry::Color;
     use uqm_engine::math::battle_types::ONE_SHIFT;
@@ -24,9 +24,6 @@ pub mod engine {
     const MAX_DESTRUCTION: i32 = DESTRUCT_RANGE / 10;
     // element.h: NUM_EXPLOSION_FRAMES is twelve, including for the ship flash.
     const DESTRUCT_SWITCH: u16 = 12 * 3 - 3;
-    use crate::ships::races::orz_native::engine::intruder_preprocess;
-
-    use crate::ships::races::orz_native::engine::marine_collision;
 
     // BUILD_COLOR ignores the palette index; MAKE_RGB15 expands each channel.
     const fn rgb15(r: u8, g: u8, b: u8) -> Color {
@@ -237,8 +234,9 @@ pub mod engine {
             let object = cx.element(obj);
             let flags = object.flags;
             let marine = object.pre.map(|f| f.id)
-                == Some(intruder_preprocess as *const () as usize)
-                && object.collide.map(|f| f.id) == Some(marine_collision as *const () as usize);
+                == Some("ships::races::orz_native::intruder_preprocess")
+                && object.collide.map(|f| f.id)
+                    == Some("ships::races::orz_native::marine_collision");
             if flags & (NONSOLID | DISAPPEARING) as u16 == 0 || marine {
                 let mut dx = (i32::from(object.next.location.x)
                     - i32::from(cx.element(e).next.location.x)) as i16;

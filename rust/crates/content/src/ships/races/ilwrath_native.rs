@@ -58,17 +58,17 @@ pub mod engine {
     use super::*;
     use uqm_engine::battle::views::Missile;
     use uqm_engine::battle::{
-        Concerns, Cx, ElementId, IntelligenceHook, Race, RaceDesc, RaceTemplate, ShipHook, ShipId,
-        StoryKey, UninitHook, WeaponHook, WeaponOrigin, WeaponSpawn, World,
+        Concerns, Cx, ElementHook, ElementId, IntelligenceHook, Race, RaceDesc, RaceTemplate,
+        ShipHook, ShipId, StoryKey, WeaponHook, WeaponOrigin, WeaponSpawn, World,
     };
 
+    use uqm_engine::battle::CollisionHook;
     use uqm_engine::battle::ai_constants::{
         ENEMY_SHIP_INDEX, ENEMY_WEAPON_INDEX, FIRES_FORE, IGNORE_SIMILAR, LEFT,
         MOVEMENT_STATE_PURSUE, RIGHT, SPECIAL, THRUST, WEAPON,
     };
     use uqm_engine::battle::flags::{CHANGING, DISAPPEARING, NONSOLID, STAMPFILL_PRIMITIVE};
     use uqm_engine::battle::record::CharacteristicRecord;
-    use uqm_engine::battle::CollisionHook;
     use uqm_engine::battle::{EMPTY_PRIMITIVE, STAMP_PRIMITIVE};
     use uqm_engine::graphics::geometry::Point;
     use uqm_engine::math::battle_types::ONE_SHIFT;
@@ -256,7 +256,7 @@ pub mod engine {
             index: 0,
             life: MISSILE_LIFE,
             frames: cx.ship_frame_set(ss, 1),
-            preprocess: Some(ShipHook::new(
+            preprocess: Some(ElementHook::new(
                 "ships::races::ilwrath_native::flame_preprocess",
                 flame_preprocess,
             )),

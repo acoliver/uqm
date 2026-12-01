@@ -2,6 +2,7 @@
 
 pub mod engine {
     use crate::ships::native::{angle_to_facing, cosine, facing_to_angle, normalize_angle, sine};
+    use uqm_engine::battle::CollisionHook;
     use uqm_engine::battle::ai_constants::{
         ENEMY_SHIP_INDEX, ENEMY_WEAPON_INDEX, FIRES_FORE, GRAVITY_MASS_INDEX, IGNORE_SIMILAR,
         IMMEDIATE_WEAPON, LEFT, MOVEMENT_STATE_AVOID, MOVEMENT_STATE_ENTICE, MOVEMENT_STATE_PURSUE,
@@ -11,7 +12,6 @@ pub mod engine {
         APPEARING, CREW_OBJECT, DISAPPEARING, FINITE_LIFE, SHIP_AT_MAX_SPEED, SHIP_BEYOND_MAX_SPEED,
     };
     use uqm_engine::battle::record::CharacteristicRecord;
-    use uqm_engine::battle::CollisionHook;
     use uqm_engine::graphics::geometry::Point;
     use uqm_engine::math::battle_types::{FULL_CIRCLE, HALF_CIRCLE, OCTANT, ONE_SHIFT};
     use uqm_engine::math::velocity::VELOCITY_SHIFT;
@@ -19,8 +19,8 @@ pub mod engine {
 
     use uqm_engine::battle::views::Missile;
     use uqm_engine::battle::{
-        Concerns, Cx, ElementId, IntelligenceHook, Race, RaceState, RaceTemplate, ShipHook, ShipId,
-        UninitHook, WeaponHook, WeaponOrigin, WeaponSpawn,
+        Concerns, Cx, ElementHook, ElementId, IntelligenceHook, Race, RaceState, RaceTemplate,
+        ShipHook, ShipId, UninitHook, WeaponHook, WeaponOrigin, WeaponSpawn,
     };
     pub static UMGAH: Race = Race {
         descriptor,
@@ -137,7 +137,7 @@ pub mod engine {
             hit_points: 100,
             damage: 1,
             life: 1,
-            preprocess: Some(ShipHook::new(
+            preprocess: Some(ElementHook::new(
                 "ships::races::umgah_native::cone_preprocess",
                 cone_preprocess,
             )),

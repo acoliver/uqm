@@ -4,12 +4,12 @@
 //! including C integer promotion and truncation, so battles replay identically.
 
 pub mod engine {
+    use uqm_engine::battle::ElementHook;
     use uqm_engine::battle::ai_constants::{
         ENEMY_SHIP_INDEX, FIRES_FORE, IGNORE_SIMILAR, MAX_CREW_SIZE, SPECIAL,
     };
     use uqm_engine::battle::flags::{APPEARING, CREW_IMMUNE, FINITE_LIFE, NONSOLID, PLAYER_SHIP};
     use uqm_engine::battle::record::CharacteristicRecord;
-    use uqm_engine::battle::ElementHook;
     use uqm_engine::graphics::geometry::Point;
     use uqm_engine::math::battle_types::ONE_SHIFT;
 
@@ -95,7 +95,7 @@ pub mod engine {
     use uqm_engine::battle::views::Missile;
     use uqm_engine::battle::{
         Concerns, Cx, ElementId, IntelligenceHook, Race, RaceTemplate, ShipHook, ShipId,
-        UninitHook, WeaponHook, WeaponOrigin, WeaponSpawn,
+        WeaponHook, WeaponOrigin, WeaponSpawn,
     };
     pub static SYREEN: Race = Race {
         descriptor,

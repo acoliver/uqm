@@ -62,8 +62,8 @@ pub mod engine {
     }
     use uqm_engine::battle::views::Missile;
     use uqm_engine::battle::{
-        Concerns, Cx, ElementId, IntelligenceHook, Race, RaceTemplate, ShipHook, ShipId,
-        UninitHook, WeaponHook, WeaponOrigin, WeaponSpawn,
+        Concerns, Cx, ElementHook, ElementId, IntelligenceHook, Race, RaceTemplate, ShipHook,
+        ShipId, WeaponHook, WeaponOrigin, WeaponSpawn,
     };
     pub static BLACKURQ: Race = Race {
         descriptor,
@@ -262,7 +262,7 @@ pub mod engine {
             hit_points: 10,
             damage: 4,
             life: 64,
-            preprocess: Some(ShipHook::new(
+            preprocess: Some(ElementHook::new(
                 "ships::races::blackurq_native::buzzsaw_preprocess",
                 buzzsaw_preprocess,
             )),
@@ -399,7 +399,7 @@ pub mod engine {
             hit_points: 100,
             damage: 3,
             life: (i32::from(cx.frame_count(cx.ship_frame(ss, 2))) * 3 - 1) as u16,
-            preprocess: Some(ShipHook::new(
+            preprocess: Some(ElementHook::new(
                 "ships::races::blackurq_native::gas_cloud_preprocess",
                 gas_cloud_preprocess,
             )),

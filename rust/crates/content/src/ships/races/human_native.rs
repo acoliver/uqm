@@ -20,7 +20,8 @@ fn use_defense(cooldown: u8, weapon_turn: Option<u16>, enemy_turn: Option<u16>) 
 }
 
 pub mod engine {
-    use super::{in_defense_range, nuke_speed, use_defense, MISSILE_LIFE};
+    use super::{MISSILE_LIFE, in_defense_range, nuke_speed, use_defense};
+    use uqm_engine::battle::ElementHook;
     use uqm_engine::battle::ai_constants::{
         ENEMY_SHIP_INDEX, ENEMY_WEAPON_INDEX, FIRES_FORE, IGNORE_SIMILAR, LEFT, POINT_DEFENSE,
         RIGHT, SEEKING_WEAPON, SPECIAL, WEAPON,
@@ -28,9 +29,8 @@ pub mod engine {
     use uqm_engine::battle::flags::{
         APPEARING, CHANGING, DISAPPEARING, FINITE_LIFE, NONSOLID, PLAYER_SHIP,
     };
-    use uqm_engine::battle::race::{IntelligenceHook, ShipHook, UninitHook, WeaponHook};
+    use uqm_engine::battle::race::{IntelligenceHook, ShipHook, WeaponHook};
     use uqm_engine::battle::record::CharacteristicRecord;
-    use uqm_engine::battle::ElementHook;
     use uqm_engine::battle::{Concerns, Cx, ElementId, ShipId, WeaponOrigin, WeaponSpawn};
     use uqm_engine::graphics::geometry::Color;
     use uqm_engine::graphics::geometry::Point;
@@ -144,7 +144,7 @@ pub mod engine {
             index: facing,
             life: MISSILE_LIFE,
             frames: cx.ship_frame_set(ss, 1),
-            preprocess: Some(ShipHook::new(
+            preprocess: Some(ElementHook::new(
                 "ships::races::human_native::nuke_preprocess",
                 nuke_preprocess,
             )),

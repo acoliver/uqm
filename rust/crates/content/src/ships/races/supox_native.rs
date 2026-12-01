@@ -93,7 +93,7 @@ pub mod engine {
         desc.intelligence.weapon_range = ((MISSILE_SPEED as i32 * MISSILE_LIFE as i32) >> 1) as u16;
         desc.descriptor(&SUPOX)
     }
-    use uqm_engine::battle::race::{IntelligenceHook, ShipHook, UninitHook, WeaponHook};
+    use uqm_engine::battle::race::{IntelligenceHook, ShipHook, WeaponHook};
     use uqm_engine::battle::views::Missile;
     use uqm_engine::battle::{Concerns, Cx, Race, RaceTemplate, ShipId, WeaponOrigin, WeaponSpawn};
     pub static SUPOX: Race = Race {

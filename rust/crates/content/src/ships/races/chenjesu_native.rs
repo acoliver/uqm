@@ -2,6 +2,7 @@
 
 pub mod engine {
     use crate::ships::native::{angle_to_facing, cosine, facing_to_angle, normalize_facing, sine};
+    use uqm_engine::battle::STAMP_PRIMITIVE;
     use uqm_engine::battle::ai_constants::{
         ENEMY_SHIP_INDEX, ENEMY_WEAPON_INDEX, FIRES_FORE, IGNORE_SIMILAR, MEDIUM_SHIP,
         MOVEMENT_STATE_ENTICE, MOVEMENT_STATE_PURSUE, SEEKING_SPECIAL, SEEKING_WEAPON, SLOW_SHIP,
@@ -13,11 +14,10 @@ pub mod engine {
     use uqm_engine::battle::hooks::animation_preprocess;
     use uqm_engine::battle::record::CharacteristicRecord;
     use uqm_engine::battle::views::Missile;
-    use uqm_engine::battle::STAMP_PRIMITIVE;
     use uqm_engine::battle::{CollisionHook, ElementHook};
     use uqm_engine::battle::{
-        Concerns, Cx, ElementId, IntelligenceHook, Race, RaceTemplate, ShipHook, ShipId,
-        UninitHook, WeaponHook, WeaponOrigin, WeaponSpawn,
+        Concerns, Cx, ElementHook, ElementId, IntelligenceHook, Race, RaceTemplate, ShipHook,
+        ShipId, WeaponHook, WeaponOrigin, WeaponSpawn,
     };
     use uqm_engine::graphics::geometry::Point;
     use uqm_engine::math::battle_types::{FULL_CIRCLE, HALF_CIRCLE, OCTANT, ONE_SHIFT, QUADRANT};
@@ -433,7 +433,7 @@ pub mod engine {
             hit_points: MISSILE_HITS,
             damage: MISSILE_DAMAGE,
             life: MISSILE_LIFE,
-            preprocess: Some(ShipHook::new(
+            preprocess: Some(ElementHook::new(
                 "ships::races::chenjesu_native::crystal_preprocess",
                 crystal_preprocess,
             )),

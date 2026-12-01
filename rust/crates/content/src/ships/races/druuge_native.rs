@@ -2,6 +2,7 @@
 
 pub mod engine {
     use crate::ships::native::{cosine, facing_to_angle, sine};
+    use uqm_engine::battle::CollisionHook;
     use uqm_engine::battle::ai_constants::{
         ENEMY_SHIP_INDEX, ENEMY_WEAPON_INDEX, FIRES_AFT, FIRES_FORE, FIRES_LEFT, FIRES_RIGHT,
         IGNORE_SIMILAR, MAX_SHIP_MASS, MOVEMENT_STATE_ENTICE, MOVEMENT_STATE_PURSUE, SPECIAL,
@@ -9,7 +10,6 @@ pub mod engine {
     };
     use uqm_engine::battle::flags::{PLAYER_SHIP, SHIP_AT_MAX_SPEED, SHIP_BEYOND_MAX_SPEED};
     use uqm_engine::battle::record::CharacteristicRecord;
-    use uqm_engine::battle::CollisionHook;
     use uqm_engine::graphics::geometry::Point;
     use uqm_engine::math::battle_types::{HALF_CIRCLE, ONE_SHIFT};
     use uqm_engine::math::velocity::VELOCITY_SHIFT;
@@ -83,7 +83,7 @@ pub mod engine {
     use uqm_engine::battle::views::Missile;
     use uqm_engine::battle::{
         Concerns, Cx, ElementId, IntelligenceHook, Race, RaceTemplate, ShipHook, ShipId,
-        UninitHook, WeaponHook, WeaponOrigin, WeaponSpawn,
+        WeaponHook, WeaponOrigin, WeaponSpawn,
     };
     pub static DRUUGE: Race = Race {
         descriptor,

@@ -3,11 +3,13 @@ pub mod engine {
     use uqm_engine::battle::race::{FlagshipWeapon, SisState};
     use uqm_engine::battle::views::{Laser, Missile};
     use uqm_engine::battle::{
-        Concerns, Cx, ElementId, IntelligenceHook, Race, RaceDesc, RaceState, RaceTemplate,
-        ShipHook, ShipId, StoryKey, UninitHook, WeaponHook, WeaponOrigin, WeaponSpawn, World,
+        Concerns, Cx, ElementHook, ElementId, IntelligenceHook, Race, RaceDesc, RaceState,
+        RaceTemplate, ShipHook, ShipId, StoryKey, UninitHook, WeaponHook, WeaponOrigin,
+        WeaponSpawn, World,
     };
 
     use crate::ships::native::{angle_to_facing, normalize_facing};
+    use uqm_engine::battle::EMPTY_PRIMITIVE;
     use uqm_engine::battle::ai_constants::{
         ENEMY_SHIP_INDEX, ENEMY_WEAPON_INDEX, FIRES_AFT, FIRES_FORE, FIRES_LEFT, FIRES_RIGHT,
         IGNORE_SIMILAR, LEFT, MAX_CREW_SIZE, MAX_ENERGY_SIZE, MAX_SHIP_MASS, MEDIUM_SHIP,
@@ -18,7 +20,6 @@ pub mod engine {
         APPEARING, CHANGING, CREW_OBJECT, DISAPPEARING, FINITE_LIFE, NONSOLID, PLAYER_SHIP,
         SHIP_AT_MAX_SPEED, STAMPFILL_PRIMITIVE,
     };
-    use uqm_engine::battle::EMPTY_PRIMITIVE;
     use uqm_engine::battle::{CollisionHook, ElementHook};
     use uqm_engine::graphics::geometry::Color;
     use uqm_engine::graphics::geometry::Point;
@@ -518,7 +519,7 @@ pub mod engine {
                 flags: IGNORE_SIMILAR as u16,
                 blast_offset: 8,
                 speed: 24 << ONE_SHIFT,
-                preprocess: Some(ShipHook::new(
+                preprocess: Some(ElementHook::new(
                     "ships::races::sis_native::blaster_preprocess",
                     blaster_preprocess,
                 )),

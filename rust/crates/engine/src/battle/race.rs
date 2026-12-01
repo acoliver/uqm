@@ -8,31 +8,73 @@ pub type WeaponFn = fn(&mut Cx<'_>, ShipId, WeaponOrigin) -> WeaponSpawn;
 pub type IntelligenceFn = fn(&mut Cx<'_>, ShipId, &mut Concerns);
 pub type UninitFn = fn(&mut super::World, &mut super::views::RaceStats);
 
-macro_rules! id_hook {
-    ($name:ident, $ty:ty) => {
-        #[derive(Clone, Copy, Debug)]
-        pub struct $name {
-            pub id: &'static str,
-            pub call: $ty,
-        }
-        impl $name {
-            pub fn new(id: &'static str, call: $ty) -> Self {
-                Self { id, call }
-            }
-        }
-        impl PartialEq for $name {
-            fn eq(&self, other: &Self) -> bool {
-                self.id == other.id
-            }
-        }
-        impl Eq for $name {}
-    };
+#[derive(Clone, Copy, Debug)]
+pub struct ShipHook {
+    pub id: &'static str,
+    pub call: ShipFn,
 }
+impl ShipHook {
+    pub const fn new(id: &'static str, call: ShipFn) -> Self {
+        Self { id, call }
+    }
+}
+impl PartialEq for ShipHook {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+impl Eq for ShipHook {}
 
-id_hook!(ShipHook, ShipFn);
-id_hook!(WeaponHook, WeaponFn);
-id_hook!(IntelligenceHook, IntelligenceFn);
-id_hook!(UninitHook, UninitFn);
+#[derive(Clone, Copy, Debug)]
+pub struct WeaponHook {
+    pub id: &'static str,
+    pub call: WeaponFn,
+}
+impl WeaponHook {
+    pub const fn new(id: &'static str, call: WeaponFn) -> Self {
+        Self { id, call }
+    }
+}
+impl PartialEq for WeaponHook {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+impl Eq for WeaponHook {}
+
+#[derive(Clone, Copy, Debug)]
+pub struct IntelligenceHook {
+    pub id: &'static str,
+    pub call: IntelligenceFn,
+}
+impl IntelligenceHook {
+    pub const fn new(id: &'static str, call: IntelligenceFn) -> Self {
+        Self { id, call }
+    }
+}
+impl PartialEq for IntelligenceHook {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+impl Eq for IntelligenceHook {}
+
+#[derive(Clone, Copy, Debug)]
+pub struct UninitHook {
+    pub id: &'static str,
+    pub call: UninitFn,
+}
+impl UninitHook {
+    pub const fn new(id: &'static str, call: UninitFn) -> Self {
+        Self { id, call }
+    }
+}
+impl PartialEq for UninitHook {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+impl Eq for UninitHook {}
 
 /// Immutable behavior shared by all ships of one converted species.
 #[derive(Debug)]

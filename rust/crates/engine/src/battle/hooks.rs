@@ -21,7 +21,7 @@ impl PartialEq for ElementHook {
 impl Eq for ElementHook {}
 
 impl ElementHook {
-    pub fn new(id: &'static str, call: ElementFn) -> Self {
+    pub const fn new(id: &'static str, call: ElementFn) -> Self {
         Self { id, call }
     }
 }
@@ -41,7 +41,7 @@ impl PartialEq for CollisionHook {
 impl Eq for CollisionHook {}
 
 impl CollisionHook {
-    pub fn new(id: &'static str, call: CollisionFn) -> Self {
+    pub const fn new(id: &'static str, call: CollisionFn) -> Self {
         Self { id, call }
     }
 }

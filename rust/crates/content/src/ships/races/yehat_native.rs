@@ -56,7 +56,7 @@ pub mod engine {
         d.intelligence.weapon_range = (((20) << ONE_SHIFT as i32) * (10) / 3) as u16;
         d.descriptor(&YEHAT)
     }
-    use uqm_engine::battle::race::{IntelligenceHook, ShipHook, UninitHook, WeaponHook};
+    use uqm_engine::battle::race::{IntelligenceHook, ShipHook, WeaponHook};
     use uqm_engine::battle::views::Missile;
     use uqm_engine::battle::{Concerns, Cx, Race, RaceTemplate, ShipId, WeaponOrigin, WeaponSpawn};
     pub static YEHAT: Race = Race {

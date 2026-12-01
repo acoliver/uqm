@@ -2,6 +2,7 @@
 
 pub mod engine {
     use crate::ships::native::{angle_to_facing, cosine, normalize_facing, sine, wrap_delta};
+    use uqm_engine::battle::STAMP_PRIMITIVE;
     use uqm_engine::battle::ai_constants::{
         IGNORE_SIMILAR, IMMEDIATE_WEAPON, MAX_ENERGY_SIZE, MAX_SHIP_MASS,
     };
@@ -13,15 +14,14 @@ pub mod engine {
     use uqm_engine::battle::race::SaMatraState;
     use uqm_engine::battle::race::{IntelligenceHook, ShipHook};
     use uqm_engine::battle::views::Missile;
-    use uqm_engine::battle::STAMP_PRIMITIVE;
     use uqm_engine::battle::{CollisionHook, ElementHook};
     use uqm_engine::battle::{
-        Concerns, Cx, ElementId, Race, RaceState, RaceTemplate, ShipId, StoryKey,
+        Concerns, Cx, ElementHook, ElementId, Race, RaceState, RaceTemplate, ShipId, StoryKey,
     };
     use uqm_engine::graphics::geometry::Color;
     use uqm_engine::graphics::geometry::Point;
     use uqm_engine::math::battle_types::{HALF_CIRCLE, ONE_SHIFT};
-    use uqm_engine::math::velocity::{VelocityDesc, VELOCITY_SHIFT};
+    use uqm_engine::math::velocity::{VELOCITY_SHIFT, VelocityDesc};
     use uqm_engine::world::activity::activity_flags::IN_BATTLE;
     const COLLISION_THRUST_WAIT: u32 = 3;
     const COLLISION_TURN_WAIT: u32 = 1;

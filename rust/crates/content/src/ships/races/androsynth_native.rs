@@ -13,8 +13,8 @@ pub mod engine {
 
     use uqm_engine::battle::CollisionHook;
     use uqm_engine::battle::{
-        Concerns, Cx, ElementId, IntelligenceHook, Race, RaceState, ShipHook, ShipId, UninitHook,
-        WeaponHook, WeaponOrigin, WeaponSpawn,
+        Concerns, Cx, ElementHook, ElementId, IntelligenceHook, Race, RaceState, ShipHook, ShipId,
+        UninitHook, WeaponHook, WeaponOrigin, WeaponSpawn,
     };
     use uqm_engine::graphics::geometry::Point;
     use uqm_engine::math::battle_types::{FACING_SHIFT, HALF_CIRCLE, OCTANT, ONE_SHIFT, QUADRANT};
@@ -232,7 +232,7 @@ pub mod engine {
             hit_points: MISSILE_HITS,
             damage: MISSILE_DAMAGE,
             life: MISSILE_LIFE,
-            preprocess: Some(ShipHook::new(
+            preprocess: Some(ElementHook::new(
                 "ships::races::androsynth_native::bubble_preprocess",
                 bubble_preprocess,
             )),

@@ -83,8 +83,8 @@ pub mod engine {
     }
     use uqm_engine::battle::views::Missile;
     use uqm_engine::battle::{
-        Concerns, Cx, ElementId, IntelligenceHook, Race, RaceTemplate, ShipHook, ShipId,
-        UninitHook, WeaponHook, WeaponOrigin, WeaponSpawn,
+        Concerns, Cx, ElementHook, ElementId, IntelligenceHook, Race, RaceTemplate, ShipHook,
+        ShipId, WeaponHook, WeaponOrigin, WeaponSpawn,
     };
     pub static MYCON: Race = Race {
         descriptor,
@@ -298,7 +298,7 @@ pub mod engine {
             hit_points: MISSILE_DAMAGE as i16,
             damage: MISSILE_DAMAGE as i16,
             life: MISSILE_LIFE as u16,
-            preprocess: Some(ShipHook::new(
+            preprocess: Some(ElementHook::new(
                 "ships::races::mycon_native::plasma_preprocess",
                 plasma_preprocess,
             )),

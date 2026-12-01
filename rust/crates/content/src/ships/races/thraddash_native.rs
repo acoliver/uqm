@@ -3,8 +3,8 @@
 pub mod engine {
     use uqm_engine::battle::views::Missile;
     use uqm_engine::battle::{
-        Concerns, Cx, ElementId, IntelligenceHook, Race, RaceDesc, RaceTemplate, ShipHook, ShipId,
-        UninitHook, WeaponHook, WeaponOrigin, WeaponSpawn, World,
+        Concerns, Cx, ElementHook, ElementId, IntelligenceHook, Race, RaceDesc, RaceTemplate,
+        ShipHook, ShipId, WeaponHook, WeaponOrigin, WeaponSpawn, World,
     };
 
     use crate::ships::native::{
@@ -208,7 +208,7 @@ pub mod engine {
             hit_points: 1,
             damage: 2,
             life: NAPALM_LIFE,
-            preprocess: Some(ShipHook::new(
+            preprocess: Some(ElementHook::new(
                 "ships::races::thraddash_native::flame_napalm_preprocess",
                 flame_napalm_preprocess,
             )),
