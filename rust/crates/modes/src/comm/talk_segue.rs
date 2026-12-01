@@ -329,7 +329,7 @@ pub mod dinput {
             );
             c_bridge::FadeMusic(&renderer, volume, c_bridge::ONE_SECOND_TICKS as i16);
             if summary {
-                super::super::sis_graphics::select_conversation_summary(comm, cx, io);
+                super::super::sis_graphics::select_last_replay_summary(comm, cx, io);
             } else {
                 run_talk_segue_dinput(comm, input, cx, io, 0);
             }
@@ -392,7 +392,8 @@ pub fn select_response(activity: u16, comm: &mut Comm) -> Option<(ResponseFunc, 
             super::sis_graphics::response_page_text(&response.response_text),
         )
     };
-    comm.player_statement = std::ffi::CString::from_vec_lossy(statement);
+    comm.player_statement = std::ffi::CString::new(statement)
+        .unwrap_or_else(|_| unreachable!("response_page_text stops at NUL"));
     super::sis_graphics::feedback_player_phrase(
         comm,
         activity,
@@ -401,10 +402,7 @@ pub fn select_response(activity: u16, comm: &mut Comm) -> Option<(ResponseFunc, 
     uqm_engine::sound::heart_ffi::stop_track();
     c_bridge::clear_subtitles(comm);
     set_slider_image_frame(comm, 2);
-    c_bridge::FadeMusic(
-        c_bridge::music_volume::BACKGROUND as u8,
-        c_bridge::ONE_SECOND_TICKS as i16,
-    );
+    fade_music_to_background_bridge(&comm.presentation.renderer);
 
     comm.set_talking_finished(false);
     comm.responses_mut().clear();
@@ -442,10 +440,7 @@ pub fn alien_talk_first_call_init(comm: &mut Comm, cx: &mut Cx<'_>) {
 use crate::comm::ffi::rust_init_speech_graphics;
 use crate::comm::ffi::rust_update_speech_graphics;
 
-/// Fade music to foreground volume after talk segue finishes (no lock needed).
-/// # Safety
-///
-/// This is an FFI function called from C. The caller must ensure pointers are valid.
+/// Fade music to foreground volume after the alien finishes talking.
 pub fn fade_music_to_foreground_bridge(renderer: &uqm_engine::graphics::renderer::Renderer) {
     c_bridge::FadeMusic(
         renderer,
@@ -496,162 +491,13 @@ pub fn run_last_replay_bridge(
     dinput::run_last_replay_dinput(comm, cx, io, timeout);
 }
 
-/// Fade music to background volume (no lock needed).
-#[cfg(not(test))]
+/// Fade music to background volume when choosing a response or replaying speech.
 pub fn fade_music_to_background_bridge(renderer: &uqm_engine::graphics::renderer::Renderer) {
-    c_bridge::FadeMusic(renderer, BACKGROUND as u8, 0);
-}
-
-// Test stubs for lock-free external functions (prod versions are cfg(not(test)))
-#[cfg(test)]
-pub fn run_last_replay_bridge(
-    _comm: &mut Comm,
-    _cx: &mut uqm_engine::battle::Cx<'_>,
-    _io: &mut uqm_engine::observe::Io<'_>,
-    _timeout: i32,
-) {
-}
-#[cfg(test)]
-pub fn fade_music_to_background_bridge(_renderer: &uqm_engine::graphics::renderer::Renderer) {}
-
-// ---------- track operations ---------------------------------------------------
-
-/// Returns current track number (0 = not playing).
-fn playing_track(comm: &Comm) -> u32 {
-    #[cfg(not(test))]
-    {
-        let _ = comm;
-        c_bridge::PlayingTrack() as u32
-    }
-    #[cfg(test)]
-    {
-        if comm.track().is_playing() {
-            1
-        } else {
-            0
-        }
-    }
-}
-
-fn jump_track(comm: &mut Comm) {
-    #[cfg(not(test))]
-    {
-        let _ = comm;
-        c_bridge::JumpTrack();
-    }
-    #[cfg(test)]
-    {
-        comm.track_mut().stop();
-    }
-}
-
-fn play_track(comm: &mut Comm) {
-    #[cfg(not(test))]
-    {
-        let _ = comm;
-        c_bridge::PlayTrack();
-    }
-    #[cfg(test)]
-    {
-        comm.track_mut().start();
-    }
-}
-
-fn stop_track(comm: &mut Comm) {
-    #[cfg(not(test))]
-    {
-        let _ = comm;
-        c_bridge::StopTrack();
-    }
-    #[cfg(test)]
-    {
-        comm.track_mut().stop();
-    }
-}
-
-fn fast_forward(_input: &InputSession, comm: &mut Comm) {
-    #[cfg(not(test))]
-    {
-        let _ = comm;
-        match get_scroll_mode(_input) {
-            ScrollMode::Page => c_bridge::FastForward_Page(),
-            ScrollMode::Smooth => c_bridge::FastForward_Smooth(),
-        }
-    }
-    #[cfg(test)]
-    {
-        comm.track_mut().fast_forward_page();
-    }
-}
-
-fn fast_reverse(_input: &InputSession, comm: &mut Comm) {
-    #[cfg(not(test))]
-    {
-        let _ = comm;
-        match get_scroll_mode(_input) {
-            ScrollMode::Page => c_bridge::FastReverse_Page(),
-            ScrollMode::Smooth => c_bridge::FastReverse_Smooth(),
-        }
-    }
-    #[cfg(test)]
-    {
-        comm.track_mut().fast_reverse_page();
-    }
-}
-
-fn get_scroll_mode(input: &InputSession) -> ScrollMode {
-    let v = input.preferences().smooth_scroll;
-    if v == 0 {
-        ScrollMode::Page
-    } else {
-        ScrollMode::Smooth
-    }
-}
-
-// ---------- subtitle / graphics ------------------------------------------------
-
-fn check_subtitles(comm: &mut Comm) {
-    #[cfg(not(test))]
-    c_bridge::check_subtitles(comm);
-    #[cfg(test)]
-    {
-        let pos = comm.track().position();
-        comm.subtitles_mut().update(pos);
-    }
-}
-
-fn clear_subtitles(comm: &mut Comm) {
-    #[cfg(not(test))]
-    {
-        let _ = comm;
-        c_bridge::clear_subtitles(comm);
-    }
-    #[cfg(test)]
-    {
-        comm.subtitles_mut().clear();
-    }
-}
-
-fn update_speech_graphics(comm: &mut Comm) {
-    let _ = comm;
-    #[cfg(not(test))]
-    {
-        let now = c_bridge::clock::now_ticks();
-        if now < comm.next_speech_time {
-            return;
-        }
-        comm.next_speech_time = now + (840 / 32);
-
-        comm.draw_speech_widgets();
-    }
-}
-
-fn init_speech_graphics(comm: &mut Comm) {
-    let _ = comm;
-    #[cfg(not(test))]
-    {
-        super::speech_graphics::SpeechGraphics::init(comm);
-    }
+    c_bridge::FadeMusic(
+        renderer,
+        BACKGROUND as u8,
+        c_bridge::ONE_SECOND_TICKS as i16,
+    );
 }
 
 fn set_slider_image_frame(comm: &mut Comm, index: u16) {
@@ -725,72 +571,6 @@ fn running_intro_anim(comm: &Comm) -> bool {
 
 fn running_talking_anim(comm: &Comm) -> bool {
     comm.data.definition.alien_talk_desc.anim_flags & 8 != 0
-}
-
-fn run_comm_anim_frame(_input: &InputSession, comm: &mut Comm, rng: &mut Stream) {
-    #[cfg(not(test))]
-    {
-        let _ = comm;
-        do_run_comm_anim_frame(comm, _input, rng);
-    }
-    #[cfg(test)]
-    {
-        let now = comm.animation_runtime.last_time.wrapping_add(1);
-        super::commanim_abi::runtime::advance_at(comm, now, &mut || rng.next_random());
-    }
-}
-
-// ---------- music helpers --------------------------------------------------
-
-fn play_alien_music(comm: &mut Comm, enabled: bool) {
-    c_bridge::play_alien_music(comm, enabled);
-}
-
-fn set_music_background_vol(comm: &mut Comm) {
-    c_bridge::FadeMusic(&comm.presentation.renderer, BACKGROUND as u8, 0);
-}
-
-fn fade_music_to_foreground(comm: &mut Comm) {
-    #[cfg(not(test))]
-    {
-        let _ = comm;
-        c_bridge::FadeMusic(&comm.presentation.renderer, FOREGROUND as u8, 60i16);
-    }
-    #[cfg(test)]
-    {
-        let _ = comm;
-    }
-}
-
-fn fade_music_to_background(comm: &mut Comm) {
-    #[cfg(not(test))]
-    {
-        let _ = comm;
-        c_bridge::FadeMusic(&comm.presentation.renderer, BACKGROUND as u8, 60i16);
-    }
-    #[cfg(test)]
-    {
-        let _ = comm;
-    }
-}
-
-// ---------- display / scene setup ------------------------------------------
-
-fn set_colormap(_comm: &mut Comm) {
-    #[cfg(not(test))]
-    c_bridge::set_color_map_from_comm_data(_comm);
-}
-
-fn draw_alien_frame(comm: &mut Comm) {
-    #[cfg(not(test))]
-    {
-        let _ = comm;
-        c_bridge::draw_alien_frame(comm, 0, 1);
-    }
-    #[cfg(test)]
-    {
-        let _ = comm;
-    }
 }
 
 /// What `CommIntroTransition` (comm.c:730-767) does for an intro mode.

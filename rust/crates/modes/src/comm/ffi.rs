@@ -79,33 +79,18 @@ pub fn rust_alien_talk_segue(
     io: &mut uqm_engine::observe::Io<'_>,
     wait: c_uint,
 ) -> c_int {
-    #[cfg(not(test))]
-    {
-        let aborted = super::talk_segue::check_abort_external(cx.world);
-        run_alien_talk_unlocked(
-            comm,
-            wait,
-            aborted,
-            &mut (cx, io),
-            |comm, (cx, _)| super::talk_segue::alien_talk_first_call_init(comm, cx),
-            |comm, (cx, io), wait| {
-                super::talk_segue::dinput::run_talk_segue_dinput(comm, input, cx, io, wait)
-            },
-            |_, (cx, _)| super::talk_segue::fade_music_to_foreground_bridge(&cx.kernel.renderer),
-        )
-    }
-    #[cfg(test)]
-    {
-        let _ = io;
-        let state = &mut *comm;
-        let was_finished = state.is_talking_finished();
-        super::talk_segue::alien_talk_segue(input, cx, state, wait);
-        if !was_finished && state.is_talking_finished() {
-            1
-        } else {
-            0
-        }
-    }
+    let aborted = super::talk_segue::check_abort_external(cx.world);
+    run_alien_talk_unlocked(
+        comm,
+        wait,
+        aborted,
+        &mut (cx, io),
+        |comm, (cx, _)| super::talk_segue::alien_talk_first_call_init(comm, cx),
+        |comm, (cx, io), wait| {
+            super::talk_segue::dinput::run_talk_segue_dinput(comm, input, cx, io, wait)
+        },
+        |_, (cx, _)| super::talk_segue::fade_music_to_foreground_bridge(&cx.kernel.renderer),
+    )
 }
 
 fn run_alien_talk_unlocked<C>(
@@ -207,8 +192,7 @@ fn respond(
         io.observer
             .checkpoint(&CheckpointView::ResponsesReady(false));
         replay(comm, input, cx, io);
-    }
-    if !segue::check_left_external(input) {
+    } else {
         let up = segue::check_up_external(input);
         if up || segue::check_down_external(input) {
             let count = comm.responses().count();

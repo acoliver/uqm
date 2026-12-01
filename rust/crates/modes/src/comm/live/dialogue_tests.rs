@@ -1064,7 +1064,7 @@ fn statement_frames(
     comm: &Comm,
     space: &uqm_engine::graphics::context::ContextLease,
     activity: u16,
-    statement: &std::ffi::CStr,
+    statement: &[u8],
 ) -> (
     Vec<uqm_engine::graphics::geometry::Color>,
     Vec<uqm_engine::graphics::geometry::Color>,
@@ -1110,16 +1110,18 @@ fn replay_shows_the_statement_the_player_chose() {
         return;
     }
     with_fixture(|game, art| {
-        campaign(&mut game.world, art, &[]);
+        campaign(&game.kernel.renderer, &mut game.world, art, &[]);
         let mut battle = Battle::new();
         let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         converse(&mut cx, DialogueKind::Comandr, |comm, cx| {
-            let space =
-                uqm_engine::graphics::context::ContextLease::require(cx.kernel.space_context);
+            let space = uqm_engine::graphics::context::ContextLease::require(
+                &cx.kernel.renderer,
+                cx.kernel.space_context,
+            );
             choose_then_highlight_another(comm, cx);
             crate::comm::talk_segue::c_bridge::call_feedback_player_phrase(comm, cx);
             let replayed = screen(&space);
-            let (chosen, blank) = statement_frames(comm, &space, cx.world.activity(), c"A");
+            let (chosen, blank) = statement_frames(comm, &space, cx.world.activity(), b"A");
             assert_ne!(replayed, blank, "replay drew no statement");
             assert_eq!(replayed, chosen, "replay shows the chosen statement");
         });
@@ -1155,12 +1157,14 @@ fn summary_shows_the_statement_the_player_chose_not_the_highlighted_entry() {
         return;
     }
     with_fixture(|game, art| {
-        campaign(&mut game.world, art, &[]);
+        campaign(&game.kernel.renderer, &mut game.world, art, &[]);
         let mut battle = Battle::new();
         let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         converse(&mut cx, DialogueKind::Comandr, |comm, cx| {
-            let space =
-                uqm_engine::graphics::context::ContextLease::require(cx.kernel.space_context);
+            let space = uqm_engine::graphics::context::ContextLease::require(
+                &cx.kernel.renderer,
+                cx.kernel.space_context,
+            );
             choose_then_highlight_another(comm, cx);
             let runtime = cx.kernel.input_runtime();
             let input = runtime.input().clone();
@@ -1184,8 +1188,8 @@ fn summary_shows_the_statement_the_player_chose_not_the_highlighted_entry() {
                 .shown
                 .unwrap_or_else(|| panic!("the summary published its first frame"));
             let activity = cx.world.activity();
-            let (highlighted, _) = statement_frames(comm, &space, activity, c"A A");
-            let (chosen, _) = statement_frames(comm, &space, activity, c"A");
+            let (highlighted, _) = statement_frames(comm, &space, activity, b"A A");
+            let (chosen, _) = statement_frames(comm, &space, activity, b"A");
             assert_ne!(
                 summarized, highlighted,
                 "summary shows the highlighted entry"
@@ -1256,7 +1260,7 @@ fn a_conversation_runs_speech_choice_callback_and_speech_through_its_frame_loop(
         return;
     }
     with_fixture(|game, art| {
-        campaign(&mut game.world, art, &[]);
+        campaign(&game.kernel.renderer, &mut game.world, art, &[]);
         let mut battle = Battle::new();
         let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         converse(&mut cx, DialogueKind::Arilou, |comm, cx| {
@@ -1317,7 +1321,7 @@ fn response_selection_requests_the_c_one_second_music_fade() {
     }
     fn selected(_: &mut Comm, _: &mut Cx<'_>, _: u16) {}
     with_fixture(|game, art| {
-        campaign(&mut game.world, art, &[]);
+        campaign(&game.kernel.renderer, &mut game.world, art, &[]);
         let mut battle = Battle::new();
         let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         converse(&mut cx, DialogueKind::Arilou, |comm, cx| {
@@ -1348,7 +1352,7 @@ fn replay_requests_the_c_one_second_background_fade() {
         return;
     }
     with_fixture(|game, art| {
-        campaign(&mut game.world, art, &[]);
+        campaign(&game.kernel.renderer, &mut game.world, art, &[]);
         let mut battle = Battle::new();
         let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         converse(&mut cx, DialogueKind::Arilou, |comm, cx| {
@@ -1398,7 +1402,7 @@ fn response_phase_paces_against_the_saved_frame_deadline() {
     }
     fn selected(_: &mut Comm, _: &mut Cx<'_>, _: u16) {}
     with_fixture(|game, art| {
-        campaign(&mut game.world, art, &[]);
+        campaign(&game.kernel.renderer, &mut game.world, art, &[]);
         let mut battle = Battle::new();
         let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         converse(&mut cx, DialogueKind::Arilou, |comm, cx| {
@@ -1467,7 +1471,7 @@ fn response_selection_scrolls_the_highlight_into_a_tall_list_window() {
     }
     fn selected(_: &mut Comm, _: &mut Cx<'_>, _: u16) {}
     with_fixture(|game, art| {
-        campaign(&mut game.world, art, &[]);
+        campaign(&game.kernel.renderer, &mut game.world, art, &[]);
         let mut battle = Battle::new();
         let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         converse(&mut cx, DialogueKind::Arilou, |comm, cx| {

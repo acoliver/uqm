@@ -493,17 +493,16 @@ pub fn select_conversation_summary(
     cx: &mut uqm_engine::battle::Cx<'_>,
     io: &mut uqm_engine::observe::Io<'_>,
 ) {
-    if comm.response_display[1] > 0 {
-        if let Some(entry) = comm.responses().get(comm.response_display[2] as usize) {
-            let text = response_page_text(&entry.response_text);
-            feedback_player_phrase(comm, cx.world.activity(), Some(text.as_slice()));
-        }
-    }
+    feedback_player_phrase(
+        comm,
+        cx.world.activity(),
+        Some(comm.player_statement.as_bytes()),
+    );
     page_conversation_summary(comm, cx, io);
-    if comm.response_display[1] > 0 {
-        let [top, count, selected] = comm.response_display;
-        refresh_responses(comm, cx.world.activity(), top, count, selected);
-    }
+    let top = comm.top_response.unwrap_or(0);
+    let count = comm.responses().count() as u8;
+    let selected = comm.responses().selected().max(0) as u8;
+    refresh_responses(comm, cx.world.activity(), top, count, selected);
     super::comm_abi::clear_subtitles(comm);
 }
 
@@ -613,7 +612,7 @@ mod tests {
     }
 
     #[test]
-    fn response_display_preserves_its_native_byte_limit_and_nul_boundary() {
+    fn response_text_keeps_the_native_phrase_buffer_limit_and_nul_boundary() {
         assert_eq!(response_page_text("ab\0cd"), b"ab");
         assert_eq!(response_page_text(&"x".repeat(2048)), vec![b'x'; 1023]);
         assert!(response_page_text("").is_empty());
