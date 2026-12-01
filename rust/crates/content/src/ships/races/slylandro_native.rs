@@ -11,7 +11,7 @@ pub mod engine {
         NONSOLID, PLAYER_SHIP, SHIP_AT_MAX_SPEED, SHIP_IN_GRAVITY_WELL,
     };
     use uqm_engine::battle::record::CharacteristicRecord;
-    use uqm_engine::battle::{CollisionHook, ElementHook};
+    use uqm_engine::battle::CollisionHook;
     use uqm_engine::graphics::geometry::Color;
     use uqm_engine::graphics::geometry::Point;
     use uqm_engine::math::battle_types::{HALF_CIRCLE, ONE_SHIFT, QUADRANT};

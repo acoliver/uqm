@@ -9,7 +9,6 @@ pub mod engine {
     };
 
     use crate::ships::native::{angle_to_facing, normalize_facing};
-    use uqm_engine::battle::EMPTY_PRIMITIVE;
     use uqm_engine::battle::ai_constants::{
         ENEMY_SHIP_INDEX, ENEMY_WEAPON_INDEX, FIRES_AFT, FIRES_FORE, FIRES_LEFT, FIRES_RIGHT,
         IGNORE_SIMILAR, LEFT, MAX_CREW_SIZE, MAX_ENERGY_SIZE, MAX_SHIP_MASS, MEDIUM_SHIP,
@@ -20,7 +19,8 @@ pub mod engine {
         APPEARING, CHANGING, CREW_OBJECT, DISAPPEARING, FINITE_LIFE, NONSOLID, PLAYER_SHIP,
         SHIP_AT_MAX_SPEED, STAMPFILL_PRIMITIVE,
     };
-    use uqm_engine::battle::{CollisionHook, ElementHook};
+    use uqm_engine::battle::CollisionHook;
+    use uqm_engine::battle::EMPTY_PRIMITIVE;
     use uqm_engine::graphics::geometry::Color;
     use uqm_engine::graphics::geometry::Point;
     use uqm_engine::math::battle_types::{HALF_CIRCLE, OCTANT, ONE_SHIFT, QUADRANT};

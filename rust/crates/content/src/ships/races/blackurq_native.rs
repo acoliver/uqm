@@ -9,7 +9,7 @@ pub mod engine {
         APPEARING, CHANGING, CREW_OBJECT, DISAPPEARING, NONSOLID, PLAYER_SHIP, POST_PROCESS,
         PRE_PROCESS,
     };
-    use uqm_engine::battle::{CollisionHook, ElementHook};
+    use uqm_engine::battle::CollisionHook;
     use uqm_engine::graphics::geometry::Point;
     use uqm_engine::math::battle_types::{FULL_CIRCLE, ONE_SHIFT};
     use uqm_engine::math::velocity::VelocityDesc;

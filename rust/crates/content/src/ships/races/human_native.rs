@@ -20,8 +20,7 @@ fn use_defense(cooldown: u8, weapon_turn: Option<u16>, enemy_turn: Option<u16>) 
 }
 
 pub mod engine {
-    use super::{MISSILE_LIFE, in_defense_range, nuke_speed, use_defense};
-    use uqm_engine::battle::ElementHook;
+    use super::{in_defense_range, nuke_speed, use_defense, MISSILE_LIFE};
     use uqm_engine::battle::ai_constants::{
         ENEMY_SHIP_INDEX, ENEMY_WEAPON_INDEX, FIRES_FORE, IGNORE_SIMILAR, LEFT, POINT_DEFENSE,
         RIGHT, SEEKING_WEAPON, SPECIAL, WEAPON,
@@ -31,6 +30,7 @@ pub mod engine {
     };
     use uqm_engine::battle::race::{IntelligenceHook, ShipHook, WeaponHook};
     use uqm_engine::battle::record::CharacteristicRecord;
+    use uqm_engine::battle::ElementHook;
     use uqm_engine::battle::{Concerns, Cx, ElementId, ShipId, WeaponOrigin, WeaponSpawn};
     use uqm_engine::graphics::geometry::Color;
     use uqm_engine::graphics::geometry::Point;

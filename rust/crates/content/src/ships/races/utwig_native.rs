@@ -1,8 +1,6 @@
 //! Live utwig callbacks translated from ships/utwig/utwig.c.
 pub mod engine {
     use crate::ships::native::{cosine, facing_to_angle, sine};
-    use uqm_engine::battle::CollisionHook;
-    use uqm_engine::battle::STAMP_PRIMITIVE;
     use uqm_engine::battle::ai_constants::{
         ENEMY_SHIP_INDEX, ENEMY_WEAPON_INDEX, FIRES_FORE, IGNORE_SIMILAR, IMMEDIATE_WEAPON,
         MOVEMENT_STATE_ENTICE, MOVEMENT_STATE_PURSUE, POINT_DEFENSE, SHIELD_DEFENSE, SPECIAL,
@@ -12,6 +10,8 @@ pub mod engine {
         APPEARING, CREW_OBJECT, FINITE_LIFE, NORMAL_LIFE, PLAYER_SHIP, STAMPFILL_PRIMITIVE,
     };
     use uqm_engine::battle::motion::collision;
+    use uqm_engine::battle::CollisionHook;
+    use uqm_engine::battle::STAMP_PRIMITIVE;
     use uqm_engine::graphics::geometry::Color;
     use uqm_engine::graphics::geometry::Point;
     use uqm_engine::math::battle_types::{ONE_SHIFT, QUADRANT};
@@ -223,7 +223,6 @@ pub mod engine {
     }
 
     /// Names the shield in the parity trace; observed inline, never called.
-
     pub fn utwig_preprocess(cx: &mut Cx<'_>, ss: ShipId) {
         let e = cx.ship_element(ss);
         if cx.element(e).flags & APPEARING as u16 != 0 {

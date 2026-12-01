@@ -195,7 +195,6 @@ pub mod engine {
     }
 
     /// Names the sideways maneuver in the parity trace; observed inline, never called.
-
     pub fn supox_preprocess(cx: &mut Cx<'_>, ss: ShipId) {
         let ship = cx.ship_element(ss);
         if cx.ship_state(ss).status & SPECIAL as u16 == 0 {

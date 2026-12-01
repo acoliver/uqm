@@ -1,7 +1,5 @@
 //! Shofixti live callbacks translated from `sc2/src/uqm/ships/shofixti/shofixti.c`.
 pub mod engine {
-    use uqm_engine::battle::EMPTY_PRIMITIVE;
-    use uqm_engine::battle::ElementHook;
     use uqm_engine::battle::ai_constants::{
         ENEMY_SHIP_INDEX, ENEMY_WEAPON_INDEX, FIRES_FORE, IGNORE_SIMILAR, MAX_SHIP_MASS, SPECIAL,
     };
@@ -11,6 +9,8 @@ pub mod engine {
     };
     use uqm_engine::battle::race::{IntelligenceHook, ShipHook, WeaponHook};
     use uqm_engine::battle::record::CharacteristicRecord;
+    use uqm_engine::battle::ElementHook;
+    use uqm_engine::battle::EMPTY_PRIMITIVE;
     use uqm_engine::battle::{Concerns, Cx, ElementId, ShipId, WeaponOrigin, WeaponSpawn};
     use uqm_engine::graphics::geometry::Color;
     use uqm_engine::math::battle_types::ONE_SHIFT;

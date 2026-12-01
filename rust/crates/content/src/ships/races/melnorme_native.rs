@@ -18,7 +18,7 @@ pub mod engine {
     };
     use uqm_engine::battle::hooks::animation_preprocess;
     use uqm_engine::battle::record::CharacteristicRecord;
-    use uqm_engine::battle::{CollisionHook, ElementHook};
+    use uqm_engine::battle::CollisionHook;
     use uqm_engine::battle::{EMPTY_PRIMITIVE, STAMP_PRIMITIVE};
     use uqm_engine::graphics::geometry::Point;
     use uqm_engine::math::battle_types::ONE_SHIFT;

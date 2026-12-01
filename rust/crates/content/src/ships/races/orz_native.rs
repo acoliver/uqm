@@ -17,7 +17,7 @@ pub mod engine {
     use uqm_engine::battle::hooks::animation_preprocess;
     use uqm_engine::battle::record::CharacteristicRecord;
     use uqm_engine::battle::views::Missile;
-    use uqm_engine::battle::{CollisionHook, ElementHook};
+    use uqm_engine::battle::CollisionHook;
     use uqm_engine::battle::{
         Concerns, Cx, ElementHook, ElementId, IntelligenceHook, Race, RaceTemplate, ShipHook,
         ShipId, WeaponHook, WeaponOrigin, WeaponSpawn,

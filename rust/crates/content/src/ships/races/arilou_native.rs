@@ -240,7 +240,6 @@ pub mod engine {
     }
 
     /// Names the teleport in the parity trace; observed inline, never called.
-
     pub fn arilou_preprocess(cx: &mut Cx<'_>, ss: ShipId) {
         let ship = cx.ship_element(ss);
         let special = cx.ship_frame_set(ss, 2);

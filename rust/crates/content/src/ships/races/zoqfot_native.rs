@@ -6,7 +6,7 @@ pub mod engine {
         MOVEMENT_STATE_PURSUE, SPECIAL, WEAPON,
     };
     use uqm_engine::battle::flags::{CHANGING, NONSOLID, PLAYER_SHIP};
-    use uqm_engine::battle::{CollisionHook, ElementHook};
+    use uqm_engine::battle::CollisionHook;
     use uqm_engine::graphics::geometry::Point;
     use uqm_engine::math::battle_types::{FULL_CIRCLE, HALF_CIRCLE, ONE_SHIFT, QUADRANT};
     use uqm_engine::math::velocity::VELOCITY_SHIFT;

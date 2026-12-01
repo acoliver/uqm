@@ -334,7 +334,9 @@ mod tests {
     fn network_readiness_follows_the_connected_session_and_its_player() {
         let net = test_net();
         let context = InputContext::remote(1, net.clone());
-        assert!(!context.battle_end_ready(&mut NoProtocol(crate::graphics::renderer::Renderer::new())));
+        assert!(
+            !context.battle_end_ready(&mut NoProtocol(crate::graphics::renderer::Renderer::new()))
+        );
         assert_eq!(net.player.get(), Some(1));
         net.ready.set(true);
         assert!(

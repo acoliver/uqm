@@ -192,7 +192,6 @@ pub mod engine {
     }
 
     /// Names the shield in the parity trace; observed inline, never called.
-
     pub fn yehat_preprocess(cx: &mut Cx<'_>, ss: ShipId) {
         let e = cx.ship_element(ss);
         if cx.element(e).flags & APPEARING as u16 == 0 {

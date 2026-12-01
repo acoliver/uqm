@@ -62,13 +62,13 @@ pub mod engine {
         ShipHook, ShipId, StoryKey, WeaponHook, WeaponOrigin, WeaponSpawn, World,
     };
 
-    use uqm_engine::battle::CollisionHook;
     use uqm_engine::battle::ai_constants::{
         ENEMY_SHIP_INDEX, ENEMY_WEAPON_INDEX, FIRES_FORE, IGNORE_SIMILAR, LEFT,
         MOVEMENT_STATE_PURSUE, RIGHT, SPECIAL, THRUST, WEAPON,
     };
     use uqm_engine::battle::flags::{CHANGING, DISAPPEARING, NONSOLID, STAMPFILL_PRIMITIVE};
     use uqm_engine::battle::record::CharacteristicRecord;
+    use uqm_engine::battle::CollisionHook;
     use uqm_engine::battle::{EMPTY_PRIMITIVE, STAMP_PRIMITIVE};
     use uqm_engine::graphics::geometry::Point;
     use uqm_engine::math::battle_types::ONE_SHIFT;
@@ -330,7 +330,6 @@ pub mod engine {
     }
 
     /// Names the cloak in the parity trace; observed inline, never called.
-
     pub fn ilwrath_preprocess(cx: &mut Cx<'_>, ss: ShipId) {
         let ship = cx.ship_element(ss);
         // Local copy: clearing SPECIAL below must not touch cur_status_flags.

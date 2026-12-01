@@ -2,7 +2,6 @@
 
 pub mod engine {
     use crate::ships::native::{cosine, facing_to_angle, normalize_angle, normalize_facing, sine};
-    use uqm_engine::battle::CollisionHook;
     use uqm_engine::battle::ai_constants::{
         ENEMY_SHIP_INDEX, FIRES_FORE, IGNORE_SIMILAR, IMMEDIATE_WEAPON, SEEKING_WEAPON, SPECIAL,
         WEAPON,
@@ -11,6 +10,7 @@ pub mod engine {
         APPEARING, CHANGING, PLAYER_SHIP, SHIP_AT_MAX_SPEED, SHIP_BEYOND_MAX_SPEED,
     };
     use uqm_engine::battle::record::CharacteristicRecord;
+    use uqm_engine::battle::CollisionHook;
     use uqm_engine::graphics::geometry::Color;
     use uqm_engine::graphics::geometry::Point;
     use uqm_engine::math::battle_types::{HALF_CIRCLE, OCTANT, ONE_SHIFT, QUADRANT};
@@ -357,7 +357,6 @@ pub mod engine {
     }
 
     /// Names the form change in the parity trace; observed inline, never called.
-
     pub fn mmrnmhrm_preprocess(cx: &mut Cx<'_>, ss: ShipId) {
         let ship = cx.ship_element(ss);
         if cx.element(ship).flags & APPEARING as u16 == 0

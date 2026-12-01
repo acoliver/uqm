@@ -2,7 +2,6 @@
 
 pub mod engine {
     use crate::ships::native::{angle_to_facing, cosine, facing_to_angle, normalize_angle, sine};
-    use uqm_engine::battle::CollisionHook;
     use uqm_engine::battle::ai_constants::{
         ENEMY_SHIP_INDEX, ENEMY_WEAPON_INDEX, FIRES_FORE, GRAVITY_MASS_INDEX, IGNORE_SIMILAR,
         IMMEDIATE_WEAPON, LEFT, MOVEMENT_STATE_AVOID, MOVEMENT_STATE_ENTICE, MOVEMENT_STATE_PURSUE,
@@ -12,6 +11,7 @@ pub mod engine {
         APPEARING, CREW_OBJECT, DISAPPEARING, FINITE_LIFE, SHIP_AT_MAX_SPEED, SHIP_BEYOND_MAX_SPEED,
     };
     use uqm_engine::battle::record::CharacteristicRecord;
+    use uqm_engine::battle::CollisionHook;
     use uqm_engine::graphics::geometry::Point;
     use uqm_engine::math::battle_types::{FULL_CIRCLE, HALF_CIRCLE, OCTANT, ONE_SHIFT};
     use uqm_engine::math::velocity::VELOCITY_SHIFT;
@@ -169,7 +169,6 @@ pub mod engine {
     }
 
     /// Names the jump in the parity trace; observed inline, never called.
-
     pub fn umgah_preprocess(cx: &mut Cx<'_>, ss: ShipId) {
         let e = cx.ship_element(ss);
         if cx.element(e).flags & APPEARING as u16 != 0 {

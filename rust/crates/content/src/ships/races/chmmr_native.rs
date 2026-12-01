@@ -29,7 +29,6 @@ mod tests {
 
 pub mod engine {
     use crate::ships::native::{angle_to_facing, cosine, facing_to_angle, normalize_angle, sine};
-    use uqm_engine::battle::LINE_PRIMITIVE;
     use uqm_engine::battle::ai_constants::IGNORE_SIMILAR;
     use uqm_engine::battle::ai_constants::{
         ENEMY_SHIP_INDEX, FIRES_FORE, IMMEDIATE_WEAPON, MAX_CREW_SIZE, MAX_ENERGY_SIZE,
@@ -42,7 +41,8 @@ pub mod engine {
     };
     use uqm_engine::battle::hooks::animation_preprocess;
     use uqm_engine::battle::record::CharacteristicRecord;
-    use uqm_engine::battle::{CollisionHook, ElementHook};
+    use uqm_engine::battle::CollisionHook;
+    use uqm_engine::battle::LINE_PRIMITIVE;
     use uqm_engine::battle::{EMPTY_PRIMITIVE, STAMP_PRIMITIVE};
     use uqm_engine::graphics::geometry::Color;
     use uqm_engine::graphics::geometry::Point;
@@ -265,7 +265,6 @@ pub mod engine {
     }
 
     /// Names the tractor in the parity trace; observed inline, never called.
-
     pub fn chmmr_postprocess(cx: &mut Cx<'_>, ss: ShipId) {
         let ship = cx.ship_element(ss);
         if cx.ship_state(ss).status & WEAPON as u16 != 0 {

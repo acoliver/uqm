@@ -11,7 +11,7 @@ pub mod engine {
         SHIP_IN_GRAVITY_WELL,
     };
     use uqm_engine::battle::record::CharacteristicRecord;
-    use uqm_engine::battle::{CollisionHook, ElementHook};
+    use uqm_engine::battle::CollisionHook;
     use uqm_engine::graphics::geometry::Point;
     use uqm_engine::math::battle_types::{HALF_CIRCLE, OCTANT, ONE_SHIFT, QUADRANT};
     use uqm_engine::world::fleet::SPHERE_RADIUS_INCREMENT;

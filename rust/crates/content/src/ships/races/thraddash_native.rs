@@ -164,7 +164,6 @@ pub mod engine {
     }
 
     /// Names the afterburner in the parity trace; observed inline, never called.
-
     pub fn thraddash_preprocess(cx: &mut Cx<'_>, ss: ShipId) {
         let e = cx.ship_element(ss);
         if cx.ship_state(ss).status & SPECIAL as u16 == 0 {

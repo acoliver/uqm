@@ -4,7 +4,6 @@ pub mod engine {
         angle_to_facing, cosine, facing_to_angle, normalize_angle, normalize_facing, sine,
         wrap_delta,
     };
-    use uqm_engine::battle::STAMP_PRIMITIVE;
     use uqm_engine::battle::ai_constants::{
         ENEMY_SHIP_INDEX, ENEMY_WEAPON_INDEX, FIRES_FORE, IGNORE_SIMILAR, LEFT, MAX_CREW_SIZE,
         MAX_ENERGY_SIZE, MAX_SHIP_MASS, MOVEMENT_STATE_ENTICE, MOVEMENT_STATE_PURSUE,
@@ -14,7 +13,8 @@ pub mod engine {
         APPEARING, CHANGING, COLLISION, CREW_OBJECT, DISAPPEARING, FINITE_LIFE, NONSOLID,
         PLAYER_SHIP, PRE_PROCESS, SHIP_BEYOND_MAX_SPEED,
     };
-    use uqm_engine::battle::{CollisionHook, ElementHook};
+    use uqm_engine::battle::CollisionHook;
+    use uqm_engine::battle::STAMP_PRIMITIVE;
     use uqm_engine::graphics::geometry::Color;
     use uqm_engine::graphics::geometry::Point;
     use uqm_engine::math;

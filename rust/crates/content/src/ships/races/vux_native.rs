@@ -54,7 +54,6 @@ pub mod engine {
         .descriptor(&VUX)
     }
     use crate::ships::native::{angle_to_facing, cosine, facing_to_angle, normalize_facing, sine};
-    use uqm_engine::battle::CollisionHook;
     use uqm_engine::battle::ai_constants::{
         ENEMY_SHIP_INDEX, ENEMY_WEAPON_INDEX, IGNORE_SIMILAR, LEFT, MOVEMENT_STATE_AVOID,
         MOVEMENT_STATE_ENTICE, MOVEMENT_STATE_PURSUE, RIGHT, SPECIAL,
@@ -63,6 +62,7 @@ pub mod engine {
         APPEARING, CHANGING, COLLISION, CREW_OBJECT, DISAPPEARING, FINITE_LIFE, PLAYER_SHIP,
     };
     use uqm_engine::battle::race::{IntelligenceHook, ShipHook, WeaponHook};
+    use uqm_engine::battle::CollisionHook;
     use uqm_engine::battle::{Concerns, Cx, ElementId, Race, ShipId, WeaponOrigin, WeaponSpawn};
     use uqm_engine::graphics::geometry::Color;
     use uqm_engine::graphics::geometry::Point;
