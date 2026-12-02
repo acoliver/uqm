@@ -300,6 +300,24 @@ mod engine {
         cx.element_mut(crew).flags |= (COLLISION | DISAPPEARING | NONSOLID) as u16;
     }
 
+    fn init_escaped_crew(cx: &mut Cx<'_>, crew: ElementId) {
+        cx.element_mut(crew).player = NEUTRAL_PLAYER_NUM as i16;
+        cx.element_mut(crew).hits = 1;
+        cx.element_mut(crew).flags = (APPEARING | FINITE_LIFE | CREW_OBJECT) as u16;
+        cx.element_mut(crew).life = 300;
+        cx.primitive_style_mut(crew).kind = POINT_PRIMITIVE;
+        cx.primitive_style_mut(crew).color = crew_color(false);
+        cx.set_star_image(crew);
+        cx.element_mut(crew).pre = Some(ElementHook::new(
+            "battle::world_elements::crew_preprocess",
+            crew_preprocess,
+        ));
+        cx.element_mut(crew).collide = Some(CollisionHook::new(
+            "battle::world_elements::crew_collision",
+            crew_collision,
+        ));
+    }
+
     pub fn abandon_ship(cx: &mut Cx<'_>, ship: ElementId, target: ElementId, mut loss: u16) {
         let mut owner = cx.owner(ship);
         if cx.race_stats(owner).ship_info.ship_flags & CREW_IMMUNE as u16 != 0 {
@@ -322,21 +340,7 @@ mod engine {
             };
             cx.delta_crew(ship, -1);
             cx.put(crew);
-            cx.element_mut(crew).player = NEUTRAL_PLAYER_NUM as i16;
-            cx.element_mut(crew).hits = 1;
-            cx.element_mut(crew).flags = (APPEARING | FINITE_LIFE | CREW_OBJECT) as u16;
-            cx.element_mut(crew).life = 300;
-            cx.primitive_style_mut(crew).kind = POINT_PRIMITIVE;
-            cx.primitive_style_mut(crew).color = crew_color(false);
-            cx.set_star_image(crew);
-            cx.element_mut(crew).pre = Some(ElementHook::new(
-                "battle::world_elements::crew_preprocess",
-                crew_preprocess,
-            ));
-            cx.element_mut(crew).collide = Some(CollisionHook::new(
-                "battle::world_elements::crew_collision",
-                crew_collision,
-            ));
+            init_escaped_crew(cx, crew);
             cx.set_parent(crew, Some(owner));
             // The original loop retains this reassignment for subsequent crew.
             owner = cx.owner(target);

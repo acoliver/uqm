@@ -263,22 +263,14 @@ pub mod engine {
                                 cx.race_stats(ss).characteristics.special_wait;
                             paid = true;
                         }
+                        let origin = cx.element(ship).next.location;
+                        let target = cx.element(o).next.location;
                         let b = Laser {
-                            origin: cx.element(ship).next.location,
+                            origin,
                             face: 0,
                             end: Point {
-                                x: cx
-                                    .element(o)
-                                    .next
-                                    .location
-                                    .x
-                                    .wrapping_sub(cx.element(ship).next.location.x),
-                                y: cx
-                                    .element(o)
-                                    .next
-                                    .location
-                                    .y
-                                    .wrapping_sub(cx.element(ship).next.location.y),
+                                x: target.x.wrapping_sub(origin.x),
+                                y: target.y.wrapping_sub(origin.y),
                             },
                             sender: cx.element(ship).player,
                             flags: IGNORE_SIMILAR as u16,

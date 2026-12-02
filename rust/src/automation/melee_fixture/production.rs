@@ -2,7 +2,10 @@
 
 use super::*;
 use uqm_modes::battle::context_access::fixture::FixtureOps;
-use uqm_modes::battle::process_native::dispatch::invoke;
+use uqm_modes::battle::process_native::{
+    dispatch::invoke, engine::draw_queue, engine::update_queue, invoke_collision::invoke_collision,
+    invoke_element::invoke_element,
+};
 
 fn zoom_matches(
     view: usize,
@@ -202,8 +205,8 @@ fn apply(cx: &mut Cx<'_>, effect: Effect, report: &dyn Report) -> Result<Reply, 
     {
         match effect {
             Effect::Redraw(check) => {
-                uqm_modes::battle::process_native::engine::update_queue(cx);
-                uqm_modes::battle::process_native::engine::draw_queue(cx, false);
+                update_queue(cx);
+                draw_queue(cx, false);
                 redrawn(cx, check, report);
                 return Ok(Reply::None);
             }
@@ -215,9 +218,6 @@ fn apply(cx: &mut Cx<'_>, effect: Effect, report: &dyn Report) -> Result<Reply, 
             _ => {}
         }
         {
-            use uqm_modes::battle::process_native::{
-                invoke_collision::invoke_collision, invoke_element::invoke_element,
-            };
             match effect {
                 Effect::Intersect(id) => cx.init_intersect(id),
                 Effect::Charge(id, delta) => {

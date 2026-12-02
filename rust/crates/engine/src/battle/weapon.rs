@@ -129,16 +129,11 @@ pub fn weapon_collision(
         let angle = cx.element(w).velocity.travel_angle;
         let offset = i16::from(cx.element(w).thrust);
         if offset > 0 {
-            cx.element_mut(b).current.location.x = cx
-                .element(b)
-                .current
-                .location
+            let location = &mut cx.element_mut(b).current.location;
+            location.x = location
                 .x
                 .wrapping_add(cosine(i32::from(angle), i32::from(offset) << ONE_SHIFT));
-            cx.element_mut(b).current.location.y = cx
-                .element(b)
-                .current
-                .location
+            location.y = location
                 .y
                 .wrapping_add(sine(i32::from(angle), i32::from(offset) << ONE_SHIFT));
         }

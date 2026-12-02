@@ -522,6 +522,33 @@ pub mod engine {
         }
     }
 
+    fn restore_transition_ship(cx: &mut Cx<'_>, e: ElementId) {
+        let frame = cx.equivalent_frame(
+            cx.element_frame_set_first(e, false),
+            cx.element(e).current.image.frame.view(),
+        );
+        cx.set_frame(e, false, frame.clone());
+        cx.set_frame(e, true, frame);
+        cx.primitive_style_mut(e).kind = STAMP_PRIMITIVE;
+        cx.init_intersect(e);
+        let frame = cx.equivalent_frame(
+            cx.element_frame_set_first(e, true),
+            cx.element(e).next.image.frame.view(),
+        );
+        cx.set_intersect_frame(e, frame);
+        cx.element_mut(e).velocity.zero();
+        cx.element_mut(e).flags &= !((NONSOLID | FINITE_LIFE) as u16);
+        cx.element_mut(e).flags |= CHANGING as u16;
+        cx.element_mut(e).pre = Some(ElementHook::new(
+            "battle::ship_native::ship_preprocess",
+            ship_preprocess,
+        ));
+        cx.element_mut(e).post = Some(ElementHook::new(
+            "battle::ship_native::ship_postprocess",
+            ship_postprocess,
+        ));
+    }
+
     pub fn ship_transition(cx: &mut Cx<'_>, e: ElementId) {
         if cx.element(e).flags & PLAYER_SHIP as u16 != 0 {
             if cx.element(e).flags & APPEARING as u16 != 0 {
@@ -537,30 +564,7 @@ pub mod engine {
                 if cx.element(e).life_span() == NORMAL_LIFE as u16
                     && cx.element(e).hit_points() != 0
                 {
-                    let frame = cx.equivalent_frame(
-                        cx.element_frame_set_first(e, false),
-                        cx.element(e).current.image.frame.view(),
-                    );
-                    cx.set_frame(e, false, frame.clone());
-                    cx.set_frame(e, true, frame);
-                    cx.primitive_style_mut(e).kind = STAMP_PRIMITIVE;
-                    cx.init_intersect(e);
-                    let frame = cx.equivalent_frame(
-                        cx.element_frame_set_first(e, true),
-                        cx.element(e).next.image.frame.view(),
-                    );
-                    cx.set_intersect_frame(e, frame);
-                    cx.element_mut(e).velocity.zero();
-                    cx.element_mut(e).flags &= !((NONSOLID | FINITE_LIFE) as u16);
-                    cx.element_mut(e).flags |= CHANGING as u16;
-                    cx.element_mut(e).pre = Some(ElementHook::new(
-                        "battle::ship_native::ship_preprocess",
-                        ship_preprocess,
-                    ));
-                    cx.element_mut(e).post = Some(ElementHook::new(
-                        "battle::ship_native::ship_postprocess",
-                        ship_postprocess,
-                    ));
+                    restore_transition_ship(cx, e);
                 }
                 return;
             }

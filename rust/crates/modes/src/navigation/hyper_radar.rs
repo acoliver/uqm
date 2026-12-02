@@ -191,31 +191,7 @@ pub fn seed_universe(
         }
         process_all(cx, universe, ox, oy);
         draw(&context, blip, Point { x: 28, y: 26 });
-        let mut rect = Rect {
-            corner: Point { x: 0, y: 0 },
-            extent: Extent {
-                width: 55,
-                height: 1,
-            },
-        };
-        context.fill_rectangle(color(14, 14, 14), rect);
-        rect.extent = Extent {
-            width: 1,
-            height: 52,
-        };
-        context.fill_rectangle(color(14, 14, 14), rect);
-        rect.corner = Point { x: 55, y: 1 };
-        context.fill_rectangle(color(6, 6, 6), rect);
-        rect.corner = Point { x: 1, y: 52 };
-        rect.extent = Extent {
-            width: 54,
-            height: 1,
-        };
-        context.fill_rectangle(color(6, 6, 6), rect);
-        rect.corner.x = 0;
-        context.draw_point(color(8, 8, 8), rect.corner);
-        rect.corner = Point { x: 55, y: 0 };
-        context.draw_point(color(8, 8, 8), rect.corner);
+        draw_border(&context);
     });
     if cx.random() as u16 & 7 == 0 {
         ambient(cx);
@@ -228,6 +204,34 @@ pub fn seed_universe(
     } else {
         None
     }
+}
+
+fn draw_border(context: &ContextLease) {
+    let mut rect = Rect {
+        corner: Point { x: 0, y: 0 },
+        extent: Extent {
+            width: 55,
+            height: 1,
+        },
+    };
+    context.fill_rectangle(color(14, 14, 14), rect);
+    rect.extent = Extent {
+        width: 1,
+        height: 52,
+    };
+    context.fill_rectangle(color(14, 14, 14), rect);
+    rect.corner = Point { x: 55, y: 1 };
+    context.fill_rectangle(color(6, 6, 6), rect);
+    rect.corner = Point { x: 1, y: 52 };
+    rect.extent = Extent {
+        width: 54,
+        height: 1,
+    };
+    context.fill_rectangle(color(6, 6, 6), rect);
+    rect.corner.x = 0;
+    context.draw_point(color(8, 8, 8), rect.corner);
+    rect.corner = Point { x: 55, y: 0 };
+    context.draw_point(color(8, 8, 8), rect.corner);
 }
 
 fn draw(context: &ContextLease, frame: Frame, origin: Point) {

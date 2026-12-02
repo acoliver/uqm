@@ -105,6 +105,9 @@ pub(super) fn ambient(cx: &mut Cx<'_>) {
     let head = cx.elements().head();
     cx.insert_before(element, head);
 }
+const ENCOUNTER_TRANSITION: ElementHook =
+    ElementHook::new("navigation::hyper_encounters::transition", transition);
+
 pub fn transition(cx: &mut uqm_engine::battle::Cx<'_>, element: uqm_engine::battle::ElementId) {
     cx.element_mut(element).flags &= !DISAPPEARING;
     cx.element_mut(element).life = 1;
@@ -233,10 +236,7 @@ fn add(cx: &mut Cx<'_>, encounter: &mut EncounterRecord, universe: Point) -> Opt
                 false,
                 cx.relative_frame(cx.element_frame_set_first(element, false), -i),
             );
-            cx.element_mut(element).death = Some(ElementHook::new(
-                "navigation::hyper_encounters::transition",
-                transition,
-            ));
+            cx.element_mut(element).death = Some(ENCOUNTER_TRANSITION);
         } else {
             cx.set_frame(
                 element,
@@ -352,10 +352,7 @@ fn process(
             cx.element_mut(element).flags |= NONSOLID;
             cx.element_mut(element).life = 0;
             if encounter.transition_state == 0 {
-                cx.element_mut(element).death = Some(ElementHook::new(
-                    "navigation::hyper_encounters::transition",
-                    transition,
-                ));
+                cx.element_mut(element).death = Some(ENCOUNTER_TRANSITION);
                 encounter.transition_state = -1;
                 cx.element_mut(element).hits = 1;
             } else {

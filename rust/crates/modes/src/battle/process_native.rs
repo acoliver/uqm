@@ -224,7 +224,8 @@ mod helpers {
 pub mod engine {
     use super::invoke_element::invoke_element;
     use super::*;
-    use uqm_engine::battle::{Cx, ElementId};
+    use uqm_engine::battle::{Cx, ElementId, QueueContext};
+    use uqm_engine::graphics::context::ContextLease;
 
     fn damage(cx: &mut Cx<'_>, id: ElementId) {
         let amount = cx.element(id).hits as i16;
@@ -803,7 +804,6 @@ pub mod engine {
     /// postprocess. Owns no drawing or context lease; callers drive drawing
     /// through `draw_queue`.
     pub fn update_queue(cx: &mut Cx<'_>) {
-        use uqm_engine::battle::QueueContext;
         cx.b.queue_context = QueueContext::Status;
         let scale = cx.kernel.configuration.preferences().melee_scale;
         let (bounds, minimum) = preprocess_queue(cx, scale);
@@ -820,8 +820,6 @@ pub mod engine {
     }
 
     pub fn draw_queue(cx: &mut Cx<'_>, clear: bool) {
-        use uqm_engine::battle::QueueContext;
-        use uqm_engine::graphics::context::ContextLease;
         cx.b.queue_context = QueueContext::Space;
         let space = ContextLease::require(&cx.kernel.renderer, cx.kernel.space_context);
         let activity = cx.world.activity();

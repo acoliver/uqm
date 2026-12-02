@@ -39,6 +39,10 @@ pub mod engine {
     const TURRET_OFFSET: i32 = 14;
     const TURRET_WAIT: u8 = 3;
     const MAX_MARINES: u8 = 8;
+    const MARINE_PREPROCESS: ElementHook = ElementHook::new(
+        "ships::races::orz_native::marine_preprocess",
+        marine_preprocess,
+    );
     const MARINE_WAIT: u8 = 12;
     const MARINE_MAX_THRUST: u16 = 32;
     const MARINE_THRUST_INCREMENT: u16 = 8;
@@ -394,19 +398,14 @@ pub mod engine {
             cx.set_frame(e, true, frame);
             cx.element_mut(e).thrust = 0;
             cx.element_mut(e).turn = (normalize_facing(i32::from(cx.random() as u8)) << 4) as u8;
-            cx.element_mut(e).pre = Some(ElementHook::new(
-                "ships::races::orz_native::marine_preprocess",
-                marine_preprocess,
-            ));
+            cx.element_mut(e).pre = Some(MARINE_PREPROCESS);
         }
     }
 
     fn spawn_marine_ion_trail(cx: &mut Cx<'_>, e: ElementId, ss: ShipId, facing: u16) {
-        let h = cx.alloc_element();
-        if let Some(h) = h {
+        if let Some(ion) = cx.alloc_element() {
             let angle = (facing_to_angle(i32::from(facing)) + HALF_CIRCLE as i32) as u16;
-            cx.insert_before(h, cx.elements().head());
-            let ion = h;
+            cx.insert_before(ion, cx.elements().head());
             cx.element_mut(ion).player = NEUTRAL_PLAYER_NUM as i16;
             cx.element_mut(ion).flags = (APPEARING | FINITE_LIFE | NONSOLID) as u16;
             cx.element_mut(ion).thrust = ION_LIFE;
@@ -644,8 +643,7 @@ pub mod engine {
             && cx.element(effect).flags & APPEARING as u16 != 0
             && cx.primitive_style(effect).kind == STAMP_PRIMITIVE
         {
-            let effect_h = cx.alloc_element();
-            if let Some(effect_h) = effect_h {
+            if let Some(effect) = cx.alloc_element() {
                 cx.element_mut(turret).current.location.x =
                     (i32::from(cx.element(turret).current.location.x)
                         - i32::from(cosine(i32::from(facing), 2 << ONE_SHIFT)))
@@ -654,7 +652,6 @@ pub mod engine {
                     (i32::from(cx.element(turret).current.location.y)
                         - i32::from(sine(i32::from(facing), 2 << ONE_SHIFT)))
                         as i16;
-                let effect = effect_h;
                 cx.element_mut(effect).player = cx.element(e).player;
                 cx.element_mut(effect).flags =
                     (FINITE_LIFE | NONSOLID | IGNORE_SIMILAR | APPEARING) as u16;
@@ -682,7 +679,7 @@ pub mod engine {
                 ));
                 cx.set_parent(effect, Some(ss));
                 cx.primitive_style_mut(effect).kind = STAMP_PRIMITIVE;
-                cx.put(effect_h);
+                cx.put(effect);
             }
         }
     }
@@ -697,12 +694,10 @@ pub mod engine {
             return;
         }
         let ship = cx.ship_element(ss);
-        let h = cx.alloc_element();
         // C leaves facing uninitialized on allocation failure. Define that
         // path as zero while retaining TrackShip's call order and RNG effects.
         let mut facing: u16 = 0;
-        if let Some(h) = h {
-            let turret = h;
+        if let Some(turret) = cx.alloc_element() {
             cx.element_mut(turret).player = cx.element(e).player;
             cx.element_mut(turret).flags =
                 (FINITE_LIFE | NONSOLID | IGNORE_SIMILAR | CHANGING | PRE_PROCESS | POST_PROCESS)
@@ -748,7 +743,7 @@ pub mod engine {
             cx.primitive_style_mut(turret).color = cx.primitive_style(ship).color;
             cx.element_mut(turret).post = cx.element(e).post;
             cx.set_parent(turret, Some(ss));
-            cx.insert_before(h, cx.elements().succ(e));
+            cx.insert_before(turret, cx.elements().succ(e));
         }
         if cx.ship_state(ss).special_counter == 0
             && cx.ship_state(ss).status & SPECIAL as u16 != 0
@@ -757,9 +752,7 @@ pub mod engine {
             && count_marines(cx, ss, false) < MAX_MARINES
             && cx.track_ship(ship, &mut facing) >= 0
         {
-            let h = cx.alloc_element();
-            if let Some(h) = h {
-                let marine = h;
+            if let Some(marine) = cx.alloc_element() {
                 cx.element_mut(marine).player = cx.element(e).player;
                 cx.element_mut(marine).flags = (IGNORE_SIMILAR | APPEARING | CREW_OBJECT) as u16;
                 cx.element_mut(marine).life = NORMAL_LIFE as u16;
@@ -779,17 +772,14 @@ pub mod engine {
                 cx.element_mut(marine).turn = (normalize_facing(angle_to_facing(
                     i32::from(facing) + HALF_CIRCLE as i32,
                 )) << 4) as u8;
-                cx.element_mut(marine).pre = Some(ElementHook::new(
-                    "ships::races::orz_native::marine_preprocess",
-                    marine_preprocess,
-                ));
+                cx.element_mut(marine).pre = Some(MARINE_PREPROCESS);
                 cx.element_mut(marine).collide = Some(CollisionHook::new(
                     "ships::races::orz_native::marine_collision",
                     marine_collision,
                 ));
                 cx.set_parent(marine, Some(ss));
                 cx.primitive_style_mut(marine).kind = STAMP_PRIMITIVE;
-                cx.put(h);
+                cx.put(marine);
                 cx.delta_crew(ship, -1);
                 cx.process_ship_sound(ss, 1, marine);
                 cx.ship_state_mut(ss).special_counter =
@@ -814,9 +804,7 @@ pub mod engine {
                 cx.ship_state_mut(ss).weapon_counter += 1;
             }
         } else {
-            let h = cx.alloc_element();
-            if let Some(h) = h {
-                let turret = h;
+            if let Some(turret) = cx.alloc_element() {
                 cx.element_mut(turret).player = cx.element(e).player;
                 cx.element_mut(turret).flags = (FINITE_LIFE | NONSOLID | IGNORE_SIMILAR) as u16;
                 cx.element_mut(turret).life = 1;
@@ -831,7 +819,7 @@ pub mod engine {
                     turret_postprocess,
                 ));
                 cx.set_parent(turret, Some(ss));
-                cx.insert_before(h, cx.elements().succ(e));
+                cx.insert_before(turret, cx.elements().succ(e));
             }
         }
     }
