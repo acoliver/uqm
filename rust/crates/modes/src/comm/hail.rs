@@ -118,7 +118,7 @@ pub fn finish(comm: &mut Comm, cx: &mut Cx<'_>) {
         cx.kernel.input_runtime().input().clone(),
     )
     .sleep_until(fade_end.wrapping_add(840 / 60));
-    super::dispatch::finish_callbacks(comm, cx);
+    super::dispatch::finish_dialogue(comm, cx);
     let mut assets = comm
         .display
         .assets
@@ -129,6 +129,15 @@ pub fn finish(comm: &mut Comm, cx: &mut Cx<'_>) {
     assets.release(&space);
     comm.data.definition.conversation_phrases_res = None;
     comm.clear_comm_data();
+}
+
+/// Enter the authored script after admitting its conversation resources.
+pub fn start_dialogue(comm: &mut Comm, cx: &mut Cx<'_>) -> bool {
+    let Some(script) = comm.data.script() else {
+        return false;
+    };
+    script.intro(comm, cx);
+    true
 }
 
 pub fn hail_alien(comm: &mut Comm, cx: &mut Cx<'_>, io: &mut Io<'_>) {
@@ -145,8 +154,7 @@ pub fn hail_alien(comm: &mut Comm, cx: &mut Cx<'_>, io: &mut Io<'_>) {
         }
         super::sis_graphics::draw_sis_com_window(comm, activity);
         cx.world.last_activity |= 0x1000;
-        if let Some(callback) = comm.data.init_encounter_func {
-            callback(comm, cx);
+        if start_dialogue(comm, cx) {
             super::ffi::observe_responses(comm, io);
         }
         input.set_menu_sounds((1 << 0) | (1 << 1), 1 << 4);

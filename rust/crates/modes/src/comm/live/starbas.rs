@@ -5,7 +5,7 @@ use uqm_engine::battle::Cx;
 fn run(comm: &mut Comm, cx: &mut Cx<'_>, f: impl FnOnce(&mut Dialogue<'_, Host<'_, '_, Handler>>)) {
     let mut session = comm.race_scratch.starbas.take().unwrap_or_default();
     {
-        let mut api = Host::new(comm, cx, callback);
+        let mut api = Host::new(comm, cx);
         f(&mut Dialogue {
             api: &mut api,
             session: &mut session,
@@ -14,70 +14,15 @@ fn run(comm: &mut Comm, cx: &mut Cx<'_>, f: impl FnOnce(&mut Dialogue<'_, Host<'
     comm.race_scratch.starbas = Some(session);
 }
 
-fn bye_bye(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::ByeBye, r));
+pub(crate) fn respond(comm: &mut Comm, cx: &mut Cx<'_>, handler: Handler, phrase: u16) {
+    run(comm, cx, |dialogue| dialogue.handle(handler, phrase));
 }
-fn alliance_info(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::AllianceInfo, r));
-}
-fn hierarchy_info(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::HierarchyInfo, r));
-}
-fn alien_races(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::AlienRaces, r));
-}
-fn war_info(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::WarInfo, r));
-}
-fn ancient_history(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::AncientHistory, r));
-}
-fn tell_history(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::TellHistory, r));
-}
-fn defeat_urquan(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::DefeatUrquan, r));
-}
-fn tell_mission(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::TellMission, r));
-}
-fn tell_star_base(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::TellStarBase, r));
-}
-fn need_info(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::NeedInfo, r));
-}
-fn normal_starbase(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::NormalStarbase, r));
-}
-fn sell_minerals(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::SellMinerals, r));
-}
-pub(super) fn callback(handler: Handler) -> crate::comm::response::ResponseFunc {
-    match handler {
-        Handler::ByeBye => bye_bye,
-        Handler::AllianceInfo => alliance_info,
-        Handler::HierarchyInfo => hierarchy_info,
-        Handler::AlienRaces => alien_races,
-        Handler::WarInfo => war_info,
-        Handler::AncientHistory => ancient_history,
-        Handler::TellHistory => tell_history,
-        Handler::DefeatUrquan => defeat_urquan,
-        Handler::TellMission => tell_mission,
-        Handler::TellStarBase => tell_star_base,
-        Handler::NeedInfo => need_info,
-        Handler::NormalStarbase => normal_starbase,
-        Handler::SellMinerals => sell_minerals,
-    }
-}
+
 pub(crate) fn intro(comm: &mut Comm, cx: &mut Cx<'_>) {
     run(comm, cx, |s| s.intro());
 }
 pub(crate) fn post(comm: &mut Comm, cx: &mut Cx<'_>) {
     run(comm, cx, |s| s.post_starbase_enc());
-}
-pub(crate) fn uninit(_comm: &mut Comm, _cx: &mut Cx<'_>) -> u16 {
-    0
 }
 /// Initialize the encounter descriptor and initial battle segue.
 pub(crate) fn initialize(
@@ -105,7 +50,7 @@ mod api {
 
         impl StarbaseApi for Host<'_, '_, Handler> {
             fn date(&self) -> Date {
-                let cx = self.cx.borrow();
+                let cx = &*self.cx;
                 let clock = &cx.world.clock.phase;
                 Date {
                     year: clock.year_index,
@@ -114,7 +59,7 @@ mod api {
                 }
             }
             fn ship(&self) -> Ship {
-                let cx = self.cx.borrow();
+                let cx = &*self.cx;
                 let sis = &cx.world.data.flagship;
                 Ship {
                     drives: sis.drive_slots,
@@ -128,68 +73,61 @@ mod api {
                 }
             }
             fn escorts_worth(&self) -> u16 {
-                // SAFETY: response callbacks run with the game-thread context published.
-                {
-                    {
-                        let mut owner = self.cx.borrow_mut();
-                        let cx = &mut **owner;
-                        escorts_worth(cx.world)
-                    }
-                }
+                escorts_worth(self.cx.world)
             }
             fn using_speech(&self) -> bool {
-                self.cx.borrow().kernel.using_speech != 0
+                self.cx.kernel.using_speech != 0
             }
             fn random(&mut self) -> u32 {
-                self.cx.borrow_mut().random()
+                self.cx.random()
             }
             fn talking_animation(&mut self, enabled: bool) {
-                self.comm.borrow_mut().set_talking_animation(enabled);
+                self.comm.set_talking_animation(enabled);
             }
             fn mineral_amount(&self, category: usize) -> u16 {
-                self.cx.borrow().world.data.flagship.element_amounts[category]
+                self.cx.world.data.flagship.element_amounts[category]
             }
             fn mineral_worth(&self, category: usize) -> u8 {
-                self.cx.borrow().world.data.game.element_worth[category]
+                self.cx.world.data.game.element_worth[category]
             }
             fn remove_minerals(&mut self, category: usize, amount: u16) {
-                let mut cx = self.cx.borrow_mut();
+                let cx = &mut *self.cx;
                 cx.world.data.flagship.element_amounts[category] -= amount;
                 cx.world.data.flagship.total_element_mass -= amount;
             }
             fn draw_cargo(&mut self, old: u8, new: u8) {
-                let cx = self.cx.borrow();
+                let cx = &*self.cx;
                 draw_cargo(cx.kernel, cx.world, old, new);
             }
             fn show_capacity(&mut self) {
-                let cx = self.cx.borrow();
+                let cx = &*self.cx;
                 show_capacity(cx.kernel, cx.world);
             }
             fn clear_display(&mut self) {
-                let cx = &mut *self.cx.borrow_mut();
+                let cx = &mut *self.cx;
                 let dimensions = cx.screen_dimensions();
                 crate::ui::sis::clear_sis_rect(cx.kernel, cx.world, dimensions, 1 << 3)
             }
             fn now(&mut self) -> u32 {
-                self.cx.borrow().kernel.input_runtime().input().now().0
+                self.cx.kernel.input_runtime().input().now().0
             }
             fn sleep(&mut self, ticks: u32) {
-                let runtime = self.cx.borrow().kernel.input_runtime();
-                runtime.sleep(&mut self.cx.borrow_mut(), ticks);
+                let runtime = self.cx.kernel.input_runtime();
+                runtime.sleep(self.cx, ticks);
             }
             fn sleep_until(&mut self, time: u32) {
-                let runtime = self.cx.borrow().kernel.input_runtime();
-                runtime.sleep_until(&mut self.cx.borrow_mut(), time);
+                let runtime = self.cx.kernel.input_runtime();
+                runtime.sleep_until(self.cx, time);
             }
             fn task_switch(&mut self) {
-                let runtime = self.cx.borrow().kernel.input_runtime();
-                runtime.yield_task(&mut self.cx.borrow_mut());
+                let runtime = self.cx.kernel.input_runtime();
+                runtime.yield_task(self.cx);
             }
             fn skip_sale(&mut self) -> bool {
-                let runtime = self.cx.borrow().kernel.input_runtime();
+                let runtime = self.cx.kernel.input_runtime();
                 let input = runtime.input();
-                let mut cx = self.cx.borrow_mut();
-                runtime.update(&mut cx);
+                let cx = &mut *self.cx;
+                runtime.update(cx);
                 let pressed = input.current().any_button_pressed();
                 pressed || cx.world.activity() & (1 << 14) != 0
             }

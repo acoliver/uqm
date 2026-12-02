@@ -1,4 +1,6 @@
 //! Talkpet dialogue, ported from talkpet.c.
+
+use crate::comm::races::script::{Name, TextFragment};
 pub(crate) use uqm_engine::StoryKey;
 mod phrases;
 use phrases::*;
@@ -283,9 +285,9 @@ impl<A: TalkpetApi> Dialogue<'_, A> {
                     (p_str[last_stack as usize]) as u16,
                     Handler::CompelPlayer,
                     &[
-                        WE_ARE_VINDICATOR0,
-                        super::script::GLOBAL_SHIP_NAME,
-                        WE_ARE_VINDICATOR1,
+                        TextFragment::phrase(WE_ARE_VINDICATOR0 as u16),
+                        TextFragment::Name(Name::Ship),
+                        TextFragment::phrase(WE_ARE_VINDICATOR1 as u16),
                     ],
                 );
             }
@@ -306,9 +308,9 @@ impl<A: TalkpetApi> Dialogue<'_, A> {
                                 (p_str[i as usize]) as u16,
                                 Handler::CompelPlayer,
                                 &[
-                                    WE_ARE_VINDICATOR0,
-                                    super::script::GLOBAL_SHIP_NAME,
-                                    WE_ARE_VINDICATOR1,
+                                    TextFragment::phrase(WE_ARE_VINDICATOR0 as u16),
+                                    TextFragment::Name(Name::Ship),
+                                    TextFragment::phrase(WE_ARE_VINDICATOR1 as u16),
                                 ],
                             );
                         }

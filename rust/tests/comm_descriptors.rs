@@ -10,7 +10,8 @@ use uqm_engine::test_support::campaign_display as campaign_display_test;
 use uqm_engine::test_support::native_process;
 use uqm_engine::Game;
 use uqm_engine::StoryKey;
-use uqm_modes::comm::dispatch::race_descriptor;
+use uqm_modes::comm::dispatch::{finish_dialogue, race_descriptor, Conversation};
+use uqm_modes::comm::hail::start_dialogue;
 use uqm_modes::comm::locdata::SessionData;
 use uqm_modes::comm::Comm;
 
@@ -48,12 +49,12 @@ fn descriptor_factories_return_independent_values_and_reselect_variants() {
     let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     let mut comm = Comm::new();
     comm.init().unwrap();
-    let mut first: SessionData = race_descriptor(&mut comm, &mut cx, 16);
+    let mut first: SessionData = race_descriptor(&mut comm, &mut cx, Conversation::Slylandro);
     let width = first.definition.alien_text_width;
     let talk = first.definition.alien_talk_desc.start_index;
     first.definition.alien_text_width = width.wrapping_add(1);
     first.definition.alien_talk_desc.start_index = talk.wrapping_add(1);
-    let second = race_descriptor(&mut comm, &mut cx, 16);
+    let second = race_descriptor(&mut comm, &mut cx, Conversation::Slylandro);
     assert_eq!(second.definition.alien_text_width, width);
     assert_eq!(second.definition.alien_talk_desc.start_index, talk);
     assert_eq!(first.definition.alien_text_width, width.wrapping_add(1));
@@ -63,9 +64,9 @@ fn descriptor_factories_return_independent_values_and_reselect_variants() {
     );
 
     cx.world.set_story_state(StoryKey::STARBASE_AVAILABLE, 0);
-    let commander = race_descriptor(&mut comm, &mut cx, 2);
+    let commander = race_descriptor(&mut comm, &mut cx, Conversation::Commander);
     cx.world.set_story_state(StoryKey::STARBASE_AVAILABLE, 1);
-    let starbase = race_descriptor(&mut comm, &mut cx, 2);
+    let starbase = race_descriptor(&mut comm, &mut cx, Conversation::Commander);
     assert_eq!(
         commander
             .definition
@@ -95,14 +96,18 @@ fn all_descriptor_factories_initialize_without_loaded_resources() {
     let mut comm = Comm::new();
     comm.init().unwrap();
     for conversation in 0..=25 {
-        let descriptor = race_descriptor(&mut comm, &mut cx, conversation);
+        let descriptor = race_descriptor(
+            &mut comm,
+            &mut cx,
+            Conversation::try_from(conversation).unwrap(),
+        );
         assert!(descriptor.definition.alien_frame_res.is_some());
         assert!(descriptor.definition.conversation_phrases_res.is_some());
-        assert!(descriptor.init_encounter_func.is_some());
+        assert!(descriptor.script().is_some());
     }
     cx.world
         .set_story_state(StoryKey::GLOBAL_FLAGS_AND_DATA, 1 << 7);
-    let home = race_descriptor(&mut comm, &mut cx, 6);
+    let home = race_descriptor(&mut comm, &mut cx, Conversation::Spathi);
     assert_eq!(
         home.definition.alien_frame_res.unwrap().to_bytes(),
         b"comm.safeones.graphics"
@@ -116,15 +121,15 @@ fn respond(
     path: &[u16],
 ) -> Result<(), Box<dyn std::error::Error>> {
     for &reference in path {
-        let callback = comm
+        let choice = comm
             .responses()
             .responses()
             .iter()
-            .find(|entry| entry.response_ref == reference)
-            .and_then(|entry| entry.response_func)
+            .find(|entry| entry.reference() == reference)
+            .and_then(|entry| entry.selection())
             .ok_or_else(|| format!("response {reference} was not offered"))?;
         comm.clear_responses();
-        callback(comm, cx, reference);
+        choice.dispatch(comm, cx);
     }
     Ok(())
 }
@@ -211,7 +216,11 @@ fn live_callbacks_keep_the_supplied_session_and_phrase_owner(
                             slider: false,
                             ..Default::default()
                         });
-                        let mut descriptor = race_descriptor(&mut comm, &mut cx, conversation);
+                        let mut descriptor = race_descriptor(
+                            &mut comm,
+                            &mut cx,
+                            Conversation::try_from(conversation).unwrap(),
+                        );
                         descriptor.definition.alien_frame_res = Some(c"fixture.comm.graphics");
                         descriptor.definition.alien_font_res = Some(c"fixture.comm.font");
                         descriptor.definition.alien_colormap_res = None;
@@ -226,17 +235,11 @@ fn live_callbacks_keep_the_supplied_session_and_phrase_owner(
                                 2048
                             ]);
                         let admitted_text = phrases.text(0).ok_or("missing phrase text")?.as_ptr();
-                        let (intro, post, uninit) = (
-                            descriptor.init_encounter_func.ok_or("missing intro")?,
-                            descriptor.post_encounter_func.ok_or("missing post")?,
-                            descriptor.uninit_encounter_func.ok_or("missing uninit")?,
-                        );
-                        let definition = descriptor.definition.clone();
                         comm.install_descriptor(descriptor);
                         uqm_modes::comm::hail::prepare(&mut comm, cx.world, cx.kernel, (320, 240))
                             .map_err(|error| error as Box<dyn std::error::Error>)?;
                         comm.set_conversation_phrases(Some(phrases.into()));
-                        intro(&mut comm, &mut cx);
+                        assert!(start_dialogue(&mut comm, &mut cx));
                         // References below are the actual scripts' offered phrase indices.
                         let path: &[u16] = match (conversation, variant) {
                             (2, 1) => &[234],                                   // HAVE_MINERALS
@@ -270,8 +273,7 @@ fn live_callbacks_keep_the_supplied_session_and_phrase_owner(
                             }
                             _ => {}
                         }
-                        post(&mut comm, &mut cx);
-                        assert_eq!(uninit(&mut comm, &mut cx), 0);
+                        finish_dialogue(&mut comm, &mut cx);
                         comm.comm_data().ok_or("session data missing")?;
                         let retained = comm
                             .conversation_phrases()
@@ -285,7 +287,6 @@ fn live_callbacks_keep_the_supplied_session_and_phrase_owner(
                                 .as_ptr(),
                             admitted_text
                         );
-                        comm.install_descriptor(SessionData::new(definition));
                         uqm_modes::comm::hail::finish(&mut comm, &mut cx);
                         comm.uninit();
                     }

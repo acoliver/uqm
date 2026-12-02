@@ -7,34 +7,15 @@ fn api<'a, 'b>(
     comm: &'a mut Comm,
     cx: &'a mut uqm_engine::battle::Cx<'b>,
 ) -> Host<'a, 'b, Handler> {
-    Host::new(comm, cx, callback)
+    Host::new(comm, cx)
 }
 
-macro_rules! callbacks {
-    ($($handler:ident => $name:ident),* $(,)?) => {
-        $(fn $name(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) { Commander(&mut api(comm, cx)).handle(Handler::$handler, r); })*
-        fn callback(handler: Handler) -> crate::comm::response::ResponseFunc {
-            match handler { $(Handler::$handler => $name,)* }
-        }
-    };
-}
-callbacks! {
-    ByeBye => bye_bye,
-    NoRadioactives => no_radioactives,
-    AskAfterRadios => ask_after_radios,
-    BaseDestroyed => base_destroyed,
-    TellMoonBase => tell_moon_base,
-    TellProbe => tell_probe,
-    RevealSelf => reveal_self,
-    GiveRadios => give_radios,
+pub(crate) fn respond(comm: &mut Comm, cx: &mut Cx<'_>, handler: Handler, phrase: u16) {
+    Commander(&mut api(comm, cx)).handle(handler, phrase);
 }
 
 pub(crate) fn intro(comm: &mut Comm, cx: &mut Cx<'_>) {
     Commander(&mut api(comm, cx)).intro();
-}
-pub(crate) fn post(_comm: &mut Comm, _cx: &mut Cx<'_>) {}
-pub(crate) fn uninit(_comm: &mut Comm, _cx: &mut Cx<'_>) -> u16 {
-    0
 }
 
 /// Initialize the selected Commander script after content configuration.

@@ -1,5 +1,6 @@
 use super::descriptor::descriptor;
 use super::*;
+use crate::comm::races::encounter::testing::GLOBAL_PLAYER_NAME;
 use crate::comm::races::encounter::testing::{Effect, Fake};
 use crate::comm::races::script::DialogueHost;
 use uqm_engine::StoryKey;

@@ -1,6 +1,7 @@
 use super::api::YehatApi;
 use super::phrases::{space_info, visit_phrase};
 use super::*;
+use crate::comm::races::script::{Name, TextFragment};
 use uqm_engine::world::activity::ActivityKind;
 use uqm_engine::StoryKey;
 
@@ -162,15 +163,15 @@ impl<A: YehatApi> Dialogue<'_, A> {
         }
         if self.api.get(StoryKey::NO_YEHAT_ALLY_HOME) == 0 {
             let mut fragments = vec![
-                I_DEMAND_YOU_ALLY_HOMEWORLD0 as i32,
-                crate::comm::races::script::GLOBAL_PLAYER_NAME,
-                I_DEMAND_YOU_ALLY_HOMEWORLD1 as i32,
+                TextFragment::phrase(I_DEMAND_YOU_ALLY_HOMEWORLD0 as u16),
+                TextFragment::Name(Name::Commander),
+                TextFragment::phrase(I_DEMAND_YOU_ALLY_HOMEWORLD1 as u16),
             ];
             fragments.extend(self.api.alliance_fragments(NAME_1 as u16));
             fragments.extend([
-                I_DEMAND_YOU_ALLY_HOMEWORLD2 as i32,
-                crate::comm::races::script::GLOBAL_SHIP_NAME,
-                I_DEMAND_YOU_ALLY_HOMEWORLD3 as i32,
+                TextFragment::phrase(I_DEMAND_YOU_ALLY_HOMEWORLD2 as u16),
+                TextFragment::Name(Name::Ship),
+                TextFragment::phrase(I_DEMAND_YOU_ALLY_HOMEWORLD3 as u16),
             ]);
             self.api.response(
                 I_DEMAND_YOU_ALLY_HOMEWORLD0 as u16,
@@ -260,14 +261,14 @@ impl<A: YehatApi> Dialogue<'_, A> {
         if let Some(phrase) = phrase {
             if phrase == I_DEMAND_YOU_ALLY_SPACE0 {
                 let mut fragments = vec![
-                    I_DEMAND_YOU_ALLY_SPACE0 as i32,
-                    crate::comm::races::script::GLOBAL_PLAYER_NAME,
-                    I_DEMAND_YOU_ALLY_SPACE1 as i32,
-                    crate::comm::races::script::GLOBAL_SHIP_NAME,
-                    I_DEMAND_YOU_ALLY_SPACE2 as i32,
+                    TextFragment::phrase(I_DEMAND_YOU_ALLY_SPACE0 as u16),
+                    TextFragment::Name(Name::Commander),
+                    TextFragment::phrase(I_DEMAND_YOU_ALLY_SPACE1 as u16),
+                    TextFragment::Name(Name::Ship),
+                    TextFragment::phrase(I_DEMAND_YOU_ALLY_SPACE2 as u16),
                 ];
                 fragments.extend(self.api.alliance_fragments(NAME_1 as u16));
-                fragments.push(I_DEMAND_YOU_ALLY_SPACE3 as i32);
+                fragments.push(TextFragment::phrase(I_DEMAND_YOU_ALLY_SPACE3 as u16));
                 self.api.response(phrase as u16, Handler::Space, &fragments);
             } else {
                 self.offer(phrase, Handler::Space);

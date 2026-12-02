@@ -3,57 +3,20 @@ use crate::comm::races::syreen::*;
 use crate::comm::Comm;
 use uqm_engine::battle::Cx;
 fn run(comm: &mut Comm, cx: &mut Cx<'_>, f: impl FnOnce(&mut Dialogue<'_, Host<'_, '_, Handler>>)) {
-    let mut api = Host::new(comm, cx, callback);
+    let mut api = Host::new(comm, cx);
     f(&mut Dialogue { api: &mut api });
 }
-fn friendly_exit(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::FriendlyExit, i32::from(r)));
+pub(crate) fn respond(comm: &mut Comm, cx: &mut Cx<'_>, handler: Handler, phrase: u16) {
+    run(comm, cx, |dialogue| {
+        dialogue.handle(handler, i32::from(phrase))
+    });
 }
-fn sex(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::Sex, i32::from(r)));
-}
-fn foreplay(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::Foreplay, i32::from(r)));
-}
-fn after_ambush(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::AfterAmbush, i32::from(r)));
-}
-fn ambush_ready(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::AmbushReady, i32::from(r)));
-}
-fn syreen_shuttle(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::SyreenShuttle, i32::from(r)));
-}
-fn normal_syreen(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::NormalSyreen, i32::from(r)));
-}
-fn initial_syreen(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::InitialSyreen, i32::from(r)));
-}
-fn syreen_vault(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::SyreenVault, i32::from(r)));
-}
-pub(super) fn callback(h: Handler) -> crate::comm::response::ResponseFunc {
-    match h {
-        Handler::FriendlyExit => friendly_exit,
-        Handler::Sex => sex,
-        Handler::Foreplay => foreplay,
-        Handler::AfterAmbush => after_ambush,
-        Handler::AmbushReady => ambush_ready,
-        Handler::SyreenShuttle => syreen_shuttle,
-        Handler::NormalSyreen => normal_syreen,
-        Handler::InitialSyreen => initial_syreen,
-        Handler::SyreenVault => syreen_vault,
-    }
-}
+
 pub(crate) fn intro(comm: &mut Comm, cx: &mut Cx<'_>) {
     run(comm, cx, |s| s.intro());
 }
 pub(crate) fn post(comm: &mut Comm, cx: &mut Cx<'_>) {
     run(comm, cx, |s| s.post_syreen_enc());
-}
-pub(crate) fn uninit(_comm: &mut Comm, _cx: &mut Cx<'_>) -> u16 {
-    0
 }
 /// Initialize the encounter on the game thread.
 pub(crate) fn initialize(
@@ -72,7 +35,7 @@ mod api {
 
     impl SyreenApi for crate::comm::host::Host<'_, '_, Handler> {
         fn using_speech(&self) -> bool {
-            self.cx.borrow().kernel.using_speech != 0
+            self.cx.kernel.using_speech != 0
         }
     }
 }

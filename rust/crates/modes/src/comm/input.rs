@@ -132,7 +132,7 @@ mod tests {
                         .responses()
                         .get(session.selected_response() as usize)
                         .unwrap()
-                        .response_ref,
+                        .reference(),
                     23
                 );
                 cx.world.set_activity(17);

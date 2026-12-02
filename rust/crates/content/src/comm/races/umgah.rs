@@ -1,4 +1,6 @@
 //! Umgah dialogue, ported from umgahc.c.
+
+use crate::comm::races::script::{Name, TextFragment};
 pub(crate) use uqm_engine::StoryKey;
 mod phrases;
 use phrases::*;
@@ -172,11 +174,11 @@ impl<A: UmgahApi> Dialogue<'_, A> {
                         (p_str[last_stack as usize]) as u16,
                         Handler::Zombies,
                         &[
-                            WE_VINDICATOR0,
-                            super::script::GLOBAL_PLAYER_NAME,
-                            WE_VINDICATOR1,
-                            super::script::GLOBAL_SHIP_NAME,
-                            WE_VINDICATOR2,
+                            TextFragment::phrase(WE_VINDICATOR0 as u16),
+                            TextFragment::Name(Name::Commander),
+                            TextFragment::phrase(WE_VINDICATOR1 as u16),
+                            TextFragment::Name(Name::Ship),
+                            TextFragment::phrase(WE_VINDICATOR2 as u16),
                         ],
                     );
                 }
@@ -197,11 +199,11 @@ impl<A: UmgahApi> Dialogue<'_, A> {
                                     (p_str[i as usize]) as u16,
                                     Handler::Zombies,
                                     &[
-                                        WE_VINDICATOR0,
-                                        super::script::GLOBAL_PLAYER_NAME,
-                                        WE_VINDICATOR1,
-                                        super::script::GLOBAL_SHIP_NAME,
-                                        WE_VINDICATOR2,
+                                        TextFragment::phrase(WE_VINDICATOR0 as u16),
+                                        TextFragment::Name(Name::Commander),
+                                        TextFragment::phrase(WE_VINDICATOR1 as u16),
+                                        TextFragment::Name(Name::Ship),
+                                        TextFragment::phrase(WE_VINDICATOR2 as u16),
                                     ],
                                 );
                             }

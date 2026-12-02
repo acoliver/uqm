@@ -8,52 +8,16 @@ fn run(
     cx: &mut Cx<'_>,
     f: impl FnOnce(&mut dialogue::Dialogue<'_, Host<'_, '_, Handler>>),
 ) {
-    let mut api = Host::new(comm, cx, callback);
+    let mut api = Host::new(comm, cx);
     f(&mut dialogue::Dialogue { api: &mut api });
 }
 
-fn exit(comm: &mut Comm, cx: &mut Cx<'_>, response: u16) {
-    run(comm, cx, |dialogue| {
-        dialogue.handle(Handler::Exit, response as i32)
-    });
-}
-fn royalists(comm: &mut Comm, cx: &mut Cx<'_>, response: u16) {
-    run(comm, cx, |dialogue| {
-        dialogue.handle(Handler::Royalists, response as i32)
-    });
-}
-fn start_revolt(comm: &mut Comm, cx: &mut Cx<'_>, response: u16) {
-    run(comm, cx, |dialogue| {
-        dialogue.handle(Handler::StartRevolt, response as i32)
-    });
-}
-fn home(comm: &mut Comm, cx: &mut Cx<'_>, response: u16) {
-    run(comm, cx, |dialogue| {
-        dialogue.handle(Handler::Home, response as i32)
-    });
-}
-fn space(comm: &mut Comm, cx: &mut Cx<'_>, response: u16) {
-    run(comm, cx, |dialogue| {
-        dialogue.handle(Handler::Space, response as i32)
-    });
-}
-
-pub(super) fn callback(handler: Handler) -> crate::comm::response::ResponseFunc {
-    match handler {
-        Handler::Exit => exit,
-        Handler::Royalists => royalists,
-        Handler::StartRevolt => start_revolt,
-        Handler::Home => home,
-        Handler::Space => space,
-    }
+pub(crate) fn respond(comm: &mut Comm, cx: &mut Cx<'_>, handler: Handler, phrase: u16) {
+    run(comm, cx, |dialogue| dialogue.handle(handler, phrase as i32));
 }
 
 pub(crate) fn intro(comm: &mut Comm, cx: &mut Cx<'_>) {
     run(comm, cx, |dialogue| dialogue.intro());
-}
-pub(crate) fn post(_comm: &mut Comm, _cx: &mut Cx<'_>) {}
-pub(crate) fn uninit(_comm: &mut Comm, _cx: &mut Cx<'_>) -> u16 {
-    0
 }
 
 pub(crate) fn initialize(
@@ -73,15 +37,15 @@ mod api {
     impl YehatApi for Host<'_, '_, Handler> {
         fn have_shofixti_escort(&self) -> bool {
             uqm_engine::world::fleet::count_escort_ships(
-                self.cx.borrow().world,
+                self.cx.world,
                 u16::from(uqm_engine::species::ship::SHOFIXTI_SHIP),
             ) != 0
         }
         fn random_bit(&mut self) -> u8 {
-            (self.cx.borrow_mut().random() & 1) as u8
+            (self.cx.random() & 1) as u8
         }
         fn schedule_rebel_event(&mut self) {
-            crate::navigation::events::add_event(&mut self.cx.borrow_mut(), 1, 0, 0, 0, 15);
+            crate::navigation::events::add_event(self.cx, 1, 0, 0, 0, 15);
         }
     }
 }

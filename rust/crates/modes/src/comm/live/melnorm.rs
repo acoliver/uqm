@@ -7,7 +7,7 @@ use uqm_engine::battle::Cx;
 fn run(comm: &mut Comm, cx: &mut Cx<'_>, f: impl FnOnce(&mut Dialogue<'_, Host<'_, '_, Handler>>)) {
     let mut session = comm.race_scratch.melnorm.take().unwrap_or_default();
     {
-        let mut api = Host::new(comm, cx, callback);
+        let mut api = Host::new(comm, cx);
         f(&mut Dialogue {
             api: &mut api,
             session: &mut session,
@@ -16,55 +16,15 @@ fn run(comm: &mut Comm, cx: &mut Cx<'_>, f: impl FnOnce(&mut Dialogue<'_, Host<'
     comm.race_scratch.melnorm = Some(session);
 }
 
-fn exit_conversation(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::ExitConversation, r));
-}
-fn do_rescue(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::DoRescue, r));
-}
-fn do_buy(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::DoBuy, r));
-}
-fn do_sell(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::DoSell, r));
-}
-fn nature_of_conversation(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::NatureOfConversation, r));
-}
-fn do_bluster(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::DoBluster, r));
-}
-fn do_first_meeting(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::DoFirstMeeting, r));
-}
-fn do_melnorme_miffed(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::DoMelnormeMiffed, r));
-}
-fn do_melnorme_pissed(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::DoMelnormePissed, r));
+pub(crate) fn respond(comm: &mut Comm, cx: &mut Cx<'_>, handler: Handler, phrase: u16) {
+    run(comm, cx, |dialogue| dialogue.handle(handler, phrase));
 }
 
-pub(super) fn callback(h: Handler) -> crate::comm::response::ResponseFunc {
-    match h {
-        Handler::ExitConversation => exit_conversation,
-        Handler::DoRescue => do_rescue,
-        Handler::DoBuy => do_buy,
-        Handler::DoSell => do_sell,
-        Handler::NatureOfConversation => nature_of_conversation,
-        Handler::DoBluster => do_bluster,
-        Handler::DoFirstMeeting => do_first_meeting,
-        Handler::DoMelnormeMiffed => do_melnorme_miffed,
-        Handler::DoMelnormePissed => do_melnorme_pissed,
-    }
-}
 pub(crate) fn intro(comm: &mut Comm, cx: &mut Cx<'_>) {
     run(comm, cx, |s| s.intro());
 }
 pub(crate) fn post(comm: &mut Comm, cx: &mut Cx<'_>) {
     run(comm, cx, |s| s.post_melnorme_enc());
-}
-pub(crate) fn uninit(_comm: &mut Comm, _cx: &mut Cx<'_>) -> u16 {
-    0
 }
 /// Initialize the encounter on the game thread.
 pub(crate) fn initialize(
@@ -90,51 +50,48 @@ mod api {
 
         impl MelnormApi for Host<'_, '_, Handler> {
             fn ship(&self) -> CSisState {
-                self.cx.borrow().world.data.flagship
+                self.cx.world.data.flagship
             }
             fn set_ship(&mut self, ship: CSisState) {
-                self.cx.borrow_mut().world.data.flagship = ship;
+                self.cx.world.data.flagship = ship;
             }
             fn module_cost(&self, id: usize) -> u8 {
-                self.cx.borrow().world.data.game.module_cost[id]
+                self.cx.world.data.game.module_cost[id]
             }
             fn set_module_cost(&mut self, id: usize, cost: u8) {
-                self.cx.borrow_mut().world.data.game.module_cost[id] = cost;
+                self.cx.world.data.game.module_cost[id] = cost;
             }
             fn number(&mut self, number: i32) {
-                let comm = &mut **self.comm.borrow_mut();
+                let comm = &mut *self.comm;
                 npc_number(comm, number, false);
             }
             fn status_mode(&mut self, mode: i32) -> i32 {
-                self.cx
-                    .borrow_mut()
-                    .kernel
-                    .set_status_message_mode(mode as u32) as i32
+                self.cx.kernel.set_status_message_mode(mode as u32) as i32
             }
             fn draw_status(&mut self) {
-                let cx = &mut *self.cx.borrow_mut();
+                let cx = &mut *self.cx;
                 crate::ui::sis::draw_status_message(cx.kernel, cx.world, None)
             }
             fn draw_cargo(&mut self, old: u8, new: u8) {
-                let cx = self.cx.borrow();
+                let cx = &*self.cx;
                 draw_cargo(cx.kernel, cx.world, old, new);
             }
             fn sleep(&mut self, ticks: u32) {
-                let runtime = self.cx.borrow().kernel.input_runtime();
-                runtime.sleep(&mut self.cx.borrow_mut(), ticks);
+                let runtime = self.cx.kernel.input_runtime();
+                runtime.sleep(self.cx, ticks);
             }
             fn now(&mut self) -> u32 {
-                self.cx.borrow().kernel.input_runtime().input().now().0
+                self.cx.kernel.input_runtime().input().now().0
             }
             fn skip_sale(&mut self) -> bool {
-                let runtime = self.cx.borrow().kernel.input_runtime();
+                let runtime = self.cx.kernel.input_runtime();
                 let input = runtime.input();
-                let mut cx = self.cx.borrow_mut();
-                runtime.update(&mut cx);
+                let cx = &mut *self.cx;
+                runtime.update(cx);
                 input.current().any_button_pressed()
             }
             fn clear_display(&mut self) {
-                let cx = &mut *self.cx.borrow_mut();
+                let cx = &mut *self.cx;
                 let dimensions = cx.screen_dimensions();
                 crate::ui::sis::clear_sis_rect(cx.kernel, cx.world, dimensions, 8)
             }

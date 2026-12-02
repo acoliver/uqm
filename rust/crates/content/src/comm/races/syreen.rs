@@ -1,4 +1,6 @@
 //! Syreen dialogue, ported from syreenc.c.
+
+use crate::comm::races::script::{Name, TextFragment};
 pub(crate) use uqm_engine::StoryKey;
 mod phrases;
 use phrases::*;
@@ -418,9 +420,9 @@ impl<A: SyreenApi> Dialogue<'_, A> {
         } else if r == WE_ARE_VINDICATOR0 {
             self.api.npc(WELCOME_VINDICATOR0);
             if !(self.api.using_speech()) {
-                self.api.npc(super::script::GLOBAL_PLAYER_NAME);
+                self.api.npc_name(Name::Commander);
                 self.api.npc(WELCOME_VINDICATOR1);
-                self.api.npc(super::script::GLOBAL_SHIP_NAME);
+                self.api.npc_name(Name::Ship);
                 self.api.npc(WELCOME_VINDICATOR2);
             }
             self.api.npc(HOW_CAN_YOU_BE_HERE);
@@ -561,11 +563,11 @@ impl<A: SyreenApi> Dialogue<'_, A> {
                     (WE_ARE_VINDICATOR0) as u16,
                     Handler::InitialSyreen,
                     &[
-                        WE_ARE_VINDICATOR0,
-                        super::script::GLOBAL_PLAYER_NAME,
-                        WE_ARE_VINDICATOR1,
-                        super::script::GLOBAL_SHIP_NAME,
-                        WE_ARE_VINDICATOR2,
+                        TextFragment::phrase(WE_ARE_VINDICATOR0 as u16),
+                        TextFragment::Name(Name::Commander),
+                        TextFragment::phrase(WE_ARE_VINDICATOR1 as u16),
+                        TextFragment::Name(Name::Ship),
+                        TextFragment::phrase(WE_ARE_VINDICATOR2 as u16),
                     ],
                 );
                 self.api

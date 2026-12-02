@@ -1,9 +1,10 @@
 //! Starbase and Hayes dialogue, ported from the original C script.
 
+use crate::comm::races::script::{Name, TextFragment};
+
 pub(crate) use super::encounter::EncounterApi;
 pub(crate) use uqm_engine::StoryKey;
 mod phrases;
-pub(crate) use super::script::{GLOBAL_PLAYER_NAME, GLOBAL_SHIP_NAME};
 use phrases::*;
 pub mod api;
 pub(crate) use api::*;
@@ -108,7 +109,7 @@ impl<A: StarbaseApi> Dialogue<'_, A> {
                     self.api.npc(i32::from(YOUR_FLAGSHIP_3DO2));
                 } else {
                     self.api.npc(i32::from(YOUR_FLAGSHIP_PC));
-                    self.api.npc(GLOBAL_SHIP_NAME);
+                    self.api.npc_name(Name::Ship);
                 }
                 self.api.npc(i32::from(ABOUT_CREW1));
                 self.session.stacks[2] = 2;
@@ -140,9 +141,9 @@ impl<A: StarbaseApi> Dialogue<'_, A> {
                 TELL_ME_ABOUT_MODULES0,
                 Handler::TellStarBase,
                 &[
-                    i32::from(TELL_ME_ABOUT_MODULES0),
-                    GLOBAL_SHIP_NAME,
-                    i32::from(TELL_ME_ABOUT_MODULES1),
+                    TextFragment::phrase(TELL_ME_ABOUT_MODULES0),
+                    TextFragment::Name(Name::Ship),
+                    TextFragment::phrase(TELL_ME_ABOUT_MODULES1),
                 ],
             );
         }
@@ -151,9 +152,9 @@ impl<A: StarbaseApi> Dialogue<'_, A> {
                 TELL_ME_ABOUT_FUEL0,
                 Handler::TellStarBase,
                 &[
-                    i32::from(TELL_ME_ABOUT_FUEL0),
-                    GLOBAL_SHIP_NAME,
-                    i32::from(TELL_ME_ABOUT_FUEL1),
+                    TextFragment::phrase(TELL_ME_ABOUT_FUEL0),
+                    TextFragment::Name(Name::Ship),
+                    TextFragment::phrase(TELL_ME_ABOUT_FUEL1),
                 ],
             );
         }
@@ -276,7 +277,7 @@ impl<A: StarbaseApi> Dialogue<'_, A> {
         self.api.npc(i32::from(p1));
         if !self.api.using_speech() {
             self.api.npc(i32::from(SPACE));
-            self.api.npc(GLOBAL_PLAYER_NAME);
+            self.api.npc_name(Name::Commander);
         }
         self.api.npc(i32::from(p2));
         self.normal_starbase(r);
@@ -332,7 +333,7 @@ impl<A: StarbaseApi> Dialogue<'_, A> {
             self.api.npc(i32::from(p_str0));
             if !(self.api.using_speech()) {
                 self.api.npc(i32::from(SPACE));
-                self.api.npc(GLOBAL_PLAYER_NAME);
+                self.api.npc_name(Name::Commander);
             }
             self.api.npc(i32::from(p_str1));
         }
@@ -1364,13 +1365,13 @@ impl<A: StarbaseApi> Dialogue<'_, A> {
                     self.api.npc(i32::from(YOUR_FLAGSHIP_3DO1));
                 } else {
                     self.api.npc(i32::from(YOUR_FLAGSHIP_PC));
-                    self.api.npc(GLOBAL_SHIP_NAME);
+                    self.api.npc_name(Name::Ship);
                 }
                 self.api.npc(i32::from(STARBASE_IS_READY_B));
                 if self.api.using_speech() {
                     self.api.npc(i32::from(YOUR_FLAGSHIP_3DO0));
                 } else {
-                    self.api.npc(GLOBAL_SHIP_NAME);
+                    self.api.npc_name(Name::Ship);
                 }
                 self.api.npc(i32::from(STARBASE_IS_READY_C));
                 self.api.gauges(0, 0, i32::from(STARBASE_READY_REWARD));
@@ -1419,7 +1420,7 @@ impl<A: StarbaseApi> Dialogue<'_, A> {
                 self.api.npc(i32::from(p_str0));
                 if !(self.api.using_speech()) {
                     self.api.npc(i32::from(SPACE));
-                    self.api.npc(GLOBAL_PLAYER_NAME);
+                    self.api.npc_name(Name::Commander);
                 }
                 self.api.npc(i32::from(p_str1));
                 self.check_bulletins(false);

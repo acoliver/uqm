@@ -5,7 +5,7 @@ use uqm_engine::battle::Cx;
 fn run(comm: &mut Comm, cx: &mut Cx<'_>, f: impl FnOnce(&mut Dialogue<'_, Host<'_, '_, Handler>>)) {
     let mut session = comm.race_scratch.spathi.take().unwrap_or_default();
     {
-        let mut api = Host::new(comm, cx, callback);
+        let mut api = Host::new(comm, cx);
         f(&mut Dialogue {
             api: &mut api,
             session: &mut session,
@@ -14,50 +14,15 @@ fn run(comm: &mut Comm, cx: &mut Cx<'_>, f: impl FnOnce(&mut Dialogue<'_, Host<'
     comm.race_scratch.spathi = Some(session);
 }
 
-fn exit_conversation(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::ExitConversation, r));
+pub(crate) fn respond(comm: &mut Comm, cx: &mut Cx<'_>, handler: Handler, phrase: u16) {
+    run(comm, cx, |dialogue| dialogue.handle(handler, phrase));
 }
-fn spathi_on_pluto(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::SpathiOnPluto, r));
-}
-fn spathi_must_grovel(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::SpathiMustGrovel, r));
-}
-fn spathi_allies(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::SpathiAllies, r));
-}
-fn spathi_friendly(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::SpathiFriendly, r));
-}
-fn spathi_befriend(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::SpathiBefriend, r));
-}
-fn spathi_antagonize(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::SpathiAntagonize, r));
-}
-fn spathi_neutral(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::SpathiNeutral, r));
-}
-pub(super) fn callback(handler: Handler) -> crate::comm::response::ResponseFunc {
-    match handler {
-        Handler::ExitConversation => exit_conversation,
-        Handler::SpathiOnPluto => spathi_on_pluto,
-        Handler::SpathiMustGrovel => spathi_must_grovel,
-        Handler::SpathiAllies => spathi_allies,
-        Handler::SpathiFriendly => spathi_friendly,
-        Handler::SpathiBefriend => spathi_befriend,
-        Handler::SpathiAntagonize => spathi_antagonize,
-        Handler::SpathiNeutral => spathi_neutral,
-    }
-}
+
 pub(crate) fn intro(comm: &mut Comm, cx: &mut Cx<'_>) {
     run(comm, cx, |s| s.intro());
 }
 pub(crate) fn post(comm: &mut Comm, cx: &mut Cx<'_>) {
     run(comm, cx, |s| s.post_spathi_enc());
-}
-pub(crate) fn uninit(_comm: &mut Comm, _cx: &mut Cx<'_>) -> u16 {
-    0
 }
 /// Initialize the encounter descriptor and initial battle segue.
 pub(crate) fn initialize(

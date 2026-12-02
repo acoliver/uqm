@@ -5,21 +5,14 @@ use uqm_engine::world::fleet::set_race_allied;
 
 use uqm_engine::world::fleet::start_sphere_tracking;
 
-impl<H> AllianceApi<H> for Host<'_, '_, H> {
+impl<H: Into<crate::comm::lifecycle::Handler>> AllianceApi<H> for Host<'_, '_, H> {
     fn set_allied(&mut self, race: u16, allied: bool) {
-        set_race_allied(self.cx.borrow_mut().world, race, u32::from(allied));
+        set_race_allied(self.cx.world, race, u32::from(allied));
     }
     fn track(&mut self, race: u16) {
-        start_sphere_tracking(self.cx.borrow_mut().world, race);
+        start_sphere_tracking(self.cx.world, race);
     }
     fn event(&mut self, kind: i32, month: u16, day: u16, year: u16, selector: u8) {
-        crate::navigation::events::add_event(
-            &mut self.cx.borrow_mut(),
-            kind as u32,
-            month,
-            day,
-            year,
-            selector,
-        );
+        crate::navigation::events::add_event(self.cx, kind as u32, month, day, year, selector);
     }
 }

@@ -1,6 +1,7 @@
 //! Thradd dialogue, ported from thraddc.c.
+
 pub(crate) use super::alliance::AllianceApi;
-pub(crate) use super::script::GLOBAL_PLAYER_NAME;
+use crate::comm::races::script::{Name, TextFragment};
 pub(crate) use uqm_engine::StoryKey;
 mod phrases;
 use phrases::*;
@@ -306,10 +307,10 @@ impl<A: AllianceApi<Handler>> Dialogue<'_, A> {
             self.api.set(StoryKey::THRADD_INTRO, 3_u8);
         }
         self.api.npc(i32::from(WHAT_NAME_FOR_CULTURE));
-        let fragments: Vec<i32> = vec![
-            i32::from(THE_SLAVE_EMPIRE0),
-            GLOBAL_PLAYER_NAME,
-            i32::from(THE_SLAVE_EMPIRE1),
+        let fragments: Vec<TextFragment> = vec![
+            TextFragment::phrase(THE_SLAVE_EMPIRE0),
+            TextFragment::Name(Name::Commander),
+            TextFragment::phrase(THE_SLAVE_EMPIRE1),
         ];
         self.api.response(YOU_DECIDE, Handler::ThraddDemeanor, &[]);
         self.api.response(FAT, Handler::ThraddDemeanor, &[]);

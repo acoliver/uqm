@@ -2,6 +2,8 @@
 //!
 //! @plan PLAN-20260724-MAINLOOP-AND-COMM.P13-15
 
+use crate::comm::races::script::{Name, TextFragment};
+
 pub(crate) use uqm_engine::StoryKey;
 
 mod phrases;
@@ -142,11 +144,11 @@ impl<A: SlyhomeApi> Dialogue<'_, A> {
                     p as u16,
                     Handler::Home,
                     &[
-                        WE_ARE_US0 as i32,
-                        super::script::GLOBAL_PLAYER_NAME,
-                        WE_ARE_US1 as i32,
-                        super::script::GLOBAL_SHIP_NAME,
-                        WE_ARE_US2 as i32,
+                        TextFragment::phrase(WE_ARE_US0 as u16),
+                        TextFragment::Name(Name::Commander),
+                        TextFragment::phrase(WE_ARE_US1 as u16),
+                        TextFragment::Name(Name::Ship),
+                        TextFragment::phrase(WE_ARE_US2 as u16),
                     ],
                 );
             } else if p != 0 {

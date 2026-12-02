@@ -192,7 +192,7 @@ fn converse<R>(
 /// Run one conversation, choosing `choose(step, offered)` at each step.
 fn walk(cx: &mut Cx<'_>, kind: DialogueKind, choose: fn(usize, usize) -> usize) -> usize {
     converse(cx, kind, |comm, cx| {
-        comm.data.init_encounter_func.expect("intro")(comm, cx);
+        assert!(crate::comm::hail::start_dialogue(comm, cx));
         let mut delivered = 0;
         for step in 0..24 {
             let offered = comm.responses().count();
@@ -201,9 +201,9 @@ fn walk(cx: &mut Cx<'_>, kind: DialogueKind, choose: fn(usize, usize) -> usize) 
             }
             assert!(comm.responses_mut().select(choose(step, offered) as i32));
             let activity = cx.world.activity();
-            let (func, reference) = crate::comm::talk_segue::select_response(activity, comm)
+            let choice = crate::comm::talk_segue::select_response(activity, comm)
                 .unwrap_or_else(|| panic!("{kind:?} offered a response without a handler"));
-            func(comm, cx, reference);
+            choice.dispatch(comm, cx);
             delivered += 1;
         }
         delivered
@@ -317,8 +317,8 @@ fn every_conversation_walks_its_responses_in_drawn_story_states() {
     }
 }
 
-/// Every response handler of every race, reached through the race's callback table.
-fn handler_tables() -> Vec<(DialogueKind, Vec<crate::comm::response::ResponseFunc>)> {
+/// Authored response handlers used by the fixture corpus.
+fn handler_tables() -> Vec<(DialogueKind, Vec<lifecycle::Handler>)> {
     vec![
         {
             use crate::comm::races::arilou::Handler as H;
@@ -330,7 +330,7 @@ fn handler_tables() -> Vec<(DialogueKind, Vec<crate::comm::response::ResponseFun
                 H::FriendlySpaceArilou,
             ]
             .into_iter()
-            .map(super::arilou::callback)
+            .map(lifecycle::Handler::from)
             .collect();
             (DialogueKind::Arilou, callbacks)
         },
@@ -338,7 +338,7 @@ fn handler_tables() -> Vec<(DialogueKind, Vec<crate::comm::response::ResponseFun
             use crate::comm::races::blackur::Handler as H;
             let callbacks: Vec<_> = [H::Combat, H::Story]
                 .into_iter()
-                .map(super::blackur::callback)
+                .map(lifecycle::Handler::from)
                 .collect();
             (DialogueKind::Blackur, callbacks)
         },
@@ -354,7 +354,7 @@ fn handler_tables() -> Vec<(DialogueKind, Vec<crate::comm::response::ResponseFun
                 H::AfterBomb,
             ]
             .into_iter()
-            .map(super::chmmr::callback)
+            .map(lifecycle::Handler::from)
             .collect();
             (DialogueKind::Chmmr, callbacks)
         },
@@ -371,7 +371,7 @@ fn handler_tables() -> Vec<(DialogueKind, Vec<crate::comm::response::ResponseFun
                 H::Space,
             ]
             .into_iter()
-            .map(super::druuge::callback)
+            .map(lifecycle::Handler::from)
             .collect();
             (DialogueKind::Druuge, callbacks)
         },
@@ -389,7 +389,7 @@ fn handler_tables() -> Vec<(DialogueKind, Vec<crate::comm::response::ResponseFun
                 H::DoMelnormePissed,
             ]
             .into_iter()
-            .map(super::melnorm::callback)
+            .map(lifecycle::Handler::from)
             .collect();
             (DialogueKind::Melnorm, callbacks)
         },
@@ -402,7 +402,7 @@ fn handler_tables() -> Vec<(DialogueKind, Vec<crate::comm::response::ResponseFun
                 H::NormalMycon,
             ]
             .into_iter()
-            .map(super::mycon::callback)
+            .map(lifecycle::Handler::from)
             .collect();
             (DialogueKind::Mycon, callbacks)
         },
@@ -417,7 +417,7 @@ fn handler_tables() -> Vec<(DialogueKind, Vec<crate::comm::response::ResponseFun
                 H::OrzAngry,
             ]
             .into_iter()
-            .map(super::orz::callback)
+            .map(lifecycle::Handler::from)
             .collect();
             (DialogueKind::Orz, callbacks)
         },
@@ -436,7 +436,7 @@ fn handler_tables() -> Vec<(DialogueKind, Vec<crate::comm::response::ResponseFun
                 H::PkunkMigrate,
             ]
             .into_iter()
-            .map(super::pkunk::callback)
+            .map(lifecycle::Handler::from)
             .collect();
             (DialogueKind::Pkunk, callbacks)
         },
@@ -444,7 +444,7 @@ fn handler_tables() -> Vec<(DialogueKind, Vec<crate::comm::response::ResponseFun
             use crate::comm::races::rebel::Handler as H;
             let callbacks: Vec<_> = [H::Exit, H::Info, H::Rebels]
                 .into_iter()
-                .map(super::rebel::callback)
+                .map(lifecycle::Handler::from)
                 .collect();
             (DialogueKind::Rebel, callbacks)
         },
@@ -459,7 +459,7 @@ fn handler_tables() -> Vec<(DialogueKind, Vec<crate::comm::response::ResponseFun
                 H::Friendly,
             ]
             .into_iter()
-            .map(super::shofixt::callback)
+            .map(lifecycle::Handler::from)
             .collect();
             (DialogueKind::Shofixt, callbacks)
         },
@@ -476,7 +476,7 @@ fn handler_tables() -> Vec<(DialogueKind, Vec<crate::comm::response::ResponseFun
                 H::Fix,
             ]
             .into_iter()
-            .map(super::slyhome::callback)
+            .map(lifecycle::Handler::from)
             .collect();
             (DialogueKind::Slyhome, callbacks)
         },
@@ -495,7 +495,7 @@ fn handler_tables() -> Vec<(DialogueKind, Vec<crate::comm::response::ResponseFun
                 H::Info,
             ]
             .into_iter()
-            .map(super::spahome::callback)
+            .map(lifecycle::Handler::from)
             .collect();
             (DialogueKind::Spahome, callbacks)
         },
@@ -509,7 +509,7 @@ fn handler_tables() -> Vec<(DialogueKind, Vec<crate::comm::response::ResponseFun
                 H::NeutralSupox,
             ]
             .into_iter()
-            .map(super::supox::callback)
+            .map(lifecycle::Handler::from)
             .collect();
             (DialogueKind::Supox, callbacks)
         },
@@ -527,7 +527,7 @@ fn handler_tables() -> Vec<(DialogueKind, Vec<crate::comm::response::ResponseFun
                 H::SyreenVault,
             ]
             .into_iter()
-            .map(super::syreen::callback)
+            .map(lifecycle::Handler::from)
             .collect();
             (DialogueKind::Syreen, callbacks)
         },
@@ -544,7 +544,7 @@ fn handler_tables() -> Vec<(DialogueKind, Vec<crate::comm::response::ResponseFun
                 H::PetDeal,
             ]
             .into_iter()
-            .map(super::talkpet::callback)
+            .map(lifecycle::Handler::from)
             .collect();
             (DialogueKind::Talkpet, callbacks)
         },
@@ -559,7 +559,7 @@ fn handler_tables() -> Vec<(DialogueKind, Vec<crate::comm::response::ResponseFun
                 H::ThraddHostile,
             ]
             .into_iter()
-            .map(super::thradd::callback)
+            .map(lifecycle::Handler::from)
             .collect();
             (DialogueKind::Thradd, callbacks)
         },
@@ -572,7 +572,7 @@ fn handler_tables() -> Vec<(DialogueKind, Vec<crate::comm::response::ResponseFun
                 H::UmgahReward,
             ]
             .into_iter()
-            .map(super::umgah::callback)
+            .map(lifecycle::Handler::from)
             .collect();
             (DialogueKind::Umgah, callbacks)
         },
@@ -587,7 +587,7 @@ fn handler_tables() -> Vec<(DialogueKind, Vec<crate::comm::response::ResponseFun
                 H::BombWorld,
             ]
             .into_iter()
-            .map(super::utwig::callback)
+            .map(lifecycle::Handler::from)
             .collect();
             (DialogueKind::Utwig, callbacks)
         },
@@ -602,7 +602,7 @@ fn handler_tables() -> Vec<(DialogueKind, Vec<crate::comm::response::ResponseFun
                 H::ZoqFotHome,
             ]
             .into_iter()
-            .map(super::zoqfot::callback)
+            .map(lifecycle::Handler::from)
             .collect();
             (DialogueKind::Zoqfot, callbacks)
         },
@@ -617,7 +617,7 @@ fn handler_tables() -> Vec<(DialogueKind, Vec<crate::comm::response::ResponseFun
                 H::GodsSpeak,
             ]
             .into_iter()
-            .map(super::ilwrath::callback)
+            .map(lifecycle::Handler::from)
             .collect();
             (DialogueKind::Ilwrath, callbacks)
         },
@@ -634,7 +634,7 @@ fn handler_tables() -> Vec<(DialogueKind, Vec<crate::comm::response::ResponseFun
                 H::SpathiNeutral,
             ]
             .into_iter()
-            .map(super::spathi::callback)
+            .map(lifecycle::Handler::from)
             .collect();
             (DialogueKind::Spathi, callbacks)
         },
@@ -656,7 +656,7 @@ fn handler_tables() -> Vec<(DialogueKind, Vec<crate::comm::response::ResponseFun
                 H::SellMinerals,
             ]
             .into_iter()
-            .map(super::starbas::callback)
+            .map(lifecycle::Handler::from)
             .collect();
             (DialogueKind::Starbas, callbacks)
         },
@@ -672,7 +672,7 @@ fn handler_tables() -> Vec<(DialogueKind, Vec<crate::comm::response::ResponseFun
                 H::Loser,
             ]
             .into_iter()
-            .map(super::urquan::callback)
+            .map(lifecycle::Handler::from)
             .collect();
             (DialogueKind::Urquan, callbacks)
         },
@@ -680,7 +680,7 @@ fn handler_tables() -> Vec<(DialogueKind, Vec<crate::comm::response::ResponseFun
             use crate::comm::races::vux::Handler as H;
             let callbacks: Vec<_> = [H::Combat, H::Menagerie, H::Normal]
                 .into_iter()
-                .map(super::vux::callback)
+                .map(lifecycle::Handler::from)
                 .collect();
             (DialogueKind::Vux, callbacks)
         },
@@ -688,7 +688,7 @@ fn handler_tables() -> Vec<(DialogueKind, Vec<crate::comm::response::ResponseFun
             use crate::comm::races::yehat::Handler as H;
             let callbacks: Vec<_> = [H::Exit, H::Royalists, H::StartRevolt, H::Home, H::Space]
                 .into_iter()
-                .map(super::yehat::callback)
+                .map(lifecycle::Handler::from)
                 .collect();
             (DialogueKind::Yehat, callbacks)
         },
@@ -697,10 +697,10 @@ fn handler_tables() -> Vec<(DialogueKind, Vec<crate::comm::response::ResponseFun
 
 #[test]
 #[serial_test::serial]
-fn every_response_handler_runs_from_its_callback_table() {
+fn authored_handlers_dispatch_into_their_scripts() {
     if !uqm_engine::test_support::native_process::own_graphics_process(concat!(
         module_path!(),
-        "::every_response_handler_runs_from_its_callback_table"
+        "::authored_handlers_dispatch_into_their_scripts"
     )) {
         return;
     }
@@ -718,7 +718,9 @@ fn every_response_handler_runs_from_its_callback_table() {
                         campaign(&game.kernel.renderer, &mut game.world, art, story);
                         let mut battle = Battle::new();
                         let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
-                        converse(&mut cx, kind, |comm, cx| handler(comm, cx, reference));
+                        converse(&mut cx, kind, |comm, cx| {
+                            handler.dispatch(comm, cx, reference)
+                        });
                         cx.world.clock.uninit();
                     }
                 }
@@ -752,9 +754,7 @@ fn host_queries_and_effects_read_and_change_the_supplied_campaign() {
         kind: DialogueKind,
         body: impl FnOnce(&mut Host<'_, '_, H>) -> R,
     ) -> R {
-        converse(cx, kind, |comm, cx| {
-            body(&mut Host::new(comm, cx, |_| panic!("unexpected response")))
-        })
+        converse(cx, kind, |comm, cx| body(&mut Host::new(comm, cx)))
     }
     with_fixture(|game, art| {
         campaign(&game.kernel.renderer, &mut game.world, art, &[]);
@@ -1064,9 +1064,9 @@ fn choose_then_highlight_another(comm: &mut Comm, cx: &mut Cx<'_>) {
     comm.responses_mut().start_display();
     assert!(comm.responses_mut().select(2));
     let activity = cx.world.activity();
-    let (func, reference) = crate::comm::talk_segue::select_response(activity, comm)
+    let choice = crate::comm::talk_segue::select_response(activity, comm)
         .unwrap_or_else(|| panic!("the chosen response has a handler"));
-    func(comm, cx, reference);
+    choice.dispatch(comm, cx);
     assert!(comm.responses_mut().select(1));
     crate::comm::sis_graphics::refresh_responses(comm, activity, 0, 2, 1);
 }
@@ -1274,7 +1274,7 @@ fn a_conversation_runs_speech_choice_callback_and_speech_through_its_frame_loop(
             );
             assert_eq!(comm.player_statement.as_c_str(), c"A");
             assert_eq!(
-                comm.responses().get(0).map(|entry| entry.response_ref),
+                comm.responses().get(0).map(|entry| entry.reference()),
                 Some(69)
             );
             assert!(comm.is_talking_finished());
@@ -1362,10 +1362,16 @@ fn starbase_mineral_sale_skip_runs_the_live_callback_and_commits_visit_effects()
         let mut battle = uqm_engine::battle::Battle::new();
         let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         converse(&mut cx, DialogueKind::Starbas, |comm, cx| {
-            comm.data.init_encounter_func.expect("starbase intro")(comm, cx);
-            super::starbas::callback(crate::comm::races::starbas::Handler::SellMinerals)(
-                comm, cx, 234,
-            );
+            assert!(crate::comm::hail::start_dialogue(comm, cx));
+            let offered = comm
+                .responses()
+                .responses()
+                .iter()
+                .find(|response| response.reference() == 234)
+                .expect("sale offer");
+            let choice = offered.selection().expect("authored sale handler");
+            comm.clear_responses();
+            choice.dispatch(comm, cx);
 
             assert_eq!(cx.world.data.flagship.element_amounts, [0; 8]);
             assert_eq!(cx.world.data.flagship.total_element_mass, 0);

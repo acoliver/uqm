@@ -1,7 +1,7 @@
 use super::super::encounter::testing::{Effect, Fake as BaseFake};
-use super::super::script::{GLOBAL_PLAYER_NAME, GLOBAL_SHIP_NAME};
 use super::descriptor::descriptor;
 use super::*;
+use crate::comm::races::encounter::testing::{GLOBAL_PLAYER_NAME, GLOBAL_SHIP_NAME};
 use api::World;
 use uqm_engine::StoryKey;
 type Fake = BaseFake<Handler, World>;

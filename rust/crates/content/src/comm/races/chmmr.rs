@@ -1,4 +1,6 @@
 //! Chmmr dialogue, ported from chmmrc.c.
+
+use crate::comm::races::script::{Name, TextFragment};
 pub(crate) use uqm_engine::StoryKey;
 mod phrases;
 use phrases::*;
@@ -374,11 +376,11 @@ impl<A: ChmmrApi> Dialogue<'_, A> {
                         (I_AM_CAPTAIN0) as u16,
                         Handler::ChmmrFree,
                         &[
-                            I_AM_CAPTAIN0,
-                            super::script::GLOBAL_PLAYER_NAME,
-                            I_AM_CAPTAIN1,
-                            super::script::GLOBAL_SHIP_NAME,
-                            I_AM_CAPTAIN2,
+                            TextFragment::phrase(I_AM_CAPTAIN0 as u16),
+                            TextFragment::Name(Name::Commander),
+                            TextFragment::phrase(I_AM_CAPTAIN1 as u16),
+                            TextFragment::Name(Name::Ship),
+                            TextFragment::phrase(I_AM_CAPTAIN2 as u16),
                         ],
                     );
                     self.api

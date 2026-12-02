@@ -3,27 +3,15 @@ use crate::comm::races::blackur::*;
 use crate::comm::Comm;
 use uqm_engine::battle::Cx;
 fn run(comm: &mut Comm, cx: &mut Cx<'_>, f: impl FnOnce(&mut Dialogue<'_, Host<'_, '_, Handler>>)) {
-    let mut a = Host::new(comm, cx, callback);
+    let mut a = Host::new(comm, cx);
     f(&mut Dialogue { api: &mut a });
 }
-fn combat(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::Combat, r as i32));
+pub(crate) fn respond(comm: &mut Comm, cx: &mut Cx<'_>, handler: Handler, phrase: u16) {
+    run(comm, cx, |dialogue| dialogue.handle(handler, phrase as i32));
 }
-fn story(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::Story, r as i32));
-}
-pub(super) fn callback(h: Handler) -> crate::comm::response::ResponseFunc {
-    match h {
-        Handler::Combat => combat,
-        Handler::Story => story,
-    }
-}
+
 pub(crate) fn intro(comm: &mut Comm, cx: &mut Cx<'_>) {
     run(comm, cx, |s| s.intro());
-}
-pub(crate) fn post(_comm: &mut Comm, _cx: &mut Cx<'_>) {}
-pub(crate) fn uninit(_comm: &mut Comm, _cx: &mut Cx<'_>) -> u16 {
-    0
 }
 pub(crate) fn initialize(
     comm: &mut Comm,
@@ -42,7 +30,7 @@ mod api {
 
     impl BlackurApi for crate::comm::host::Host<'_, '_, Handler> {
         fn battle_group(&self, key: StoryKey) -> (u32, u32) {
-            let cx = self.cx.borrow();
+            let cx = &*self.cx;
             let offset = cx
                 .world
                 .story

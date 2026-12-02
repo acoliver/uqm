@@ -1,7 +1,8 @@
 //! Zoqfot dialogue, ported from the original C script.
+
 pub(crate) use super::alliance::AllianceApi;
-pub(crate) use super::script::GLOBAL_SHIP_NAME;
 pub(crate) use crate::comm::races::descriptor::{Color, CommDescriptor, Point};
+use crate::comm::races::script::{Name, TextFragment};
 pub(crate) use uqm_engine::StoryKey;
 mod phrases;
 use phrases::*;
@@ -206,7 +207,7 @@ impl<A: ZoqApi> Dialogue<'_, A> {
         }
     }
     pub(crate) fn aquaint_zoq_fot(&mut self, r: u16) {
-        let mut fragments: Vec<i32> = Vec::new();
+        let mut fragments: Vec<TextFragment> = Vec::new();
         if r == WHICH_FOT {
             self.api.speak(HE_IS0, Speaker::Zoq);
             self.api.speak(HE_IS1, Speaker::Pik);
@@ -232,11 +233,11 @@ impl<A: ZoqApi> Dialogue<'_, A> {
         }
         if self.api.enabled(WE_ARE_VINDICATOR0) {
             fragments.clear();
-            fragments.push(WE_ARE_VINDICATOR0 as i32);
+            fragments.push(TextFragment::phrase(WE_ARE_VINDICATOR0));
             fragments.extend(self.api.alliance_fragments(NAME_1));
-            fragments.push(WE_ARE_VINDICATOR1 as i32);
-            fragments.push(GLOBAL_SHIP_NAME);
-            fragments.push(WE_ARE_VINDICATOR2 as i32);
+            fragments.push(TextFragment::phrase(WE_ARE_VINDICATOR1));
+            fragments.push(TextFragment::Name(Name::Ship));
+            fragments.push(TextFragment::phrase(WE_ARE_VINDICATOR2));
         }
         if self.api.enabled(WHICH_FOT) {
             self.api.response(WHICH_FOT, Handler::AquaintZoqFot, &[]);

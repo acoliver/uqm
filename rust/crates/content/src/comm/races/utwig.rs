@@ -1,7 +1,8 @@
 //! Utwig dialogue, ported from the original C script.
+
 pub(crate) use super::alliance::AllianceApi;
-pub(crate) use super::script::GLOBAL_PLAYER_NAME;
 pub(crate) use crate::comm::races::descriptor::CommDescriptor;
+use crate::comm::races::script::{Name, TextFragment};
 pub(crate) use uqm_engine::StoryKey;
 mod phrases;
 pub(crate) use super::alliance::{SUPOX_SHIP, UTWIG_SHIP};
@@ -266,7 +267,7 @@ impl<A: AllianceApi<Handler>> Dialogue<'_, A> {
             .response(BYE_AFTER_SPACE, Handler::ExitConversation, &[]);
     }
     pub(crate) fn neutral_utwig(&mut self, r: u16) {
-        let mut fragments: Vec<i32> = Vec::new();
+        let mut fragments: Vec<TextFragment> = Vec::new();
         let _i: u8;
         let mut last_stack: u8;
         let mut p_str: [u16; 4] = [0; 4];
@@ -322,11 +323,11 @@ impl<A: AllianceApi<Handler>> Dialogue<'_, A> {
             0 => {
                 {
                     fragments.clear();
-                    fragments.push(WE_ARE_VINDICATOR0 as i32);
-                    fragments.push(GLOBAL_PLAYER_NAME);
-                    fragments.push(WE_ARE_VINDICATOR1 as i32);
+                    fragments.push(TextFragment::phrase(WE_ARE_VINDICATOR0));
+                    fragments.push(TextFragment::Name(Name::Commander));
+                    fragments.push(TextFragment::phrase(WE_ARE_VINDICATOR1));
                     fragments.extend(self.api.alliance_fragments(NAME_1));
-                    fragments.push(WE_ARE_VINDICATOR2 as i32);
+                    fragments.push(TextFragment::phrase(WE_ARE_VINDICATOR2));
                 }
                 p_str[0_usize] = WE_ARE_VINDICATOR0;
             }

@@ -249,7 +249,11 @@ fn run_campaign(
         match action {
             BreakAction::Continue => {}
             BreakAction::InitBlackUrqCommunication => {
-                uqm_modes::comm::dispatch::init_communication(cx, io, 21);
+                uqm_modes::comm::dispatch::init_communication(
+                    cx,
+                    io,
+                    uqm_modes::comm::dispatch::Conversation::Blackurq,
+                );
                 break;
             }
             BreakAction::ClearRestart => {

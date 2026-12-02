@@ -1,6 +1,7 @@
 //! Contact and encounter capabilities of the solar-system host.
 
 use super::*;
+use crate::comm::dispatch::Conversation;
 use crate::planet_side::report_adapter::DiscoveryReportPort;
 use crate::planets::c_api::{self, *};
 use crate::planets::generate::default::Npcs;
@@ -12,7 +13,7 @@ use crate::planets::generate::{
     pet::{TalkingPetSite, UrquanEncounterSite},
     sam, slylandro, syreen, thrad, utw, vux, yehat, zoq,
 };
-use uqm_engine::species::{conv, ship};
+use uqm_engine::species::ship;
 use uqm_engine::StoryKey;
 impl HomeContactSite for Site<'_, '_, '_> {
     fn start_sphere_tracking(&mut self) -> bool {
@@ -95,7 +96,7 @@ impl zoq::ZoqFotPikSite for Site<'_, '_, '_> {
     }
     fn talk_black_urquan(&mut self) {
         // SAFETY: the orbital host exclusively owns the live campaign context on the game thread.
-        self.communicate(conv::BLACKURQ)
+        self.communicate(Conversation::Blackurq)
     }
 }
 
@@ -108,7 +109,7 @@ impl TalkingPetSite for Site<'_, '_, '_> {
     }
     fn talk_pet(&mut self) {
         // SAFETY: the orbital host exclusively owns the live campaign context on the game thread.
-        self.communicate(conv::TALKING_PET)
+        self.communicate(Conversation::TalkingPet)
     }
 }
 
@@ -165,7 +166,7 @@ impl utw::UtwigSite for Site<'_, '_, '_> {
     }
     fn talk_druuge(&mut self) {
         // SAFETY: the orbital host exclusively owns the live campaign context on the game thread.
-        self.communicate(conv::DRUUGE)
+        self.communicate(Conversation::Druuge)
     }
     fn built_queue_has_ships(&self) -> bool {
         c_api::built_ship_queue_has_ships(self.game.world)
@@ -262,21 +263,21 @@ impl sam::SamatraSite for Site<'_, '_, '_> {
     }
     fn talk_rebels(&mut self) {
         // SAFETY: the orbital host exclusively owns the live campaign context on the game thread.
-        self.communicate(conv::YEHAT_REBEL)
+        self.communicate(Conversation::YehatRebel)
     }
 }
 
 impl syreen::StarbaseSite for Site<'_, '_, '_> {
     fn talk_to_syreen(&mut self) {
         // SAFETY: the orbital host exclusively owns the live campaign context on the game thread.
-        self.communicate(conv::SYREEN)
+        self.communicate(Conversation::Syreen)
     }
 }
 
 impl slylandro::HomeSite for Site<'_, '_, '_> {
     fn talk_to_slylandro(&mut self) {
         // SAFETY: the orbital host exclusively owns the live campaign context on the game thread.
-        self.communicate(conv::SLYLANDRO_HOME)
+        self.communicate(Conversation::SlylandroHome)
     }
 }
 
@@ -316,7 +317,7 @@ impl yehat::YehatSite for Site<'_, '_, '_> {
     }
     fn talk_to_yehat(&mut self) {
         // SAFETY: the orbital host exclusively owns the live campaign context on the game thread.
-        self.communicate(conv::YEHAT)
+        self.communicate(Conversation::Yehat)
     }
     fn reinit_built_ship_q(&mut self) {
         Npcs::reinit_npc_built_ship_q(self);
@@ -332,7 +333,7 @@ impl yehat::YehatSite for Site<'_, '_, '_> {
 impl ChmmrSite for Site<'_, '_, '_> {
     fn talk_to_chmmr(&mut self) {
         // SAFETY: the orbital host exclusively owns the live campaign context on the game thread.
-        self.communicate(conv::CHMMR)
+        self.communicate(Conversation::Chmmr)
     }
     fn start_ilwrath_sphere_tracking(&mut self) -> bool {
         start_sphere_tracking(self.game.world, u16::from(ship::ILWRATH_SHIP))
@@ -362,7 +363,7 @@ impl ChmmrSite for Site<'_, '_, '_> {
     }
     fn talk_to_ilwrath(&mut self) {
         // SAFETY: the orbital host exclusively owns the live campaign context on the game thread.
-        self.communicate(conv::ILWRATH)
+        self.communicate(Conversation::Ilwrath)
     }
     fn reinit_built_ship_q(&mut self) {
         Npcs::reinit_npc_built_ship_q(self);

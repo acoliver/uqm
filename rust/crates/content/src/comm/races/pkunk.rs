@@ -1,5 +1,7 @@
 //! Pkunk dialogue, ported from pkunkc.c.
-pub(crate) use super::script::{StoryKey, GLOBAL_PLAYER_NAME, GLOBAL_SHIP_NAME};
+
+pub(crate) use super::script::StoryKey;
+use crate::comm::races::script::{Name, TextFragment};
 mod phrases;
 use phrases::*;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -300,7 +302,7 @@ impl<A: PkunkApi> Dialogue<'_, A> {
         }
     }
     pub(crate) fn pkunk_home(&mut self, r: u16) {
-        let fragments: Vec<i32>;
+        let fragments: Vec<TextFragment>;
         let mut num_visits: u8;
         if r == NO_CONQUEST {
             self.api.npc(i32::from(GOOD_IDEA));
@@ -435,11 +437,11 @@ impl<A: PkunkApi> Dialogue<'_, A> {
         }
         if !(self.api.get(StoryKey::PKUNK_SHIP_MONTH) != 0) {
             fragments = vec![
-                i32::from(WE_ARE_VINDICATOR0),
-                GLOBAL_PLAYER_NAME,
-                i32::from(WE_ARE_VINDICATOR1),
-                GLOBAL_SHIP_NAME,
-                i32::from(WE_ARE_VINDICATOR2),
+                TextFragment::phrase(WE_ARE_VINDICATOR0),
+                TextFragment::Name(Name::Commander),
+                TextFragment::phrase(WE_ARE_VINDICATOR1),
+                TextFragment::Name(Name::Ship),
+                TextFragment::phrase(WE_ARE_VINDICATOR2),
             ];
             self.api
                 .response(WE_ARE_VINDICATOR0, Handler::OfferAlliance, &fragments);

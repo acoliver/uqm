@@ -22,9 +22,7 @@ fn starbase_adapter_uses_the_supplied_inventory_and_calendar() {
     let mut battle = Battle::new();
     {
         let mut cx = Cx::new(&mut battle, &mut first.world, &mut first.kernel);
-        let mut script = Host::<Handler>::new(&mut comm, &mut cx, |_| {
-            panic!("inventory query must not register a response")
-        });
+        let mut script = Host::<Handler>::new(&mut comm, &mut cx);
         let ship = script.ship();
         assert_eq!((ship.crew, ship.units), (12, 34));
         let date = script.date();
@@ -80,13 +78,7 @@ fn unblocked_ui_adapters_initialize_with_supplied_campaign_owners(
             "{name}"
         );
         assert!(descriptor.definition.alien_text_width > 0, "{name}");
-        assert!(descriptor.init_encounter_func.is_some(), "{name}");
-        assert!(descriptor.post_encounter_func.is_some(), "{name}");
-        assert_eq!(
-            descriptor.uninit_encounter_func.unwrap()(&mut comm, &mut cx),
-            0,
-            "{name}"
-        );
+        assert_eq!(descriptor.script(), Some(kind), "{name}");
         assert_eq!(
             cx.world.random.seed(),
             rng_before,

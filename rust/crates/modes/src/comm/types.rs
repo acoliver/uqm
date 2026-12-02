@@ -1,5 +1,4 @@
 //! Core types for the communication system
-use crate::comm::Comm;
 use std::fmt;
 
 use super::races::descriptor::{AnimationDescriptor, MAX_ANIMATIONS};
@@ -146,31 +145,21 @@ impl From<u32> for CommIntroMode {
 /// `alien_number_speech` borrows an immutable content definition.
 #[derive(Debug, Clone)]
 pub struct CommData {
-    // -----------------------------------------------------------------------
-    // Dialogue lifecycle callbacks
-    // -----------------------------------------------------------------------
-    /// Called when entering communications (`init_encounter_func`).
-    pub init_encounter_func: Option<fn(&mut Comm, &mut uqm_engine::battle::Cx<'_>)>,
-    /// Called when leaving communications normally (`post_encounter_func`).
-    pub post_encounter_func: Option<fn(&mut Comm, &mut uqm_engine::battle::Cx<'_>)>,
-    /// Called for cleanup after the encounter ends (`uninit_encounter_func`).
-    pub uninit_encounter_func: Option<fn(&mut Comm, &mut uqm_engine::battle::Cx<'_>) -> u16>,
+    /// Authored script associated with this descriptor snapshot, if any.
+    pub script: Option<super::locdata::DialogueKind>,
 
-    // -----------------------------------------------------------------------
-    // Resource IDs (C `RESOURCE` = `const char *`, stored as raw pointers)
-    // -----------------------------------------------------------------------
     /// Resource key for the alien sprite sheet (`AlienFrameRes`).
-    pub alien_frame_res: *const std::ffi::c_char,
+    pub alien_frame_res: Option<&'static std::ffi::CStr>,
     /// Resource key for the alien dialogue font (`AlienFontRes`).
-    pub alien_font_res: *const std::ffi::c_char,
+    pub alien_font_res: Option<&'static std::ffi::CStr>,
     /// Resource key for the alien color-map (`AlienColorMapRes`).
-    pub alien_colormap_res: *const std::ffi::c_char,
+    pub alien_colormap_res: Option<&'static std::ffi::CStr>,
     /// Resource key for the primary alien music track (`AlienSongRes`).
-    pub alien_song_res: *const std::ffi::c_char,
+    pub alien_song_res: Option<&'static std::ffi::CStr>,
     /// Resource key for the alternate alien music track (`AlienAltSongRes`).
-    pub alien_alt_song_res: *const std::ffi::c_char,
+    pub alien_alt_song_res: Option<&'static std::ffi::CStr>,
     /// Resource key for the conversation phrase string table (`ConversationPhrasesRes`).
-    pub conversation_phrases_res: *const std::ffi::c_char,
+    pub conversation_phrases_res: Option<&'static std::ffi::CStr>,
 
     // -----------------------------------------------------------------------
     // Text layout
@@ -218,15 +207,13 @@ pub struct CommData {
 impl Default for CommData {
     fn default() -> Self {
         Self {
-            init_encounter_func: None,
-            post_encounter_func: None,
-            uninit_encounter_func: None,
-            alien_frame_res: std::ptr::null(),
-            alien_font_res: std::ptr::null(),
-            alien_colormap_res: std::ptr::null(),
-            alien_song_res: std::ptr::null(),
-            alien_alt_song_res: std::ptr::null(),
-            conversation_phrases_res: std::ptr::null(),
+            script: None,
+            alien_frame_res: None,
+            alien_font_res: None,
+            alien_colormap_res: None,
+            alien_song_res: None,
+            alien_alt_song_res: None,
+            conversation_phrases_res: None,
             alien_text_fcolor: 0,
             alien_text_bcolor: 0,
             alien_text_baseline_x: 0,
@@ -248,21 +235,6 @@ impl CommData {
     /// Create new empty CommData.
     pub fn new() -> Self {
         Self::default()
-    }
-
-    /// Set the initialization callback.
-    pub fn set_init_func(&mut self, func: fn(&mut Comm, &mut uqm_engine::battle::Cx<'_>)) {
-        self.init_encounter_func = Some(func);
-    }
-
-    /// Set the post-encounter callback.
-    pub fn set_post_func(&mut self, func: fn(&mut Comm, &mut uqm_engine::battle::Cx<'_>)) {
-        self.post_encounter_func = Some(func);
-    }
-
-    /// Set the cleanup callback.
-    pub fn set_uninit_func(&mut self, func: fn(&mut Comm, &mut uqm_engine::battle::Cx<'_>) -> u16) {
-        self.uninit_encounter_func = Some(func);
     }
 }
 
@@ -307,7 +279,7 @@ mod tests {
     #[test]
     fn test_comm_data_new() {
         let data = CommData::new();
-        assert!(data.init_encounter_func.is_none());
+        assert!(data.script.is_none());
         assert_eq!(data.num_animations, 0);
         assert_eq!(data.alien_song_flags, 0);
     }
@@ -315,8 +287,8 @@ mod tests {
     #[test]
     fn test_comm_data_default_zeroed() {
         let data = CommData::default();
-        assert!(data.alien_frame_res.is_null());
-        assert!(data.alien_font_res.is_null());
+        assert!(data.alien_frame_res.is_none());
+        assert!(data.alien_font_res.is_none());
         assert!(data.alien_number_speech.is_none());
         assert_eq!(data.alien_text_fcolor, 0);
         assert_eq!(data.alien_text_width, 0);
@@ -331,33 +303,6 @@ mod tests {
         assert_eq!(desc.num_frames, 0);
         assert_eq!(desc.anim_flags, 0);
         assert_eq!(desc.block_mask, 0);
-    }
-
-    #[test]
-    fn test_comm_data_set_callbacks() {
-        let mut data = CommData::new();
-        fn init(_comm: &mut Comm, _cx: &mut uqm_engine::battle::Cx<'_>) {}
-        fn post(_comm: &mut Comm, _cx: &mut uqm_engine::battle::Cx<'_>) {}
-        fn uninit(_comm: &mut Comm, _cx: &mut uqm_engine::battle::Cx<'_>) -> u16 {
-            42
-        }
-        data.set_init_func(init);
-        data.set_post_func(post);
-        data.set_uninit_func(uninit);
-
-        crate::comm::with_test_context(|cx| {
-            data.init_encounter_func.unwrap()(&mut Comm::new(), cx)
-        });
-        crate::comm::with_test_context(|cx| {
-            data.post_encounter_func.unwrap()(&mut Comm::new(), cx)
-        });
-        assert_eq!(
-            crate::comm::with_test_context(|cx| data.uninit_encounter_func.unwrap()(
-                &mut Comm::new(),
-                cx
-            )),
-            42
-        );
     }
 
     #[test]

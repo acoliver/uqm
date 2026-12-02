@@ -5,7 +5,7 @@ use uqm_engine::battle::Cx;
 fn run(comm: &mut Comm, cx: &mut Cx<'_>, f: impl FnOnce(&mut Dialogue<'_, Host<'_, '_, Handler>>)) {
     let mut session = comm.race_scratch.mycon.take().unwrap_or_default();
     {
-        let mut api = Host::new(comm, cx, callback);
+        let mut api = Host::new(comm, cx);
         f(&mut Dialogue {
             api: &mut api,
             session: &mut session,
@@ -14,36 +14,17 @@ fn run(comm: &mut Comm, cx: &mut Cx<'_>, f: impl FnOnce(&mut Dialogue<'_, Host<'
     comm.race_scratch.mycon = Some(session);
 }
 
-fn combat_is_inevitable(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| {
-        s.handle(Handler::CombatIsInevitable, i32::from(r))
+pub(crate) fn respond(comm: &mut Comm, cx: &mut Cx<'_>, handler: Handler, phrase: u16) {
+    run(comm, cx, |dialogue| {
+        dialogue.handle(handler, i32::from(phrase))
     });
 }
-fn sun_device(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::SunDevice, i32::from(r)));
-}
-fn trick_mycon(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::TrickMycon, i32::from(r)));
-}
-fn normal_mycon(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::NormalMycon, i32::from(r)));
-}
-pub(super) fn callback(h: Handler) -> crate::comm::response::ResponseFunc {
-    match h {
-        Handler::CombatIsInevitable => combat_is_inevitable,
-        Handler::SunDevice => sun_device,
-        Handler::TrickMycon => trick_mycon,
-        Handler::NormalMycon => normal_mycon,
-    }
-}
+
 pub(crate) fn intro(comm: &mut Comm, cx: &mut Cx<'_>) {
     run(comm, cx, |s| s.intro());
 }
 pub(crate) fn post(comm: &mut Comm, cx: &mut Cx<'_>) {
     run(comm, cx, |s| s.post_mycon_enc());
-}
-pub(crate) fn uninit(_comm: &mut Comm, _cx: &mut Cx<'_>) -> u16 {
-    0
 }
 /// Initialize the encounter on the game thread.
 pub(crate) fn initialize(
@@ -62,7 +43,7 @@ mod api {
 
     impl MyconApi for crate::comm::host::Host<'_, '_, Handler> {
         fn random(&mut self) -> u32 {
-            self.cx.borrow_mut().random()
+            self.cx.random()
         }
     }
 }

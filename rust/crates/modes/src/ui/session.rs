@@ -66,7 +66,7 @@ pub struct MenuServices {
     pub communicate: fn(
         &mut uqm_engine::battle::Cx<'_>,
         &mut uqm_engine::observe::Io<'_>,
-        u32,
+        crate::comm::dispatch::Conversation,
         crate::comm::CommOptions,
     ) -> u16,
     pub game_options: fn(&mut uqm_engine::battle::Cx<'_>, &mut uqm_engine::observe::Io<'_>) -> u32,

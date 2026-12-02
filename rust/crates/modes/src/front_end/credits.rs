@@ -10,6 +10,7 @@ pub(crate) mod runtime {
         render::{HookRestore, Resources, Session},
         *,
     };
+    use crate::comm::dispatch::Conversation;
     use crate::comm::locdata::CPoint;
     use crate::comm::locdata::CRect;
     use crate::comm::CommOptions;
@@ -24,26 +25,25 @@ pub(crate) mod runtime {
     use uqm_engine::sound::music;
     use uqm_engine::sound::music::MusicRequest;
     use uqm_engine::sound::resource_types::LoadedMusic;
-    use uqm_engine::species::conv;
     use uqm_engine::world::activity::activity_flags::CHECK_ABORT;
 
     fn outtakes(cx: &mut Cx<'_>, io: &mut Io<'_>, window: &Rc<Cell<CRect>>) {
-        const CONVERSATIONS: [u32; 15] = [
-            conv::ZOQFOTPIK,
-            conv::TALKING_PET,
-            conv::ORZ,
-            conv::UTWIG,
-            conv::THRADD,
-            conv::SUPOX,
-            conv::SYREEN,
-            conv::SHOFIXTI,
-            conv::PKUNK,
-            conv::YEHAT,
-            conv::DRUUGE,
-            conv::URQUAN,
-            conv::VUX,
-            conv::BLACKURQ,
-            conv::ARILOU,
+        const CONVERSATIONS: [Conversation; 15] = [
+            Conversation::Zoqfotpik,
+            Conversation::TalkingPet,
+            Conversation::Orz,
+            Conversation::Utwig,
+            Conversation::Thradd,
+            Conversation::Supox,
+            Conversation::Syreen,
+            Conversation::Shofixti,
+            Conversation::Pkunk,
+            Conversation::Yehat,
+            Conversation::Druuge,
+            Conversation::Urquan,
+            Conversation::Vux,
+            Conversation::Blackurq,
+            Conversation::Arilou,
         ];
         let configuration = cx.kernel.configuration.clone();
         let old_subtitles = configuration.preferences().subtitles;

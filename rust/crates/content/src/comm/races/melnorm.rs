@@ -1,5 +1,7 @@
 //! Melnorme dialogue and trading, ported from melnorm.c.
 
+use crate::comm::races::script::TextFragment;
+
 pub(crate) use super::encounter::EncounterApi;
 pub(crate) use uqm_engine::{world::SisState as CSisState, StoryKey};
 pub mod api;
@@ -491,7 +493,7 @@ impl<A: MelnormApi> Dialogue<'_, A> {
     pub(crate) fn yack0_respond(&mut self) {
         match self.api.get(StoryKey::MELNORME_YACK_STACK0) {
             0 => {
-                let mut fragments = vec![i32::from(WE_ARE_FROM_ALLIANCE0)];
+                let mut fragments = vec![TextFragment::phrase(WE_ARE_FROM_ALLIANCE0)];
                 fragments.extend(self.api.alliance_fragments(NAME_1));
                 self.api
                     .response(WE_ARE_FROM_ALLIANCE0, Handler::DoFirstMeeting, &fragments);

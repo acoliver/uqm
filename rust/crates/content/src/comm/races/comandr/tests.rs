@@ -1,6 +1,8 @@
 use super::descriptor::descriptor;
 use super::*;
+use crate::comm::races::encounter::testing::{GLOBAL_PLAYER_NAME, GLOBAL_SHIP_NAME};
 use crate::comm::races::script::Supplies;
+use crate::comm::races::script::{Name, TextFragment};
 use std::collections::{HashMap, HashSet};
 use uqm_engine::StoryKey;
 
@@ -72,9 +74,19 @@ impl DialogueHost<Handler> for Fake {
     fn npc(&mut self, phrase: i32) {
         self.effects.push(Effect::Npc(phrase));
     }
-    fn response(&mut self, phrase: u16, handler: Handler, fragments: &[i32]) {
-        self.effects
-            .push(Effect::Offer(phrase, handler, fragments.to_vec()));
+    fn npc_name(&mut self, name: Name) {
+        self.npc(super::super::encounter::testing::name_reference(name));
+    }
+    fn response(&mut self, phrase: u16, handler: Handler, fragments: &[TextFragment]) {
+        self.effects.push(Effect::Offer(
+            phrase,
+            handler,
+            fragments
+                .iter()
+                .copied()
+                .map(super::super::encounter::testing::fragment_reference)
+                .collect(),
+        ));
     }
     fn enabled(&self, phrase: u16) -> bool {
         !self.disabled.contains(&phrase)

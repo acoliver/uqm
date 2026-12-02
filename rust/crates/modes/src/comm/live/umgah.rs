@@ -3,39 +3,20 @@ use crate::comm::races::umgah::*;
 use crate::comm::Comm;
 use uqm_engine::battle::Cx;
 fn run(comm: &mut Comm, cx: &mut Cx<'_>, f: impl FnOnce(&mut Dialogue<'_, Host<'_, '_, Handler>>)) {
-    let mut api = Host::new(comm, cx, callback);
+    let mut api = Host::new(comm, cx);
     f(&mut Dialogue { api: &mut api });
 }
-fn combat_is_inevitable(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| {
-        s.handle(Handler::CombatIsInevitable, i32::from(r))
+pub(crate) fn respond(comm: &mut Comm, cx: &mut Cx<'_>, handler: Handler, phrase: u16) {
+    run(comm, cx, |dialogue| {
+        dialogue.handle(handler, i32::from(phrase))
     });
 }
-fn zombies(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::Zombies, i32::from(r)));
-}
-fn normal_umgah(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::NormalUmgah, i32::from(r)));
-}
-fn umgah_reward(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::UmgahReward, i32::from(r)));
-}
-pub(super) fn callback(h: Handler) -> crate::comm::response::ResponseFunc {
-    match h {
-        Handler::CombatIsInevitable => combat_is_inevitable,
-        Handler::Zombies => zombies,
-        Handler::NormalUmgah => normal_umgah,
-        Handler::UmgahReward => umgah_reward,
-    }
-}
+
 pub(crate) fn intro(comm: &mut Comm, cx: &mut Cx<'_>) {
     run(comm, cx, |s| s.intro());
 }
 pub(crate) fn post(comm: &mut Comm, cx: &mut Cx<'_>) {
     run(comm, cx, |s| s.post_umgah_enc());
-}
-pub(crate) fn uninit(_comm: &mut Comm, _cx: &mut Cx<'_>) -> u16 {
-    0
 }
 /// Initialize the encounter on the game thread.
 pub(crate) fn initialize(
@@ -54,7 +35,7 @@ mod api {
 
     impl UmgahApi for crate::comm::host::Host<'_, '_, Handler> {
         fn add_biomass(&mut self, amount: u16) {
-            let mut cx = self.cx.borrow_mut();
+            let cx = &mut *self.cx;
             let sis = &mut cx.world.data.flagship;
             sis.total_bio_mass = sis.total_bio_mass.wrapping_add(amount);
         }

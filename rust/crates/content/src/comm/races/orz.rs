@@ -1,5 +1,6 @@
 //! Orz dialogue, ported from orzc.c.
-pub(crate) use super::script::{GLOBAL_PLAYER_NAME, GLOBAL_SHIP_NAME};
+
+use crate::comm::races::script::{Name, TextFragment};
 pub(crate) use uqm_engine::StoryKey;
 mod phrases;
 use phrases::*;
@@ -285,7 +286,7 @@ impl<A: OrzApi> Dialogue<'_, A> {
             .response(YES_ALLIANCE, Handler::ExitConversation, &[]);
     }
     pub(crate) fn orz_neutral(&mut self, r: u16) {
-        let mut fragments: Vec<i32> = Vec::new();
+        let mut fragments: Vec<TextFragment> = Vec::new();
         let mut last_stack: u8;
         let mut p_str: [u16; 3] = [0; 3];
         last_stack = 0_u8;
@@ -338,11 +339,11 @@ impl<A: OrzApi> Dialogue<'_, A> {
             }
         } else if i32::from(self.api.get(StoryKey::ORZ_STACK0)) == 0 {
             fragments = vec![
-                i32::from(WE_ARE_VINDICATOR0),
-                GLOBAL_PLAYER_NAME,
-                i32::from(WE_ARE_VINDICATOR1),
-                GLOBAL_SHIP_NAME,
-                i32::from(WE_ARE_VINDICATOR2),
+                TextFragment::phrase(WE_ARE_VINDICATOR0),
+                TextFragment::Name(Name::Commander),
+                TextFragment::phrase(WE_ARE_VINDICATOR1),
+                TextFragment::Name(Name::Ship),
+                TextFragment::phrase(WE_ARE_VINDICATOR2),
             ];
             p_str[1_usize] = WE_ARE_VINDICATOR0;
         } else {

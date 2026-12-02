@@ -2,44 +2,96 @@
 //!
 //! Handles player response options during conversations.
 
-use crate::comm::Comm;
-/// Dialogue callback receiving the selected response reference.
-pub type ResponseFunc = fn(&mut Comm, &mut uqm_engine::battle::Cx<'_>, u16);
+use super::{lifecycle::Handler, races::script::PhraseId, Comm};
+use uqm_engine::battle::Cx;
 
-/// A response option in a conversation
-#[derive(Clone)]
-pub struct ResponseEntry {
-    /// Reference ID for this response
-    pub response_ref: u16,
-    /// Display text for the response
-    pub response_text: String,
-    /// Callback function — receives response_ref when selected (RS-REQ-011)
-    pub response_func: Option<ResponseFunc>,
+#[cfg(test)]
+pub type ResponseFunc = fn(&mut Comm, &mut Cx<'_>, u16);
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum ResponseAction {
+    Authored(Handler),
+    #[cfg(test)]
+    Fixture(ResponseFunc),
 }
 
-impl std::fmt::Debug for ResponseEntry {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ResponseEntry")
-            .field("response_ref", &self.response_ref)
-            .field("response_text", &self.response_text)
-            .field("response_func", &self.response_func.map(|f| f as usize))
-            .finish()
+impl PartialEq for ResponseAction {
+    fn eq(&self, other: &Self) -> bool {
+        match (*self, *other) {
+            (Self::Authored(left), Self::Authored(right)) => left == right,
+            #[cfg(test)]
+            (Self::Fixture(left), Self::Fixture(right)) => std::ptr::fn_addr_eq(left, right),
+            #[cfg(test)]
+            _ => false,
+        }
     }
+}
+
+impl Eq for ResponseAction {}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SelectedResponse {
+    phrase: PhraseId,
+    action: ResponseAction,
+}
+
+impl SelectedResponse {
+    pub fn reference(self) -> u16 {
+        self.phrase.get()
+    }
+
+    pub fn dispatch(self, comm: &mut Comm, cx: &mut Cx<'_>) {
+        match self.action {
+            ResponseAction::Authored(handler) => handler.dispatch(comm, cx, self.reference()),
+            #[cfg(test)]
+            ResponseAction::Fixture(callback) => callback(comm, cx, self.reference()),
+        }
+    }
+}
+
+/// A response option in a conversation.
+#[derive(Debug, Clone)]
+pub struct ResponseEntry {
+    phrase: PhraseId,
+    pub response_text: String,
+    pub(crate) action: Option<ResponseAction>,
 }
 
 impl ResponseEntry {
-    /// Create a new response entry
-    pub fn new(response_ref: u16, text: &str, func: Option<ResponseFunc>) -> Self {
+    #[cfg(test)]
+    pub fn new(reference: u16, text: &str, func: Option<ResponseFunc>) -> Self {
         Self {
-            response_ref,
-            response_text: text.to_string(),
-            response_func: func,
+            phrase: PhraseId::new(reference).unwrap(),
+            response_text: text.into(),
+            action: func.map(ResponseAction::Fixture),
         }
     }
 
-    /// Create a response with no callback
-    pub fn text_only(response_ref: u16, text: &str) -> Self {
-        Self::new(response_ref, text, None)
+    pub fn reference(&self) -> u16 {
+        self.phrase.get()
+    }
+
+    pub fn selection(&self) -> Option<SelectedResponse> {
+        Some(SelectedResponse {
+            phrase: self.phrase,
+            action: self.action?,
+        })
+    }
+
+    pub(crate) fn authored(phrase: PhraseId, text: String, handler: Handler) -> Self {
+        Self {
+            phrase,
+            response_text: text,
+            action: Some(ResponseAction::Authored(handler)),
+        }
+    }
+
+    pub fn text_only(reference: u16, text: &str) -> Self {
+        Self {
+            phrase: PhraseId::new(reference).expect("response must name a phrase"),
+            response_text: text.into(),
+            action: None,
+        }
     }
 }
 
@@ -84,6 +136,7 @@ impl ResponseSystem {
     }
 
     /// Add a response with all parameters
+    #[cfg(test)]
     pub fn do_response_phrase(
         &mut self,
         response_ref: u16,
@@ -121,11 +174,7 @@ impl ResponseSystem {
         uqm_engine::observe::ResponseChoices(
             self.responses
                 .iter()
-                .map(|response| {
-                    response
-                        .response_func
-                        .and_then(|_| name(response.response_ref))
-                })
+                .map(|response| response.action.and_then(|_| name(response.reference())))
                 .collect(),
         )
     }
@@ -219,12 +268,9 @@ impl ResponseSystem {
         cx: &mut uqm_engine::battle::Cx<'_>,
     ) -> Option<u16> {
         let response = self.get_selected()?;
-        let func = response.response_func?;
-
-        // Call with response_ref as argument per RS-REQ-011
-        func(comm, cx, response.response_ref);
-
-        Some(response.response_ref)
+        let choice = response.selection()?;
+        choice.dispatch(comm, cx);
+        Some(choice.reference())
     }
 }
 
@@ -235,19 +281,34 @@ mod tests {
     fn test_callback(_comm: &mut Comm, _cx: &mut uqm_engine::battle::Cx<'_>, _ref: u16) {}
 
     #[test]
+    #[should_panic(expected = "response belongs to a different dialogue script")]
+    fn a_selected_phrase_cannot_dispatch_into_a_different_script() {
+        crate::comm::with_test_context(|cx| {
+            let mut comm = Comm::new();
+            comm.data.script = Some(crate::comm::locdata::DialogueKind::Starbas);
+            let entry = ResponseEntry::authored(
+                PhraseId::new(1).unwrap(),
+                "Goodbye".into(),
+                super::super::races::comandr::Handler::ByeBye.into(),
+            );
+            entry.selection().unwrap().dispatch(&mut comm, cx);
+        });
+    }
+
+    #[test]
     fn test_response_entry_new() {
         let entry = ResponseEntry::new(1, "Hello", Some(test_callback));
-        assert_eq!(entry.response_ref, 1);
+        assert_eq!(entry.reference(), 1);
         assert_eq!(entry.response_text, "Hello");
-        assert!(entry.response_func.is_some());
+        assert!(entry.action.is_some());
     }
 
     #[test]
     fn test_response_entry_text_only() {
         let entry = ResponseEntry::text_only(2, "Goodbye");
-        assert_eq!(entry.response_ref, 2);
+        assert_eq!(entry.reference(), 2);
         assert_eq!(entry.response_text, "Goodbye");
-        assert!(entry.response_func.is_none());
+        assert!(entry.action.is_none());
     }
 
     #[test]
@@ -272,7 +333,7 @@ mod tests {
     fn test_max_responses() {
         let mut sys = ResponseSystem::new();
 
-        for i in 0..MAX_RESPONSES {
+        for i in 1..=MAX_RESPONSES {
             assert!(sys.add_response(ResponseEntry::text_only(i as u16, "Option")));
         }
 
@@ -362,7 +423,7 @@ mod tests {
         assert!(sys.do_response_phrase(2, "Goodbye", Some(test_callback)));
 
         assert_eq!(sys.count(), 2);
-        assert!(sys.get(1).unwrap().response_func.is_some());
+        assert!(sys.get(1).unwrap().action.is_some());
     }
 
     use std::sync::atomic::{AtomicU16, Ordering};
@@ -409,8 +470,8 @@ mod tests {
 
         let responses = sys.responses();
         assert_eq!(responses.len(), 2);
-        assert_eq!(responses[0].response_ref, 1);
-        assert_eq!(responses[1].response_ref, 2);
+        assert_eq!(responses[0].reference(), 1);
+        assert_eq!(responses[1].reference(), 2);
     }
 }
 
@@ -439,7 +500,7 @@ mod phrase_selection_tests {
             let index = responses
                 .offered_index("we_will_transfer_now", name)
                 .unwrap();
-            assert_eq!(responses.get(index).unwrap().response_ref, 55);
+            assert_eq!(responses.get(index).unwrap().reference(), 55);
             assert!(responses.offered_index("not_offered", name).is_err());
         }
     }

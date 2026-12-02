@@ -4,26 +4,16 @@ use crate::comm::Comm;
 use uqm_engine::battle::Cx;
 
 fn run(comm: &mut Comm, cx: &mut Cx<'_>, f: impl FnOnce(&mut Dialogue<'_, Host<'_, '_, Handler>>)) {
-    let mut api = Host::new(comm, cx, callback);
+    let mut api = Host::new(comm, cx);
     f(&mut Dialogue { api: &mut api });
 }
 
-fn combat(comm: &mut Comm, cx: &mut Cx<'_>, response: u16) {
-    run(comm, cx, |dialogue| {
-        dialogue.handle(Handler::Combat, response as i32)
-    });
-}
-
-fn callback(_: Handler) -> crate::comm::response::ResponseFunc {
-    combat
+pub(crate) fn respond(comm: &mut Comm, cx: &mut Cx<'_>, handler: Handler, phrase: u16) {
+    run(comm, cx, |dialogue| dialogue.handle(handler, phrase as i32));
 }
 
 pub(crate) fn intro(comm: &mut Comm, cx: &mut Cx<'_>) {
     run(comm, cx, |dialogue| dialogue.intro());
-}
-pub(crate) fn post(_comm: &mut Comm, _cx: &mut Cx<'_>) {}
-pub(crate) fn uninit(_comm: &mut Comm, _cx: &mut Cx<'_>) -> u16 {
-    0
 }
 pub(crate) fn initialize(
     comm: &mut Comm,
@@ -49,13 +39,13 @@ mod api {
 
         impl SlylandApi for Host<'_, '_, Handler> {
             fn choices(&self) -> [u16; 5] {
-                self.comm.borrow().race_scratch.slyland_choices
+                self.comm.race_scratch.slyland_choices
             }
             fn remember_choices(&mut self, choices: [u16; 5]) {
-                self.comm.borrow_mut().race_scratch.slyland_choices = choices;
+                self.comm.race_scratch.slyland_choices = choices;
             }
             fn position(&self) -> (i32, i32, i32, i32) {
-                let cx = self.cx.borrow();
+                let cx = &*self.cx;
                 let (width, height) = cx.screen_dimensions();
                 (
                     cx.world.data.flagship.log_x,
@@ -65,11 +55,14 @@ mod api {
                 )
             }
             fn splice(&mut self, phrase: u32) {
-                let comm = &mut **self.comm.borrow_mut();
-                crate::comm::ffi::splice_phrase(self.cx.borrow().world, comm, phrase as i32);
+                let comm = &mut *self.comm;
+                let phrase = u16::try_from(phrase).expect("authored probe phrase out of range");
+                if let Some(id) = crate::comm::races::script::PhraseId::new(phrase) {
+                    crate::comm::ffi::splice_phrase(comm, id);
+                }
             }
             fn number(&mut self, number: i32, padded: bool) {
-                let comm = &mut **self.comm.borrow_mut();
+                let comm = &mut *self.comm;
                 npc_number(comm, number, padded);
             }
         }

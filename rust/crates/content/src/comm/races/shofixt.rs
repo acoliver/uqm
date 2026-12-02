@@ -1,6 +1,7 @@
 //! Shofixti dialogue, ported from shofixt.c.
-pub(crate) use super::script::{GLOBAL_PLAYER_NAME, GLOBAL_SHIP_NAME};
+
 pub(crate) use crate::comm::races::descriptor::Point;
+use crate::comm::races::script::{Name, TextFragment};
 use uqm_engine::world::activity::ActivityKind;
 pub(crate) use uqm_engine::StoryKey;
 mod phrases;
@@ -138,9 +139,17 @@ impl<A: ShofixtApi> Dialogue<'_, A> {
         self.api.set(StoryKey::SHOFIXTI_STACK1, 0);
         self.api.set(StoryKey::SHOFIXTI_STACK3, 0);
         self.api.set(StoryKey::SHOFIXTI_STACK2, 3);
-        let mut fragments = vec![I_AM_CAPTAIN0, GLOBAL_PLAYER_NAME, I_AM_CAPTAIN1];
+        let mut fragments = vec![
+            TextFragment::phrase(I_AM_CAPTAIN0 as u16),
+            TextFragment::Name(Name::Commander),
+            TextFragment::phrase(I_AM_CAPTAIN1 as u16),
+        ];
         fragments.extend(self.api.alliance_fragments(NAME_1 as u16));
-        fragments.extend([I_AM_CAPTAIN2, GLOBAL_SHIP_NAME, I_AM_CAPTAIN3]);
+        fragments.extend([
+            TextFragment::phrase(I_AM_CAPTAIN2 as u16),
+            TextFragment::Name(Name::Ship),
+            TextFragment::phrase(I_AM_CAPTAIN3 as u16),
+        ]);
         self.api
             .response(I_AM_CAPTAIN0 as u16, Handler::Explain, &fragments);
         for p in [I_AM_NICE, I_AM_GUY] {
@@ -167,7 +176,11 @@ impl<A: ShofixtApi> Dialogue<'_, A> {
             1 => self.api.response(
                 LOOK0 as u16,
                 Handler::Exit,
-                &[LOOK0, self.api.shofixti_name(), LOOK1],
+                &[
+                    TextFragment::phrase(LOOK0 as u16),
+                    TextFragment::phrase(self.api.shofixti_name() as u16),
+                    TextFragment::phrase(LOOK1 as u16),
+                ],
             ),
             2 => self.api.response(LOOK_YOU_ARE as u16, Handler::Exit, &[]),
             _ => {}
@@ -177,7 +190,7 @@ impl<A: ShofixtApi> Dialogue<'_, A> {
     }
     pub(crate) fn friendly(&mut self, r: i32) {
         let mut last = 0usize;
-        let mut responses: [Option<(i32, Vec<i32>)>; 3] = [None, None, None];
+        let mut responses: [Option<(i32, Vec<TextFragment>)>; 3] = [None, None, None];
         if r == REPORT0 {
             self.api.npc(NOTHING_NEW);
             self.api.disable(REPORT0 as u16)
@@ -201,12 +214,23 @@ impl<A: ShofixtApi> Dialogue<'_, A> {
             self.api.set(StoryKey::SHOFIXTI_STACK3, 2)
         }
         if self.api.enabled(REPORT0 as u16) {
-            responses[0] = Some((REPORT0, vec![REPORT0, self.api.shofixti_name(), REPORT1]))
+            responses[0] = Some((
+                REPORT0,
+                vec![
+                    TextFragment::phrase(REPORT0 as u16),
+                    TextFragment::phrase(self.api.shofixti_name() as u16),
+                    TextFragment::phrase(REPORT1 as u16),
+                ],
+            ))
         }
         responses[1] = match self.api.get(StoryKey::SHOFIXTI_STACK1) {
             0 => Some((
                 WHY_HERE0,
-                vec![WHY_HERE0, self.api.shofixti_name(), WHY_HERE1],
+                vec![
+                    TextFragment::phrase(WHY_HERE0 as u16),
+                    TextFragment::phrase(self.api.shofixti_name() as u16),
+                    TextFragment::phrase(WHY_HERE1 as u16),
+                ],
             )),
             1 => Some((WHAT_HAPPENED, vec![])),
             2 => Some((GLORY_DEVICE, vec![])),
@@ -229,7 +253,11 @@ impl<A: ShofixtApi> Dialogue<'_, A> {
         self.api.response(
             BYE0 as u16,
             Handler::Exit,
-            &[BYE0, self.api.shofixti_name(), BYE1],
+            &[
+                TextFragment::phrase(BYE0 as u16),
+                TextFragment::phrase(self.api.shofixti_name() as u16),
+                TextFragment::phrase(BYE1 as u16),
+            ],
         )
     }
     pub fn intro(&mut self) {
