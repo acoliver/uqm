@@ -1,8 +1,23 @@
 //! Ordered ready/reset exchanges across the caller's input frames.
-use super::netconnection::ReadyAction;
+use super::netconnection::{NetConnection, ReadyAction};
+use std::rc::Rc;
 use uqm_engine::battle::net::NetState;
 use uqm_engine::battle::net::ProtocolDriver;
 const NETWORK_POLL_DELAY: u32 = uqm_engine::time::counter_abi::ONE_SECOND / 24;
+
+#[derive(Clone, Copy)]
+enum Exchange {
+    Ready(usize),
+    Reset(usize),
+}
+impl Exchange {
+    fn pending(self, conn: &NetConnection) -> bool {
+        match self {
+            Self::Ready(generation) => conn.ready_generation == generation,
+            Self::Reset(generation) => conn.reset_generation == generation,
+        }
+    }
+}
 
 impl super::session::SessionCore {
     pub fn negotiate_ready_connections(
@@ -11,83 +26,68 @@ impl super::session::SessionCore {
         next: NetState,
         driver: &mut dyn ProtocolDriver,
     ) -> bool {
-        self.wait_connections(|side| {
-            self.negotiate_ready(side, notify, next, driver);
-        })
+        self.wait_connections(|side| self.negotiate_ready(side, notify, next, driver))
     }
     pub fn wait_reset_connections(&self, next: NetState, driver: &mut dyn ProtocolDriver) -> bool {
         self.wait_connections(|side| {
-            let generation = {
+            let (identity, exchange, effects) = {
                 let mut conn = self
                     .connection_mut(side)
                     .unwrap_or_else(|| panic!("reset connection"));
-                let generation = conn.reset_generation;
-                conn.reset_next = Some(next);
-                conn.reset_complete();
-                generation
-            };
-            if self
-                .connection(side)
-                .unwrap_or_else(|| panic!("reset connection"))
-                .reset_generation
-                == generation
-            {
-                let effects = {
-                    let mut conn = self
-                        .connection_mut(side)
-                        .unwrap_or_else(|| panic!("reset connection"));
-                    if !conn.flags.reset.local {
-                        conn.local_reset(super::ResetReason::ManualReset as u32)
-                    } else {
-                        Vec::new()
-                    }
+                let exchange = Exchange::Reset(conn.reset_generation);
+                conn.register_reset(next);
+                if !exchange.pending(&conn) {
+                    return true;
+                }
+                let effects = if conn.local_reset_pending() {
+                    Vec::new()
+                } else {
+                    conn.local_reset(super::ResetReason::ManualReset as u32)
                 };
-                self.with_notices(driver, |emit| self.apply_events(effects, emit));
-                self.with_notices(driver, |emit| self.flush_packet_queues(emit));
-                self.wait_exchange(side, generation, true, driver);
-            }
+                (conn.identity.clone(), exchange, effects)
+            };
+            self.with_notices(driver, |emit| self.apply_events(effects, emit));
+            self.with_notices(driver, |emit| self.flush_packet_queues(emit));
+            self.wait_exchange(side, &identity, exchange, driver)
         })
     }
-    fn wait_connections(&self, mut wait: impl FnMut(usize)) -> bool {
-        let mut disconnected = 0;
+    fn wait_connections(&self, mut wait: impl FnMut(usize) -> bool) -> bool {
+        let mut completed = true;
         for side in 0..2 {
-            let Some(conn) = self.connection(side) else {
+            let Some(connected) = self.connection(side).map(|conn| conn.flags.connected) else {
                 continue;
             };
-            let connected = conn.flags.connected;
-            drop(conn);
-            if !connected {
-                disconnected += 1;
-                continue;
+            if !connected || !wait(side) {
+                completed = false;
             }
-            wait(side);
         }
-        disconnected == 0
+        completed
     }
     fn wait_exchange(
         &self,
         side: usize,
-        generation: usize,
-        reset: bool,
+        identity: &Rc<()>,
+        exchange: Exchange,
         driver: &mut dyn ProtocolDriver,
-    ) {
-        let mut poll = |driver: &mut dyn ProtocolDriver| {
-            let renderer = driver.renderer().clone();
-            self.with_notices(driver, |emit| {
-                self.net_input_blocking(&renderer, NETWORK_POLL_DELAY, emit)
-            });
-            self.connection(side).is_some_and(|conn| {
-                conn.flags.connected
-                    && if reset {
-                        conn.reset_generation == generation
-                    } else {
-                        conn.ready_generation == generation
-                    }
-            })
+    ) -> bool {
+        let pending = || {
+            self.connection(side)
+                .filter(|conn| conn.is_peer(identity) && conn.flags.connected)
+                .map(|conn| exchange.pending(&conn))
         };
-        if !self.replay_wait(|| poll(driver)) {
-            driver.wait(&mut poll);
+        if pending() == Some(true) {
+            let mut poll = |driver: &mut dyn ProtocolDriver| {
+                let renderer = driver.renderer().clone();
+                self.with_notices(driver, |emit| {
+                    self.net_input_blocking(&renderer, NETWORK_POLL_DELAY, emit)
+                });
+                pending() == Some(true)
+            };
+            if !self.replay_wait(|| poll(driver)) {
+                driver.wait(&mut poll);
+            }
         }
+        pending() == Some(false)
     }
     fn negotiate_ready(
         &self,
@@ -96,30 +96,21 @@ impl super::session::SessionCore {
         next: NetState,
         driver: &mut dyn ProtocolDriver,
     ) -> bool {
-        let (generation, effects) = {
+        let (identity, exchange, effects) = {
             let mut conn = self
                 .connection_mut(side)
                 .unwrap_or_else(|| panic!("ready connection"));
-            let generation = conn.ready_generation;
+            let exchange = Exchange::Ready(conn.ready_generation);
             let effects = conn.local_ready(
                 ReadyAction::Transition(next),
                 notify,
                 self.frame_count.get(),
             );
-            (generation, effects)
+            (conn.identity.clone(), exchange, effects)
         };
         self.with_notices(driver, |emit| self.apply_events(effects, emit));
         self.with_notices(driver, |emit| self.flush_packet_queues(emit));
-        if self
-            .connection(side)
-            .unwrap_or_else(|| panic!("ready connection"))
-            .ready_generation
-            == generation
-        {
-            self.wait_exchange(side, generation, false, driver);
-        }
-        self.connection(side)
-            .is_some_and(|conn| conn.flags.connected)
+        self.wait_exchange(side, &identity, exchange, driver)
     }
     pub(super) fn ready_for_battle_end_player(
         &self,
@@ -138,7 +129,7 @@ impl super::session::SessionCore {
                 let mut conn = self
                     .connection_mut(side)
                     .unwrap_or_else(|| panic!("end connection"));
-                if conn.flags.ready.local {
+                if conn.ready_action().is_some() {
                     return false;
                 }
                 conn.local_ready(ReadyAction::EndBattle, true, self.frame_count.get())
@@ -160,11 +151,14 @@ impl super::session::SessionCore {
         if self.frame_count.get() < conn.end_frame_count {
             return false;
         }
-        let generation = conn.ready_generation;
+        let identity = conn.identity.clone();
+        let exchange = Exchange::Ready(conn.ready_generation);
         let state = conn.state;
         drop(conn);
         if state == NetState::EndingBattle {
-            self.wait_exchange(side, generation, false, driver);
+            if !self.wait_exchange(side, &identity, exchange, driver) {
+                return false;
+            }
             let conn = self
                 .connection(side)
                 .unwrap_or_else(|| panic!("end connection"));

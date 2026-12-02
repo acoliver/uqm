@@ -1,4 +1,5 @@
 use super::{netconnection::NetConnection, packet::Packet, NetplaySession};
+use crate::supermelee::types::{FleetSlot, MeleeShip};
 use uqm_engine::battle::net::NetState;
 use uqm_engine::battle::net::{ProtocolDriver, ProtocolNotice, ProtocolNoticeKind, ProtocolPoll};
 use uqm_engine::{
@@ -58,7 +59,7 @@ fn loopback_stream_reassembles_each_split_of_two_coalesced_frames() {
         session.init_battle_input_buffers();
         assert_eq!(remote.send(peer, &wire[..split]).unwrap(), split);
         let mut emit = |event| panic!("unexpected input event: {event:?}");
-        session.net_input_with(0, &mut emit);
+        session.net_input_with(&uqm_engine::graphics::renderer::Renderer::new(), 0, &mut emit);
         assert_eq!(
             session.connection(0).unwrap().packets_received,
             usize::from(split >= frame_len)
@@ -67,7 +68,7 @@ fn loopback_stream_reassembles_each_split_of_two_coalesced_frames() {
             remote.send(peer, &wire[split..]).unwrap(),
             wire.len() - split
         );
-        session.net_input_with(0, &mut emit);
+        session.net_input_with(&uqm_engine::graphics::renderer::Renderer::new(), 0, &mut emit);
         assert_eq!(session.connection(0).unwrap().packets_received, 2);
         assert_eq!(session.pop_input(0), Some(1));
         assert_eq!(session.pop_input(0), Some(2));
@@ -93,18 +94,18 @@ fn drained_eof_delivers_complete_setup_frames_once_before_close() {
     remote.close(peer);
 
     let mut events = Vec::new();
-    session.net_input_with(0, &mut |event| events.push(event));
+    session.net_input_with(&uqm_engine::graphics::renderer::Renderer::new(), 0, &mut |event| events.push(event));
 
     assert_eq!(
         events.iter().map(|event| &event.effect).collect::<Vec<_>>(),
         [
             &super::netconnection::Effect::TeamName {
                 side: 0,
-                name: b"first team".to_vec(),
+                name: c"first team".to_owned(),
             },
             &super::netconnection::Effect::TeamName {
                 side: 1,
-                name: b"second team".to_vec(),
+                name: c"second team".to_owned(),
             },
             &super::netconnection::Effect::Closed,
         ]
@@ -114,7 +115,7 @@ fn drained_eof_delivers_complete_setup_frames_once_before_close() {
     assert!(conn.read_buffer.is_empty());
     assert!(conn.flags.disconnected);
 
-    session.net_input_with(0, &mut |event| events.push(event));
+    session.net_input_with(&uqm_engine::graphics::renderer::Renderer::new(), 0, &mut |event| events.push(event));
     assert_eq!(events.len(), 3);
     assert_eq!(session.connection(0).unwrap().packets_received, 2);
 }
@@ -272,8 +273,8 @@ fn fleet_effects_keep_valid_prefix_order_before_invalid_slot_rejection() {
             .collect::<Vec<_>>(),
         [super::netconnection::Effect::Ship {
             side: 0,
-            index: 2,
-            ship: 3,
+            slot: FleetSlot::new(2).unwrap(),
+            ship: MeleeShip::Chmmr,
         }]
     );
 }

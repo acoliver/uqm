@@ -46,11 +46,16 @@ impl super::session::SessionCore {
         true
     }
     pub fn close_player_with(&self, player: usize, emit: &mut dyn FnMut(Event)) {
+        let identity = self
+            .connection(player)
+            .unwrap_or_else(|| panic!("close absent connection"))
+            .identity
+            .clone();
         self.disconnect(player, emit);
-        self.connections[player]
-            .borrow_mut()
-            .take()
-            .unwrap_or_else(|| panic!("close absent connection"));
+        let mut entry = self.connections[player].borrow_mut();
+        if entry.as_ref().is_some_and(|conn| conn.is_peer(&identity)) {
+            *entry = None;
+        }
     }
     pub fn close_player_network_connection(&self, player: u16, emit: &mut dyn FnMut(Event)) {
         self.close_player_with(usize::from(player), emit);
@@ -73,7 +78,7 @@ impl super::session::SessionCore {
         }
     }
     pub(super) fn disconnect(&self, player: usize, emit: &mut dyn FnMut(Event)) {
-        let event = {
+        let (identity, event) = {
             let mut conn = self
                 .connection_mut(player)
                 .unwrap_or_else(|| panic!("disconnect absent connection"));
@@ -85,12 +90,15 @@ impl super::session::SessionCore {
             }
             conn.flags.connected = false;
             conn.flags.disconnected = true;
-            conn.event(Effect::Closed)
+            (conn.identity.clone(), conn.event(Effect::Closed))
         };
         emit(event);
-        self.connection_mut(player)
-            .unwrap_or_else(|| panic!("disconnected connection"))
-            .state = NetState::Unconnected;
+        if let Some(mut conn) = self
+            .connection_mut(player)
+            .filter(|conn| conn.is_peer(&identity))
+        {
+            conn.state = NetState::Unconnected;
+        }
     }
     pub(super) fn flush_player(&self, player: usize) -> std::io::Result<()> {
         let Some(mut conn) = self.connection_mut(player) else {
@@ -116,13 +124,17 @@ impl super::session::SessionCore {
     }
     pub fn confirm_connections(&self) {
         self.each(|conn| {
-            conn.confirm();
+            if conn.state == NetState::InSetup {
+                conn.confirm();
+            }
             true
         });
     }
     pub fn cancel_confirmations(&self) {
         self.each(|conn| {
-            conn.cancel_confirmation();
+            if conn.state == NetState::InSetup {
+                conn.cancel_confirmation();
+            }
             true
         });
     }

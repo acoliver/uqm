@@ -34,7 +34,7 @@ fn page(top: u16, bottom: u16, current: u16, count: u16, keys: [bool; 4]) -> (u1
 
 pub(crate) mod live {
     use super::page;
-    use crate::supermelee::native::menu::live::changes::local_change_team;
+    use crate::supermelee::native::menu::live::changes::load_team;
     use crate::supermelee::native::menu::live::drawing::repair_frame;
     use crate::supermelee::session::MeleeSession;
     use crate::supermelee::setup::{
@@ -213,7 +213,7 @@ pub(crate) mod live {
         if keys[KEY_MENU_SELECT as usize] != 0 || keys[KEY_MENU_CANCEL as usize] != 0 {
             if keys[KEY_MENU_SELECT as usize] != 0 {
                 let team = state.load.view[(state.load.current - state.load.top) as usize].clone();
-                local_change_team(cx, state, state.side as usize, &team);
+                load_team(cx, state, state.side, &team);
             }
             state.phase = crate::supermelee::session::MenuPhase::Menu;
             state.last_input_time = input.now().0;

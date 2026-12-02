@@ -3,9 +3,7 @@
 // @requirement Port of sc2/src/uqm/supermelee/meleesetup.h + meleesetup.c
 
 use crate::supermelee::error::SuperMeleeError;
-use crate::supermelee::types::{
-    FleetShipIndex, MeleeShip, PlayerControl, MAX_TEAM_CHARS, MELEE_FLEET_SIZE, NUM_SIDES,
-};
+use crate::supermelee::types::{FleetSlot, MeleeShip, MAX_TEAM_CHARS, MELEE_FLEET_SIZE, NUM_SIDES};
 
 // ---------------------------------------------------------------------------
 // Ship cost lookup
@@ -215,16 +213,14 @@ impl SentTeam {
 // ---------------------------------------------------------------------------
 
 /// Complete setup for a two-sided SuperMelee: both teams, cached fleet
-/// values, and per-side control modes.
+/// values, and per-side pending acknowledgments.
 #[derive(Debug)]
 pub struct MeleeSetup {
     /// The two teams (index 0 = player 1, index 1 = player 2).
     pub teams: [MeleeTeam; NUM_SIDES],
     /// Cached fleet-point total for each side.  Updated incrementally by
-    /// `set_ship()` and fully by `recompute_fleet_value()`.
+    /// `set_ship()` and fully by `replace_team()`.
     pub fleet_value: [u16; NUM_SIDES],
-    /// Control mode for each side.
-    pub player_control: [PlayerControl; NUM_SIDES],
     pub sent: [SentTeam; NUM_SIDES],
 }
 
@@ -236,12 +232,11 @@ impl Default for MeleeSetup {
 
 impl MeleeSetup {
     /// Creates a new setup with both teams empty, values at zero, and
-    /// player control defaulting to `HUMAN_CONTROL`.
+    /// no outstanding acknowledgments.
     pub fn new() -> Self {
         Self {
             teams: [MeleeTeam::new(), MeleeTeam::new()],
             fleet_value: [0; NUM_SIDES],
-            player_control: [PlayerControl::HUMAN_CONTROL; NUM_SIDES],
             sent: std::array::from_fn(|_| SentTeam::default()),
         }
     }
@@ -266,101 +261,56 @@ impl MeleeSetup {
         }
     }
 
-    fn check_slot(slot: FleetShipIndex) -> Result<(), SuperMeleeError> {
-        if (slot as usize) < MELEE_FLEET_SIZE {
-            Ok(())
-        } else {
-            Err(SuperMeleeError::SelectionError(format!(
-                "slot {} out of range (max {})",
-                slot,
-                MELEE_FLEET_SIZE - 1
-            )))
-        }
-    }
-
-    // -----------------------------------------------------------------------
-    // Mutating operations
-    // -----------------------------------------------------------------------
-
-    /// Places `ship` in `slot` for `side`, updating the cached fleet value.
-    ///
-    /// Mirrors `MeleeSetup_setShip()` in `meleesetup.c`: subtracts the cost
-    /// of the old occupant (if any) then adds the cost of the new ship.
-    pub fn set_ship(
+    /// Updates the slot and its cached value using the caller's cost source.
+    pub(crate) fn set_ship(
         &mut self,
         side: usize,
-        slot: FleetShipIndex,
-        ship: MeleeShip,
-    ) -> Result<(), SuperMeleeError> {
-        self.set_ship_with_cost(side, slot, ship, ship_cost)
-            .map(|_| ())
-    }
-
-    pub fn set_ship_with_cost(
-        &mut self,
-        side: usize,
-        slot: FleetShipIndex,
+        slot: FleetSlot,
         ship: MeleeShip,
         cost: impl Fn(MeleeShip) -> u16,
     ) -> Result<bool, SuperMeleeError> {
         Self::check_side(side)?;
-        Self::check_slot(slot)?;
-        let old_ship = self.teams[side].ships[slot as usize];
+        assert!(ship.is_valid());
+        let slot = slot.index();
+        let old_ship = self.teams[side].ships[slot];
         if old_ship == ship {
             return Ok(false);
         }
         if old_ship != MeleeShip::MeleeNone {
             self.fleet_value[side] = self.fleet_value[side].wrapping_sub(cost(old_ship));
         }
-        self.teams[side].ships[slot as usize] = ship;
+        self.teams[side].ships[slot] = ship;
         if ship != MeleeShip::MeleeNone {
             self.fleet_value[side] = self.fleet_value[side].wrapping_add(cost(ship));
         }
         Ok(true)
     }
 
-    /// Removes the ship at `slot` for `side` (sets it to `MeleeNone`).
-    pub fn clear_slot(&mut self, side: usize, slot: FleetShipIndex) -> Result<(), SuperMeleeError> {
-        self.set_ship(side, slot, MeleeShip::MeleeNone)
+    pub(crate) fn rename_team(
+        &mut self,
+        side: usize,
+        name: &[u8],
+    ) -> Result<bool, SuperMeleeError> {
+        Self::check_side(side)?;
+        Ok(self.teams[side].rename(name))
     }
 
-    /// Sets the team name for `side`.
-    pub fn set_team_name(&mut self, side: usize, name: &str) -> Result<(), SuperMeleeError> {
+    /// Installs a legacy team record, which uses the legacy fleet-value table.
+    pub(crate) fn replace_team(
+        &mut self,
+        side: usize,
+        team: MeleeTeam,
+    ) -> Result<(), SuperMeleeError> {
         Self::check_side(side)?;
-        self.teams[side].set_name(name);
-        Ok(())
-    }
-
-    /// Replaces all ships for `side` with the ships from `team`, then
-    /// recomputes the cached fleet value from scratch.
-    pub fn replace_team(&mut self, side: usize, team: &MeleeTeam) -> Result<(), SuperMeleeError> {
-        Self::check_side(side)?;
-        self.teams[side] = team.clone();
+        self.teams[side] = team;
         self.fleet_value[side] = self.recompute_fleet_value(side);
         Ok(())
-    }
-
-    // -----------------------------------------------------------------------
-    // Queries
-    // -----------------------------------------------------------------------
-
-    /// Returns the cached fleet-point total for `side`.
-    pub fn get_fleet_value(&self, side: usize) -> u16 {
-        self.fleet_value[side]
-    }
-
-    /// Returns `true` if `side` has at least one non-empty ship slot.
-    pub fn is_playable(&self, side: usize) -> bool {
-        self.teams[side]
-            .ships
-            .iter()
-            .any(|&s| s != MeleeShip::MeleeNone)
     }
 
     /// Sums the costs of all non-empty ships for `side` and returns the
     /// result.  Does **not** update the cached `fleet_value`; call the
     /// result into `fleet_value[side]` when a full refresh is needed.
-    pub fn recompute_fleet_value(&self, side: usize) -> u16 {
+    fn recompute_fleet_value(&self, side: usize) -> u16 {
         self.teams[side]
             .ships
             .iter()
@@ -378,6 +328,10 @@ impl MeleeSetup {
 mod tests {
     use super::*;
 
+    fn slot(index: usize) -> FleetSlot {
+        FleetSlot::new(index).unwrap()
+    }
+
     #[test]
     fn live_ship_changes_use_the_supplied_catalog_and_wrapping_totals() {
         let mut setup = MeleeSetup::new();
@@ -387,23 +341,21 @@ mod tests {
             _ => 0,
         };
         assert!(setup
-            .set_ship_with_cost(0, 3, MeleeShip::Androsynth, cost)
+            .set_ship(0, slot(3), MeleeShip::Androsynth, cost)
             .unwrap());
         assert_eq!(setup.fleet_value, [23, 0]);
         assert!(!setup
-            .set_ship_with_cost(0, 3, MeleeShip::Androsynth, cost)
+            .set_ship(0, slot(3), MeleeShip::Androsynth, cost)
             .unwrap());
-        assert!(setup
-            .set_ship_with_cost(0, 3, MeleeShip::Arilou, cost)
-            .unwrap());
+        assert!(setup.set_ship(0, slot(3), MeleeShip::Arilou, cost).unwrap());
         assert_eq!(setup.fleet_value, [16, 0]);
         assert!(setup
-            .set_ship_with_cost(0, 3, MeleeShip::MeleeNone, cost)
+            .set_ship(0, slot(3), MeleeShip::MeleeNone, cost)
             .unwrap());
         assert_eq!(setup.fleet_value, [0, 0]);
         setup.fleet_value[1] = u16::MAX;
         assert!(setup
-            .set_ship_with_cost(1, 13, MeleeShip::Androsynth, cost)
+            .set_ship(1, slot(13), MeleeShip::Androsynth, cost)
             .unwrap());
         assert_eq!(setup.fleet_value, [0, 22]);
     }
@@ -574,39 +526,57 @@ mod tests {
     #[test]
     fn set_ship_updates_fleet_value() {
         let mut setup = MeleeSetup::new();
-        setup.set_ship(0, 0, MeleeShip::Shofixti).unwrap();
-        assert_eq!(setup.get_fleet_value(0), ship_cost(MeleeShip::Shofixti));
+        setup
+            .set_ship(0, slot(0), MeleeShip::Shofixti, ship_cost)
+            .unwrap();
+        assert_eq!(setup.fleet_value[0], ship_cost(MeleeShip::Shofixti));
     }
 
     #[test]
     fn set_ship_replaces_and_adjusts_value() {
         let mut setup = MeleeSetup::new();
-        setup.set_ship(0, 0, MeleeShip::Shofixti).unwrap();
-        setup.set_ship(0, 0, MeleeShip::Chmmr).unwrap();
-        assert_eq!(setup.get_fleet_value(0), ship_cost(MeleeShip::Chmmr));
+        setup
+            .set_ship(0, slot(0), MeleeShip::Shofixti, ship_cost)
+            .unwrap();
+        setup
+            .set_ship(0, slot(0), MeleeShip::Chmmr, ship_cost)
+            .unwrap();
+        assert_eq!(setup.fleet_value[0], ship_cost(MeleeShip::Chmmr));
     }
 
     #[test]
     fn set_ship_multiple_slots_accumulates() {
         let mut setup = MeleeSetup::new();
-        setup.set_ship(0, 0, MeleeShip::Shofixti).unwrap();
-        setup.set_ship(0, 1, MeleeShip::Earthling).unwrap();
+        setup
+            .set_ship(0, slot(0), MeleeShip::Shofixti, ship_cost)
+            .unwrap();
+        setup
+            .set_ship(0, slot(1), MeleeShip::Earthling, ship_cost)
+            .unwrap();
         let expected = ship_cost(MeleeShip::Shofixti) + ship_cost(MeleeShip::Earthling);
-        assert_eq!(setup.get_fleet_value(0), expected);
+        assert_eq!(setup.fleet_value[0], expected);
     }
 
     #[test]
     fn set_ship_out_of_range_side_returns_error() {
         let mut setup = MeleeSetup::new();
-        assert!(setup.set_ship(NUM_SIDES, 0, MeleeShip::Shofixti).is_err());
+        assert!(setup
+            .set_ship(NUM_SIDES, slot(0), MeleeShip::Shofixti, ship_cost)
+            .is_err());
     }
 
     #[test]
-    fn set_ship_out_of_range_slot_returns_error() {
-        let mut setup = MeleeSetup::new();
-        assert!(setup
-            .set_ship(0, MELEE_FLEET_SIZE as u16, MeleeShip::Shofixti)
-            .is_err());
+    fn fleet_slot_checks_the_full_index_and_grid_coordinates() {
+        assert!(FleetSlot::new(MELEE_FLEET_SIZE).is_none());
+        assert!(FleetSlot::new(256).is_none());
+        assert!(FleetSlot::new(usize::MAX).is_none());
+        assert_eq!(
+            FleetSlot::all().map(FleetSlot::index).collect::<Vec<_>>(),
+            (0..14).collect::<Vec<_>>()
+        );
+        assert_eq!(FleetSlot::from_grid(1, 6), Some(slot(13)));
+        assert_eq!(FleetSlot::from_grid(2, 0), None);
+        assert_eq!(FleetSlot::from_grid(0, 7), None);
     }
 
     // -----------------------------------------------------------------------
@@ -616,10 +586,14 @@ mod tests {
     #[test]
     fn clear_slot_removes_ship_and_reduces_value() {
         let mut setup = MeleeSetup::new();
-        setup.set_ship(0, 0, MeleeShip::Orz).unwrap();
-        let before = setup.get_fleet_value(0);
-        setup.clear_slot(0, 0).unwrap();
-        assert_eq!(setup.get_fleet_value(0), 0);
+        setup
+            .set_ship(0, slot(0), MeleeShip::Orz, ship_cost)
+            .unwrap();
+        let before = setup.fleet_value[0];
+        setup
+            .set_ship(0, slot(0), MeleeShip::MeleeNone, ship_cost)
+            .unwrap();
+        assert_eq!(setup.fleet_value[0], 0);
         assert!(before > 0);
     }
 
@@ -630,22 +604,22 @@ mod tests {
     #[test]
     fn set_team_name_with_valid_string() {
         let mut setup = MeleeSetup::new();
-        setup.set_team_name(0, "Earthlings").unwrap();
+        setup.rename_team(0, b"Earthlings").unwrap();
         assert_eq!(setup.teams[0].name_str(), "Earthlings");
     }
 
     #[test]
     fn set_team_name_clamps_long_string() {
-        let mut setup = MeleeSetup::new();
+        let mut team = MeleeTeam::new();
         let long = "Z".repeat(MAX_TEAM_CHARS + 5);
-        setup.set_team_name(0, &long).unwrap();
-        assert!(setup.teams[0].name_str().len() <= MAX_TEAM_CHARS);
+        team.set_name(&long);
+        assert!(team.name_str().len() <= MAX_TEAM_CHARS);
     }
 
     #[test]
     fn set_team_name_invalid_side_returns_error() {
         let mut setup = MeleeSetup::new();
-        assert!(setup.set_team_name(NUM_SIDES, "Oops").is_err());
+        assert!(setup.rename_team(NUM_SIDES, b"Oops").is_err());
     }
 
     // -----------------------------------------------------------------------
@@ -660,40 +634,47 @@ mod tests {
         src.set_name("Champions");
 
         let mut setup = MeleeSetup::new();
-        setup.replace_team(0, &src).unwrap();
+        setup.replace_team(0, src).unwrap();
 
         assert_eq!(setup.teams[0].ships[0], MeleeShip::Chmmr);
         assert_eq!(setup.teams[0].ships[1], MeleeShip::Shofixti);
         assert_eq!(setup.teams[0].name_str(), "Champions");
 
         let expected = ship_cost(MeleeShip::Chmmr) + ship_cost(MeleeShip::Shofixti);
-        assert_eq!(setup.get_fleet_value(0), expected);
+        assert_eq!(setup.fleet_value[0], expected);
     }
 
     #[test]
     fn replace_team_invalid_side_returns_error() {
         let team = MeleeTeam::new();
         let mut setup = MeleeSetup::new();
-        assert!(setup.replace_team(NUM_SIDES, &team).is_err());
+        assert!(setup.replace_team(NUM_SIDES, team).is_err());
     }
 
     // -----------------------------------------------------------------------
-    // MeleeSetup: is_playable
+    // MeleeSetup: fleet contents
     // -----------------------------------------------------------------------
 
     #[test]
-    fn is_playable_false_when_all_none() {
+    fn setup_starts_with_both_fleets_empty() {
         let setup = MeleeSetup::new();
-        assert!(!setup.is_playable(0));
-        assert!(!setup.is_playable(1));
+        assert!(setup
+            .teams
+            .iter()
+            .all(|team| team.ships == [MeleeShip::MeleeNone; MELEE_FLEET_SIZE]));
     }
 
     #[test]
-    fn is_playable_true_when_at_least_one_ship() {
+    fn adding_a_ship_makes_only_its_fleet_nonempty() {
         let mut setup = MeleeSetup::new();
-        setup.set_ship(0, 0, MeleeShip::Arilou).unwrap();
-        assert!(setup.is_playable(0));
-        assert!(!setup.is_playable(1));
+        setup
+            .set_ship(0, slot(0), MeleeShip::Arilou, ship_cost)
+            .unwrap();
+        assert!(setup.teams[0].ships.contains(&MeleeShip::Arilou));
+        assert_eq!(
+            setup.teams[1].ships,
+            [MeleeShip::MeleeNone; MELEE_FLEET_SIZE]
+        );
     }
 
     // -----------------------------------------------------------------------
@@ -703,16 +684,22 @@ mod tests {
     #[test]
     fn recompute_fleet_value_matches_ship_cost_sum() {
         let mut setup = MeleeSetup::new();
-        setup.set_ship(0, 0, MeleeShip::Urquan).unwrap();
-        setup.set_ship(0, 1, MeleeShip::Syreen).unwrap();
-        setup.set_ship(0, 2, MeleeShip::Shofixti).unwrap();
+        setup
+            .set_ship(0, slot(0), MeleeShip::Urquan, ship_cost)
+            .unwrap();
+        setup
+            .set_ship(0, slot(1), MeleeShip::Syreen, ship_cost)
+            .unwrap();
+        setup
+            .set_ship(0, slot(2), MeleeShip::Shofixti, ship_cost)
+            .unwrap();
 
         let expected = ship_cost(MeleeShip::Urquan)
             + ship_cost(MeleeShip::Syreen)
             + ship_cost(MeleeShip::Shofixti);
 
         assert_eq!(setup.recompute_fleet_value(0), expected);
-        assert_eq!(setup.get_fleet_value(0), expected);
+        assert_eq!(setup.fleet_value[0], expected);
     }
 
     #[test]

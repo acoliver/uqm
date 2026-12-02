@@ -1,6 +1,21 @@
 //! The owner retained through setup, nested pickers and battle handoff.
 
-use super::netplay::session::NetplaySession;
+use super::{
+    netplay::session::NetplaySession,
+    types::{FleetSlot, MeleeShip},
+};
+use std::ffi::CStr;
+
+#[derive(Clone, Copy)]
+pub(crate) enum EditSource {
+    Local,
+    Peer(usize),
+}
+
+pub(crate) struct EditOutcome {
+    pub changed: bool,
+    pub send: bool,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MenuPhase {
@@ -76,24 +91,129 @@ impl MeleeSession {
         self.melee_option = 4;
         self.phase = MenuPhase::Menu;
         for (side, fleet) in ships.into_iter().enumerate() {
-            for (slot, ship) in fleet.into_iter().chain([255; 7]).enumerate() {
-                self.melee_setup
-                    .set_ship_with_cost(
-                        1 - side,
-                        slot as u16,
-                        crate::supermelee::types::MeleeShip::from_u8(ship)
-                            .unwrap_or_else(|| panic!("validated fixture ship")),
-                        |ship| {
-                            uqm_content::ships::catalog::choice_cost(
-                                &self.catalog,
-                                uqm_content::ships::catalog::CatalogIndex::new(ship as u16),
-                            )
-                        },
-                    )
-                    .unwrap_or_else(|error| panic!("validated fixture fleet slot: {error}"));
+            for (slot, ship) in FleetSlot::all().zip(fleet.into_iter().chain([255; 7])) {
+                self.set_ship(
+                    1 - side,
+                    slot,
+                    MeleeShip::from_u8(ship).unwrap_or_else(|| panic!("validated fixture ship")),
+                );
             }
         }
         Ok(())
+    }
+
+    fn set_ship(&mut self, side: usize, slot: FleetSlot, ship: MeleeShip) -> bool {
+        self.melee_setup
+            .set_ship(side, slot, ship, |ship| {
+                uqm_content::ships::catalog::choice_cost(
+                    &self.catalog,
+                    uqm_content::ships::catalog::CatalogIndex::new(ship as u16),
+                )
+            })
+            .unwrap_or_else(|_| panic!("melee side"))
+    }
+
+    pub(crate) fn edit_ship(
+        &mut self,
+        source: EditSource,
+        side: usize,
+        slot: FleetSlot,
+        ship: MeleeShip,
+    ) -> EditOutcome {
+        let index = slot.index();
+        let sent = self.melee_setup.sent[side].ships[index];
+        match source {
+            EditSource::Local => {
+                let changed = self.set_ship(side, slot, ship);
+                let send = changed && sent == MeleeShip::MeleeUnset;
+                if send {
+                    self.melee_setup.sent[side].ships[index] = ship;
+                }
+                EditOutcome { changed, send }
+            }
+            EditSource::Peer(_) if sent == MeleeShip::MeleeUnset => EditOutcome {
+                changed: self.set_ship(side, slot, ship),
+                send: true,
+            },
+            EditSource::Peer(peer) => {
+                self.melee_setup.sent[side].ships[index] = MeleeShip::MeleeUnset;
+                if ship != sent && peer == side {
+                    return EditOutcome {
+                        changed: self.set_ship(side, slot, ship),
+                        send: false,
+                    };
+                }
+                let send = self.melee_setup.teams[side].ships[index] != sent;
+                if send {
+                    // Resend the live value, but retain the peer's value as the pending ack.
+                    self.melee_setup.sent[side].ships[index] = ship;
+                }
+                EditOutcome {
+                    changed: false,
+                    send,
+                }
+            }
+        }
+    }
+
+    pub(crate) fn edit_name(
+        &mut self,
+        source: EditSource,
+        side: usize,
+        value: &CStr,
+    ) -> EditOutcome {
+        let setup = &mut self.melee_setup;
+        match (source, setup.sent[side].name.as_deref()) {
+            (EditSource::Local, pending) => {
+                let can_send = pending.is_none();
+                let changed = setup
+                    .rename_team(side, value.to_bytes())
+                    .unwrap_or_else(|_| panic!("melee side"));
+                let send = changed && can_send;
+                if send {
+                    setup.sent[side].set_name(Some(value));
+                }
+                EditOutcome { changed, send }
+            }
+            (EditSource::Peer(_), None) => EditOutcome {
+                changed: setup
+                    .rename_team(side, value.to_bytes())
+                    .unwrap_or_else(|_| panic!("melee side")),
+                send: true,
+            },
+            (EditSource::Peer(peer), Some(sent)) => {
+                if value == sent && peer == side {
+                    let changed = setup
+                        .rename_team(side, value.to_bytes())
+                        .unwrap_or_else(|_| panic!("melee side"));
+                    setup.sent[side].set_name(None);
+                    return EditOutcome {
+                        changed,
+                        send: false,
+                    };
+                }
+                let send = setup.teams[side].c_name() != sent;
+                setup.sent[side].set_name(send.then_some(value));
+                EditOutcome {
+                    changed: false,
+                    send,
+                }
+            }
+        }
+    }
+
+    pub(crate) fn bootstrap_team(&mut self, side: usize) {
+        let team = &self.melee_setup.teams[side];
+        let sent = &mut self.melee_setup.sent[side];
+        self.netplay.notify_fleet(side, &team.ships);
+        for slot in FleetSlot::all() {
+            let index = slot.index();
+            assert_eq!(sent.ships[index], MeleeShip::MeleeUnset);
+            sent.ships[index] = team.ships[index];
+        }
+        let name = team.c_name();
+        self.netplay.notify_name(side, name);
+        sent.set_name(Some(name));
     }
 
     pub(crate) fn selection_flash(&mut self, now: u32) -> Option<bool> {
@@ -138,8 +258,9 @@ impl MeleeSession {
             let Ok(record) = uqm_save::mle::Team::read_from(&mut *input) else {
                 return false;
             };
-            self.melee_setup.teams[side] = record.into();
-            self.melee_setup.fleet_value[side] = self.melee_setup.recompute_fleet_value(side);
+            self.melee_setup
+                .replace_team(side, record.into())
+                .unwrap_or_else(|_| panic!("config side"));
             if control[0] & PlayerControl::NETWORK_CONTROL.bits() != 0 {
                 *control_slot = PlayerControl::HUMAN_CONTROL.bits() | 16;
             }

@@ -1,5 +1,9 @@
 //! Fleet-slot and team-name editing.
 use super::*;
+use crate::supermelee::{
+    session::EditSource,
+    types::{FleetSlot, MeleeShip},
+};
 use uqm_engine::input_port::frames::{KEY_MENU_DELETE, KEY_MENU_RIGHT, KEY_MENU_SPECIAL};
 struct NameCallbacks<'a>(&'a mut MeleeSession);
 
@@ -38,7 +42,7 @@ impl crate::ui::getchar::TextEntryCallbacks for NameCallbacks<'_> {
 fn advance(state: &mut MeleeSession) {
     (state.row, state.col) = super::super::rules::advance_cursor(state.row, state.col);
 }
-fn edit_name(
+fn enter_name(
     state: &mut MeleeSession,
     side: u16,
     cx: &mut uqm_engine::battle::Cx<'_>,
@@ -63,7 +67,7 @@ fn edit_name(
         || !{
             let name = std::ffi::CStr::from_bytes_until_nul(&buf)
                 .unwrap_or_else(|error| panic!("team name terminator: {error}"));
-            local_change_team_name(cx, state, side, name)
+            changes::edit_name(cx, state, EditSource::Local, side, name)
         }
     {
         view_name(cx, state, side);
@@ -104,13 +108,13 @@ pub(super) fn edit(
         let ok =
             crate::supermelee::native::build_picker::live::build_pick_ship(cx, io, input, state);
         if ok {
-            local_change_ship(
-                cx,
-                state,
-                state.side,
-                state.row * 7 + state.col,
-                state.current_ship,
-            );
+            let slot = FleetSlot::from_grid(state.row, state.col)
+                .unwrap_or_else(|| panic!("fleet cursor"));
+            let ship = u8::try_from(state.current_ship)
+                .ok()
+                .and_then(MeleeShip::from_u8)
+                .unwrap_or_else(|| panic!("picked ship"));
+            changes::edit_ship(cx, state, EditSource::Local, state.side, slot, ship);
             advance(state);
         }
         state.melee_option = 10;
@@ -122,13 +126,21 @@ pub(super) fn edit(
         highlight(cx, state, 10, false);
     } else if row < 2 && key(input, KEY_MENU_DELETE) {
         highlight(cx, state, 10, false);
-        local_change_ship(cx, state, state.side, row * 7 + col, 255);
+        let slot = FleetSlot::from_grid(row, col).unwrap_or_else(|| panic!("fleet cursor"));
+        changes::edit_ship(
+            cx,
+            state,
+            EditSource::Local,
+            state.side,
+            slot,
+            MeleeShip::MeleeNone,
+        );
         advance(state);
         current(cx, state);
     } else {
         let (mut side, mut row, mut col) = (state.side, row, col);
         if row == 2 && key(input, KEY_MENU_SELECT) {
-            edit_name(state, side, cx, io, input);
+            enter_name(state, side, cx, io, input);
             return 1;
         }
         (side, row, col) = super::super::rules::move_cursor(

@@ -170,11 +170,41 @@ impl std::ops::BitAnd for PlayerControl {
 }
 
 // ---------------------------------------------------------------------------
-// FleetShipIndex  (from meleesetup.h — typedef COUNT FleetShipIndex)
+// Checked fleet slot, independent of the wire and config encodings.
 // ---------------------------------------------------------------------------
 
-/// Index into a fleet's ship array.  Matches C `typedef COUNT FleetShipIndex`.
-pub type FleetShipIndex = u16;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FleetSlot(u8);
+
+impl FleetSlot {
+    pub fn new(index: usize) -> Option<Self> {
+        if index < MELEE_FLEET_SIZE {
+            Some(Self(index as u8))
+        } else {
+            None
+        }
+    }
+
+    pub fn from_grid(row: u16, col: u16) -> Option<Self> {
+        let (row, col) = (usize::from(row), usize::from(col));
+        if row >= NUM_MELEE_ROWS || col >= NUM_MELEE_COLUMNS {
+            return None;
+        }
+        Self::new(row * NUM_MELEE_COLUMNS + col)
+    }
+
+    pub fn all() -> impl Iterator<Item = Self> {
+        (0..MELEE_FLEET_SIZE as u8).map(Self)
+    }
+
+    pub fn index(self) -> usize {
+        usize::from(self.0)
+    }
+
+    pub fn wire_index(self) -> u8 {
+        self.0
+    }
+}
 
 // ---------------------------------------------------------------------------
 // BattleReadyCombatant  (placeholder — to be refined in P08)
@@ -200,7 +230,7 @@ pub struct SelectionCommit {
     /// The side (0 or 1) that made the selection.
     pub side: usize,
     /// Fleet slot index within that side's fleet.
-    pub slot: FleetShipIndex,
+    pub slot: FleetSlot,
     /// The ship race selected.
     pub ship: MeleeShip,
     /// The resolved battle-ready combatant for this entry.

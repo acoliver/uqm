@@ -136,3 +136,35 @@ fn battle_start_requires_both_live_fleet_values() {
     session.melee_setup.fleet_value = [30, 5];
     assert!(session.can_start_battle());
 }
+
+#[test]
+fn local_and_remote_setup_edits_share_live_fleet_and_pending_state() {
+    let mut session = session();
+    let slot = FleetSlot::new(13).unwrap();
+    assert!(
+        session
+            .edit_ship(EditSource::Local, 0, slot, MeleeShip::Chmmr)
+            .changed
+    );
+    assert!(
+        session
+            .edit_ship(EditSource::Local, 0, slot, MeleeShip::MeleeNone)
+            .changed
+    );
+    assert_eq!(session.melee_setup.sent[0].ships[13], MeleeShip::Chmmr);
+    let ack = session.edit_ship(EditSource::Peer(1), 0, slot, MeleeShip::Chmmr);
+    assert!(!ack.changed);
+    assert!(ack.send);
+    assert_eq!(session.melee_setup.teams[0].ships[13], MeleeShip::MeleeNone);
+    session.edit_ship(EditSource::Peer(1), 0, slot, MeleeShip::MeleeNone);
+    assert!(session.melee_setup.sent[0].is_synchronized());
+
+    assert!(session.edit_name(EditSource::Local, 0, c"one").send);
+    let empty = session.edit_name(EditSource::Local, 0, c"");
+    assert!(empty.changed && !empty.send);
+    let ack = session.edit_name(EditSource::Peer(1), 0, c"");
+    assert!(!ack.changed && ack.send);
+    assert_eq!(session.melee_setup.sent[0].name.as_deref(), Some(c""));
+    session.edit_name(EditSource::Peer(1), 0, c"");
+    assert!(session.melee_setup.sent[0].is_synchronized());
+}

@@ -1,5 +1,7 @@
 //! Setup notifications borrow values, never menu or team storage.
 use super::{netconnection::NetConnection, packet::Packet, session::SessionCore};
+use crate::supermelee::types::{FleetSlot, MeleeShip, MELEE_FLEET_SIZE};
+use std::ffi::CStr;
 use uqm_engine::battle::net::NetState;
 
 fn side(conn: &NetConnection, player: usize) -> u8 {
@@ -9,31 +11,32 @@ impl SessionCore {
     fn notify_setup(&self, mut packet: impl FnMut(&NetConnection) -> Packet) {
         self.each(|conn| {
             if conn.state == NetState::InSetup {
-                assert!(!conn.flags.handshake.local);
+                assert!(!conn.local_confirmed());
                 conn.queue(packet(conn));
             }
             true
         });
     }
-    pub fn notify_ship(&self, player: usize, index: usize, ship: u32) {
+    pub fn notify_ship(&self, player: usize, slot: FleetSlot, ship: MeleeShip) {
+        assert!(ship.is_valid());
         self.notify_setup(|conn| Packet::Fleet {
             side: side(conn, player),
-            ships: vec![(index as u8, ship as u8)],
+            ships: vec![(slot.wire_index(), ship as u8)],
         });
     }
-    pub fn notify_name(&self, player: usize, name: &[u8]) {
+    pub(crate) fn notify_name(&self, player: usize, name: &CStr) {
         self.notify_setup(|conn| Packet::TeamName {
             side: side(conn, player),
-            name: name.to_vec(),
+            name: name.to_bytes().to_vec(),
         });
     }
-    pub fn notify_fleet(&self, player: usize, ships: &[u32]) {
+    pub(crate) fn notify_fleet(&self, player: usize, ships: &[MeleeShip; MELEE_FLEET_SIZE]) {
+        assert!(ships.iter().all(|ship| ship.is_valid()));
         self.notify_setup(|conn| Packet::Fleet {
             side: side(conn, player),
-            ships: ships
-                .iter()
-                .enumerate()
-                .map(|(slot, ship)| (slot as u8, *ship as u8))
+            ships: FleetSlot::all()
+                .zip(ships)
+                .map(|(slot, ship)| (slot.wire_index(), *ship as u8))
                 .collect(),
         });
     }

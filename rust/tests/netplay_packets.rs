@@ -18,6 +18,7 @@ use uqm_modes::supermelee::netplay::{
     packet::{DecodeError, Packet},
     Effect, Event, NetplaySession, ResetReason,
 };
+use uqm_modes::supermelee::types::{FleetSlot, MeleeShip};
 use uqm_platform::net::NativeNet;
 
 #[derive(Default)]
@@ -66,6 +67,15 @@ fn queued_type(session: &NetplaySession) -> usize {
         .front()
         .unwrap_or_else(|| panic!("a packet is queued"))
         .kind()
+}
+fn slot(index: usize) -> FleetSlot {
+    FleetSlot::new(index).unwrap()
+}
+fn confirm_and_send(session: &NetplaySession) {
+    let mut conn = session.connection_mut(0).unwrap();
+    assert!(conn.confirm());
+    assert_eq!(conn.queue.front(), Some(&Packet::Handshake0));
+    conn.queue.flush(|bytes| Ok(bytes.len())).unwrap();
 }
 fn exchange(sender: &NetplaySession, receiver: &NetplaySession) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0")
@@ -135,13 +145,13 @@ fn checksum_handler_decodes_and_discards_outside_its_frame_window() {
 #[test]
 fn team_name_requires_room_for_its_terminator() {
     let session = prepared(NetState::InSetup);
-    session.connection_mut(0).unwrap().flags.handshake.local = true;
+    confirm_and_send(&session);
     assert_eq!(
         Packet::decode(&[0, 6, 0, 5, 0, 0]),
         Err(DecodeError::InvalidLength)
     );
     let conn = session.connection(0).unwrap();
-    assert!(conn.flags.handshake.local);
+    assert!(conn.local_confirmed());
     assert!(conn.queue.is_empty());
 }
 #[test]
@@ -152,14 +162,14 @@ fn two_peers_confirm_cancel_ready_and_reset_over_loopback() {
     assert!(a.connection_mut(0).unwrap().confirm());
     assert!(!a.connection_mut(0).unwrap().confirm());
     exchange(&a, &b);
-    assert!(b.connection(0).unwrap().flags.handshake.remote);
+    assert!(b.connection(0).unwrap().remote_confirmed());
     assert!(a.connection_mut(0).unwrap().cancel_confirmation());
     assert!(a.connection_mut(0).unwrap().confirm());
     assert_eq!(a.connection(0).unwrap().queue.len(), 1);
     exchange(&a, &b);
-    assert!(!b.connection(0).unwrap().flags.handshake.remote);
+    assert!(!b.connection(0).unwrap().remote_confirmed());
     exchange(&b, &a);
-    assert!(!a.connection(0).unwrap().flags.handshake.canceling);
+    assert!(!a.connection(0).unwrap().confirmation_canceling());
     exchange(&a, &b);
     assert!(b.connection_mut(0).unwrap().confirm());
     exchange(&b, &a);
@@ -191,8 +201,8 @@ fn two_peers_confirm_cancel_ready_and_reset_over_loopback() {
         exchange(&b, &a);
         for session in [&a, &b] {
             let conn = session.connection(0).unwrap();
-            assert!(conn.ready_action.is_none());
-            assert!(!conn.flags.ready.local && !conn.flags.ready.remote);
+            assert!(conn.ready_action().is_none());
+            assert!(!conn.remote_is_ready());
         }
     }
     assert_eq!(a.connection(0).unwrap().ready_generation, 2);
@@ -200,7 +210,9 @@ fn two_peers_confirm_cancel_ready_and_reset_over_loopback() {
     a.connection_mut(0).unwrap().state = NetState::InSetup;
     b.connection_mut(0).unwrap().state = NetState::InSetup;
     for simultaneous in [false, true] {
-        a.connection_mut(0).unwrap().reset_next = Some(NetState::InSetup);
+        a.connection_mut(0)
+            .unwrap()
+            .register_reset(NetState::InSetup);
         a.connection_mut(0)
             .unwrap()
             .local_reset(ResetReason::ManualReset as u32);
@@ -216,10 +228,9 @@ fn two_peers_confirm_cancel_ready_and_reset_over_loopback() {
         );
         {
             let mut conn = b.connection_mut(0).unwrap();
-            conn.reset_next = Some(NetState::InSetup);
-            conn.reset_complete();
-            assert!(conn.reset_next.is_none());
-            assert!(!conn.flags.reset.local && !conn.flags.reset.remote);
+            conn.register_reset(NetState::InSetup);
+            assert!(conn.reset_next().is_none());
+            assert!(!conn.local_reset_pending() && !conn.remote_reset_pending());
         }
         exchange(&b, &a);
     }
@@ -229,16 +240,16 @@ fn two_peers_confirm_cancel_ready_and_reset_over_loopback() {
 #[test]
 fn handshake_order_cancel_and_reconfirmation() {
     let a = prepared(NetState::InSetup);
-    a.connection_mut(0).unwrap().flags.handshake.local = true;
+    confirm_and_send(&a);
     assert_eq!(dispatch(&a, Packet::Handshake0), Ok(()));
-    assert!(a.connection(0).unwrap().flags.handshake.remote);
+    assert!(a.connection(0).unwrap().remote_confirmed());
     assert_eq!(queued_type(&a), 7);
     assert_eq!(dispatch(&a, Packet::Handshake1), Ok(()));
     assert_eq!(a.connection(0).unwrap().state, NetState::PreBattle);
-    assert!(!a.connection(0).unwrap().flags.handshake.local);
-    assert!(!a.connection(0).unwrap().flags.handshake.remote);
+    assert!(!a.connection(0).unwrap().local_confirmed());
+    assert!(!a.connection(0).unwrap().remote_confirmed());
     let a = prepared(NetState::InSetup);
-    a.connection_mut(0).unwrap().flags.handshake.local = true;
+    confirm_and_send(&a);
     assert_eq!(dispatch(&a, Packet::Handshake1), Ok(()));
     assert_eq!(queued_type(&a), 7);
     assert_eq!(a.connection(0).unwrap().state, NetState::PreBattle);
@@ -246,34 +257,36 @@ fn handshake_order_cancel_and_reconfirmation() {
         let a = prepared(NetState::InSetup);
         {
             let mut conn = a.connection_mut(0).unwrap();
-            conn.flags.handshake.canceling = true;
-            conn.flags.handshake.local = true;
-            conn.flags.handshake.remote = remote;
+            assert!(conn.confirm());
+            assert!(conn.cancel_confirmation());
+            assert!(conn.confirm());
+            conn.queue.flush(|bytes| Ok(bytes.len())).unwrap();
+        }
+        if remote {
+            assert_eq!(dispatch(&a, Packet::Handshake0), Ok(()));
         }
         assert_eq!(dispatch(&a, Packet::HandshakeCancelAck), Ok(()));
-        assert!(!a.connection(0).unwrap().flags.handshake.canceling);
+        assert!(!a.connection(0).unwrap().confirmation_canceling());
         assert_eq!(queued_type(&a), if remote { 7 } else { 6 });
     }
     let a = prepared(NetState::InSetup);
-    a.connection_mut(0).unwrap().flags.handshake.remote = true;
+    assert_eq!(dispatch(&a, Packet::Handshake0), Ok(()));
     assert_eq!(dispatch(&a, Packet::HandshakeCancel), Ok(()));
-    assert!(!a.connection(0).unwrap().flags.handshake.remote);
+    assert!(!a.connection(0).unwrap().remote_confirmed());
     assert_eq!(queued_type(&a), 9);
 }
 #[test]
 fn reset_gate_and_wrong_state_do_not_change_handshake() {
     let a = prepared(NetState::InBattle);
     assert_eq!(dispatch(&a, Packet::Handshake0), Err(Rejected));
-    assert!(!a.connection(0).unwrap().flags.handshake.remote);
-    a.connection_mut(0).unwrap().flags.reset.local = true;
-    assert_eq!(dispatch(&a, Packet::Handshake0), Ok(()));
+    assert!(!a.connection(0).unwrap().remote_confirmed());
     {
         let mut conn = a.connection_mut(0).unwrap();
-        conn.flags.reset.local = false;
-        conn.flags.reset.remote = true;
+        conn.local_reset(ResetReason::ManualReset as u32);
+        conn.queue.flush(|bytes| Ok(bytes.len())).unwrap();
     }
-    assert_eq!(dispatch(&a, Packet::Handshake0), Err(Rejected));
-    assert!(!a.connection(0).unwrap().flags.handshake.remote);
+    assert_eq!(dispatch(&a, Packet::Handshake0), Ok(()));
+    assert!(!a.connection(0).unwrap().remote_confirmed());
     assert!(a.connection(0).unwrap().queue.is_empty());
 }
 #[test]
@@ -306,7 +319,7 @@ fn stream_packets_decode_without_native_alignment() {
 #[test]
 fn notifications_visit_connected_peers_and_use_relative_sides() {
     let a = prepared(NetState::InSetup);
-    a.notify_ship(0, 4, 1);
+    a.notify_ship(0, slot(4), MeleeShip::Arilou);
     assert_eq!(
         a.connection(0).unwrap().queue.front(),
         Some(&Packet::Fleet {
@@ -315,7 +328,7 @@ fn notifications_visit_connected_peers_and_use_relative_sides() {
         })
     );
     a.connection_mut(0).unwrap().flags.connected = false;
-    a.notify_ship(1, 3, 2);
+    a.notify_ship(1, slot(3), MeleeShip::Chenjesu);
     assert_eq!(a.connection(0).unwrap().queue.len(), 1);
     a.connection_mut(0).unwrap().flags.connected = true;
     a.connection_mut(0).unwrap().state = NetState::PreBattle;
@@ -420,23 +433,84 @@ fn feedback_can_close_the_connection_before_the_next_packet_or_protocol_error() 
             .concat()],
         );
         let mut feedback = 0;
-        session.net_input_with(
-            &uqm_engine::graphics::renderer::Renderer::new(),
-            0,
-            &mut |event| {
-                assert!(matches!(event.effect, Effect::Ship { index: 0, .. }));
-                feedback += 1;
-                session.close_player_with(0, &mut |closed| {
-                    assert_eq!(closed.effect, Effect::Closed);
-                });
-            },
-        );
+        session.net_input_with(&uqm_engine::graphics::renderer::Renderer::new(), 0, &mut |event| {
+            assert!(
+                matches!(event.effect, Effect::Ship { slot: observed, .. } if observed == slot(0))
+            );
+            feedback += 1;
+            session.close_player_with(0, &mut |closed| {
+                assert_eq!(closed.effect, Effect::Closed);
+            });
+        });
         assert_eq!(feedback, 1);
         assert!(session.connection(0).is_none());
         assert_eq!(script.borrow().closes, 1);
         assert_eq!(script.borrow().recv_calls, 1);
     }
 }
+#[test]
+#[serial_test::serial]
+fn replacing_a_peer_during_feedback_discards_the_old_stream_and_effects() {
+    let (session, script) = scripted(
+        NetState::InSetup,
+        vec![[
+            Packet::Fleet {
+                side: 0,
+                ships: vec![(0, 1), (13, 2)],
+            }
+            .encode(),
+            Packet::Ping(19).encode(),
+        ]
+        .concat()],
+    );
+    let mut feedback = 0;
+    session.net_input_with(&uqm_engine::graphics::renderer::Renderer::new(), 0, &mut |event| {
+        assert!(matches!(event.effect, Effect::Ship { .. }));
+        feedback += 1;
+        session.close_player_with(0, &mut |closed| {
+            assert_eq!(closed.effect, Effect::Closed);
+        });
+        assert!(session.open_player_network_connection(0, &mut |_| panic!("reopen failed")));
+    });
+    assert_eq!(feedback, 1);
+    assert_eq!(session.connection(0).unwrap().state, NetState::Connecting);
+    assert_eq!(session.connection(0).unwrap().packets_received, 0);
+    assert_eq!(script.borrow().closes, 1);
+    assert_eq!(script.borrow().recv_calls, 1);
+}
+
+#[test]
+#[serial_test::serial]
+fn ready_wait_reports_a_peer_lost_during_the_wait() {
+    let (session, script) = scripted(NetState::PreBattle, vec![Vec::new()]);
+    #[derive(Default)]
+    struct WaitForClose {
+        renderer: uqm_engine::graphics::renderer::Renderer,
+        notices: Vec<uqm_engine::battle::net::ProtocolNoticeKind>,
+    }
+    impl ProtocolDriver for WaitForClose {
+        fn renderer(&self) -> &uqm_engine::graphics::renderer::Renderer {
+            &self.renderer
+        }
+        fn notice(&mut self, notice: ProtocolNotice) {
+            self.notices.push(notice.kind);
+        }
+        fn wait(&mut self, poll: &mut ProtocolPoll<'_>) {
+            assert!(!poll(self));
+        }
+        fn reseed(&mut self, _: u32) {
+            panic!("unexpected reseed");
+        }
+    }
+    let mut driver = WaitForClose::default();
+    assert!(!session.negotiate_ready_connections(true, NetState::InterBattle, &mut driver));
+    assert_eq!(
+        driver.notices,
+        [uqm_engine::battle::net::ProtocolNoticeKind::Closed]
+    );
+    assert_eq!(script.borrow().sent, Packet::Ready.encode());
+}
+
 #[test]
 #[serial_test::serial]
 fn incomplete_first_packet_returns_before_another_read_and_ready_precedes_next_packet() {
@@ -493,20 +567,16 @@ fn setup_effects_are_synchronous_between_packets_and_borrows_end_before_feedback
         ]
         .concat()],
     );
-    session.connection_mut(0).unwrap().flags.handshake.local = true;
+    confirm_and_send(&session);
     let mut observed = Vec::new();
-    session.net_input_with(
-        &uqm_engine::graphics::renderer::Renderer::new(),
-        0,
-        &mut |event| {
-            let conn = session.connection(0).unwrap();
-            assert!(!conn.flags.handshake.local);
-            observed.push((conn.packets_received, event.effect));
-            drop(conn);
-            // This response must be queued before dispatching the next packet.
-            session.notify_ship(0, 2, 3);
-        },
-    );
+    session.net_input_with(&uqm_engine::graphics::renderer::Renderer::new(), 0, &mut |event| {
+        let conn = session.connection(0).unwrap();
+        assert!(!conn.local_confirmed());
+        observed.push((conn.packets_received, event.effect));
+        drop(conn);
+        // This response must be queued before dispatching the next packet.
+        session.notify_ship(0, slot(2), MeleeShip::Chmmr);
+    });
     assert_eq!(
         observed,
         vec![
@@ -515,16 +585,16 @@ fn setup_effects_are_synchronous_between_packets_and_borrows_end_before_feedback
                 1,
                 Effect::Ship {
                     side: 0,
-                    index: 0,
-                    ship: 1
+                    slot: slot(0),
+                    ship: MeleeShip::Arilou
                 }
             ),
             (
                 2,
                 Effect::Ship {
                     side: 0,
-                    index: 1,
-                    ship: 2
+                    slot: slot(1),
+                    ship: MeleeShip::Chenjesu
                 }
             )
         ]
@@ -549,8 +619,8 @@ fn valid_fleet_prefix_is_applied_even_when_a_later_slot_is_invalid() {
         observed,
         vec![Effect::Ship {
             side: 0,
-            index: 2,
-            ship: 1
+            slot: slot(2),
+            ship: MeleeShip::Arilou
         }]
     );
 }
@@ -627,19 +697,15 @@ fn production_tcp_connections_confirm_and_disconnect() {
     let mut events = Vec::new();
     while (0..2).any(|side| session.connection(side).unwrap().state != NetState::InSetup) {
         assert!(std::time::Instant::now() < deadline);
-        session.net_input_with(
-            &uqm_engine::graphics::renderer::Renderer::new(),
-            20,
-            &mut |event| {
-                if event.effect == Effect::ResetSentTeams {
-                    let conn = session.connection(event.player).unwrap();
-                    assert_eq!(conn.state, NetState::Init);
-                    assert!(conn.queue.is_empty());
-                    assert!(conn.ready_action.is_none());
-                }
-                events.push(event);
-            },
-        );
+        session.net_input_with(&uqm_engine::graphics::renderer::Renderer::new(), 20, &mut |event| {
+            if event.effect == Effect::ResetSentTeams {
+                let conn = session.connection(event.player).unwrap();
+                assert_eq!(conn.state, NetState::Init);
+                assert!(conn.queue.is_empty());
+                assert!(conn.ready_action().is_none());
+            }
+            events.push(event);
+        });
     }
     assert!(session.connection(0).unwrap().flags.discriminant);
     assert!(!session.connection(1).unwrap().flags.discriminant);
@@ -705,13 +771,13 @@ fn ready_and_reset_registration_is_cleared_before_a_following_exchange() {
         if !remote_first {
             conn.remote_ready(0);
         }
-        assert!(conn.ready_action.is_none());
-        assert!(!conn.flags.ready.local && !conn.flags.ready.remote);
-        conn.reset_next = Some(NetState::PreBattle);
+        assert!(conn.ready_action().is_none());
+        assert!(!conn.remote_is_ready());
+        conn.register_reset(NetState::PreBattle);
         conn.local_reset(ResetReason::ManualReset as u32);
         conn.remote_reset(2);
-        assert!(conn.reset_next.is_none());
-        assert!(!conn.flags.reset.local && !conn.flags.reset.remote);
+        assert!(conn.reset_next().is_none());
+        assert!(!conn.local_reset_pending() && !conn.remote_reset_pending());
     }
     assert_eq!(conn.ready_generation, 2);
     assert_eq!(conn.reset_generation, 2);
@@ -741,8 +807,8 @@ fn battle_end_flushes_frame_count_before_the_second_ready_and_uses_the_borrowed_
         let conn = session.connection(0).unwrap();
         assert_eq!(conn.state, NetState::EndingBattle);
         assert_eq!(conn.end_frame_count, 11);
-        assert_eq!(conn.ready_action, Some(ReadyAction::EndBattle2));
-        assert!(conn.flags.ready.local);
+        assert_eq!(conn.ready_action(), Some(ReadyAction::EndBattle2));
+        assert!(!conn.remote_is_ready());
     }
     assert!(!session.end_ready(0, &mut Driver::default()));
     assert_eq!(dispatch(&session, Packet::FrameCount(11)), Ok(()));
@@ -759,13 +825,16 @@ fn battle_end_flushes_frame_count_before_the_second_ready_and_uses_the_borrowed_
     assert!(session.end_ready(0, &mut driver));
     assert_eq!(driver.admissions, 1);
     assert_eq!(session.connection(0).unwrap().state, NetState::InterBattle);
-    assert!(session.connection(0).unwrap().ready_action.is_none());
+    assert!(session.connection(0).unwrap().ready_action().is_none());
 }
 
 #[test]
 fn remote_reset_feedback_precedes_the_registered_transition() {
     let session = prepared(NetState::InBattle);
-    session.connection_mut(0).unwrap().reset_next = Some(NetState::InSetup);
+    session
+        .connection_mut(0)
+        .unwrap()
+        .register_reset(NetState::InSetup);
     let mut observed = false;
     assert_eq!(
         session.dispatch(0, &Packet::Reset(1), &mut |event| {
@@ -778,8 +847,8 @@ fn remote_reset_feedback_precedes_the_registered_transition() {
             ));
             let conn = session.connection(0).unwrap();
             assert_eq!(conn.state, NetState::InBattle);
-            assert!(conn.flags.reset.local && conn.flags.reset.remote);
-            assert_eq!(conn.reset_next, Some(NetState::InSetup));
+            assert!(conn.local_reset_pending() && conn.remote_reset_pending());
+            assert_eq!(conn.reset_next(), Some(NetState::InSetup));
             observed = true;
         }),
         Ok(())
@@ -787,9 +856,9 @@ fn remote_reset_feedback_precedes_the_registered_transition() {
     assert!(observed);
     let conn = session.connection(0).unwrap();
     assert_eq!(conn.state, NetState::InSetup);
-    assert!(!conn.flags.reset.local && !conn.flags.reset.remote);
+    assert!(!conn.local_reset_pending() && !conn.remote_reset_pending());
     assert_eq!(conn.reset_generation, 1);
-    assert_eq!(conn.reset_next, None);
+    assert_eq!(conn.reset_next(), None);
 }
 
 #[test]
