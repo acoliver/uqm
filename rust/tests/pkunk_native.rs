@@ -1289,8 +1289,8 @@ fn reincarnation_death_explodes_then_new_pkunk_restores_a_fresh_ship() {
                 )))
             );
             assert_eq!(
-                Some(ship.inner.descriptor_mut().callbacks()[1]),
-                Some(pkunk_preprocess),
+                ship.inner.descriptor_mut().callbacks()[1],
+                pkunk_preprocess.id,
                 "the one-time callback is armed again"
             );
             {

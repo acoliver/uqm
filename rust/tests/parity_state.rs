@@ -695,9 +695,10 @@ fn reused_owner_and_group_identities(observer: &AutomationObserver, directory: &
         install_ship(&mut ship);
     }
     let _ = snapshot(observer, directory);
+    let callback = "battle::ship_native::collision";
     record(|| Event::Hook {
         parent: Some(ship_key(&ship)),
-        callback: "battle::motion::collision",
+        callback,
     });
     ship.record().species_id = SPECIES_ID_UMGAH_ID;
     record(|| Event::Spawn {

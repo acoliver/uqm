@@ -964,10 +964,7 @@ fn controller_follows_target_overrides_controls_wraps_animation_and_emits_one_fr
             let before = queue();
             hooks::invoke_element(pre, controller);
             assert_eq!(battle::get(controller).state.life, 0);
-            assert_ne!(
-                battle::get(controller).state.flags & DISAPPEARING as u16,
-                ""
-            );
+            assert_ne!(battle::get(controller).state.flags & DISAPPEARING as u16, 0);
             assert_eq!(queue(), before);
         }
     })

@@ -392,7 +392,7 @@ impl<'a> Ship<'a> {
         if let Some(uninit) = race.and_then(|race| race.uninit) {
             crate::battle_context::with(|cx| {
                 let mut stats = cx.race_stats(self.ship_id);
-                uninit(cx.world, &mut stats);
+                (uninit.call)(cx.world, &mut stats);
                 *cx.race_stats_mut(self.ship_id) = stats;
             });
         }
