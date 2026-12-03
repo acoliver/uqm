@@ -36,7 +36,7 @@ fn descriptor_laser_and_limpet_launch() {
     battle_context::run(|_| {
         let _battle = Battle::new(32);
         {
-            let mut ship = Ship::new(&_battle, SPECIES_ID_VUX_ID, "");
+            let mut ship = Ship::new(&_battle, SPECIES_ID_VUX_ID, 0);
             assert_eq!(
                 ship.descriptor_mut().stats.ship_info.ship_flags,
                 (FIRES_FORE | SEEKING_SPECIAL | IMMEDIATE_WEAPON) as u16
@@ -67,7 +67,7 @@ fn descriptor_laser_and_limpet_launch() {
             let (velocity_x, velocity_y) =
                 (battle::get(laser).state.velocity).get_current_components();
             let (dx, dy) = (velocity_x as i16, velocity_y as i16);
-            assert_eq!((dx, dy), (600 << VELOCITY_SHIFT, ""));
+            assert_eq!((dx, dy), (600 << VELOCITY_SHIFT, 0));
             battle_context::dispose(laser);
             ship.ship_mut().state.status = SPECIAL as u16;
             with_rng(11, 0, || ship.postprocess());
@@ -80,7 +80,7 @@ fn descriptor_laser_and_limpet_launch() {
                     battle::get(e).state.hits,
                     battle::get(e).state.mass
                 ),
-                (80, 1, "")
+                (80, 1, 0)
             );
             // HALF_CIRCLE is 32, added directly to facing 4 in the C code.
             assert_eq!(velocity(&battle::get(e).state.velocity), toward(25, 36));
@@ -101,7 +101,7 @@ fn limpets_saturate_waits_and_reduce_thrust_without_rng_for_nonships() {
     battle_context::run(|_| {
         let _battle = Battle::new(32);
         {
-            let mut ship = Ship::new(&_battle, SPECIES_ID_VUX_ID, "");
+            let mut ship = Ship::new(&_battle, SPECIES_ID_VUX_ID, 0);
             let mut enemy = Ship::new(&_battle, SPECIES_ID_VUX_ID, 1);
             ship.ship_mut().state.status = SPECIAL as u16;
             ship.postprocess();
@@ -149,8 +149,8 @@ fn limpets_saturate_waits_and_reduce_thrust_without_rng_for_nonships() {
                     enemy.descriptor_mut().stats.intelligence.maneuverability,
                     ""
                 );
-                assert_eq!(battle::get(e).state.life, "");
-                assert_eq!(battle::get(e).state.hits, "");
+                assert_eq!(battle::get(e).state.life, 0);
+                assert_eq!(battle::get(e).state.hits, 0);
                 assert_eq!(
                     battle::get(e).state.flags & (COLLISION | DISAPPEARING) as u16,
                     (COLLISION | DISAPPEARING) as u16
@@ -174,7 +174,7 @@ fn warp_in_is_disabled_in_encounters_and_one_shot_in_melee() {
     battle_context::run(|_| {
         let _battle = Battle::new(32);
         {
-            let mut ship = Ship::new(&_battle, SPECIES_ID_VUX_ID, "");
+            let mut ship = Ship::new(&_battle, SPECIES_ID_VUX_ID, 0);
             let enemy = Ship::new(&_battle, SPECIES_ID_VUX_ID, 1);
             battle::get_mut(enemy.id).state.current.location = Point { x: 5000, y: 5000 };
             battle::get_mut(enemy.id).state.next = battle::get(enemy.id).state.current.clone();
@@ -223,7 +223,7 @@ fn ai_changes_threat_state_and_uses_turning_energy_threshold() {
     battle_context::run(|_| {
         let _battle = Battle::new(16);
         {
-            let mut ship = Ship::new(&_battle, SPECIES_ID_VUX_ID, "");
+            let mut ship = Ship::new(&_battle, SPECIES_ID_VUX_ID, 0);
             let enemy = Ship::new(&_battle, SPECIES_ID_VUX_ID, 1);
             let mut threat = Object::new(&_battle);
             ship.ship_mut().state.weapon_counter = 1;
@@ -245,7 +245,7 @@ fn ai_changes_threat_state_and_uses_turning_energy_threshold() {
                         which_turn: 3,
                         movement: MOVEMENT_STATE_ENTICE,
                     };
-                    with_rng(8, 0, || ship.think(ship.id, &mut concerns, ""));
+                    with_rng(8, 0, || ship.think(ship.id, &mut concerns, 0));
                     assert_eq!(
                         concerns[ENEMY_WEAPON_INDEX as usize].movement,
                         if flags == FINITE_LIFE {

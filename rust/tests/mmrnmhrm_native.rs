@@ -27,7 +27,7 @@ fn descriptor_exposes_xwing_defaults_and_both_form_resources() {
     battle_context::run(|_| {
         let _battle = Battlefield::new(8);
         {
-            let mut fixture = Ship::bare(&_battle, SPECIES_ID_MMRNMHRM_ID, "");
+            let mut fixture = Ship::bare(&_battle, SPECIES_ID_MMRNMHRM_ID, 0);
             let desc = fixture.descriptor_mut();
             assert_eq!(
                 desc.stats.ship_info.ship_flags,
@@ -55,7 +55,7 @@ fn descriptor_exposes_xwing_defaults_and_both_form_resources() {
             assert_eq!(desc.stats.characteristics.special_energy_cost, 10);
             assert_eq!(desc.stats.characteristics.turn_wait, 2);
             assert_eq!(desc.stats.characteristics.thrust_wait, 1);
-            assert_eq!(desc.stats.characteristics.weapon_wait, "");
+            assert_eq!(desc.stats.characteristics.weapon_wait, 0);
             assert_eq!(desc.stats.characteristics.ship_mass, 3);
             assert_eq!(
                 desc.resources.ship[0].unwrap(),
@@ -86,7 +86,7 @@ fn special_transform_checks_appearance_energy_and_cooldown() {
     battle_context::run(|_| {
         let _battle = Battlefield::new(8);
         {
-            let mut fixture = Ship::bare(&_battle, SPECIES_ID_MMRNMHRM_ID, "");
+            let mut fixture = Ship::bare(&_battle, SPECIES_ID_MMRNMHRM_ID, 0);
             let ship = fixture.id;
             fixture.ship_mut().state.status = SPECIAL as u16;
             battle::get_mut(ship).state.next.image.frames = fixture.frame_set(0);
@@ -105,13 +105,13 @@ fn special_transform_checks_appearance_energy_and_cooldown() {
                 battle::get(ship).state.next.image.frames,
                 fixture.frame_set(2)
             );
-            assert_ne!(battle::get(ship).state.flags & CHANGING as u16, "");
-            assert_eq!(fixture.ship_mut().state.special_counter, "");
+            assert_ne!(battle::get(ship).state.flags & CHANGING as u16, 0);
+            assert_eq!(fixture.ship_mut().state.special_counter, 0);
 
             // Cooldown and appearing state preserve the selected form and energy.
             fixture.ship_mut().state.special_counter = 1;
             battle::get_mut(ship).state.next.image.frames = fixture.frame_set(2);
-            assert_eq!(fixture.descriptor_mut().stats.ship_info.energy_level, "");
+            assert_eq!(fixture.descriptor_mut().stats.ship_info.energy_level, 0);
             fixture.preprocess();
             assert_eq!(
                 special_hooks::count(&battle_context::events(), "mmrnmhrm"),
@@ -142,7 +142,7 @@ fn missile_mode_returns_two_missiles_with_c_boundary_values() {
     battle_context::run(|_| {
         let _battle = Battlefield::new(8);
         {
-            let mut fixture = Ship::bare(&_battle, SPECIES_ID_MMRNMHRM_ID, "");
+            let mut fixture = Ship::bare(&_battle, SPECIES_ID_MMRNMHRM_ID, 0);
             let ship = fixture.id;
             battle::get_mut(ship).state.next.location = Point { x: 1200, y: -900 };
             battle::get_mut(ship).state.next.image.frames = fixture.frame_set(2);
@@ -158,8 +158,8 @@ fn missile_mode_returns_two_missiles_with_c_boundary_values() {
                 assert_eq!(battle::get(missile).state.life, 40);
                 assert_eq!(battle::get(missile).state.hits, 1);
                 assert_eq!(battle::get(missile).state.mass, 1);
-                assert_eq!(battle::get(missile).state.thrust, "");
-                assert_ne!(battle::get(missile).state.flags & IGNORE_SIMILAR as u16, "");
+                assert_eq!(battle::get(missile).state.thrust, 0);
+                assert_ne!(battle::get(missile).state.flags & IGNORE_SIMILAR as u16, 0);
                 assert_eq!(battle::get(missile).state.turn, 5);
                 battle_context::dispose(handle);
             }
@@ -173,8 +173,8 @@ fn transforming_swaps_characteristics_and_each_ship_owns_its_alternate_form() {
     battle_context::run(|_| {
         let _battle = Battlefield::new(8);
         {
-            let mut first_fixture = Ship::bare(&_battle, SPECIES_ID_MMRNMHRM_ID, "");
-            let mut second_fixture = Ship::bare(&_battle, SPECIES_ID_MMRNMHRM_ID, "");
+            let mut first_fixture = Ship::bare(&_battle, SPECIES_ID_MMRNMHRM_ID, 0);
+            let mut second_fixture = Ship::bare(&_battle, SPECIES_ID_MMRNMHRM_ID, 0);
             first_fixture.descriptor_mut().install_sound_fixture(4);
             second_fixture.descriptor_mut().install_sound_fixture(4);
             let sound_index = |fixture: &mut Ship| {
@@ -250,7 +250,7 @@ fn transforming_swaps_characteristics_and_each_ship_owns_its_alternate_form() {
                 first_fixture.descriptor_mut().stats.ship_info.ship_flags & IMMEDIATE_WEAPON as u16,
                 0
             );
-            assert_eq!(first_fixture.ship_mut().state.weapon_counter, "");
+            assert_eq!(first_fixture.ship_mut().state.weapon_counter, 0);
             assert_eq!(
                 first_fixture.ship_mut().state.status
                     & (SHIP_AT_MAX_SPEED | SHIP_BEYOND_MAX_SPEED) as u16,
@@ -335,7 +335,7 @@ fn xwing_launches_two_lasers_and_preserves_friendly_ships() {
     battle_context::run(|_| {
         let _battle = Battlefield::new(8);
         {
-            let mut fixture = Ship::bare(&_battle, SPECIES_ID_MMRNMHRM_ID, "");
+            let mut fixture = Ship::bare(&_battle, SPECIES_ID_MMRNMHRM_ID, 0);
             let ship = fixture.id;
             battle::get_mut(ship).state.next.image.frames = fixture.frame_set(0);
             battle::get_mut(ship).state.next.location = Point { x: 1000, y: 1000 };

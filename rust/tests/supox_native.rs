@@ -105,7 +105,7 @@ fn descriptor_matches_the_c_race_data() {
 
             // (MISSILE_SPEED * MISSILE_LIFE) >> 1 with MISSILE_SPEED = 120
             assert_eq!(desc.stats.intelligence.weapon_range, 600);
-            assert_eq!(desc.stats.intelligence.maneuverability, "");
+            assert_eq!(desc.stats.intelligence.maneuverability, 0);
             assert!(desc.callbacks()[4] != "");
             assert!(desc.callbacks()[1] != "");
             assert!(desc.callbacks()[3] != "");
@@ -120,7 +120,7 @@ fn gob_is_launched_with_the_c_missile_block() {
     battle_context::run(|_| {
         let _battle = Battlefield::new(8);
         {
-            let mut ship = Ship::bare(&_battle, SPECIES_ID_SUPOX_ID, "");
+            let mut ship = Ship::bare(&_battle, SPECIES_ID_SUPOX_ID, 0);
             ship.ship_mut().state.facing = 4;
             ship.element_mut().state.next.location = Point { x: 100, y: 200 };
             let slots = ship.weapon(1);
@@ -131,7 +131,7 @@ fn gob_is_launched_with_the_c_missile_block() {
             assert_eq!(battle::get(gob).state.hits, 1);
             assert_eq!(battle::get(gob).state.mass, 1);
             assert_eq!(battle::get(gob).state.thrust, 2);
-            assert_ne!(battle::get(gob).state.flags & IGNORE_SIMILAR as u16, "");
+            assert_ne!(battle::get(gob).state.flags & IGNORE_SIMILAR as u16, 0);
             assert!(battle::get(gob).state.pre.is_none());
             // DISPLAY_TO_WORLD (30) world units per tick along the ship facing.
             assert_eq!(
@@ -146,7 +146,7 @@ fn gob_is_launched_with_the_c_missile_block() {
 /// Thrusts a second ship at `expected_facing` and returns what the engine
 /// computes for that heading, as the oracle for the lateral/reverse maths.
 fn thrust_heading(_battle: &Battle, heading: u16, flags: u16) -> ([i32; 9], u16) {
-    let mut oracle = Ship::bare(_battle, SPECIES_ID_SUPOX_ID, "");
+    let mut oracle = Ship::bare(_battle, SPECIES_ID_SUPOX_ID, 0);
     {
         oracle.ship_mut().state.facing = heading;
         oracle.ship_mut().state.status = flags;
@@ -164,7 +164,7 @@ fn special_thrusts_laterally_and_in_reverse_then_restores_the_facing() {
         {
             // (held controls, ship facing, heading the thrust is applied along)
             let cases: [(u32, u16, u16); 8] = [
-                (SPECIAL | LEFT, 4, ""),
+                (SPECIAL | LEFT, 4, 0),
                 (SPECIAL | RIGHT, 4, 8),
                 (SPECIAL | THRUST, 4, 12),
                 (SPECIAL | THRUST | LEFT, 4, 14),
@@ -174,7 +174,7 @@ fn special_thrusts_laterally_and_in_reverse_then_restores_the_facing() {
                 (SPECIAL | THRUST | LEFT | RIGHT, 1, 11),
             ];
             for (held, facing, heading) in cases {
-                let mut ship = Ship::bare(&_battle, SPECIES_ID_SUPOX_ID, "");
+                let mut ship = Ship::bare(&_battle, SPECIES_ID_SUPOX_ID, 0);
                 ship.ship_mut().state.facing = facing;
                 ship.ship_mut().state.status = held as u16;
                 battle_context::events();
@@ -196,7 +196,7 @@ fn special_thrusts_laterally_and_in_reverse_then_restores_the_facing() {
                 let thrust_flags =
                     (SHIP_AT_MAX_SPEED | SHIP_BEYOND_MAX_SPEED | SHIP_IN_GRAVITY_WELL) as u16;
                 assert_eq!(ship.ship_mut().state.status, held as u16 | status);
-                assert_eq!(status & !thrust_flags, "");
+                assert_eq!(status & !thrust_flags, 0);
             }
         }
     })
@@ -208,7 +208,7 @@ fn special_arms_the_wait_counters_and_normal_flight_is_untouched() {
         let _battle = Battlefield::new(8);
         battle_context::observe();
         {
-            let mut ship = Ship::bare(&_battle, SPECIES_ID_SUPOX_ID, "");
+            let mut ship = Ship::bare(&_battle, SPECIES_ID_SUPOX_ID, 0);
             ship.ship_mut().state.facing = 4;
             ship.ship_mut().state.status = (SPECIAL | THRUST | LEFT) as u16;
             ship.preprocess();
@@ -225,7 +225,7 @@ fn special_arms_the_wait_counters_and_normal_flight_is_untouched() {
 
             // Without SPECIAL, or with SPECIAL alone, nothing is changed.
             for held in [THRUST | LEFT, SPECIAL] {
-                let mut ship = Ship::bare(&_battle, SPECIES_ID_SUPOX_ID, "");
+                let mut ship = Ship::bare(&_battle, SPECIES_ID_SUPOX_ID, 0);
                 ship.ship_mut().state.facing = 4;
                 ship.ship_mut().state.status = held as u16;
                 battle_context::events();
@@ -238,8 +238,8 @@ fn special_arms_the_wait_counters_and_normal_flight_is_untouched() {
                 assert_eq!(velocity_fields(&ship.element_mut().state.velocity), [0; 9]);
                 assert_eq!(ship.ship_mut().state.status, held as u16);
                 assert_eq!(ship.ship_mut().state.facing, 4);
-                assert_eq!(ship.element_mut().state.thrust, "");
-                assert_eq!(ship.element_mut().state.turn, "");
+                assert_eq!(ship.element_mut().state.thrust, 0);
+                assert_eq!(ship.element_mut().state.turn, 0);
             }
         }
     })
@@ -255,7 +255,7 @@ struct Chase<'a> {
 impl<'a> Chase<'a> {
     fn new(_battle: &'a Battle, which_turn: u16, enemy_facing: u16) -> Self {
         let mut chase = Self {
-            ship: Ship::bare(_battle, SPECIES_ID_SUPOX_ID, ""),
+            ship: Ship::bare(_battle, SPECIES_ID_SUPOX_ID, 0),
             enemy: Ship::bare(_battle, SPECIES_ID_SUPOX_ID, 1),
             concerns: Default::default(),
         };
@@ -275,7 +275,7 @@ impl<'a> Chase<'a> {
     fn run(&mut self) {
         // A zero concern count leaves only the Supox decisions to run.
         {
-            self.ship.think(self.ship.id, &mut self.concerns, "");
+            self.ship.think(self.ship.id, &mut self.concerns, 0);
         }
     }
 
@@ -308,7 +308,7 @@ fn ai_lines_up_the_reverse_burst_with_the_c_conditions() {
             drop(chase);
             let mut chase = Chase::new(&_battle, 15, 32);
             chase.run();
-            assert_eq!(chase.input(), "");
+            assert_eq!(chase.input(), 0);
             assert_eq!(chase.enemy_state(), MOVEMENT_STATE_AVOID);
             drop(chase);
             let mut chase = Chase::new(&_battle, 15, 32);
@@ -322,28 +322,28 @@ fn ai_lines_up_the_reverse_burst_with_the_c_conditions() {
             let mut chase = Chase::new(&_battle, 21, 32);
             chase.ship.ship_mut().state.input = special;
             chase.run();
-            assert_eq!(chase.input(), "");
+            assert_eq!(chase.input(), 0);
             assert_eq!(chase.enemy_state(), MOVEMENT_STATE_AVOID);
             drop(chase);
-            let mut chase = Chase::new(&_battle, 10, "");
+            let mut chase = Chase::new(&_battle, 10, 0);
             chase.run();
-            assert_eq!(chase.input(), "");
+            assert_eq!(chase.input(), 0);
             assert_eq!(chase.enemy_state(), MOVEMENT_STATE_AVOID);
             drop(chase);
             let mut chase = Chase::new(&_battle, 10, 32);
             chase.ship.ship_mut().state.facing = 8;
             chase.ship.ship_mut().state.input = special;
             chase.run();
-            assert_eq!(chase.input(), "");
+            assert_eq!(chase.input(), 0);
             drop(chase);
             let mut chase = Chase::new(&_battle, 10, 32);
             chase.ship.ship_mut().state.special_counter = 1;
             chase.ship.ship_mut().state.input = special;
             chase.run();
-            assert_eq!(chase.input(), "");
+            assert_eq!(chase.input(), 0);
 
             // The enemy's facing window is +-8 around the reverse of the Supox facing.
-            for (enemy_facing, expected) in [(24, burst), (40, burst), (23, ""), (41, "")] {
+            for (enemy_facing, expected) in [(24, burst), (40, burst), (23, 0), (41, 0)] {
                 let mut chase = Chase::new(&_battle, 10, enemy_facing);
                 chase.run();
                 assert_eq!(chase.input(), expected, "enemy facing {enemy_facing}");
@@ -357,11 +357,11 @@ fn ai_without_an_enemy_ship_drops_the_special_request() {
     battle_context::run(|_| {
         let _battle = Battlefield::new(8);
         {
-            let mut ship = Ship::bare(&_battle, SPECIES_ID_SUPOX_ID, "");
+            let mut ship = Ship::bare(&_battle, SPECIES_ID_SUPOX_ID, 0);
             ship.ship_mut().state.input = SPECIAL as u8;
             let mut concerns: [Concern; 4] = [Concern::default(); 4];
-            ship.think(ship.id, &mut concerns, "");
-            assert_eq!(ship.ship_mut().state.input, "");
+            ship.think(ship.id, &mut concerns, 0);
+            assert_eq!(ship.ship_mut().state.input, 0);
         }
     })
 }
@@ -372,7 +372,7 @@ fn dodge(ship: &mut Ship, concerns: &mut [Concern; 4], weapon: ElementId) {
     slot.object = Some(weapon);
     slot.movement = MOVEMENT_STATE_AVOID;
     {
-        ship.think(ship.id, concerns, "");
+        ship.think(ship.id, concerns, 0);
     }
 }
 
@@ -389,7 +389,7 @@ fn ai_dodges_with_the_held_turn_or_a_random_side_from_the_byte_draw() {
             for seed in 1..64u32 {
                 seed_random(seed);
                 let bit = (random() as u8 & 1) as usize;
-                let mut ship = Ship::bare(&_battle, SPECIES_ID_SUPOX_ID, "");
+                let mut ship = Ship::bare(&_battle, SPECIES_ID_SUPOX_ID, 0);
                 ship.ship_mut().state.input = THRUST as u8;
                 let mut concerns: [Concern; 4] = [Concern::default(); 4];
                 seed_random(seed);
@@ -408,7 +408,7 @@ fn ai_dodges_with_the_held_turn_or_a_random_side_from_the_byte_draw() {
 
             // A held turn is reused and consumes no random numbers.
             for held in [LEFT, RIGHT] {
-                let mut ship = Ship::bare(&_battle, SPECIES_ID_SUPOX_ID, "");
+                let mut ship = Ship::bare(&_battle, SPECIES_ID_SUPOX_ID, 0);
                 ship.ship_mut().state.status = held as u16;
                 ship.ship_mut().state.input = THRUST as u8;
                 let mut concerns: [Concern; 4] = [Concern::default(); 4];
@@ -422,26 +422,26 @@ fn ai_dodges_with_the_held_turn_or_a_random_side_from_the_byte_draw() {
 
             // Not while the special is cooling down, while the turn is blocked, or
             // when the incoming object is not being avoided.
-            let mut ship = Ship::bare(&_battle, SPECIES_ID_SUPOX_ID, "");
+            let mut ship = Ship::bare(&_battle, SPECIES_ID_SUPOX_ID, 0);
             ship.ship_mut().state.special_counter = 1;
             ship.ship_mut().state.input = THRUST as u8;
             let mut concerns: [Concern; 4] = [Concern::default(); 4];
             dodge(&mut ship, &mut concerns, missile);
             assert_eq!(ship.ship_mut().state.input, THRUST as u8);
 
-            let mut ship = Ship::bare(&_battle, SPECIES_ID_SUPOX_ID, "");
+            let mut ship = Ship::bare(&_battle, SPECIES_ID_SUPOX_ID, 0);
             ship.element_mut().state.turn = 1;
             ship.ship_mut().state.input = THRUST as u8;
             let mut concerns: [Concern; 4] = [Concern::default(); 4];
             dodge(&mut ship, &mut concerns, missile);
             assert_eq!(ship.ship_mut().state.input, THRUST as u8);
 
-            let mut ship = Ship::bare(&_battle, SPECIES_ID_SUPOX_ID, "");
+            let mut ship = Ship::bare(&_battle, SPECIES_ID_SUPOX_ID, 0);
             ship.ship_mut().state.input = THRUST as u8;
             let mut concerns: [Concern; 4] = [Concern::default(); 4];
             concerns[ENEMY_WEAPON_INDEX as usize].object = Some(missile);
             concerns[ENEMY_WEAPON_INDEX as usize].movement = MOVEMENT_STATE_ENTICE;
-            ship.think(ship.id, &mut concerns, "");
+            ship.think(ship.id, &mut concerns, 0);
             assert_eq!(ship.ship_mut().state.input, THRUST as u8);
         }
     })

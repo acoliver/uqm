@@ -340,7 +340,7 @@ fn afterburner_inserts_owned_invisible_napalm_at_the_head_in_newest_first_order(
                 assert_eq!(battle::get(e).state.hits, 1);
                 assert_eq!(battle::get(e).state.mass, 2);
                 assert_eq!(battle::get(e).state.turn, 5);
-                assert_eq!(battle::get(e).state.thrust, "");
+                assert_eq!(battle::get(e).state.thrust, 0);
                 assert_eq!(battle::get(e).state.player, 1);
                 assert_eq!(
                     battle::get(e).state.current.image.frame.raw(),
@@ -387,8 +387,8 @@ fn boost_uses_temporary_characteristics_and_preserves_the_inertial_thrust_result
             let mut ship =
                 Ship::with_frames(&_battle, SPECIES_ID_THRADDASH_ID, 0, [16, 16, 10], [4, 4]);
             for (speed, face, old, status, wait) in [
-                (0, 0, 0, 0, ""),
-                (28, 0, 0, SHIP_AT_MAX_SPEED | SHIP_BEYOND_MAX_SPEED, ""),
+                (0, 0, 0, 0, 0),
+                (28, 0, 0, SHIP_AT_MAX_SPEED | SHIP_BEYOND_MAX_SPEED, 0),
                 (72, 0, SPECIAL, SHIP_AT_MAX_SPEED, 3),
                 (
                     80,
@@ -504,7 +504,7 @@ fn no_key_and_exhausted_energy_leave_velocity_and_queue_alone() {
             let v = velocity_fields(&battle::get(ship.id).state.velocity);
             battle_context::observe();
             for (current, old, expected) in [
-                (0, SPECIAL, ""),
+                (0, SPECIAL, 0),
                 (SHIP_AT_MAX_SPEED, 0, SHIP_AT_MAX_SPEED),
                 (
                     SHIP_AT_MAX_SPEED,
@@ -538,7 +538,7 @@ fn no_key_and_exhausted_energy_leave_velocity_and_queue_alone() {
                 (SPECIAL | SHIP_AT_MAX_SPEED | (1 << 5)) as u16
             );
             assert_eq!(ship.ship_mut().state.energy_counter, 17);
-            assert_eq!(battle::get(ship.id).state.thrust, "");
+            assert_eq!(battle::get(ship.id).state.thrust, 0);
             assert_eq!(velocity_fields(&battle::get(ship.id).state.velocity), v);
             assert_eq!(queued(), vec![ship.id]);
         }
@@ -569,9 +569,9 @@ fn napalm_materializes_without_decaying_and_initializes_the_intersection_from_ne
                 .unwrap_or_else(|| panic!("installed napalm callback"));
             with_rng(66, 0, || hooks::invoke_element(callback, e));
             assert_eq!(velocity_fields(&battle::get(e).state.velocity), [0; 9]);
-            assert_eq!(battle::get(e).state.flags & NONSOLID as u16, "");
-            assert_ne!(battle::get(e).state.flags & APPEARING as u16, "");
-            assert_eq!(battle::get(e).state.flags & CHANGING as u16, "");
+            assert_eq!(battle::get(e).state.flags & NONSOLID as u16, 0);
+            assert_ne!(battle::get(e).state.flags & APPEARING as u16, 0);
+            assert_eq!(battle::get(e).state.flags & CHANGING as u16, 0);
             assert_eq!(battle::prim(e).kind, STAMP_PRIMITIVE);
             let i = battle::get(e).intersect_control;
             assert_eq!(
@@ -615,7 +615,7 @@ fn napalm_decay_wait_and_loop_boundary_match_c_including_last_frame_wrap() {
                     battle::get(e).state.next.image.frame.raw(),
                     ship.raw_frame(2, 9)
                 );
-                assert_eq!(battle::get(e).state.flags & CHANGING as u16, "");
+                assert_eq!(battle::get(e).state.flags & CHANGING as u16, 0);
                 assert_eq!(velocity_fields(&battle::get(e).state.velocity), [0; 9]);
             }
             for (frame, life, expected) in [
@@ -637,7 +637,7 @@ fn napalm_decay_wait_and_loop_boundary_match_c_including_last_frame_wrap() {
                     expected
                 );
                 assert_eq!(battle::get(e).state.turn, 5);
-                assert_ne!(battle::get(e).state.flags & CHANGING as u16, "");
+                assert_ne!(battle::get(e).state.flags & CHANGING as u16, 0);
                 assert_eq!(battle::get(e).state.life, life);
             }
         }
@@ -669,7 +669,7 @@ fn intelligence_classifies_stationary_threshold_and_turn_limit_without_rng() {
                 c[0].object = Some(enemy.id);
                 c[0].which_turn = turn;
                 let input = with_rng(4, 0, || {
-                    think(&mut ship, &mut c, (SPECIAL | WEAPON) as u8, "")
+                    think(&mut ship, &mut c, (SPECIAL | WEAPON) as u8, 0)
                 });
                 assert_eq!(c[0].movement, movement, "velocity {x},{y}, turn {turn}");
                 assert_eq!(
@@ -708,13 +708,13 @@ fn pursuit_boost_requires_three_energy_ready_turn_and_no_active_speed_limit() {
                 c[0].object = Some(enemy.id);
                 c[0].which_turn = 9;
                 let result = with_rng(5, 0, || {
-                    think(&mut ship, &mut c, (input | THRUST | SPECIAL) as u8, "")
+                    think(&mut ship, &mut c, (input | THRUST | SPECIAL) as u8, 0)
                 });
                 assert_eq!(result & SPECIAL as u8 != 0, boost);
                 assert_eq!(result & THRUST as u8 != 0, !boost);
             }
             let mut c = concerns();
-            assert_eq!(think(&mut ship, &mut c, SPECIAL as u8, ""), "");
+            assert_eq!(think(&mut ship, &mut c, SPECIAL as u8, 0), 0);
         }
     })
 }
@@ -740,7 +740,7 @@ fn enticing_weapon_takes_priority_and_uses_rounded_wrapped_travel_angle() {
                     c[0].which_turn = 9;
                     c[ENEMY_WEAPON_INDEX as usize].object = Some(weapon.id);
                     c[ENEMY_WEAPON_INDEX as usize].movement = MOVEMENT_STATE_ENTICE;
-                    let input = with_rng(73, 0, || think(&mut ship, &mut c, 0, ""));
+                    let input = with_rng(73, 0, || think(&mut ship, &mut c, 0, 0));
                     let expected =
                         ((((i32::from(angle) + 32 + 8 + 2) >> 2) - i32::from(facing)) & 15) > 4;
                     assert_eq!(
@@ -763,7 +763,7 @@ fn enticing_weapon_takes_priority_and_uses_rounded_wrapped_travel_angle() {
                 let mut c = concerns();
                 c[ENEMY_WEAPON_INDEX as usize].object = Some(weapon.id);
                 c[ENEMY_WEAPON_INDEX as usize].movement = MOVEMENT_STATE_ENTICE;
-                assert_eq!(think(&mut ship, &mut c, input as u8, ""), expected as u8);
+                assert_eq!(think(&mut ship, &mut c, input as u8, 0), expected as u8);
             }
         }
     })
@@ -778,7 +778,7 @@ fn entice_ship_geometry_uses_next_locations_and_size_truncation() {
                 Ship::with_frames(&_battle, SPECIES_ID_THRADDASH_ID, 0, [16, 16, 10], [4, 4]);
             let enemy =
                 Ship::with_frames(&_battle, SPECIES_ID_THRADDASH_ID, 1, [16, 16, 10], [4, 4]);
-            (battle::get_mut(enemy.id).state.velocity).set_components(513, "");
+            (battle::get_mut(enemy.id).state.velocity).set_components(513, 0);
             for (ship_y, enemy_y, boost) in [
                 (4000, 4400, true),
                 (4000, 3600, false),
@@ -792,7 +792,7 @@ fn entice_ship_geometry_uses_next_locations_and_size_truncation() {
                 let mut c = concerns();
                 c[0].object = Some(enemy.id);
                 c[0].which_turn = 8;
-                let input = with_rng(19, 0, || think(&mut ship, &mut c, THRUST as u8, ""));
+                let input = with_rng(19, 0, || think(&mut ship, &mut c, THRUST as u8, 0));
                 assert_eq!(c[0].movement, MOVEMENT_STATE_ENTICE);
                 assert_eq!(input & SPECIAL as u8 != 0, boost);
                 assert_eq!(input & THRUST as u8 != 0, !boost);
@@ -817,8 +817,8 @@ fn shared_ai_steers_before_thraddash_decides_whether_to_boost() {
             c[0].object = Some(enemy.id);
             c[0].which_turn = 9;
             let input = with_rng(8, 0, || think(&mut ship, &mut c, 0, 1));
-            assert_ne!(input & RIGHT as u8, "");
-            assert_eq!(input & (LEFT | SPECIAL) as u8, "");
+            assert_ne!(input & RIGHT as u8, 0);
+            assert_eq!(input & (LEFT | SPECIAL) as u8, 0);
             assert_eq!(
                 (battle::get(ship.id).state.next.image.frame.raw()).index(),
                 1
@@ -862,7 +862,7 @@ fn owner_cleanup_during_collision_scan_invalidates_the_active_napalm() {
             battle::get_mut(enemy.id)
                 .intersect_control
                 .intersect_stamp
-                .frame = enemy.raw_frame(0, "");
+                .frame = enemy.raw_frame(0, 0);
             battle::get_mut(ship.id).state.life = 0;
             battle::get_mut(ship.id).state.death = Some(uqm_engine::battle::ElementHook::new(
                 "battle::tactrans_native::cleanup_dead_ship",

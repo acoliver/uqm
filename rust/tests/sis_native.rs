@@ -29,7 +29,7 @@ fn modules() {
     crate::battle_context::with(|cx| cx.world.data.flagship.crew_enlisted = 9);
     crate::battle_context::with(|cx| cx.world.set_activity(IN_ENCOUNTER));
     crate::battle_context::with(|cx| {
-        set_game_state(cx.world, uqm_engine::StoryKey::CHMMR_BOMB_STATE, "")
+        set_game_state(cx.world, uqm_engine::StoryKey::CHMMR_BOMB_STATE, 0)
     });
 }
 /// Guns fore, aft and to both sides, three trackers, and two antimissile modules.
@@ -143,7 +143,7 @@ fn no_weapons_disable_inputs_and_bomb_state_marks_carrier() {
                 set_game_state(cx.world, uqm_engine::StoryKey::CHMMR_BOMB_STATE, 3)
             });
             crate::battle_context::with(|cx| {
-                set_game_state(cx.world, uqm_engine::StoryKey::BOMB_CARRIER, "")
+                set_game_state(cx.world, uqm_engine::StoryKey::BOMB_CARRIER, 0)
             });
             let mut ship =
                 Ship::with_frames(&_battle, SPECIES_ID_SIS_SHIP_ID, 0, [16, 32, 16], [4, 4]);
@@ -156,7 +156,7 @@ fn no_weapons_disable_inputs_and_bomb_state_marks_carrier() {
             );
             ship.ship_mut().state.status = (SPECIAL | WEAPON) as u16;
             ship.preprocess();
-            assert_eq!(ship.ship_mut().state.status & (SPECIAL | WEAPON) as u16, "");
+            assert_eq!(ship.ship_mut().state.status & (SPECIAL | WEAPON) as u16, 0);
             {
                 let record = ship.ship_mut();
                 assert_eq!(
@@ -166,10 +166,10 @@ fn no_weapons_disable_inputs_and_bomb_state_marks_carrier() {
             }
             ship.uninit();
             crate::battle_context::with(|cx| {
-                set_game_state(cx.world, uqm_engine::StoryKey::BOMB_CARRIER, "")
+                set_game_state(cx.world, uqm_engine::StoryKey::BOMB_CARRIER, 0)
             });
             crate::battle_context::with(|cx| {
-                set_game_state(cx.world, uqm_engine::StoryKey::CHMMR_BOMB_STATE, "")
+                set_game_state(cx.world, uqm_engine::StoryKey::CHMMR_BOMB_STATE, 0)
             });
         }
     })
@@ -188,17 +188,17 @@ fn hyperspace_fuel_brakes_and_quasispace_allows_thrust_without_fuel() {
             assert!(ship.descriptor_mut().callbacks()[3] == "");
             assert_eq!(ship.descriptor_mut().stats.characteristics.max_thrust, 8);
             assert!(ship.descriptor_mut().resources.icons.is_none());
-            (battle::get_mut(ship.id).state.velocity).set_components(256, "");
+            (battle::get_mut(ship.id).state.velocity).set_components(256, 0);
             ship.ship_mut().state.status = THRUST as u16;
             crate::battle_context::with(|cx| {
-                set_game_state(cx.world, uqm_engine::StoryKey::ARILOU_SPACE_SIDE, "")
+                set_game_state(cx.world, uqm_engine::StoryKey::ARILOU_SPACE_SIDE, 0)
             });
             ship.preprocess();
             let (velocity_x, velocity_y) =
                 (battle::get(ship.id).state.velocity).get_current_components();
             let (x, y) = (velocity_x as i16, velocity_y as i16);
-            assert_eq!((x, y), (128, ""));
-            assert_eq!(ship.ship_mut().state.status & THRUST as u16, "");
+            assert_eq!((x, y), (128, 0));
+            assert_eq!(ship.ship_mut().state.status & THRUST as u16, 0);
             assert_eq!(ship.ship_mut().state.weapon_counter, 1);
             crate::battle_context::with(|cx| {
                 set_game_state(cx.world, uqm_engine::StoryKey::ARILOU_SPACE_SIDE, 2)
@@ -206,7 +206,7 @@ fn hyperspace_fuel_brakes_and_quasispace_allows_thrust_without_fuel() {
             ship.ship_mut().state.status = THRUST as u16;
             battle::get_mut(ship.id).state.thrust = 0;
             ship.preprocess();
-            assert_ne!(ship.ship_mut().state.status & THRUST as u16, "");
+            assert_ne!(ship.ship_mut().state.status & THRUST as u16, 0);
             ship.postprocess();
             assert_eq!(
                 velocity(&crate::battle_context::with(|cx| cx
@@ -218,7 +218,7 @@ fn hyperspace_fuel_brakes_and_quasispace_allows_thrust_without_fuel() {
             );
             ship.uninit();
             crate::battle_context::with(|cx| {
-                set_game_state(cx.world, uqm_engine::StoryKey::ARILOU_SPACE_SIDE, "")
+                set_game_state(cx.world, uqm_engine::StoryKey::ARILOU_SPACE_SIDE, 0)
             });
         }
     })
@@ -237,7 +237,7 @@ fn autopilot_accelerates_toward_target_and_cancels_on_manual_turn() {
                 cx.world.data.game.autopilot = Point { x: 100, y: 9999 }
             });
             crate::battle_context::with(|cx| {
-                set_game_state(cx.world, uqm_engine::StoryKey::ARILOU_SPACE_SIDE, "")
+                set_game_state(cx.world, uqm_engine::StoryKey::ARILOU_SPACE_SIDE, 0)
             });
             let mut ship =
                 Ship::with_frames(&_battle, SPECIES_ID_SIS_SHIP_ID, 0, [16, 32, 16], [4, 4]);
@@ -246,8 +246,8 @@ fn autopilot_accelerates_toward_target_and_cancels_on_manual_turn() {
             let (velocity_x, velocity_y) =
                 (battle::get(ship.id).state.velocity).get_current_components();
             let (x, y) = (velocity_x as i16, velocity_y as i16);
-            assert_eq!((x, y), (128, ""));
-            assert_ne!(ship.ship_mut().state.status & SHIP_AT_MAX_SPEED as u16, "");
+            assert_eq!((x, y), (128, 0));
+            assert_ne!(ship.ship_mut().state.status & SHIP_AT_MAX_SPEED as u16, 0);
             ship.ship_mut().state.status = LEFT as u16;
             ship.preprocess();
             assert_eq!(
@@ -286,9 +286,9 @@ fn point_defense_zaps_each_nearby_target_and_pays_energy_once() {
             }
             let origin = ship.id;
             let near = target(origin, 30, 40);
-            let edge = target(origin, -100, "");
-            let beyond = target(origin, 101, "");
-            let cloaked = target(origin, 10, "");
+            let edge = target(origin, -100, 0);
+            let beyond = target(origin, 101, 0);
+            let cloaked = target(origin, 10, 0);
             battle::prim_mut(cloaked.id).kind = EMPTY_PRIMITIVE;
             let solid_not = target(origin, 0, 10);
             battle::get_mut(solid_not.id).state.flags = NONSOLID as u16;
@@ -346,7 +346,7 @@ fn point_defense_fires_nothing_when_the_flagship_cannot_pay() {
             call_element("ships::races::sis_native::spawn_point_defense", defense);
             assert_eq!(queued().len(), before);
             assert_eq!(ship.descriptor_mut().stats.ship_info.energy_level, 4);
-            assert_eq!(ship.ship_mut().state.special_counter, "");
+            assert_eq!(ship.ship_mut().state.special_counter, 0);
             drop(near);
         }
     })
@@ -429,7 +429,7 @@ fn think(
         concerns[ENEMY_WEAPON_INDEX as usize].movement = movement;
         concerns[ENEMY_SHIP_INDEX as usize].object = Some(enemy);
         concerns[ENEMY_SHIP_INDEX as usize].which_turn = which_turn.1;
-        ship.think(ship.id, &mut concerns, "");
+        ship.think(ship.id, &mut concerns, 0);
         concerns
     }
 }
@@ -459,7 +459,7 @@ fn ai_with_point_defense_fires_it_only_for_imminent_threats() {
             ] {
                 ship.ship_mut().state.special_counter = counter;
                 ship.ship_mut().state.input = SPECIAL as u8;
-                let concerns = think(&mut ship, Some(threat), enemy.id, (soon, enemy_turn), "");
+                let concerns = think(&mut ship, Some(threat), enemy.id, (soon, enemy_turn), 0);
                 assert_eq!(
                     ship.ship_mut().state.input & SPECIAL as u8 != 0,
                     expected,
@@ -556,7 +556,7 @@ fn ai_with_trackers_fires_blasters_that_bear_on_the_enemy() {
                 };
                 ship.ship_mut().state.weapon_counter = 0;
                 ship.ship_mut().state.input = 0;
-                think(&mut ship, None, enemy.id, (0, 10), "");
+                think(&mut ship, None, enemy.id, (0, 10), 0);
                 assert_eq!(
                     ship.ship_mut().state.input & WEAPON as u8 != 0,
                     expected,
@@ -566,8 +566,8 @@ fn ai_with_trackers_fires_blasters_that_bear_on_the_enemy() {
             ship.ship_mut().state.weapon_counter = 3;
             ship.ship_mut().state.input = 0;
             enemy.element_mut().state.current.location = Point { x: 4000, y: 3000 };
-            think(&mut ship, None, enemy.id, (0, 10), "");
-            assert_eq!(ship.ship_mut().state.input & WEAPON as u8, "");
+            think(&mut ship, None, enemy.id, (0, 10), 0);
+            assert_eq!(ship.ship_mut().state.input & WEAPON as u8, 0);
         }
     })
 }

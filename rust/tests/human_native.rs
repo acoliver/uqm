@@ -18,7 +18,7 @@ fn cruiser_descriptor_and_registered_weapon_and_defense_callbacks() {
     battle_context::run(|_| {
         let battle = Battle::new(8);
         {
-            let mut ship = Ship::new(&battle, SPECIES_ID_EARTHLING_ID, "");
+            let mut ship = Ship::new(&battle, SPECIES_ID_EARTHLING_ID, 0);
             let desc = descriptor(SPECIES_ID_EARTHLING_ID);
             assert_eq!(
                 desc.stats.ship_info.ship_flags,
@@ -59,7 +59,7 @@ fn cruiser_descriptor_and_registered_weapon_and_defense_callbacks() {
             battle::get_mut(nuke).state.life = 50;
             call_element("ships::races::human_native::nuke_preprocess", nuke);
             let mut expected: VelocityDesc = VelocityDesc::new();
-            uqm_modes::battle::velocity::set_velocity_vector(&mut expected, 80, "");
+            uqm_modes::battle::velocity::set_velocity_vector(&mut expected, 80, 0);
             assert_eq!(
                 battle::get(nuke).state.velocity.vector.width,
                 expected.vector.width
@@ -94,7 +94,7 @@ fn cruiser_descriptor_and_registered_weapon_and_defense_callbacks() {
                 18,
                 "no targets, no energy payment"
             );
-            assert_eq!(ship.ship_mut().state.special_counter, "");
+            assert_eq!(ship.ship_mut().state.special_counter, 0);
         }
     })
 }
