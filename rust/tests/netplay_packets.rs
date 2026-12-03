@@ -464,14 +464,18 @@ fn replacing_a_peer_during_feedback_discards_the_old_stream_and_effects() {
         .concat()],
     );
     let mut feedback = 0;
-    session.net_input_with(&uqm_engine::graphics::renderer::Renderer::new(), 0, &mut |event| {
-        assert!(matches!(event.effect, Effect::Ship { .. }));
-        feedback += 1;
-        session.close_player_with(0, &mut |closed| {
-            assert_eq!(closed.effect, Effect::Closed);
-        });
-        assert!(session.open_player_network_connection(0, &mut |_| panic!("reopen failed")));
-    });
+    session.net_input_with(
+        &uqm_engine::graphics::renderer::Renderer::new(),
+        0,
+        &mut |event| {
+            assert!(matches!(event.effect, Effect::Ship { .. }));
+            feedback += 1;
+            session.close_player_with(0, &mut |closed| {
+                assert_eq!(closed.effect, Effect::Closed);
+            });
+            assert!(session.open_player_network_connection(0, &mut |_| panic!("reopen failed")));
+        },
+    );
     assert_eq!(feedback, 1);
     assert_eq!(session.connection(0).unwrap().state, NetState::Connecting);
     assert_eq!(session.connection(0).unwrap().packets_received, 0);
@@ -569,14 +573,18 @@ fn setup_effects_are_synchronous_between_packets_and_borrows_end_before_feedback
     );
     confirm_and_send(&session);
     let mut observed = Vec::new();
-    session.net_input_with(&uqm_engine::graphics::renderer::Renderer::new(), 0, &mut |event| {
-        let conn = session.connection(0).unwrap();
-        assert!(!conn.local_confirmed());
-        observed.push((conn.packets_received, event.effect));
-        drop(conn);
-        // This response must be queued before dispatching the next packet.
-        session.notify_ship(0, slot(2), MeleeShip::Chmmr);
-    });
+    session.net_input_with(
+        &uqm_engine::graphics::renderer::Renderer::new(),
+        0,
+        &mut |event| {
+            let conn = session.connection(0).unwrap();
+            assert!(!conn.local_confirmed());
+            observed.push((conn.packets_received, event.effect));
+            drop(conn);
+            // This response must be queued before dispatching the next packet.
+            session.notify_ship(0, slot(2), MeleeShip::Chmmr);
+        },
+    );
     assert_eq!(
         observed,
         vec![
@@ -697,15 +705,19 @@ fn production_tcp_connections_confirm_and_disconnect() {
     let mut events = Vec::new();
     while (0..2).any(|side| session.connection(side).unwrap().state != NetState::InSetup) {
         assert!(std::time::Instant::now() < deadline);
-        session.net_input_with(&uqm_engine::graphics::renderer::Renderer::new(), 20, &mut |event| {
-            if event.effect == Effect::ResetSentTeams {
-                let conn = session.connection(event.player).unwrap();
-                assert_eq!(conn.state, NetState::Init);
-                assert!(conn.queue.is_empty());
-                assert!(conn.ready_action().is_none());
-            }
-            events.push(event);
-        });
+        session.net_input_with(
+            &uqm_engine::graphics::renderer::Renderer::new(),
+            20,
+            &mut |event| {
+                if event.effect == Effect::ResetSentTeams {
+                    let conn = session.connection(event.player).unwrap();
+                    assert_eq!(conn.state, NetState::Init);
+                    assert!(conn.queue.is_empty());
+                    assert!(conn.ready_action().is_none());
+                }
+                events.push(event);
+            },
+        );
     }
     assert!(session.connection(0).unwrap().flags.discriminant);
     assert!(!session.connection(1).unwrap().flags.discriminant);

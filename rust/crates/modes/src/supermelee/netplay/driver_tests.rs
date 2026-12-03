@@ -1,4 +1,4 @@
-use super::{netconnection::NetConnection, packet::Packet, NetplaySession};
+use super::{netconnection::NetConnection, packet::Packet, NetplaySession, ResetReason};
 use crate::supermelee::types::{FleetSlot, MeleeShip};
 use uqm_engine::battle::net::NetState;
 use uqm_engine::battle::net::{ProtocolDriver, ProtocolNotice, ProtocolNoticeKind, ProtocolPoll};
@@ -31,15 +31,19 @@ impl ProtocolDriver for Driver<'_> {
 }
 
 fn connected() -> (NetplaySession, LoopbackNet, Connection) {
+    connected_in(NetState::SelectShip, true)
+}
+
+fn connected_in(state: NetState, battle_active: bool) -> (NetplaySession, LoopbackNet, Connection) {
     let (mut local, mut remote) = LoopbackNet::pair();
     let socket = local.listen("21837").unwrap();
     let peer = remote.connect("localhost", "21837").unwrap();
     let session = NetplaySession::with_net(local);
     let mut conn = NetConnection::new(0, Default::default());
     conn.socket = Some(socket);
-    conn.state = NetState::SelectShip;
+    conn.state = state;
     conn.flags.connected = true;
-    conn.battle_active = true;
+    conn.battle_active = battle_active;
     *session.connections[0].borrow_mut() = Some(conn);
     (session, remote, peer)
 }
@@ -59,7 +63,11 @@ fn loopback_stream_reassembles_each_split_of_two_coalesced_frames() {
         session.init_battle_input_buffers();
         assert_eq!(remote.send(peer, &wire[..split]).unwrap(), split);
         let mut emit = |event| panic!("unexpected input event: {event:?}");
-        session.net_input_with(&uqm_engine::graphics::renderer::Renderer::new(), 0, &mut emit);
+        session.net_input_with(
+            &uqm_engine::graphics::renderer::Renderer::new(),
+            0,
+            &mut emit,
+        );
         assert_eq!(
             session.connection(0).unwrap().packets_received,
             usize::from(split >= frame_len)
@@ -68,7 +76,11 @@ fn loopback_stream_reassembles_each_split_of_two_coalesced_frames() {
             remote.send(peer, &wire[split..]).unwrap(),
             wire.len() - split
         );
-        session.net_input_with(&uqm_engine::graphics::renderer::Renderer::new(), 0, &mut emit);
+        session.net_input_with(
+            &uqm_engine::graphics::renderer::Renderer::new(),
+            0,
+            &mut emit,
+        );
         assert_eq!(session.connection(0).unwrap().packets_received, 2);
         assert_eq!(session.pop_input(0), Some(1));
         assert_eq!(session.pop_input(0), Some(2));
@@ -94,7 +106,11 @@ fn drained_eof_delivers_complete_setup_frames_once_before_close() {
     remote.close(peer);
 
     let mut events = Vec::new();
-    session.net_input_with(&uqm_engine::graphics::renderer::Renderer::new(), 0, &mut |event| events.push(event));
+    session.net_input_with(
+        &uqm_engine::graphics::renderer::Renderer::new(),
+        0,
+        &mut |event| events.push(event),
+    );
 
     assert_eq!(
         events.iter().map(|event| &event.effect).collect::<Vec<_>>(),
@@ -115,7 +131,11 @@ fn drained_eof_delivers_complete_setup_frames_once_before_close() {
     assert!(conn.read_buffer.is_empty());
     assert!(conn.flags.disconnected);
 
-    session.net_input_with(&uqm_engine::graphics::renderer::Renderer::new(), 0, &mut |event| events.push(event));
+    session.net_input_with(
+        &uqm_engine::graphics::renderer::Renderer::new(),
+        0,
+        &mut |event| events.push(event),
+    );
     assert_eq!(events.len(), 3);
     assert_eq!(session.connection(0).unwrap().packets_received, 2);
 }
@@ -214,6 +234,81 @@ fn ready_exchange_uses_the_supplied_wait_frame() {
     assert_eq!(driver.waits, 1);
     assert_eq!(session.connection(0).unwrap().state, NetState::InterBattle);
     assert_eq!(session.connection(0).unwrap().ready_generation, 1);
+}
+
+fn read_frame_and_disconnect(remote: &mut LoopbackNet, peer: Connection, expected: Packet) {
+    let mut bytes = [0; 16];
+    let count = remote
+        .recv(peer, &mut bytes)
+        .unwrap_or_else(|error| panic!("read setup frame: {error}"));
+    assert_eq!(&bytes[..count], expected.encode().as_slice());
+    remote.close(peer);
+}
+
+#[test]
+#[serial_test::serial]
+fn setup_ready_wait_fails_on_loopback_disconnect() {
+    let (session, mut remote, peer) = connected_in(NetState::PreBattle, false);
+    let mut seen = Vec::new();
+    let mut receive = |notice: ProtocolNotice| seen.push(notice);
+    let mut before_wait = || read_frame_and_disconnect(&mut remote, peer, Packet::Ready);
+    let mut driver = Driver {
+        renderer: uqm_engine::graphics::renderer::Renderer::new(),
+        receive: &mut receive,
+        before_wait: &mut before_wait,
+        waits: 0,
+    };
+
+    assert!(!session.negotiate_ready_connections(true, NetState::InterBattle, &mut driver));
+    assert_eq!(driver.waits, 1);
+    assert_eq!(
+        seen,
+        [ProtocolNotice {
+            player: 0,
+            battle_active: false,
+            kind: ProtocolNoticeKind::Closed,
+        }]
+    );
+    let conn = session
+        .connection(0)
+        .unwrap_or_else(|| panic!("closed peer"));
+    assert_eq!(conn.state, NetState::Unconnected);
+    assert_eq!(conn.ready_generation, 0);
+}
+
+#[test]
+#[serial_test::serial]
+fn setup_reset_wait_fails_when_loopback_peer_disconnects_without_replying() {
+    let (session, mut remote, peer) = connected_in(NetState::PreBattle, false);
+    let reason = ResetReason::ManualReset;
+    let mut seen = Vec::new();
+    let mut receive = |notice: ProtocolNotice| seen.push(notice.kind);
+    let mut before_wait =
+        || read_frame_and_disconnect(&mut remote, peer, Packet::Reset(reason as u16));
+    let mut driver = Driver {
+        renderer: uqm_engine::graphics::renderer::Renderer::new(),
+        receive: &mut receive,
+        before_wait: &mut before_wait,
+        waits: 0,
+    };
+
+    assert!(!session.wait_reset_connections(NetState::InSetup, &mut driver));
+    assert_eq!(driver.waits, 1);
+    assert_eq!(
+        seen,
+        [
+            ProtocolNoticeKind::Reset {
+                reason: reason as u32,
+                remote: false
+            },
+            ProtocolNoticeKind::Closed,
+        ]
+    );
+    let conn = session
+        .connection(0)
+        .unwrap_or_else(|| panic!("closed peer"));
+    assert_eq!(conn.state, NetState::Unconnected);
+    assert_eq!(conn.reset_generation, 0);
 }
 
 #[test]
