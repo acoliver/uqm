@@ -62,7 +62,7 @@ pub mod engine {
         APPEARING, CHANGING, COLLISION, CREW_OBJECT, DISAPPEARING, FINITE_LIFE, PLAYER_SHIP,
     };
     use uqm_engine::battle::race::{IntelligenceHook, ShipHook, WeaponHook};
-    use uqm_engine::battle::CollisionHook;
+    use uqm_engine::battle::{CollisionHook, ElementHook};
     use uqm_engine::battle::{Concerns, Cx, ElementId, Race, ShipId, WeaponOrigin, WeaponSpawn};
     use uqm_engine::graphics::geometry::Color;
     use uqm_engine::graphics::geometry::Point;
