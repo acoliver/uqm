@@ -3,7 +3,6 @@
 use uqm_engine::battle::observation::samatra as observation;
 
 use super::{Events, Snapshot};
-use uqm_content::ships::races::samatra::engine;
 use uqm_engine::battle::flags::{
     DISAPPEARING, FINITE_LIFE, IN_LAST_BATTLE, NONSOLID, PLAYER_SHIP, RPG_PLAYER_NUM,
     STAMPFILL_PRIMITIVE,
@@ -51,7 +50,7 @@ fn snapshot(cx: &Cx<'_>) -> (Events, Option<Snapshot>) {
                 result.remaining = cx.race_stats(owner).characteristics.max_thrust as u8;
             }
         }
-        if e.death.map(|f| f.id) == Some(engine::generator_death as *const () as usize)
+        if e.death.map(|f| f.id) == Some("ships::races::samatra::generator_death")
             && e.flags & FINITE_LIFE as u16 == 0
         {
             let RaceState::SaMatra(state) = cx.race_stats(cx.owner(id)).state else {
@@ -69,12 +68,13 @@ fn snapshot(cx: &Cx<'_>) -> (Events, Option<Snapshot>) {
                 hit_points: e.hits,
             });
         }
-        if [
-            engine::comet_collision as *const () as usize,
-            engine::sentinel_collision as *const () as usize,
-        ]
-        .contains(&e.collide.map_or(0, |f| f.id))
-            && e.flags & DISAPPEARING as u16 == 0
+        if matches!(
+            e.collide.map(|f| f.id),
+            Some(
+                "ships::races::samatra::comet_collision"
+                    | "ships::races::samatra::sentinel_collision"
+            )
+        ) && e.flags & DISAPPEARING as u16 == 0
         {
             let (vx, vy) = e.velocity.preview_next_components(1);
             result.hazards.push(observation::Hazard {
@@ -84,7 +84,7 @@ fn snapshot(cx: &Cx<'_>) -> (Events, Option<Snapshot>) {
                 velocity: (i32::from(vx as i16), i32::from(vy as i16)),
             });
         }
-        if e.collide.map(|f| f.id) == Some(engine::gate_collision as *const () as usize) {
+        if e.collide.map(|f| f.id) == Some("ships::races::samatra::gate_collision") {
             result.gate_open = cx.primitive_style(id).kind == STAMPFILL_PRIMITIVE;
             result.gate = (
                 i32::from(e.current.location.x),

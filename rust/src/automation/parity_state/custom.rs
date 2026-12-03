@@ -2,9 +2,6 @@
 use super::resources::Frame;
 use super::{ships::characteristics, value, Fields};
 use crate::automation::parity::Journal;
-use uqm_engine::species::species_id::{
-    SPECIES_ID_ANDROSYNTH_ID, SPECIES_ID_PKUNK_ID, SPECIES_ID_SIS_SHIP_ID,
-};
 pub(super) use uqm_modes::battle::context_access::observe::CustomData as RaceData;
 pub(super) fn write_custom(
     custom: &RaceData<'_>,
@@ -21,12 +18,11 @@ pub(super) fn write_custom(
     );
     match custom {
         RaceData::None => (),
-        RaceData::Androsynth(data) => hook(
+        RaceData::Androsynth(data) => value(
             fields,
             &prefix,
             "collision",
-            data.map_or("", |f| f.id),
-            SPECIES_ID_ANDROSYNTH_ID,
+            data.map_or("none", |hook| hook.id),
         ),
         RaceData::NativePkunk { phoenix, saved } => {
             value(fields, &prefix, "phoenix", journal.identity(*phoenix));
@@ -34,12 +30,11 @@ pub(super) fn write_custom(
                 .into_iter()
                 .zip(saved)
             {
-                hook(
+                value(
                     fields,
                     &prefix,
                     name,
-                    callback.map_or("", |f| f.id),
-                    SPECIES_ID_PKUNK_ID,
+                    callback.map_or("none", |hook| hook.id),
                 );
             }
         }
@@ -66,10 +61,6 @@ pub(super) fn pkunk_sound(fields: &mut Fields, world: &uqm_engine::World) {
     value(fields, "race.pkunk", "last_sound", world.last_pkunk_sound);
 }
 
-fn hook(fields: &mut Fields, prefix: &str, name: &str, id: &'static str, _species: u32) {
-    value(fields, prefix, name, id);
-}
-
 fn missile_fields(
     fields: &mut Fields,
     prefix: &str,
@@ -92,12 +83,11 @@ fn missile_fields(
     ] {
         value(fields, prefix, name, number);
     }
-    hook(
+    value(
         fields,
         prefix,
         "preprocess",
-        missile.preprocess.map_or("", |f| f.id),
-        SPECIES_ID_SIS_SHIP_ID,
+        missile.preprocess.map_or("none", |hook| hook.id),
     );
     // Module configuration has no loaded frame array, just as the original launch templates.
     Frame(uqm_engine::graphics::drawable::FrameId::NULL).write(

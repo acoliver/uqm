@@ -181,7 +181,6 @@ pub(crate) mod live {
         step_zoom: bool,
     ) -> Option<Arena> {
         let (mut graphics, activity, hyperspace) = prepare_arena(cx)?;
-        graphics.select();
         uqm_modes::battle::process_native::init_display_list(cx, step_zoom);
         uqm_modes::battle::galaxy::init_galaxy(cx);
         let planet = activity as u8 != IN_LAST_BATTLE as u8;

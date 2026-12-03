@@ -666,7 +666,7 @@ fn doggy_death_preserves_unrelated_fields_and_starts_six_frame_animation() {
             assert_ne!(battle::get(dog).state.pre.unwrap().id, preprocess);
             assert_eq!(
                 battle::get(dog).state.post.unwrap().id,
-                sentinel as *const () as usize
+                "ships::races::chenjesu_native::sentinel"
             );
             assert_eq!(battle::get(dog).target, Some(ship.id));
             assert_eq!(

@@ -35,7 +35,7 @@ static TEARDOWN_RACE: uqm_engine::battle::Race = uqm_engine::battle::Race {
     postprocess: None,
     init_weapon: None,
     intelligence: None,
-    uninit: Some(uninit),
+    uninit: Some(uqm_engine::battle::UninitHook::new("test::uninit", uninit)),
 };
 
 #[test]

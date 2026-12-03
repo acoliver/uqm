@@ -554,7 +554,7 @@ fn sis_fields(observer: &AutomationObserver, directory: &Path, ship: &mut battle
         (race, stats)
     };
     crate::battle_context::with(|cx| {
-        race.uninit.unwrap_or_else(|| panic!("SIS teardown"))(cx.world, &mut stats);
+        (race.uninit.unwrap_or_else(|| panic!("SIS teardown")).call)(cx.world, &mut stats);
     });
     release_descriptor(ship);
 }

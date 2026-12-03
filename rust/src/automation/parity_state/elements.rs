@@ -33,13 +33,13 @@ pub(super) fn element(
     }
     value(fields, prefix, "target", journal.identity(e.target));
     velocity(fields, prefix, &e.velocity);
-    for (name, hook) in [
-        ("preprocess", e.pre),
-        ("postprocess", e.post),
-        ("collision", e.collide),
-        ("death", e.death),
+    for (name, id) in [
+        ("preprocess", e.pre.map_or("none", |hook| hook.id)),
+        ("postprocess", e.post.map_or("none", |hook| hook.id)),
+        ("collision", e.collide.map_or("none", |hook| hook.id)),
+        ("death", e.death.map_or("none", |hook| hook.id)),
     ] {
-        value(fields, prefix, name, hook.map_or("", |f| f.id));
+        value(fields, prefix, name, id);
     }
     positions(fields, prefix, e);
 }

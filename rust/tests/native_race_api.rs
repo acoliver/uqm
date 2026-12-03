@@ -6,7 +6,7 @@ mod battle_context;
 
 use battle::{Battle, Ship};
 use uqm_engine::battle::flags::PLAYER_SHIP;
-use uqm_engine::battle::{Cx, Selection, ShipId, WeaponOrigin, WeaponSpawn};
+use uqm_engine::battle::{Cx, Selection, ShipHook, ShipId, WeaponHook, WeaponOrigin, WeaponSpawn};
 use uqm_engine::collections::observation::Event;
 use uqm_engine::graphics::geometry::Point;
 use uqm_engine::species::species_id::{SPECIES_ID_ARILOU_ID, SPECIES_ID_VUX_ID};
@@ -94,13 +94,25 @@ fn callback_modes_control_dispatch_metadata_and_observations() {
                     .drain()
                     .iter()
                     .any(|e| matches!(e, Event::Hook { .. })));
-                cx.set_preprocess(ship.ship_id, Selection::Override(alternate_pre));
-                cx.set_postprocess(ship.ship_id, Selection::Override(alternate_post));
+                cx.set_preprocess(
+                    ship.ship_id,
+                    Selection::Override(ShipHook::new("test::alternate_pre", alternate_pre)),
+                );
+                cx.set_postprocess(
+                    ship.ship_id,
+                    Selection::Override(ShipHook::new("test::alternate_post", alternate_post)),
+                );
                 assert!(cx.invoke_ship_process(ship.ship_id, false));
                 assert_eq!(cx.ship_state(ship.ship_id).energy_counter, 71);
                 assert!(cx.invoke_ship_process(ship.ship_id, true));
                 assert_eq!(cx.ship_state(ship.ship_id).energy_counter, 39);
-                cx.set_weapon(ship.ship_id, Selection::Override(alternate_weapon));
+                cx.set_weapon(
+                    ship.ship_id,
+                    Selection::Override(WeaponHook::new(
+                        "test::alternate_weapon",
+                        alternate_weapon,
+                    )),
+                );
                 let mut projected = cx.weapon_origin(ship.id);
                 projected.set_turn_wait(23);
                 let outputs = cx.spawn_weapons(ship.ship_id, projected.clone());

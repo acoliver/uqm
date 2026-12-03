@@ -240,7 +240,6 @@ fn cyborg_effect_uses_both_live_spawned_elements_and_descriptor_crew() {
     let catalog = BTreeMap::from([(0, 1), (1, 2)]);
     let mut run = corpus::Run::new(
         CorpusRequest { fleet: 0 },
-        vec![],
         uqm_engine::collections::observation::Sink::default(),
     )
     .unwrap();

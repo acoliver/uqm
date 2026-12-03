@@ -151,7 +151,7 @@ fn intelligence(cx: &mut Cx<'_>, ship: ShipId, concerns: &mut uqm_engine::battle
     cx.kernel.trace().inspect_pending(|events| {
         assert!(events.iter().any(|event| matches!(event,
             Event::Hook { callback, parent }
-            if *callback == intelligence as *const () as usize
+            if *callback == "test::intelligence"
                 && *parent == Some(ship.slot_key()))));
     });
     concerns.subject.turn = 7;
@@ -164,7 +164,10 @@ static RACE: uqm_engine::battle::Race = uqm_engine::battle::Race {
     preprocess: None,
     postprocess: None,
     init_weapon: None,
-    intelligence: Some(intelligence),
+    intelligence: Some(uqm_engine::battle::IntelligenceHook::new(
+        "test::intelligence",
+        intelligence,
+    )),
     uninit: None,
 };
 

@@ -21,9 +21,7 @@ fn zoom_matches(
 }
 
 fn hooks() -> Hooks {
-    use uqm_content::ships::races::{
-        androsynth_native, chmmr_native, pkunk_native, urquan_native, vux_native,
-    };
+    use uqm_content::ships::races::{chmmr_native, pkunk_native, urquan_native, vux_native};
     Hooks {
         blazer_collision: "ships::races::androsynth_native::blazer_collision",
         satellite: Some(uqm_engine::battle::ElementHook::new(
@@ -271,7 +269,7 @@ fn apply(cx: &mut Cx<'_>, effect: Effect) -> Result<Reply, String> {
                 Effect::NativeShip(callback, id) => {
                     let ship = cx.owner(id);
                     invoke(cx, callback.id, Some(ship.slot_key()), |cx| {
-                        callback.call(cx, ship)
+                        (callback.call)(cx, ship)
                     });
                 }
                 Effect::Weapon(id) => uqm_modes::battle::ship_native::ship_postprocess(cx, id),

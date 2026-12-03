@@ -129,7 +129,7 @@ fn gravity_uses_next_positions_and_preserves_order_for_unpublished_owners() {
     });
 }
 
-fn assert_dispatched(cx: &Cx<'_>, ship: ShipId, callback: usize) {
+fn assert_dispatched(cx: &Cx<'_>, ship: ShipId, callback: &'static str) {
     use uqm_engine::collections::observation::Event;
     cx.kernel.trace().inspect_pending(|events| {
         assert!(events.iter().any(|event| matches!(
@@ -140,13 +140,19 @@ fn assert_dispatched(cx: &Cx<'_>, ship: ShipId, callback: usize) {
 }
 
 fn pre(cx: &mut Cx<'_>, ship: ShipId) {
-    assert_dispatched(cx, ship, pre as *const () as usize);
+    assert_dispatched(cx, ship, "test::pre");
     cx.ship_state_mut(ship).energy_counter = 7;
-    cx.set_postprocess(ship, uqm_engine::battle::Selection::Override(post));
+    cx.set_postprocess(
+        ship,
+        uqm_engine::battle::Selection::Override(uqm_engine::battle::ShipHook::new(
+            "test::post",
+            post,
+        )),
+    );
 }
 
 fn post(cx: &mut Cx<'_>, ship: ShipId) {
-    assert_dispatched(cx, ship, post as *const () as usize);
+    assert_dispatched(cx, ship, "test::post");
     cx.ship_state_mut(ship).weapon_counter = 9;
 }
 
@@ -155,7 +161,7 @@ fn spawn(
     ship: ShipId,
     origin: uqm_engine::battle::WeaponOrigin,
 ) -> uqm_engine::battle::WeaponSpawn {
-    assert_dispatched(cx, ship, spawn as *const () as usize);
+    assert_dispatched(cx, ship, "test::spawn");
     let element = cx
         .alloc_element()
         .unwrap_or_else(|| panic!("fixture allocation must succeed"));
@@ -211,13 +217,7 @@ fn record_dispatch_observes_before_call_and_reloads_callback_selection() {
             })
             .collect();
         let parent = Some(ship.slot_key());
-        assert_eq!(
-            callbacks,
-            [
-                (parent, pre as *const () as usize),
-                (parent, post as *const () as usize)
-            ]
-        );
+        assert_eq!(callbacks, [(parent, "test::pre"), (parent, "test::post")]);
     });
 }
 
@@ -375,10 +375,7 @@ fn damage_keeps_gravity_immunity_and_native_byte_narrowing_without_services() {
 #[test]
 #[serial_test::serial]
 fn projectile_records_preserve_geometry_widths_callbacks_and_exhaustion() {
-    use uqm_engine::battle::{
-        views::{Frames, Laser, Missile},
-        weapon::collision_cb,
-    };
+    use uqm_engine::battle::views::{Frames, Laser, Missile};
     with_context(0, "projectile allocation must not draw RNG", |cx| {
         let mut laser = Laser {
             origin: Point { x: 100, y: 200 },
@@ -407,7 +404,7 @@ fn projectile_records_preserve_geometry_widths_callbacks_and_exhaustion() {
         assert_eq!(e.flags, 8 | 1024 | 256);
         assert_eq!(
             e.collide.map(|hook| hook.id),
-            Some(collision_cb as *const () as usize)
+            Some("battle::weapon_native::collision_cb")
         );
         assert_eq!(cx.primitive_style_mut(id).kind, 3);
         let mut missile = Missile {
@@ -439,7 +436,7 @@ fn projectile_records_preserve_geometry_widths_callbacks_and_exhaustion() {
         assert_eq!(e.flags, 8 | 1024 | 256);
         assert_eq!(
             e.collide.map(|hook| hook.id),
-            Some(collision_cb as *const () as usize)
+            Some("battle::weapon_native::collision_cb")
         );
         assert_eq!(cx.primitive_style_mut(id).kind, 1);
         for _ in 0..6 {

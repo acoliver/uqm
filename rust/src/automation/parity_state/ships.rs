@@ -64,7 +64,6 @@ impl<'a> Ship<'a> {
         let race = state.race.as_ref().map(|race| {
             let assets = assets::Assets::borrow(race.info, race.resources, race.data);
             Race {
-                species: state.pick.species,
                 address: race.address,
                 info: race.info,
                 fleet: race.fleet,
@@ -110,13 +109,12 @@ impl ShipResources<'_> {
             .write(fields, &format!("{prefix}.strings"), journal);
         value(fields, prefix, "race.present", self.race.is_some());
         if let Some(race) = &self.race {
-            race.write(fields, prefix, journal, hooks);
+            race.write(fields, prefix, journal);
         }
     }
 }
 
 struct Race<'a> {
-    species: u32,
     address: usize,
     info: &'a ShipInfoRecord,
     fleet: &'a FleetRecord,
@@ -170,7 +168,12 @@ impl<'a> Race<'a> {
         .chain(std::iter::once("race.intelligence"))
         .zip(self.callbacks)
         {
-            value(fields, prefix, name, id);
+            value(
+                fields,
+                prefix,
+                name,
+                if id.is_empty() { "none" } else { id },
+            );
         }
         value(fields, prefix, "race.code.loaded", self.code_loaded);
         self.assets.write(fields, prefix, journal);
@@ -243,7 +246,6 @@ mod tests {
             icons: Frame(uqm_engine::graphics::drawable::FrameId::NULL),
             strings: StringEntry(None),
             race: Some(Race {
-                species: SPECIES_ID_EARTHLING_ID,
                 address: std::ptr::from_ref(&descriptor) as usize,
                 info: &descriptor.stats.ship_info,
                 fleet: &descriptor.fleet,
@@ -251,7 +253,7 @@ mod tests {
                 intel: &descriptor.stats.intelligence,
                 assets,
                 custom: &RaceData::None,
-                callbacks: [""; 5],
+                callbacks: descriptor.callbacks(),
                 code_loaded: false,
             }),
         };
@@ -260,7 +262,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("create descriptor test journal: {error}"));
         resources.register(&mut journal, "ship:test");
         let mut fields = Fields::new();
-        resources.write(&mut fields, "ship", &journal, &[]);
+        resources.write(&mut fields, "ship", &journal);
         assert_eq!(fields["ship.race.max_energy"], "23");
         assert_eq!(fields["ship.race.icons.resource"], "test.icons");
         assert_eq!(fields["ship.characteristics.max_thrust"], "513");

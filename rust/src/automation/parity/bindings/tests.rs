@@ -275,7 +275,7 @@ fn array_edits_update_only_references_to_the_written_resource_generation() {
         index: 100,
     });
     edit_view(&trace, &mut views, FrameId::fixture(201 << 16));
-    journal.drain_events(&[]);
+    journal.drain_events();
     let after = fields(&mut journal, cx.elements(), id);
     assert_eq!(after["current.farray.0.index"], "100");
     assert_eq!(after["next.farray.0.index"], "8");

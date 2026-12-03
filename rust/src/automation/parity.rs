@@ -269,12 +269,6 @@ impl Journal {
         }
     }
 
-    pub fn species(&self, parent: Option<SlotKey>) -> u32 {
-        parent
-            .and_then(|parent| self.owners.get(&parent))
-            .map_or(0, |owner| owner.1)
-    }
-
     fn owner_species(&self, parent: Option<SlotKey>) -> (i16, u32) {
         let Some(parent) = parent else {
             return (-1, 0);

@@ -449,7 +449,6 @@ mod tests {
             Operation::Fixture(FixtureName::StarContact),
             IN_INTERPLANETARY,
             position,
-            vec![],
         )
         .unwrap() else {
             panic!("star admission");
@@ -462,7 +461,6 @@ mod tests {
             ),
             0,
             position,
-            vec![],
         )
         .unwrap() else {
             panic!("corpus admission");

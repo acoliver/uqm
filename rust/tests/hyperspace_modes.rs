@@ -254,14 +254,8 @@ fn flagship_entry(loading: bool) {
             assert!(hyper_transition(&mut cx, element));
         }
     }
-    assert_eq!(
-        cx.element(element).pre.map(ElementHook::address),
-        Some(pre.id)
-    );
-    assert_eq!(
-        cx.element(element).post.map(ElementHook::address),
-        Some(post.id)
-    );
+    assert_eq!(cx.element(element).pre.map(|hook| hook.id), Some(pre.id));
+    assert_eq!(cx.element(element).post.map(|hook| hook.id), Some(post.id));
     assert_eq!(cx.element(element).flags & NONSOLID, 0);
     save_sis_hyper_state(&mut cx);
     assert_eq!(cx.world.data.game.ship_facing, 1);
