@@ -143,10 +143,10 @@ impl MeleeSession {
                         send: false,
                     };
                 }
-                let send = self.melee_setup.teams[side].ships[index] != sent;
+                let live = self.melee_setup.teams[side].ships[index];
+                let send = live != sent;
                 if send {
-                    // Resend the live value, but retain the peer's value as the pending ack.
-                    self.melee_setup.sent[side].ships[index] = ship;
+                    self.melee_setup.sent[side].ships[index] = live;
                 }
                 EditOutcome {
                     changed: false,

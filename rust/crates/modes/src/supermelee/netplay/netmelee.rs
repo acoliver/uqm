@@ -78,20 +78,24 @@ impl super::session::SessionCore {
         }
     }
     pub(super) fn disconnect(&self, player: usize, emit: &mut dyn FnMut(Event)) {
-        let (identity, event) = {
+        let (socket, identity, event) = {
             let mut conn = self
                 .connection_mut(player)
                 .unwrap_or_else(|| panic!("disconnect absent connection"));
-            if let Some(socket) = conn.socket.take() {
-                self.transport.borrow_mut().close(socket);
-            }
             if conn.flags.disconnected {
                 return;
             }
             conn.flags.connected = false;
             conn.flags.disconnected = true;
-            (conn.identity.clone(), conn.event(Effect::Closed))
+            (
+                conn.socket.take(),
+                conn.identity.clone(),
+                conn.event(Effect::Closed),
+            )
         };
+        if let Some(socket) = socket {
+            self.transport.borrow_mut().close(socket);
+        }
         emit(event);
         if let Some(mut conn) = self
             .connection_mut(player)
@@ -101,16 +105,16 @@ impl super::session::SessionCore {
         }
     }
     pub(super) fn flush_player(&self, player: usize) -> std::io::Result<()> {
-        let Some(mut conn) = self.connection_mut(player) else {
-            return Ok(());
+        let socket = {
+            let Some(conn) = self.connection(player).filter(|conn| conn.flags.connected) else {
+                return Ok(());
+            };
+            conn.socket
+                .unwrap_or_else(|| panic!("send without transport"))
         };
-        if !conn.flags.connected {
-            return Ok(());
-        }
-        let socket = conn
-            .socket
-            .unwrap_or_else(|| panic!("send without transport"));
-        conn.queue
+        self.connection_mut(player)
+            .unwrap_or_else(|| panic!("flush connection"))
+            .queue
             .flush(|bytes| self.transport.borrow_mut().send(socket, bytes))
     }
     pub fn flush_packet_queues(&self, emit: &mut dyn FnMut(Event)) {
