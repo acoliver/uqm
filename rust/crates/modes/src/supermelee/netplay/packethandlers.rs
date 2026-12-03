@@ -83,26 +83,11 @@ fn handle_packet(
             return handle_init(session, conn, protocol, version, effects)
         }
         Packet::Ping(id) => conn.queue(Packet::Ack(u32::from_ne_bytes(id.to_be_bytes()))),
-        Packet::Ack(_) => {}
         Packet::Ready => effects.extend(conn.remote_ready(session.frame_count.get())),
         Packet::Fleet { side, ships } => return handle_fleet(conn, *side, ships, effects),
-        Packet::TeamName { side, name } => {
-            cancel_confirmation(conn, effects);
-            effects.push(
-                conn.event(Effect::TeamName {
-                    side: local_side(conn, *side),
-                    name: CString::new(
-                        name.iter()
-                            .copied()
-                            .take(MAX_TEAM_CHARS)
-                            .take_while(|&byte| byte != 0)
-                            .collect::<Vec<_>>(),
-                    )
-                    .unwrap_or_else(|_| panic!("name prefix without NUL")),
-                }),
-            );
-        }
-        Packet::Handshake0
+        Packet::TeamName { side, name } => handle_team_name(conn, *side, name, effects),
+        Packet::Ack(_)
+        | Packet::Handshake0
         | Packet::Handshake1
         | Packet::HandshakeCancel
         | Packet::HandshakeCancelAck => {}
@@ -186,6 +171,23 @@ fn handle_fleet(
         effects.push(conn.event(Effect::Ship { side, slot, ship }));
     }
     Ok(())
+}
+
+fn handle_team_name(conn: &mut NetConnection, side: u8, name: &[u8], effects: &mut Vec<Event>) {
+    cancel_confirmation(conn, effects);
+    effects.push(
+        conn.event(Effect::TeamName {
+            side: local_side(conn, side),
+            name: CString::new(
+                name.iter()
+                    .copied()
+                    .take(MAX_TEAM_CHARS)
+                    .take_while(|&byte| byte != 0)
+                    .collect::<Vec<_>>(),
+            )
+            .unwrap_or_else(|_| panic!("name prefix without NUL")),
+        }),
+    );
 }
 
 fn handle_checksum(session: &SessionCore, conn: &mut NetConnection, frame: u32, checksum: u32) {

@@ -73,6 +73,31 @@ fn enter_name(
         view_name(cx, state, side);
     }
 }
+fn pick_ship(
+    state: &mut MeleeSession,
+    cx: &mut uqm_engine::battle::Cx<'_>,
+    io: &mut uqm_engine::observe::Io<'_>,
+    input: &uqm_engine::input::InputSession,
+) {
+    highlight(cx, state, 10, false);
+    state.melee_option = 11;
+    let ok = crate::supermelee::native::build_picker::live::build_pick_ship(cx, io, input, state);
+    if ok {
+        let slot =
+            FleetSlot::from_grid(state.row, state.col).unwrap_or_else(|| panic!("fleet cursor"));
+        let ship = u8::try_from(state.current_ship)
+            .ok()
+            .and_then(MeleeShip::from_u8)
+            .unwrap_or_else(|| panic!("picked ship"));
+        changes::edit_ship(cx, state, EditSource::Local, state.side, slot, ship);
+        advance(state);
+    }
+    state.melee_option = 10;
+    let r = state.build_picker().rect();
+    repair_frame(cx, state, &r);
+    current(cx, state);
+    state.phase = crate::supermelee::session::MenuPhase::Editing;
+}
 pub(super) fn edit(
     state: &mut MeleeSession,
     cx: &mut uqm_engine::battle::Cx<'_>,
@@ -103,25 +128,7 @@ pub(super) fn edit(
         state.phase = crate::supermelee::session::MenuPhase::Menu;
         state.last_input_time = input.now().0;
     } else if row < 2 && key(input, KEY_MENU_SELECT) {
-        highlight(cx, state, 10, false);
-        state.melee_option = 11;
-        let ok =
-            crate::supermelee::native::build_picker::live::build_pick_ship(cx, io, input, state);
-        if ok {
-            let slot = FleetSlot::from_grid(state.row, state.col)
-                .unwrap_or_else(|| panic!("fleet cursor"));
-            let ship = u8::try_from(state.current_ship)
-                .ok()
-                .and_then(MeleeShip::from_u8)
-                .unwrap_or_else(|| panic!("picked ship"));
-            changes::edit_ship(cx, state, EditSource::Local, state.side, slot, ship);
-            advance(state);
-        }
-        state.melee_option = 10;
-        let r = state.build_picker().rect();
-        repair_frame(cx, state, &r);
-        current(cx, state);
-        state.phase = crate::supermelee::session::MenuPhase::Editing;
+        pick_ship(state, cx, io, input);
     } else if row < 2 && key(input, KEY_MENU_SPECIAL) {
         highlight(cx, state, 10, false);
     } else if row < 2 && key(input, KEY_MENU_DELETE) {
