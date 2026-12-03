@@ -185,7 +185,13 @@ pub fn race_communication(cx: &mut Cx<'_>, io: &mut Io<'_>) {
         conversation.map_or(conv::INVALID, Conversation::external_id),
     ));
 
-    let status = dispatch_encounter(cx, io, conversation, crate::comm::CommOptions::default());
+    let status = dispatch_encounter(
+        cx,
+        io,
+        conversation,
+        crate::comm::CommOptions::default(),
+        None,
+    );
 
     let activity = cx.world.activity();
     if (activity & (CHECK_ABORT | CHECK_LOAD)) != 0 {
@@ -222,7 +228,28 @@ pub fn init_communication_with_options(
     conversation: Conversation,
     options: crate::comm::CommOptions,
 ) -> u16 {
-    dispatch_encounter(cx, io, Some(conversation), options)
+    dispatch_encounter(cx, io, Some(conversation), options, None)
+}
+
+pub(crate) fn present_outtake(
+    cx: &mut Cx<'_>,
+    io: &mut Io<'_>,
+    conversation: Conversation,
+    window: crate::comm::locdata::CRect,
+    background: &mut super::hail::Background<'_>,
+) {
+    dispatch_encounter(
+        cx,
+        io,
+        Some(conversation),
+        crate::comm::CommOptions {
+            oscilloscope: false,
+            slider: false,
+            window: Some(window),
+            intro: (cim::CROSSFADE_WINDOW, 0),
+        },
+        Some(background),
+    );
 }
 
 fn dispatch_encounter(
@@ -230,6 +257,7 @@ fn dispatch_encounter(
     io: &mut Io<'_>,
     conversation: Option<Conversation>,
     options: crate::comm::CommOptions,
+    background: Option<&mut super::hail::Background<'_>>,
 ) -> u16 {
     #[cfg(all(not(test), feature = "debug-process"))]
     {
@@ -300,7 +328,7 @@ fn dispatch_encounter(
             );
         }
     }
-    run_encounter(cx, io, conversation, options)
+    run_encounter(cx, io, conversation, options, background)
 }
 
 /// Perform sphere tracking, battle setup, dialogue and teardown in C order.
@@ -309,6 +337,7 @@ fn run_encounter(
     io: &mut Io<'_>,
     conversation: Option<Conversation>,
     options: crate::comm::CommOptions,
+    background: Option<&mut super::hail::Background<'_>>,
 ) -> u16 {
     use Conversation::*;
     let ship_type = conversation.map_or(ship::HUMAN_SHIP, Conversation::ship);
@@ -339,7 +368,7 @@ fn run_encounter(
         }
     };
     if status == HAIL {
-        crate::comm::hail::hail_alien(comm, cx, io);
+        crate::comm::hail::hail_alien(comm, cx, io, background);
     } else {
         encounter::finish_dialogue(comm, cx);
     }

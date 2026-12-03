@@ -22,17 +22,14 @@ fn starbase_adapter_uses_the_supplied_inventory_and_calendar() {
     let mut battle = Battle::new();
     {
         let mut cx = Cx::new(&mut battle, &mut first.world, &mut first.kernel);
-        let mut script = Host::<Handler>::new(&mut comm, &mut cx);
+        let script = Host::<Handler>::new(&mut comm, &mut cx);
         let ship = script.ship();
         assert_eq!((ship.crew, ship.units), (12, 34));
         let date = script.date();
         assert_eq!((date.year, date.month, date.day), (2156, 4, 17));
-        assert_eq!(script.mineral_amount(2), 12);
-        script.remove_minerals(2, 5);
-        assert_eq!(script.mineral_amount(2), 7);
-        assert_eq!(script.ship().mineral_mass, 7);
+        assert_eq!(ship.mineral_mass, 12);
     }
-    assert_eq!(first.world.data.flagship.element_amounts[2], 7);
+    assert_eq!(first.world.data.flagship.element_amounts[2], 12);
     assert_eq!(
         first.world.random.seed(),
         uqm_engine::math::INITIAL_SEED,

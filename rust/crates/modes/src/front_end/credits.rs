@@ -7,18 +7,13 @@ use uqm_engine::time::counter_abi::ONE_SECOND;
 
 pub(crate) mod runtime {
     use super::{
-        render::{HookRestore, Resources, Session},
+        render::{Resources, Session},
         *,
     };
-    use crate::comm::dispatch::Conversation;
-    use crate::comm::locdata::CPoint;
-    use crate::comm::locdata::CRect;
-    use crate::comm::CommOptions;
-    use std::{
-        cell::{Cell, RefCell},
-        rc::Rc,
-    };
+    use crate::comm::dispatch::{present_outtake, Conversation};
+    use crate::comm::locdata::{CPoint, CRect};
     use uqm_engine::battle::Cx;
+    use uqm_engine::configuration::Configuration;
     use uqm_engine::graphics::{context::ContextLease, geometry::Point};
     use uqm_engine::observe::CheckpointView;
     use uqm_engine::observe::Io;
@@ -27,7 +22,30 @@ pub(crate) mod runtime {
     use uqm_engine::sound::resource_types::LoadedMusic;
     use uqm_engine::world::activity::activity_flags::CHECK_ABORT;
 
-    fn outtakes(cx: &mut Cx<'_>, io: &mut Io<'_>, window: &Rc<Cell<CRect>>) {
+    struct Subtitles {
+        configuration: Configuration,
+        previous: u32,
+    }
+
+    impl Subtitles {
+        fn enable(configuration: Configuration) -> Self {
+            let previous = configuration.preferences().subtitles;
+            configuration.update_preferences(|options| options.subtitles = 1);
+            Self {
+                configuration,
+                previous,
+            }
+        }
+    }
+
+    impl Drop for Subtitles {
+        fn drop(&mut self) {
+            self.configuration
+                .update_preferences(|options| options.subtitles = self.previous);
+        }
+    }
+
+    fn outtakes(cx: &mut Cx<'_>, io: &mut Io<'_>, session: &mut Session<'_>, window: CRect) {
         const CONVERSATIONS: [Conversation; 15] = [
             Conversation::Zoqfotpik,
             Conversation::TalkingPet,
@@ -45,26 +63,16 @@ pub(crate) mod runtime {
             Conversation::Blackurq,
             Conversation::Arilou,
         ];
-        let configuration = cx.kernel.configuration.clone();
-        let old_subtitles = configuration.preferences().subtitles;
-        configuration.update_preferences(|options| options.subtitles = 1);
+        let _subtitles = Subtitles::enable(cx.kernel.configuration.clone());
+        let mut background = |window, now, io: &mut Io<'_>| {
+            session.process_frame(now, Some(window), &mut |view| io.observer.checkpoint(&view));
+        };
         for conversation in CONVERSATIONS {
             if cx.world.activity() & CHECK_ABORT != 0 {
                 break;
             }
-            crate::comm::dispatch::init_communication_with_options(
-                cx,
-                io,
-                conversation,
-                CommOptions {
-                    oscilloscope: false,
-                    slider: false,
-                    window: Some(window.clone()),
-                    intro: (1, 0),
-                },
-            );
+            present_outtake(cx, io, conversation, window, &mut background);
         }
-        configuration.update_preferences(|options| options.subtitles = old_subtitles);
     }
 
     pub fn credits(cx: &mut Cx<'_>, io: &mut Io<'_>, with_outtakes: bool) {
@@ -76,9 +84,7 @@ pub(crate) mod runtime {
         let screen = context.clip_rect();
         context.set_background(super::super::intro::BLACK_COLOR);
         context.clear();
-        let Some(resources) =
-            Resources::load(&cx.kernel.renderer, &cx.kernel.content()).map(Rc::new)
-        else {
+        let Some(resources) = Resources::load(&cx.kernel.renderer, &cx.kernel.content()) else {
             return;
         };
         context.draw_stamp(&resources.background_frame(), Point { x: 0, y: 0 });
@@ -87,25 +93,18 @@ pub(crate) mod runtime {
             io.observer.checkpoint(&CheckpointView::CreditsStarted);
         }
         let width = screen.extent.width - 14;
-        let window = Rc::new(Cell::new(CRect {
+        let window = CRect {
             corner: CPoint {
                 x: (screen.extent.width - width) / 2,
                 y: 5,
             },
             width,
             height: 0,
-        }));
-        let session = Rc::new(RefCell::new(Session::new(
-            &context,
-            resources.clone(),
-            with_outtakes,
-            window.get(),
-        )));
-        let hook = HookRestore::install(input, session.clone(), window.clone());
+        };
+        let mut session = Session::new(&context, &resources, with_outtakes);
+        let suspended = input.scoped_callback(None);
         if with_outtakes {
-            session.borrow_mut().controls.outtakes = true;
-            outtakes(cx, io, &window);
-            session.borrow_mut().controls.outtakes = false;
+            outtakes(cx, io, &mut session, window);
         }
         if cx.world.activity() & CHECK_ABORT == 0 {
             if with_outtakes {
@@ -120,11 +119,13 @@ pub(crate) mod runtime {
                 );
             }
             input.set_menu_sounds(0, 0);
-            cx.run_input(io, true, |cx, _| {
-                let keep = session.borrow_mut().controls.input(
+            cx.run_input(io, true, |cx, io| {
+                let now = runtime.now();
+                session.process_frame(now, None, &mut |view| io.observer.checkpoint(&view));
+                let keep = session.controls.input(
                     CreditsKeys::read(input),
                     cx.world.activity() & CHECK_ABORT != 0,
-                    input.now().0,
+                    now,
                 );
                 if keep {
                     runtime.sleep(cx, ONE_SECOND / CREDITS_FRAME_RATE as u32);
@@ -132,7 +133,7 @@ pub(crate) mod runtime {
                 keep
             });
         }
-        drop(hook);
+        drop(suspended);
         uqm_engine::sound::heart_ffi::fade_music(&cx.kernel.renderer, 0, (ONE_SECOND / 2) as i16);
         drop(session);
         runtime.sleep_until(cx, context.fade_screen(252, (ONE_SECOND / 2) as i16));

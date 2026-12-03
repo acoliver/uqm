@@ -24,7 +24,6 @@ impl CreditsKeys {
 pub(super) struct CreditsControl {
     pub rate: i32,
     pub running: bool,
-    pub outtakes: bool,
     pub victory: bool,
     allow_cancel: bool,
     close_when_done: bool,
@@ -36,7 +35,6 @@ impl CreditsControl {
         Self {
             rate: 9,
             running: true,
-            outtakes: victory,
             victory,
             allow_cancel: !victory,
             close_when_done: !victory,

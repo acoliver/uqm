@@ -53,7 +53,7 @@ pub(super) fn deliver_selected(
         .checkpoint(&uqm_engine::observe::CheckpointView::ResponsesReady(false));
     let activity = cx.world.activity();
     if let Some(choice) = crate::comm::talk_segue::select_response(activity, comm) {
-        choice.dispatch(comm, cx);
+        choice.dispatch(comm, cx, io);
         observe_responses(comm, io);
     }
 }

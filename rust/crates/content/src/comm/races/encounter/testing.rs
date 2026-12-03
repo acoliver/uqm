@@ -23,15 +23,6 @@ pub(crate) enum Effect<H> {
     RemoveEscorts(u16),
     Palette(u16),
     FadePalette(u16, i16),
-    Remove(usize, u16),
-    DrawCargo(u8, u8),
-    Capacity,
-    Clear,
-    Now,
-    Sleep(u32),
-    Until(u32),
-    Switch,
-    Skip,
 }
 
 /// Story values for keys no test has set, drawn once per key from a seeded stream.

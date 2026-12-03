@@ -68,7 +68,7 @@ pub(crate) fn with_test_context<R>(call: impl FnOnce(&mut uqm_engine::battle::Cx
 pub struct CommOptions {
     pub oscilloscope: bool,
     pub slider: bool,
-    pub window: Option<std::rc::Rc<std::cell::Cell<locdata::CRect>>>,
+    pub window: Option<locdata::CRect>,
     pub intro: (u32, u32),
 }
 impl Default for CommOptions {

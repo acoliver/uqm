@@ -131,8 +131,8 @@ impl Comm {
 
     pub fn with_options(options: super::CommOptions) -> Self {
         let mut comm = Self::new();
-        if let Some(window) = &options.window {
-            comm.display.window = window.get();
+        if let Some(window) = options.window {
+            comm.display.window = window;
         }
         comm.set_intro_mode(CommIntroMode::from(options.intro.0));
         comm.set_fade_time(options.intro.1);
@@ -610,7 +610,7 @@ mod session_owner_tests {
         let mut comm = Comm::with_options(super::super::CommOptions {
             oscilloscope: false,
             slider: false,
-            window: Some(std::rc::Rc::new(std::cell::Cell::new(window))),
+            window: Some(window),
             intro: (2, 840),
         });
         assert!(comm.is_initialized());

@@ -6,7 +6,7 @@ use super::{
     races, Comm,
 };
 use races::descriptor::CommDescriptor;
-use uqm_engine::{battle::Cx, StoryKey};
+use uqm_engine::{battle::Cx, observe::Io, StoryKey};
 
 // One registration per authored script. These are exhaustive matches, not
 // ordinal lookups or per-session callback tables.
@@ -48,11 +48,17 @@ macro_rules! scripts {
                 match self { $(Self::$kind(_) => DialogueKind::$kind),+ }
             }
 
-            pub(crate) fn dispatch(self, comm: &mut Comm, cx: &mut Cx<'_>, phrase: u16) {
+            pub(crate) fn dispatch(self, comm: &mut Comm, cx: &mut Cx<'_>, io: &mut Io<'_>, phrase: u16) {
                 assert_eq!(comm.data.script(), Some(self.script()), "response belongs to a different dialogue script");
-                match self { $(Self::$kind(handler) => live::$module::respond(comm, cx, handler, phrase)),+ }
+                match self { $(Self::$kind(handler) => scripts!(@respond $module, comm, cx, io, handler, phrase)),+ }
             }
         }
+    };
+    (@respond starbas, $comm:ident, $cx:ident, $io:ident, $handler:ident, $phrase:ident) => {
+        live::starbas::respond($comm, $cx, $io, $handler, $phrase)
+    };
+    (@respond $module:ident, $comm:ident, $cx:ident, $io:ident, $handler:ident, $phrase:ident) => {
+        live::$module::respond($comm, $cx, $handler, $phrase)
     };
     (@post $comm:ident, $cx:ident, $module:ident, $post:ident) => { live::$module::$post($comm, $cx) };
     (@post $comm:ident, $cx:ident, $module:ident) => { () };

@@ -30,6 +30,13 @@ pub enum Handler {
     NormalStarbase,
     SellMinerals,
 }
+#[derive(Debug, PartialEq, Eq)]
+#[must_use]
+pub enum Response {
+    Complete,
+    SellMinerals,
+}
+
 #[derive(Default)]
 pub struct Session {
     bulletins: u32,
@@ -46,7 +53,7 @@ pub struct Dialogue<'a, A> {
     pub session: &'a mut Session,
 }
 impl<A: StarbaseApi> Dialogue<'_, A> {
-    pub fn handle(&mut self, handler: Handler, r: u16) {
+    pub fn handle(&mut self, handler: Handler, r: u16) -> Response {
         match handler {
             Handler::ByeBye => self.bye_bye(r),
             Handler::AllianceInfo => self.alliance_info(r),
@@ -60,8 +67,9 @@ impl<A: StarbaseApi> Dialogue<'_, A> {
             Handler::TellStarBase => self.tell_star_base(r),
             Handler::NeedInfo => self.need_info(r),
             Handler::NormalStarbase => self.normal_starbase(r),
-            Handler::SellMinerals => self.sell_minerals(r),
+            Handler::SellMinerals => return Response::SellMinerals,
         }
+        Response::Complete
     }
     pub(crate) fn get32(&self, keys: [StoryKey; 4]) -> u32 {
         u32::from_le_bytes(keys.map(|key| self.api.get(key)))
@@ -182,54 +190,7 @@ impl<A: StarbaseApi> Dialogue<'_, A> {
         self.api.response(ENOUGH_STARBASE, Handler::NeedInfo, &[]);
     }
 
-    pub(crate) fn sell_minerals(&mut self, r: u16) {
-        let mut total = 0u16;
-        let mut sleepy = true;
-        for i in 0..8 {
-            let mut time_in = 0;
-            if i == 0 {
-                self.api.draw_cargo(u8::MAX, u8::MAX);
-                self.api.sleep(420);
-                time_in = self.api.now();
-                self.api.draw_cargo(0, 0);
-            } else if sleepy {
-                self.api.draw_cargo((i - 1) as u8, i as u8);
-                time_in = self.api.now();
-            }
-            let mut amount = self.api.mineral_amount(i);
-            if amount != 0 {
-                total =
-                    total.wrapping_add(amount.wrapping_mul(u16::from(self.api.mineral_worth(i))));
-                loop {
-                    if !sleepy || self.api.skip_sale() {
-                        sleepy = false;
-                        self.api.remove_minerals(i, amount);
-                        self.api.gauges(
-                            0,
-                            0,
-                            i32::from(amount) * i32::from(self.api.mineral_worth(i)),
-                        );
-                        break;
-                    }
-                    self.api.remove_minerals(i, 1);
-                    self.api.task_switch();
-                    time_in = self.api.now();
-                    self.api.draw_cargo(i as u8, i as u8);
-                    self.api.show_capacity();
-                    self.api.gauges(0, 0, i32::from(self.api.mineral_worth(i)));
-                    amount -= 1;
-                    if amount == 0 {
-                        break;
-                    }
-                }
-            }
-            if sleepy {
-                self.api.sleep_until(time_in.wrapping_add(210));
-                let _ = self.api.now();
-            }
-        }
-        self.api.sleep(420);
-        self.api.clear_display();
+    pub fn finish_mineral_sale(&mut self, r: u16, total: u16) {
         let (key, pairs) = if total < 1000 {
             (
                 StoryKey::LIGHT_MINERAL_LOAD,

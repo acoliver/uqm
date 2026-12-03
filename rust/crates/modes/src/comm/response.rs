@@ -3,7 +3,7 @@
 //! Handles player response options during conversations.
 
 use super::{lifecycle::Handler, races::script::PhraseId, Comm};
-use uqm_engine::battle::Cx;
+use uqm_engine::{battle::Cx, observe::Io};
 
 #[cfg(test)]
 pub type ResponseFunc = fn(&mut Comm, &mut Cx<'_>, u16);
@@ -40,9 +40,9 @@ impl SelectedResponse {
         self.phrase.get()
     }
 
-    pub fn dispatch(self, comm: &mut Comm, cx: &mut Cx<'_>) {
+    pub fn dispatch(self, comm: &mut Comm, cx: &mut Cx<'_>, io: &mut Io<'_>) {
         match self.action {
-            ResponseAction::Authored(handler) => handler.dispatch(comm, cx, self.reference()),
+            ResponseAction::Authored(handler) => handler.dispatch(comm, cx, io, self.reference()),
             #[cfg(test)]
             ResponseAction::Fixture(callback) => callback(comm, cx, self.reference()),
         }
@@ -269,7 +269,13 @@ impl ResponseSystem {
     ) -> Option<u16> {
         let response = self.get_selected()?;
         let choice = response.selection()?;
-        choice.dispatch(comm, cx);
+        choice.dispatch(
+            comm,
+            cx,
+            &mut Io {
+                observer: &mut uqm_engine::observe::Unobserved,
+            },
+        );
         Some(choice.reference())
     }
 }
@@ -291,7 +297,13 @@ mod tests {
                 "Goodbye".into(),
                 super::super::races::comandr::Handler::ByeBye.into(),
             );
-            entry.selection().unwrap().dispatch(&mut comm, cx);
+            entry.selection().unwrap().dispatch(
+                &mut comm,
+                cx,
+                &mut Io {
+                    observer: &mut uqm_engine::observe::Unobserved,
+                },
+            );
         });
     }
 

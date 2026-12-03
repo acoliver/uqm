@@ -40,15 +40,4 @@ pub trait StarbaseApi: EncounterApi<Handler> {
     fn using_speech(&self) -> bool;
     fn random(&mut self) -> u32;
     fn talking_animation(&mut self, enabled: bool);
-    fn mineral_amount(&self, category: usize) -> u16;
-    fn mineral_worth(&self, category: usize) -> u8;
-    fn remove_minerals(&mut self, category: usize, amount: u16);
-    fn draw_cargo(&mut self, old: u8, new: u8);
-    fn show_capacity(&mut self);
-    fn clear_display(&mut self);
-    fn now(&mut self) -> u32;
-    fn sleep(&mut self, ticks: u32);
-    fn sleep_until(&mut self, time: u32);
-    fn task_switch(&mut self);
-    fn skip_sale(&mut self) -> bool;
 }

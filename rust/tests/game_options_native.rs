@@ -128,13 +128,7 @@ fn options_entry(keys: &[u32], from_main: bool) -> (u32, u8, [u8; 16], [u8; 16])
     };
     let mut battle = uqm_engine::battle::Battle::new();
     let result = uqm_modes::front_end::gameopt::game_options(
-        &mut Cx {
-            b: &mut battle,
-            world: &mut game.world,
-            kernel: &mut game.kernel,
-            solar_flight: None,
-            solar_frame: None,
-        },
+        &mut Cx::new(&mut battle, &mut game.world, &mut game.kernel),
         &mut io,
         None,
     );

@@ -67,12 +67,22 @@ impl CampaignDisplay {
         std::fs::write(directory.path().join("comm.ani"), comm_frames)?;
         std::fs::write(
             directory.path().join("fixture.rmp"),
-            "fixture.tiny = FONTRES:font\nfont.player = FONTRES:font\nfixture.comm.font = FONTRES:font\nfixture.comm.graphics = GFXRES:comm.ani\nfont.lander = FONTRES:font\ngraphics.landerfonteffect = GFXRES:effect.ani\ncredits.credits = STRTAB:credits.txt\ncredits.background = GFXRES:effect.ani\ngraphics.newgame = GFXRES:effect.ani\ncredits.font.pt13 = FONTRES:font\ncredits.font.pt17 = FONTRES:font\ncredits.font.pt45 = FONTRES:font\ngraphics.flagshipskeleton = GFXRES:effect.ani\ngraphics.outfitmodules = GFXRES:effect.ani\n",
+            "fixture.tiny = FONTRES:font\nfont.player = FONTRES:font\nfixture.comm.font = FONTRES:font\nfixture.comm.graphics = GFXRES:comm.ani\ncomm.zoqfotpik.graphics = GFXRES:comm.ani\ncomm.zoqfotpik.font = FONTRES:font\ncomm.talkingpet.graphics = GFXRES:comm.ani\ncomm.talkingpet.font = FONTRES:font\nfixture.starbase.sale = CONVERSATION:sale.txt\nfont.lander = FONTRES:font\ngraphics.landerfonteffect = GFXRES:effect.ani\ncredits.credits = STRTAB:credits.txt\ncredits.background = GFXRES:effect.ani\ngraphics.newgame = GFXRES:effect.ani\ncredits.font.pt13 = FONTRES:font\ncredits.font.pt17 = FONTRES:font\ncredits.font.pt45 = FONTRES:font\ngraphics.flagshipskeleton = GFXRES:effect.ani\ngraphics.outfitmodules = GFXRES:effect.ani\n",
         )?;
         std::fs::write(
             directory.path().join("credits.txt"),
             "#(credits)\n13 L/10 A\n",
         )?;
+        let mut sale = String::new();
+        for phrase in 1..=512 {
+            use std::fmt::Write;
+            match phrase {
+                42 => writeln!(sale, "#(SALE_FIRST) silent.ogg\nSale starts")?,
+                43 => writeln!(sale, "#(SALE_LAST) silent.ogg\nSale ends")?,
+                _ => writeln!(sale, "#(PHRASE_{phrase})\nPhrase")?,
+            }
+        }
+        std::fs::write(directory.path().join("sale.txt"), sale)?;
         std::env::set_var("SDL_VIDEODRIVER", "dummy");
         std::env::set_var("SDL_AUDIODRIVER", "dummy");
         let renderer = game.kernel.renderer.clone();

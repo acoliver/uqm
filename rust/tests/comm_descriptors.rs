@@ -129,7 +129,13 @@ fn respond(
             .and_then(|entry| entry.selection())
             .ok_or_else(|| format!("response {reference} was not offered"))?;
         comm.clear_responses();
-        choice.dispatch(comm, cx);
+        choice.dispatch(
+            comm,
+            cx,
+            &mut uqm_engine::observe::Io {
+                observer: &mut uqm_engine::observe::Unobserved,
+            },
+        );
     }
     Ok(())
 }

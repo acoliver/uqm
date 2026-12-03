@@ -7,7 +7,20 @@ pub use crate::input_port::*;
 pub use crate::input_port::{controls::InputControls, session::InputSession};
 use std::rc::Rc;
 
+/// A presentation layer borrowed by the currently running input scope.
+pub type FrameBackground<'a> = dyn FnMut(u32, &mut Io<'_>) + 'a;
+
 pub trait Frame {
+    /// Let a modal operation settle its effects after the utility key raises CHECK_ABORT.
+    fn handles_utility_abort(&self) -> bool {
+        false
+    }
+
+    /// False when the modal frame samples controls only at particular points of its own sequence.
+    fn samples_controls_automatically(&self) -> bool {
+        true
+    }
+
     fn admit(
         &mut self,
         cx: &mut Cx<'_>,
@@ -40,6 +53,9 @@ pub fn admit_observer(
 
 pub trait InputRuntime {
     fn input(&self) -> &InputSession;
+    fn now(&self) -> u32 {
+        self.input().now().0
+    }
     fn observer(&self) -> Box<dyn crate::observe::Observer>;
     fn process_async(&self, renderer: &crate::graphics::renderer::Renderer) {
         self.input().assert_live();
@@ -85,6 +101,15 @@ impl super::Kernel {
 }
 
 impl Cx<'_> {
+    pub fn present_input_background(&mut self, now: u32, io: &mut Io<'_>) -> bool {
+        if let Some(background) = self.input_background.as_mut() {
+            background(now, io);
+            true
+        } else {
+            false
+        }
+    }
+
     pub fn human_input(&self, player: u16) -> u8 {
         self.kernel
             .input_runtime()

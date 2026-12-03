@@ -33,13 +33,20 @@ pub fn response_choices(comm: &Comm) -> uqm_engine::observe::ResponseChoices {
 }
 
 /// Execute selected response callback — passes response_ref as argument (RS-REQ-011).
+#[cfg(test)]
 pub fn rust_execute_response(comm: &mut Comm, cx: &mut uqm_engine::battle::Cx<'_>) -> u16 {
     let Some(response) = comm.responses().get_selected() else {
         return 0;
     };
     let reference = response.reference();
     if let Some(choice) = response.selection() {
-        choice.dispatch(comm, cx);
+        choice.dispatch(
+            comm,
+            cx,
+            &mut uqm_engine::observe::Io {
+                observer: &mut uqm_engine::observe::Unobserved,
+            },
+        );
     }
     reference
 }
@@ -359,7 +366,6 @@ pub fn npc_alliance_name(
         None,
         callback,
     );
-    comm.rebuild_summary();
 }
 
 pub(crate) fn splice_phrase(comm: &mut Comm, id: super::races::script::PhraseId) {
