@@ -145,7 +145,7 @@ pub mod engine {
     use uqm_content::ships::native::{cosine, facing_to_angle, sine};
     use uqm_engine::battle::views::SharedFrames;
     use uqm_engine::battle::ElementHook;
-    use uqm_engine::battle::{Cx, ElementFn, ElementId, Parent};
+    use uqm_engine::battle::{Cx, ElementId, Parent};
     use uqm_engine::battle::{EMPTY_PRIMITIVE, STAMP_PRIMITIVE};
     use uqm_engine::math::battle_types::{MAX_REDUCTION, ONE_SHIFT};
     use uqm_engine::species::species_id::SPECIES_ID_NO_ID;
