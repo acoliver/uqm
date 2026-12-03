@@ -4,8 +4,9 @@ const prefixes = [
   'rust/scripts/',
   'rust/tests/fixtures/',
   'rust/src/automation/',
-  'rust/crates/modes/src/battle/hook_registry/',
-  'rust/crates/content/src/ships/hook_registry/',
+  // Hook dispatch and race IDs live here; registry deletions also select recordings.
+  'rust/crates/modes/src/battle/',
+  'rust/crates/content/src/ships/',
   '.github/scripts/parity-policy',
 ];
 const files = new Set([
@@ -17,8 +18,10 @@ const files = new Set([
   'rust/crates/modes/src/input/frame.rs',
   'rust/crates/modes/src/input/driver.rs',
   'rust/crates/engine/src/threading/pacing.rs',
-  'rust/crates/modes/src/battle/hook_registry.rs',
-  'rust/crates/content/src/ships/hook_registry.rs',
+  'rust/crates/engine/src/battle/hooks.rs',
+  'rust/crates/engine/src/battle/race.rs',
+  'rust/crates/engine/src/battle/weapon.rs',
+  'rust/crates/engine/src/battle/world_elements.rs',
   'rust/crates/engine/src/collections/observation.rs',
   'rust/crates/engine/src/battle/observation.rs',
   '.github/workflows/ci.yaml',

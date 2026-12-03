@@ -30,6 +30,7 @@ pub mod live {
     use super::move_cursor;
     use crate::battle::{NETWORK_CONTROL, PSYTRON_CONTROL};
     use crate::supermelee::native::protocol::Driver;
+    use uqm_engine::battle::input::{InputContext, InputSource};
     use uqm_engine::graphics::{context::ContextLease, drawable::FrameId, geometry::TextAlign};
 
     #[derive(Default)]
@@ -146,10 +147,9 @@ pub mod live {
     pub fn select_local_ship(
         cx: &mut uqm_engine::battle::Cx<'_>,
         input: &uqm_engine::input::InputSession,
-        context: &uqm_engine::battle::input::InputContext,
+        context: &InputContext,
         state: &mut FleetSelection<'_>,
     ) -> u32 {
-        use uqm_engine::battle::input::InputSource;
         let player = context.player();
         match context.source() {
             InputSource::Human => process(
@@ -171,11 +171,34 @@ pub mod live {
             InputSource::Network(_) => panic!("remote selection requires the picker run"),
         }
     }
+    fn poll_player_selection(
+        driver: &mut Driver<'_, '_, '_>,
+        input: &uqm_engine::input::InputSession,
+        state: &mut FleetSelection<'_>,
+        context: &InputContext,
+        net: &dyn BattleNet,
+    ) -> bool {
+        if !matches!(context.source(), InputSource::Network(_)) {
+            return select_local_ship(driver.context(), input, context, state) != 0;
+        }
+        net.flush(driver);
+        if let Some(choice) = net.selected(usize::from(context.player())) {
+            // The protocol validated the retained fleet slot before recording it.
+            assert!(set_ship_selected(
+                driver.context(),
+                state,
+                context.player(),
+                choice,
+                false
+            ));
+        }
+        true
+    }
     fn choose(
         driver: &mut Driver<'_, '_, '_>,
         input: &uqm_engine::input::InputSession,
         state: &mut FleetSelection<'_>,
-        inputs: &[Option<uqm_engine::battle::input::InputContext>; 2],
+        inputs: &[Option<InputContext>; 2],
     ) -> u32 {
         input.set_menu_sounds(0, 0);
         if !state.initialized {
@@ -205,22 +228,7 @@ pub mod live {
                 let context = context
                     .as_ref()
                     .unwrap_or_else(|| panic!("missing player input"));
-                if matches!(
-                    context.source(),
-                    uqm_engine::battle::input::InputSource::Network(_)
-                ) {
-                    net.flush(driver);
-                    if let Some(choice) = net.selected(usize::from(context.player())) {
-                        // The protocol validated the retained fleet slot before recording it.
-                        assert!(set_ship_selected(
-                            driver.context(),
-                            state,
-                            context.player(),
-                            choice,
-                            false
-                        ));
-                    }
-                } else if select_local_ship(driver.context(), input, context, state) == 0 {
+                if !poll_player_selection(driver, input, state, context, net) {
                     abort = true;
                     break;
                 }
