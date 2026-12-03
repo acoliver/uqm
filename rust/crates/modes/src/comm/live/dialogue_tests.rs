@@ -1462,6 +1462,7 @@ fn response_phase_paces_against_the_saved_frame_deadline() {
 #[test]
 #[serial_test::serial]
 fn response_selection_scrolls_the_highlight_into_a_tall_list_window() {
+    use crate::comm::response::MAX_RESPONSES;
     use uqm_engine::observe::Unobserved;
     if !uqm_engine::test_support::native_process::own_graphics_process(concat!(
         module_path!(),
@@ -1475,8 +1476,18 @@ fn response_selection_scrolls_the_highlight_into_a_tall_list_window() {
         let mut battle = Battle::new();
         let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         converse(&mut cx, DialogueKind::Arilou, |comm, cx| {
-            for reference in 1..=40 {
-                comm.add_response(reference, "A", Some(selected));
+            // Two of these words exceed the response width in the fixture font.
+            // Seven four-line responses fit; the final ten-line response overflows.
+            let word = "2".repeat(60);
+            let short = [word.as_str(); 4].join(" ");
+            let long = [word.as_str(); 10].join(" ");
+            for reference in 1..=MAX_RESPONSES {
+                let text = if reference == MAX_RESPONSES {
+                    &long
+                } else {
+                    &short
+                };
+                assert!(comm.add_response(reference as u16, text, Some(selected)));
             }
             comm.responses_mut().start_display();
             comm.set_talking_finished(true);
@@ -1486,7 +1497,7 @@ fn response_selection_scrolls_the_highlight_into_a_tall_list_window() {
             let mut io = Io {
                 observer: &mut observer,
             };
-            for _ in 0..24 {
+            for _ in 1..MAX_RESPONSES {
                 input.set_menu_key(down, true);
                 input.advance(input.immediate(), input.immediate(), 0);
                 crate::comm::ffi::rust_do_communication(comm, &input, cx, &mut io);
@@ -1494,6 +1505,7 @@ fn response_selection_scrolls_the_highlight_into_a_tall_list_window() {
                 input.advance(input.immediate(), input.immediate(), 0);
             }
             let selected = comm.responses().selected() as u8;
+            assert_eq!(usize::from(selected), MAX_RESPONSES - 1);
             let top = comm.top_response.unwrap_or(0);
             assert_eq!(top, selected, "C scrolls the selected response to the top");
             assert!(top > 0, "the tall response list has scrolled");
