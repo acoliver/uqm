@@ -16,6 +16,7 @@ use uqm_modes::supermelee::netplay::{
     checkbuf::ChecksumBuffer,
     netconnection::{NetConnection, PeerOptions, ReadyAction, Rejected},
     packet::{DecodeError, Packet},
+    packetq::PacketQueue,
     Effect, Event, NetplaySession, ResetReason,
 };
 use uqm_modes::supermelee::types::{FleetSlot, MeleeShip};
@@ -59,14 +60,23 @@ fn prepared(state: NetState) -> NetplaySession {
 fn dispatch(session: &NetplaySession, packet: Packet) -> Result<(), Rejected> {
     session.dispatch(0, &packet, &mut |_| {})
 }
+fn front(queue: &PacketQueue) -> Option<Packet> {
+    queue
+        .front_bytes()
+        .map(|bytes| match Packet::decode(bytes) {
+            Ok((packet, _)) => packet,
+            Err(error) => panic!("queued frame decodes: {error:?}"),
+        })
+}
 fn queued_type(session: &NetplaySession) -> usize {
-    session
-        .connection(0)
-        .unwrap_or_else(|| panic!("player 0 connection is open"))
-        .queue
-        .front()
-        .unwrap_or_else(|| panic!("a packet is queued"))
-        .kind()
+    front(
+        &session
+            .connection(0)
+            .unwrap_or_else(|| panic!("player 0 connection is open"))
+            .queue,
+    )
+    .unwrap_or_else(|| panic!("a packet is queued"))
+    .kind()
 }
 fn slot(index: usize) -> FleetSlot {
     FleetSlot::new(index).unwrap()
@@ -74,7 +84,7 @@ fn slot(index: usize) -> FleetSlot {
 fn confirm_and_send(session: &NetplaySession) {
     let mut conn = session.connection_mut(0).unwrap();
     assert!(conn.confirm());
-    assert_eq!(conn.queue.front(), Some(&Packet::Handshake0));
+    assert_eq!(front(&conn.queue), Some(Packet::Handshake0));
     conn.queue.flush(|bytes| Ok(bytes.len())).unwrap();
 }
 fn exchange(sender: &NetplaySession, receiver: &NetplaySession) {
@@ -311,8 +321,8 @@ fn stream_packets_decode_without_native_alignment() {
         bytes.copy_from_slice(&[0, 8, 0, 1, 0x12, 0x34, 0x56, 0x78]);
         assert_eq!(dispatch(&a, Packet::decode(bytes).unwrap().0), Ok(()));
         assert_eq!(
-            a.connection(0).unwrap().queue.front(),
-            Some(&Packet::Ack(u32::from_ne_bytes([0x12, 0x34, 0x56, 0x78])))
+            front(&a.connection(0).unwrap().queue),
+            Some(Packet::Ack(u32::from_ne_bytes([0x12, 0x34, 0x56, 0x78])))
         );
     }
 }
@@ -321,8 +331,8 @@ fn notifications_visit_connected_peers_and_use_relative_sides() {
     let a = prepared(NetState::InSetup);
     a.notify_ship(0, slot(4), MeleeShip::Arilou);
     assert_eq!(
-        a.connection(0).unwrap().queue.front(),
-        Some(&Packet::Fleet {
+        front(&a.connection(0).unwrap().queue),
+        Some(Packet::Fleet {
             side: 1,
             ships: vec![(4, 1)]
         })
@@ -807,8 +817,8 @@ fn battle_end_flushes_frame_count_before_the_second_ready_and_uses_the_borrowed_
         "local ready stays queued until the frame flush"
     );
     assert_eq!(
-        session.connection(0).unwrap().queue.front(),
-        Some(&Packet::Ready)
+        front(&session.connection(0).unwrap().queue),
+        Some(Packet::Ready)
     );
     assert_eq!(dispatch(&session, Packet::Ready), Ok(()));
     assert_eq!(
