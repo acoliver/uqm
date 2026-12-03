@@ -79,13 +79,17 @@ fn queued_type(session: &NetplaySession) -> usize {
     .kind()
 }
 fn slot(index: usize) -> FleetSlot {
-    FleetSlot::new(index).unwrap()
+    FleetSlot::new(index).unwrap_or_else(|| panic!("fleet slot {index} is in range"))
 }
 fn confirm_and_send(session: &NetplaySession) {
-    let mut conn = session.connection_mut(0).unwrap();
+    let mut conn = session
+        .connection_mut(0)
+        .unwrap_or_else(|| panic!("player 0 connection is open"));
     assert!(conn.confirm());
     assert_eq!(front(&conn.queue), Some(Packet::Handshake0));
-    conn.queue.flush(|bytes| Ok(bytes.len())).unwrap();
+    if let Err(error) = conn.queue.flush(|bytes| Ok(bytes.len())) {
+        panic!("flush to an always-ready sink: {error}");
+    }
 }
 fn exchange(sender: &NetplaySession, receiver: &NetplaySession) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0")
