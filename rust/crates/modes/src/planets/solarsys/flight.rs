@@ -21,7 +21,9 @@ const END_INTERPLANETARY: u16 = 1 << 11;
 const MAX_TIME_VALUE: u16 = (1 << 8) + 1;
 const THRUST_WAIT: u8 = 1;
 
-use crate::battle::process_native::engine::{draw_queue, update_queue};
+use crate::battle::battle_native::{Flight, RunningBattle};
+
+pub(super) type FlightBattle = RunningBattle<Flight>;
 use crate::navigation::events::game_clock_tick;
 use uqm_engine::battle::Cx;
 use uqm_engine::graphics::{
@@ -387,7 +389,12 @@ pub(super) fn check_ship_location(
     (0, None)
 }
 
-pub(super) fn scale_system(cx: &mut Cx<'_>, solar: &mut SolarSystem, new_radius: i16) {
+fn scale_system(
+    cx: &mut Cx<'_>,
+    solar: &mut SolarSystem,
+    battle: &mut FlightBattle,
+    new_radius: i16,
+) {
     solar.sys.sun.radius = new_radius;
     let game = &mut cx.world.data.game;
     game.ship_stamp.origin = game_point(
@@ -402,8 +409,7 @@ pub(super) fn scale_system(cx: &mut Cx<'_>, solar: &mut SolarSystem, new_radius:
     let batch = context.batch();
     draw_outer_system(cx, solar);
     solar.refresh_frame(cx);
-    update_queue(cx);
-    draw_queue(cx, false);
+    battle.advance(cx);
     context.transition(cx.kernel.input_runtime().input(), Some(rect));
     drop(batch);
 }
@@ -423,6 +429,7 @@ pub(super) fn ip_frame(
     cx: &mut Cx<'_>,
     io: &mut uqm_engine::observe::Io<'_>,
     solar: &mut SolarSystem,
+    battle: &mut FlightBattle,
 ) {
     let runtime = cx.kernel.input_runtime();
     let input = runtime.input();
@@ -437,18 +444,17 @@ pub(super) fn ip_frame(
     }
     if location_change != 0 {
         if matches!(solar.location(), SystemLocation::Inner(_)) {
-            draw_system_transition(cx, solar, true);
+            draw_system_transition(cx, solar, battle, true);
         } else if solar.sys.sun.radius == new_radius {
-            draw_system_transition(cx, solar, false);
+            draw_system_transition(cx, solar, battle, false);
         } else {
-            scale_system(cx, solar, new_radius);
+            scale_system(cx, solar, battle, new_radius);
         }
     } else {
         solar.refresh_frame(cx);
         let batch = context.batch();
         restore_system_view(&context, solar);
-        update_queue(cx);
-        draw_queue(cx, false);
+        battle.advance(cx);
         let runtime = cx.kernel.input_runtime();
         let input = runtime.input();
         crate::ui::sis::draw_autopilot_message(

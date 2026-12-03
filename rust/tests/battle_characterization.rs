@@ -440,7 +440,9 @@ fn run_battle(init: fn(&mut Cx<'_>) -> Option<Arena>, instant_victory: bool) -> 
         let mut io = uqm_engine::observe::Io {
             observer: &mut observer,
         };
-        uqm_modes::battle::battle_native::battle(cx, &mut io, None);
+        use uqm_modes::battle::battle_native::{MatchAdmission, RunningBattle};
+        let net = uqm_modes::supermelee::netplay::NetplaySession::default().battle_net();
+        RunningBattle::run_match(cx, &mut io, MatchAdmission::Melee(net));
         assert_eq!(cx.kernel.instant_victory, 0);
         assert!(cx.b.net.is_none());
         cx.b.counters

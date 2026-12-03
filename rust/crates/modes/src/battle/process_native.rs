@@ -801,9 +801,8 @@ pub mod engine {
     }
 
     /// Simulation phase: status queue preprocess/collisions, view advance and
-    /// postprocess. Owns no drawing or context lease; callers drive drawing
-    /// through `draw_queue`.
-    pub fn update_queue(cx: &mut Cx<'_>) {
+    /// postprocess. RunningBattle follows this with the space pass.
+    pub(in crate::battle) fn update_queue(cx: &mut Cx<'_>) {
         cx.b.queue_context = QueueContext::Status;
         let scale = cx.kernel.configuration.preferences().melee_scale;
         let (bounds, minimum) = preprocess_queue(cx, scale);
@@ -819,7 +818,7 @@ pub mod engine {
         }
     }
 
-    pub fn draw_queue(cx: &mut Cx<'_>, clear: bool) {
+    pub(in crate::battle) fn draw_queue(cx: &mut Cx<'_>, clear: bool) {
         cx.b.queue_context = QueueContext::Space;
         let space = ContextLease::require(&cx.kernel.renderer, cx.kernel.space_context);
         let activity = cx.world.activity();

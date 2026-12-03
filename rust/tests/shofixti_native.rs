@@ -962,13 +962,12 @@ fn glory_mutual_loss_applies_both_rosters_and_selects_both_replacements() {
                                                     .set_player_control(side, side as u32);
                                                 sample_weapon(runtime.input(), side, true);
                                             }
-                                            let result = {
-                                                let mut observer = uqm_engine::observe::Unobserved;
-                                                let mut io = uqm_engine::observe::Io {
-                                                    observer: &mut observer,
-                                                };
-                                                uqm_modes::supermelee::native::battle_picker::live::select_ship(cx, &mut io, runtime.input(), &inputs[side], &mut state)
-                                            };
+                                            let result = uqm_modes::supermelee::native::battle_picker::live::select_local_ship(
+                                                cx,
+                                                runtime.input(),
+                                                &inputs[side],
+                                                &mut state,
+                                            );
                                             sample_weapon(runtime.input(), side, false);
                                             assert_eq!(result, 1);
                                             assert!(state.player[side].done);

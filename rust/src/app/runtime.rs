@@ -309,7 +309,12 @@ fn dispatch(cx: &mut Cx<'_>, io: &mut Io<'_>, decision: ActivityDecision) {
             if decision == ActivityDecision::ExploreSolarSystem {
                 uqm_modes::planets::solarsys::lifecycle::run_explore_solar_sys(cx, io);
             } else {
-                crate::mainloop::lifecycle_abi::battle_with_frame_callback(cx, io);
+                use uqm_modes::battle::battle_native::{MatchAdmission, RunningBattle};
+                RunningBattle::run_match(
+                    cx,
+                    io,
+                    MatchAdmission::Campaign(Some(crate::mainloop::lifecycle_abi::on_battle_frame)),
+                );
             }
         }
     }

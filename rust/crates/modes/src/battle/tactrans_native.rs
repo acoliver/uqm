@@ -130,6 +130,7 @@ pub mod engine {
     use crate::battle::battle_native::engine::battle_song;
     use crate::battle::battle_native::engine::rgb15;
     use crate::battle::encount_native::fleet_is_infinite;
+    use crate::supermelee::native::protocol::Driver;
     use uqm_engine::battle::ai_constants::{
         LEFT, MAX_SHIP_MASS, PLAY_VICTORY_DITTY, RIGHT, SPECIAL, THRUST, WEAPON,
     };
@@ -197,27 +198,23 @@ pub mod engine {
         kernel.winner = None;
     }
 
-    fn ready_for_battle_end(cx: &mut Cx<'_>) -> bool {
-        let inputs = cx.kernel.player_input.clone();
-        let runtime = cx.kernel.input_runtime();
-        let mut observer = runtime.observer();
-        let mut io = uqm_engine::observe::Io {
-            observer: observer.as_mut(),
-        };
+    fn ready_for_battle_end(
+        driver: &mut Driver<'_, '_, '_>,
+        inputs: &[Option<uqm_engine::battle::input::InputContext>; 2],
+    ) -> bool {
+        let (cx, io) = driver.parts();
         if uqm_engine::observe::battle::replacement_gate(
             &mut cx.kernel.ditty_playing,
             uqm_engine::sound::music::plr_playing_current,
-            &mut io,
+            io,
         ) {
             return false;
         }
-        crate::supermelee::native::protocol::with_battle_driver(cx, &mut io, |driver| {
-            inputs.iter().all(|input| {
-                input
-                    .as_ref()
-                    .unwrap_or_else(|| panic!("missing player input"))
-                    .battle_end_ready(driver)
-            })
+        inputs.iter().all(|input| {
+            input
+                .as_ref()
+                .unwrap_or_else(|| panic!("missing player input"))
+                .battle_end_ready(driver)
         })
     }
 
@@ -337,14 +334,24 @@ pub mod engine {
         dead: ElementId,
         pick: impl FnOnce(&mut Cx<'_>, uqm_engine::battle::ShipId, u16) -> bool,
     ) {
-        let net = cx.b.net.clone();
+        let net = cx.b.active_network();
         let ship = cx.owner(dead);
-        if !ready_for_battle_end(cx) {
+        let inputs = cx.kernel.player_input.clone();
+        // Element hooks enter without the frame's Io. Keep their runtime observer
+        // and protocol borrow for the whole synchronous replacement.
+        let mut observer = cx.kernel.input_runtime().observer();
+        let mut io = uqm_engine::observe::Io {
+            observer: observer.as_mut(),
+        };
+        let mut driver = Driver::battle(cx, &mut io);
+        if !ready_for_battle_end(&mut driver, &inputs) {
+            let cx = driver.context();
             cx.element_mut(dead).flags &= !(DISAPPEARING as u16);
             cx.element_mut(dead).life = cx.element(dead).life.wrapping_add(1);
             check_other_ship_life_span(cx, dead);
             return;
         }
+        let cx = driver.context();
         cx.set_winner_slot(None);
         stop_ditty(cx.kernel);
         crate::ui::settings::stop_battle_music();
@@ -365,11 +372,12 @@ pub mod engine {
         }
         if net
             .as_ref()
-            .is_some_and(|net| !cx.negotiate_battle(net.as_ref(), NetState::InterBattle))
+            .is_some_and(|net| !net.negotiate(true, NetState::InterBattle, &mut driver))
         {
-            cx.world.set_activity(cx.world.activity() & !IN_BATTLE);
+            clear_in_battle(driver.context());
             return;
         }
+        let cx = driver.context();
         if fleet_is_infinite(cx.world, cx.ship_state(ship).player as u16) == 0 {
             crate::battle::encount_native::engine::update_ship_frag_crew(cx, ship);
             cx.set_ship_species(ship, SPECIES_ID_NO_ID);
@@ -377,19 +385,24 @@ pub mod engine {
         if pick(cx, ship, cx.ship_state(ship).player as u16) {
             if net
                 .as_ref()
-                .is_some_and(|net| !cx.negotiate_battle(net.as_ref(), NetState::InBattle))
+                .is_some_and(|net| !net.negotiate(true, NetState::InBattle, &mut driver))
             {
-                cx.world.set_activity(cx.world.activity() & !IN_BATTLE);
+                clear_in_battle(driver.context());
                 return;
             }
             if restart {
+                let cx = driver.context();
                 battle_song(cx.kernel, cx.world, true);
             }
         } else if cx.b.counters.contains(&0) {
-            cx.world.set_activity(cx.world.activity() & !IN_BATTLE);
+            clear_in_battle(cx);
         } else {
             cx.world.set_activity(cx.world.activity() | CHECK_ABORT);
         }
+    }
+
+    fn clear_in_battle(cx: &mut Cx<'_>) {
+        cx.world.set_activity(cx.world.activity() & !IN_BATTLE);
     }
 
     pub fn explosion_preprocess(cx: &mut Cx<'_>, ship: ElementId) {

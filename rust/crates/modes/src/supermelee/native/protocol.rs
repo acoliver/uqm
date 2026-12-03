@@ -1,4 +1,4 @@
-//! Protocol work borrows the input frame that admitted it.
+//! Protocol work borrows a live scene, including its nested input frames.
 use uqm_engine::battle::net::ProtocolNoticeKind;
 use uqm_engine::{
     battle::{
@@ -13,7 +13,7 @@ type NoticeHandler<'a> = dyn FnMut(&mut Cx<'_>, &mut Io<'_>, ProtocolNotice) + '
 pub(crate) struct Driver<'a, 'cx, 'io> {
     cx: &'a mut Cx<'cx>,
     io: &'a mut Io<'io>,
-    notices: &'a mut NoticeHandler<'a>,
+    notices: Option<&'a mut NoticeHandler<'a>>,
 }
 
 impl<'a, 'cx, 'io> Driver<'a, 'cx, 'io> {
@@ -22,20 +22,51 @@ impl<'a, 'cx, 'io> Driver<'a, 'cx, 'io> {
         io: &'a mut Io<'io>,
         notices: &'a mut NoticeHandler<'a>,
     ) -> Self {
-        Self { cx, io, notices }
+        Self {
+            cx,
+            io,
+            notices: Some(notices),
+        }
+    }
+
+    pub(crate) fn battle(cx: &'a mut Cx<'cx>, io: &'a mut Io<'io>) -> Self {
+        Self {
+            cx,
+            io,
+            notices: None,
+        }
+    }
+
+    pub(crate) fn context(&mut self) -> &mut Cx<'cx> {
+        self.cx
+    }
+
+    pub(crate) fn parts(&mut self) -> (&mut Cx<'cx>, &mut Io<'io>) {
+        (self.cx, self.io)
+    }
+
+    pub(crate) fn run_input(&mut self, mut step: impl FnMut(&mut Driver<'_, '_, '_>) -> bool) {
+        let notices = &mut self.notices;
+        self.cx.run_input(self.io, false, |cx, io| {
+            let mut frame = match notices {
+                Some(handler) => Driver::new(cx, io, &mut **handler),
+                None => Driver::battle(cx, io),
+            };
+            step(&mut frame)
+        });
     }
 }
 
 impl ProtocolDriver for Driver<'_, '_, '_> {
     fn notice(&mut self, notice: ProtocolNotice) {
-        (self.notices)(self.cx, self.io, notice);
+        match &mut self.notices {
+            Some(handler) => handler(self.cx, self.io, notice),
+            None => battle_notice(self.cx, self.io, notice),
+        }
     }
 
     fn wait(&mut self, poll: &mut ProtocolPoll<'_>) {
-        let notices = &mut *self.notices;
-        self.cx.run_input(self.io, false, |cx, io| {
-            poll(&mut Driver::new(cx, io, notices))
-        });
+        self.run_input(|frame| poll(frame));
     }
 
     fn renderer(&self) -> &uqm_engine::graphics::renderer::Renderer {
@@ -44,14 +75,6 @@ impl ProtocolDriver for Driver<'_, '_, '_> {
     fn reseed(&mut self, seed: u32) {
         self.cx.world.random.reseed(seed);
     }
-}
-
-pub(crate) fn with_battle_driver<R>(
-    cx: &mut Cx<'_>,
-    io: &mut Io<'_>,
-    action: impl FnOnce(&mut dyn ProtocolDriver) -> R,
-) -> R {
-    action(&mut Driver::new(cx, io, &mut battle_notice))
 }
 
 pub(crate) fn feedback(
@@ -98,7 +121,7 @@ pub(crate) fn feedback(
     }
 }
 
-pub(crate) fn battle_notice(cx: &mut Cx<'_>, io: &mut Io<'_>, notice: ProtocolNotice) {
+fn battle_notice(cx: &mut Cx<'_>, io: &mut Io<'_>, notice: ProtocolNotice) {
     feedback(cx, io, notice, |_, _| {
         panic!("a battle protocol notice requested menu status: {notice:?}")
     });

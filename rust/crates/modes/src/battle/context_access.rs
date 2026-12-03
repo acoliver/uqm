@@ -65,12 +65,6 @@ pub use status_native_access::StatusOps;
 pub trait ContextOps {
     fn finish_battle(&mut self);
 
-    fn negotiate_battle(
-        &mut self,
-        net: &dyn uqm_engine::battle::net::BattleNet,
-        state: uqm_engine::battle::net::NetState,
-    ) -> bool;
-
     fn draw_final_battle_captain(&mut self, ship: ShipId);
     fn start_battle_song_if_ready(&mut self, ship: ShipId);
 
@@ -96,21 +90,6 @@ impl ContextOps for Cx<'_> {
             }
         }
         self.finish_battle_storage();
-    }
-
-    fn negotiate_battle(
-        &mut self,
-        net: &dyn uqm_engine::battle::net::BattleNet,
-        state: uqm_engine::battle::net::NetState,
-    ) -> bool {
-        let runtime = self.kernel.input_runtime();
-        let mut observer = runtime.observer();
-        let mut io = uqm_engine::observe::Io {
-            observer: observer.as_mut(),
-        };
-        crate::supermelee::native::protocol::with_battle_driver(self, &mut io, |driver| {
-            net.negotiate(true, state, driver)
-        })
     }
 
     fn draw_final_battle_captain(&mut self, ship: ShipId) {

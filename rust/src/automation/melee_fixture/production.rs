@@ -1,10 +1,10 @@
 //! The synchronous fixture driver commits plans before callbacks and resource retirement.
 
 use super::*;
+use uqm_modes::battle::battle_native::RunningBattle;
 use uqm_modes::battle::context_access::fixture::FixtureOps;
 use uqm_modes::battle::process_native::{
-    dispatch::invoke, engine::draw_queue, engine::update_queue, invoke_collision::invoke_collision,
-    invoke_element::invoke_element,
+    dispatch::invoke, invoke_collision::invoke_collision, invoke_element::invoke_element,
 };
 
 fn zoom_matches(
@@ -102,6 +102,7 @@ fn drive(
     let mut retained: Option<uqm_modes::battle::context_access::fixture::Descriptor> = None;
     let mut retained_owner = None;
     let mut old_scale = 0;
+    let mut battle = RunningBattle::fixture_queue();
     loop {
         let mut world = borrow_world(cx);
         // Planning owns only copied values; its checkpoint reads the committed context.
@@ -125,7 +126,7 @@ fn drive(
                             retained = Some(cx.detach_descriptor(owner));
                             retained_owner = None;
                         }
-                        apply(cx, Effect::Spawn(owner), report)?
+                        apply(cx, Effect::Spawn(owner))?
                     }
                     Effect::FreeRetained => {
                         cx.kernel.renderer.drain();
@@ -139,7 +140,7 @@ fn drive(
                         cx.kernel.renderer.drain();
                         uqm_modes::battle::tactrans_native::reset_winner(cx.kernel);
                         cx.b.counters = [7, 7];
-                        apply(cx, Effect::Remove(elements.clone()), report)?;
+                        apply(cx, Effect::Remove(elements.clone()))?;
                         for &owner in &ships {
                             cx.detach_descriptor(owner)
                                 .free(cx.world, cx.kernel.trace());
@@ -159,7 +160,12 @@ fn drive(
                             .update_preferences(|options| options.melee_scale = old_scale);
                         Reply::None
                     }
-                    other => apply(cx, other, report)?,
+                    Effect::Redraw(check) => {
+                        battle.advance(cx);
+                        redrawn(cx, check, report);
+                        Reply::None
+                    }
+                    other => apply(cx, other)?,
                 }
             };
             task.reply(reply)?;
@@ -201,15 +207,9 @@ pub(super) enum Reply {
 
 /// Apply one committed plan effect. Handles and callback addresses come from
 /// the just-dropped live graph; no borrowed record crosses this call.
-fn apply(cx: &mut Cx<'_>, effect: Effect, report: &dyn Report) -> Result<Reply, String> {
+fn apply(cx: &mut Cx<'_>, effect: Effect) -> Result<Reply, String> {
     {
         match effect {
-            Effect::Redraw(check) => {
-                update_queue(cx);
-                draw_queue(cx, false);
-                redrawn(cx, check, report);
-                return Ok(Reply::None);
-            }
             Effect::ClearStar => {
                 cx.world.select_star(None);
                 return Ok(Reply::None);

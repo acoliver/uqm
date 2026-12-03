@@ -171,3 +171,38 @@ fn skipped_frames_follow_the_combat_speed_mask() {
     );
     assert_eq!(schedule(0xff01, 3), [false; 3]);
 }
+
+#[test]
+fn flight_advances_hooks_in_status_and_drains_a_skipped_space_frame() {
+    use crate::battle::battle_native::RunningBattle;
+    use uqm_engine::battle::QueueContext;
+    use uqm_engine::graphics::context::LoadedContext;
+    use uqm_engine::world::activity::activity_kinds::IN_INTERPLANETARY;
+
+    fn record_status(cx: &mut Cx<'_>, element: ElementId) {
+        assert_eq!(cx.b.queue_context, QueueContext::Status);
+        record_pre(cx, element);
+    }
+
+    with_arena(|cx| {
+        let space = LoadedContext::create(&cx.kernel.renderer, c"flight queue space");
+        cx.kernel.space_context = Some(space.context());
+        cx.world.set_activity(IN_INTERPLANETARY);
+        cx.b.nth_frame = 0x0303;
+        let mut flight = RunningBattle::start_flight(cx);
+        let element = linked(cx);
+        cx.element_mut(element).pre =
+            Some(ElementHook::new("battle::flight_status", record_status));
+        cx.b.queue_context = QueueContext::Space;
+        flight.advance(cx);
+        assert_eq!(
+            visits(),
+            [("pre", element.slot()), ("post", element.slot())]
+        );
+        assert_eq!(cx.b.queue_context, QueueContext::Space);
+        assert_eq!(cx.b.nth_frame, 0x0302);
+        assert!(cx.kernel.display.order().is_empty());
+        flight.finish_flight(cx);
+        assert!(cx.elements().contains(element));
+    });
+}

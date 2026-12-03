@@ -28,15 +28,15 @@ mod tests {
 }
 pub mod live {
     use super::move_cursor;
-    use crate::battle::context_access::ContextOps;
     use crate::battle::{NETWORK_CONTROL, PSYTRON_CONTROL};
+    use crate::supermelee::native::protocol::Driver;
     use uqm_engine::graphics::{context::ContextLease, drawable::FrameId, geometry::TextAlign};
 
     #[derive(Default)]
-    pub struct FleetSelection {
+    pub struct FleetSelection<'net> {
         initialized: bool,
         pub player: [PlayerSelection; 2],
-        net: Option<std::rc::Rc<dyn uqm_engine::battle::net::BattleNet>>,
+        net: Option<&'net dyn BattleNet>,
     }
 
     #[derive(Default)]
@@ -53,7 +53,7 @@ pub mod live {
 
     const FADE_ALL_TO_COLOR: u32 = 253;
 
-    use uqm_engine::battle::net::NetState;
+    use uqm_engine::battle::net::{BattleNet, NetState};
 
     use crate::supermelee::native::MELEE_PICK_MASK_PMAP_ANIM;
     use std::ffi::CString;
@@ -70,7 +70,7 @@ pub mod live {
     ) -> Option<ShipId> {
         cx.kernel.ships(player).by_index(index, used)
     }
-    fn changed(state: &mut FleetSelection, player: usize) {
+    fn changed(state: &mut FleetSelection<'_>, player: usize) {
         let s = &mut state.player[player];
         let r = uqm_engine::graphics::geometry::Rect {
             corner: uqm_engine::graphics::geometry::Point {
@@ -89,7 +89,7 @@ pub mod live {
     }
     pub fn set_ship_selected(
         cx: &mut uqm_engine::battle::Cx<'_>,
-        state: &mut FleetSelection,
+        state: &mut FleetSelection<'_>,
         player: u16,
         choice: u16,
         network: bool,
@@ -107,7 +107,7 @@ pub mod live {
         s.ship = Some(ship);
         if network {
             crate::ui::settings::play_menu_sound(cx.kernel, cx.world, 1);
-            if let Some(net) = &state.net {
+            if let Some(net) = state.net {
                 net.ship_selected(choice);
             }
         }
@@ -116,7 +116,7 @@ pub mod live {
     }
     fn process(
         cx: &mut uqm_engine::battle::Cx<'_>,
-        state: &mut FleetSelection,
+        state: &mut FleetSelection<'_>,
         player: usize,
         keys: u8,
     ) -> u32 {
@@ -143,12 +143,11 @@ pub mod live {
         }
         1
     }
-    pub fn select_ship(
+    pub fn select_local_ship(
         cx: &mut uqm_engine::battle::Cx<'_>,
-        io: &mut uqm_engine::observe::Io<'_>,
         input: &uqm_engine::input::InputSession,
         context: &uqm_engine::battle::input::InputContext,
-        state: &mut FleetSelection,
+        state: &mut FleetSelection<'_>,
     ) -> u32 {
         use uqm_engine::battle::input::InputSource;
         let player = context.player();
@@ -169,34 +168,13 @@ pub mod live {
                 }
                 process(cx, state, usize::from(player), 8)
             }
-            InputSource::Network(_) => {
-                state
-                    .net
-                    .as_ref()
-                    .unwrap_or_else(|| panic!("missing net"))
-                    .flush(&mut crate::supermelee::native::protocol::Driver::new(
-                        cx,
-                        io,
-                        &mut crate::supermelee::native::protocol::battle_notice,
-                    ));
-                if let Some(choice) = state
-                    .net
-                    .as_ref()
-                    .unwrap_or_else(|| panic!("missing net"))
-                    .selected(usize::from(player))
-                {
-                    // SAFETY: the protocol validated the retained fleet slot before recording it.
-                    assert!(set_ship_selected(cx, state, player, choice, false));
-                }
-                1
-            }
+            InputSource::Network(_) => panic!("remote selection requires the picker run"),
         }
     }
     fn choose(
-        cx: &mut uqm_engine::battle::Cx<'_>,
-        io: &mut uqm_engine::observe::Io<'_>,
+        driver: &mut Driver<'_, '_, '_>,
         input: &uqm_engine::input::InputSession,
-        state: &mut FleetSelection,
+        state: &mut FleetSelection<'_>,
         inputs: &[Option<uqm_engine::battle::input::InputContext>; 2],
     ) -> u32 {
         input.set_menu_sounds(0, 0);
@@ -212,38 +190,37 @@ pub mod live {
                     .process();
             }
         }
+        let cx = driver.context();
         cx.kernel.input_runtime().sleep(cx, 840 / 120);
-        state
-            .net
-            .as_ref()
-            .unwrap_or_else(|| panic!("missing net"))
-            .poll(&mut crate::supermelee::native::protocol::Driver::new(
-                cx,
-                io,
-                &mut crate::supermelee::native::protocol::battle_notice,
-            ));
-        let mut abort = !state
-            .net
-            .as_ref()
-            .unwrap_or_else(|| panic!("missing net"))
-            .all_connected()
-            || cx.world.activity() & CHECK_ABORT != 0;
+        let net = state.net.unwrap_or_else(|| panic!("missing net"));
+        net.poll(driver);
+        let mut abort =
+            !net.all_connected() || driver.context().world.activity() & CHECK_ABORT != 0;
         let mut done = true;
         if !abort {
             for (player, context) in inputs.iter().enumerate() {
                 if !state.player[player].selecting || state.player[player].done {
                     continue;
                 }
-                if select_ship(
-                    cx,
-                    io,
-                    input,
-                    context
-                        .as_ref()
-                        .unwrap_or_else(|| panic!("missing player input")),
-                    state,
-                ) == 0
-                {
+                let context = context
+                    .as_ref()
+                    .unwrap_or_else(|| panic!("missing player input"));
+                if matches!(
+                    context.source(),
+                    uqm_engine::battle::input::InputSource::Network(_)
+                ) {
+                    net.flush(driver);
+                    if let Some(choice) = net.selected(usize::from(context.player())) {
+                        // The protocol validated the retained fleet slot before recording it.
+                        assert!(set_ship_selected(
+                            driver.context(),
+                            state,
+                            context.player(),
+                            choice,
+                            false
+                        ));
+                    }
+                } else if select_local_ship(driver.context(), input, context, state) == 0 {
                     abort = true;
                     break;
                 }
@@ -255,22 +232,15 @@ pub mod live {
                 }
             }
         }
-        state
-            .net
-            .as_ref()
-            .unwrap_or_else(|| panic!("missing net"))
-            .flush(&mut crate::supermelee::native::protocol::Driver::new(
-                cx,
-                io,
-                &mut crate::supermelee::native::protocol::battle_notice,
-            ));
+        net.flush(driver);
         if abort {
             for p in &mut state.player {
                 if p.selecting {
                     p.ship = None;
                 }
             }
-            cx.world.set_activity(cx.world.activity() & !CHECK_ABORT);
+            let world = &mut *driver.context().world;
+            world.set_activity(world.activity() & !CHECK_ABORT);
             0
         } else {
             u32::from(!done)
@@ -518,17 +488,28 @@ pub mod live {
 
     use uqm_engine::observe::Io;
     /// Called at the end of a live melee battle on the game thread.
-    pub fn melee_game_over(
-        cx: &mut uqm_engine::battle::Cx<'_>,
-        input: &uqm_engine::input::InputSession,
-        io: &mut Io<'_>,
-    ) {
+    pub(crate) fn melee_game_over(driver: &mut Driver<'_, '_, '_>, net: &dyn BattleNet) {
+        let cx = driver.context();
+        let runtime = cx.kernel.input_runtime();
+        let input = runtime.input();
         for player in 0..2 {
             draw(cx, player);
         }
         {
-            let net = cx.b.network();
-            cx.negotiate_battle(net.as_ref(), NetState::InSetup);
+            // Setup negotiation uses the runtime observer, while the dismissal
+            // loop below belongs to the match's supplied observer.
+            let mut observer = runtime.observer();
+            let mut setup_io = Io {
+                observer: observer.as_mut(),
+            };
+            net.negotiate(
+                true,
+                NetState::InSetup,
+                &mut Driver::battle(cx, &mut setup_io),
+            );
+        }
+        let (cx, io) = driver.parts();
+        {
             let timeout = input.now().0.wrapping_add(840 * 4);
             let mut pressed = input.pulsed().menu[KEY_MENU_SELECT as usize] != 0
                 || input.pulsed().menu[KEY_MENU_CANCEL as usize] != 0;
@@ -560,7 +541,7 @@ pub mod live {
     }
     fn initialize_selection(
         cx: &mut uqm_engine::battle::Cx<'_>,
-        state: &mut FleetSelection,
+        state: &mut FleetSelection<'_>,
         counters: [u8; 2],
         mask: u16,
         screen_context: Option<uqm_engine::graphics::context::ContextId>,
@@ -612,10 +593,12 @@ pub mod live {
         mask: u16,
     ) -> Option<[Option<ShipId>; 2]> {
         {
-            let mut state = FleetSelection::default();
             let counters = cx.b.counters;
             let net = cx.b.network();
-            state.net = Some(net.clone());
+            let mut state = FleetSelection {
+                net: Some(net.as_ref()),
+                ..FleetSelection::default()
+            };
             let screen_context = cx.kernel.screen_context;
             let controls = cx.kernel.player_control;
             let order = [cx.kernel.player_order(0), cx.kernel.player_order(1)];
@@ -634,22 +617,21 @@ pub mod live {
                     order,
                 );
             }
-            let mut ok = cx.negotiate_battle(net.as_ref(), NetState::SelectShip);
-            {
-                input.set_default_menu_repeat(input.now().0);
-            };
             let runtime = cx.kernel.input_runtime();
             let mut observer = runtime.observer();
             let mut io = Io {
                 observer: observer.as_mut(),
             };
-            cx.run_input(&mut io, false, |cx, io| {
-                let inputs = cx.kernel.player_input.clone();
-                choose(cx, io, input, &mut state, &inputs) != 0
+            let mut driver = Driver::battle(cx, &mut io);
+            let mut ok = net.negotiate(true, NetState::SelectShip, &mut driver);
+            input.set_default_menu_repeat(input.now().0);
+            driver.run_input(|frame| {
+                let inputs = frame.context().kernel.player_input.clone();
+                choose(frame, input, &mut state, &inputs) != 0
             });
             let mut ships = [None; 2];
             {
-                wait_for_sound_end(&cx.kernel.renderer, 0);
+                wait_for_sound_end(&driver.context().kernel.renderer, 0);
                 for (player, p) in state.player.iter_mut().enumerate() {
                     if !p.selecting {
                         continue;
@@ -663,12 +645,13 @@ pub mod live {
                 }
             };
             if ok {
-                ok = cx.negotiate_battle(net.as_ref(), NetState::InterBattle);
+                ok = net.negotiate(true, NetState::InterBattle, &mut driver);
             } else {
                 net.set_state(NetState::InterBattle);
             }
             if !ok {
-                cx.world.set_activity(cx.world.activity() & !IN_BATTLE);
+                let world = &mut *driver.context().world;
+                world.set_activity(world.activity() & !IN_BATTLE);
             }
             net.end_selection();
             ok.then_some(ships)

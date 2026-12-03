@@ -20,7 +20,8 @@ pub struct Battle {
     pub nth_frame: u16,
     pub max_zoom_out: i16,
     pub counters: [u8; 2],
-    pub net: Option<std::rc::Rc<dyn super::net::BattleNet>>,
+    /// Access for synchronous hooks; the running match retains the session.
+    pub net: Option<std::rc::Weak<dyn super::net::BattleNet>>,
     pub selection_frames: Option<[crate::graphics::drawable::ContextFrame; 2]>,
     pub queue_context: QueueContext,
 }
@@ -32,9 +33,15 @@ impl Battle {
     }
 
     pub fn network(&self) -> std::rc::Rc<dyn super::net::BattleNet> {
-        self.net
-            .clone()
+        self.active_network()
             .unwrap_or_else(|| panic!("battle has no network session"))
+    }
+
+    pub fn active_network(&self) -> Option<std::rc::Rc<dyn super::net::BattleNet>> {
+        self.net.as_ref().map(|net| {
+            net.upgrade()
+                .unwrap_or_else(|| panic!("battle network session outlived its match"))
+        })
     }
 
     pub fn ship_lost(&mut self, side: usize) {

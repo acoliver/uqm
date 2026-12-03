@@ -99,3 +99,44 @@ fn notices_and_wait_polls_borrow_the_same_live_world_synchronously() {
         ]
     );
 }
+
+#[test]
+fn protocol_run_resumes_after_a_nested_wait_on_the_same_scene() {
+    let mut game = Game::new();
+    let resets = Rc::new(RefCell::new(Vec::new()));
+    game.kernel.install_input_runtime(Rc::new(Runtime {
+        input: InputSession::default(),
+        resets: resets.clone(),
+    }));
+    game.with_context(|cx| {
+        let mut observer = Unobserved;
+        let mut io = Io {
+            observer: &mut observer,
+        };
+        let mut receive = |cx: &mut Cx<'_>, _: &mut Io<'_>, notice: ProtocolNotice| {
+            cx.world
+                .set_activity(cx.world.activity() + 1 + notice.player as u16);
+        };
+        let notice = |player| ProtocolNotice {
+            player,
+            battle_active: true,
+            kind: ProtocolNoticeKind::ShipSelected,
+        };
+        let mut driver = Driver::new(cx, &mut io, &mut receive);
+        driver.notice(notice(0));
+        driver.run_input(|frame| {
+            match frame.context().world.activity() {
+                1 => frame.wait(&mut |poll| {
+                    poll.notice(notice(1));
+                    false
+                }),
+                3 => frame.notice(notice(0)),
+                _ => panic!("unexpected scene activity"),
+            }
+            frame.context().world.activity() < 4
+        });
+        driver.notice(notice(1));
+        assert_eq!(driver.context().world.activity(), 6);
+    });
+    assert_eq!(*resets.borrow(), [false, false]);
+}
