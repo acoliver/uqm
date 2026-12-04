@@ -181,3 +181,7 @@ impl AutomationObserver {
         self.enter_current_action(inner, previous);
     }
 }
+
+#[cfg(test)]
+#[path = "current_action_tests.rs"]
+mod tests;
