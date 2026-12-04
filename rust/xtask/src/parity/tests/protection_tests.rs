@@ -216,7 +216,6 @@ fn public_parity_commands_validate_protection_and_selected_existing_recordings()
         corpus_text().as_bytes(),
     )
     .unwrap();
-    copy_corpus_scenarios(root);
     let args = |values: &[&str]| values.iter().map(|s| s.to_string()).collect::<Vec<_>>();
     super::super::run(root, &args(&["protect", "--base", "HEAD"])).unwrap();
     assert!(super::super::run(root, &[]).is_err());
@@ -258,23 +257,4 @@ fn public_parity_commands_validate_protection_and_selected_existing_recordings()
         ])
     )
     .is_err());
-}
-
-/// Reading the corpus validates its scenario view, so the temporary repository
-/// needs the scripts the shipped corpus names.
-fn copy_corpus_scenarios(root: &Path) {
-    let corpus = manifest::parse(&corpus_text()).unwrap();
-    let names = corpus
-        .entries
-        .iter()
-        .map(|entry| entry.scenario.as_str())
-        .chain(corpus.expectations.keys().map(String::as_str));
-    for name in names {
-        let file = format!("rust/scripts/{name}.json");
-        write(
-            &root.join(&file),
-            &read(&super::root().join(&file)).unwrap(),
-        )
-        .unwrap();
-    }
 }
