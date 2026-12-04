@@ -86,9 +86,9 @@ impl ResponseEntry {
         }
     }
 
-    pub fn text_only(reference: u16, text: &str) -> Self {
+    pub fn text_only(phrase: PhraseId, text: &str) -> Self {
         Self {
-            phrase: PhraseId::new(reference).expect("response must name a phrase"),
+            phrase,
             response_text: text.into(),
             action: None,
         }
@@ -281,6 +281,11 @@ impl ResponseSystem {
 }
 
 #[cfg(test)]
+fn text_entry(reference: u16, text: &str) -> ResponseEntry {
+    ResponseEntry::text_only(PhraseId::new(reference).unwrap(), text)
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -317,7 +322,7 @@ mod tests {
 
     #[test]
     fn test_response_entry_text_only() {
-        let entry = ResponseEntry::text_only(2, "Goodbye");
+        let entry = text_entry(2, "Goodbye");
         assert_eq!(entry.reference(), 2);
         assert_eq!(entry.response_text, "Goodbye");
         assert!(entry.action.is_none());
@@ -334,8 +339,8 @@ mod tests {
     #[test]
     fn test_add_response() {
         let mut sys = ResponseSystem::new();
-        assert!(sys.add_response(ResponseEntry::text_only(1, "Option 1")));
-        assert!(sys.add_response(ResponseEntry::text_only(2, "Option 2")));
+        assert!(sys.add_response(text_entry(1, "Option 1")));
+        assert!(sys.add_response(text_entry(2, "Option 2")));
 
         assert_eq!(sys.count(), 2);
         assert!(!sys.is_empty());
@@ -346,18 +351,18 @@ mod tests {
         let mut sys = ResponseSystem::new();
 
         for i in 1..=MAX_RESPONSES {
-            assert!(sys.add_response(ResponseEntry::text_only(i as u16, "Option")));
+            assert!(sys.add_response(text_entry(i as u16, "Option")));
         }
 
         // Should fail at max
-        assert!(!sys.add_response(ResponseEntry::text_only(99, "Extra")));
+        assert!(!sys.add_response(text_entry(99, "Extra")));
         assert_eq!(sys.count(), MAX_RESPONSES);
     }
 
     #[test]
     fn test_clear() {
         let mut sys = ResponseSystem::new();
-        sys.add_response(ResponseEntry::text_only(1, "Option"));
+        sys.add_response(text_entry(1, "Option"));
         sys.select(0);
         sys.start_display();
 
@@ -371,9 +376,9 @@ mod tests {
     #[test]
     fn test_select() {
         let mut sys = ResponseSystem::new();
-        sys.add_response(ResponseEntry::text_only(1, "A"));
-        sys.add_response(ResponseEntry::text_only(2, "B"));
-        sys.add_response(ResponseEntry::text_only(3, "C"));
+        sys.add_response(text_entry(1, "A"));
+        sys.add_response(text_entry(2, "B"));
+        sys.add_response(text_entry(3, "C"));
 
         assert!(sys.select(1));
         assert_eq!(sys.selected(), 1);
@@ -387,9 +392,9 @@ mod tests {
     #[test]
     fn test_select_prev_next() {
         let mut sys = ResponseSystem::new();
-        sys.add_response(ResponseEntry::text_only(1, "A"));
-        sys.add_response(ResponseEntry::text_only(2, "B"));
-        sys.add_response(ResponseEntry::text_only(3, "C"));
+        sys.add_response(text_entry(1, "A"));
+        sys.add_response(text_entry(2, "B"));
+        sys.add_response(text_entry(3, "C"));
 
         sys.select(0);
 
@@ -416,7 +421,7 @@ mod tests {
     #[test]
     fn test_display_state() {
         let mut sys = ResponseSystem::new();
-        sys.add_response(ResponseEntry::text_only(1, "A"));
+        sys.add_response(text_entry(1, "A"));
 
         assert!(!sys.is_displaying());
 
@@ -466,8 +471,8 @@ mod tests {
     #[test]
     fn test_get_response() {
         let mut sys = ResponseSystem::new();
-        sys.add_response(ResponseEntry::text_only(1, "First"));
-        sys.add_response(ResponseEntry::text_only(2, "Second"));
+        sys.add_response(text_entry(1, "First"));
+        sys.add_response(text_entry(2, "Second"));
 
         assert_eq!(sys.get(0).unwrap().response_text, "First");
         assert_eq!(sys.get(1).unwrap().response_text, "Second");
@@ -477,8 +482,8 @@ mod tests {
     #[test]
     fn test_responses_slice() {
         let mut sys = ResponseSystem::new();
-        sys.add_response(ResponseEntry::text_only(1, "A"));
-        sys.add_response(ResponseEntry::text_only(2, "B"));
+        sys.add_response(text_entry(1, "A"));
+        sys.add_response(text_entry(2, "B"));
 
         let responses = sys.responses();
         assert_eq!(responses.len(), 2);
@@ -519,7 +524,7 @@ mod phrase_selection_tests {
     #[test]
     fn absent_disabled_and_ambiguous_choices_never_select_another_response() {
         let mut responses = ResponseSystem::new();
-        responses.add_response(ResponseEntry::text_only(55, "disabled"));
+        responses.add_response(text_entry(55, "disabled"));
         assert!(responses
             .offered_index("we_will_transfer_now", name)
             .is_err());

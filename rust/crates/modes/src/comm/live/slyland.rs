@@ -54,11 +54,9 @@ mod api {
                     height,
                 )
             }
-            fn splice(&mut self, phrase: u32) {
-                let comm = &mut *self.comm;
-                let phrase = u16::try_from(phrase).expect("authored probe phrase out of range");
+            fn splice(&mut self, phrase: u16) {
                 if let Some(id) = crate::comm::races::script::PhraseId::new(phrase) {
-                    crate::comm::ffi::splice_phrase(comm, id);
+                    crate::comm::ffi::splice_phrase(self.comm, id);
                 }
             }
             fn number(&mut self, number: i32, padded: bool) {

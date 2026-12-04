@@ -1,7 +1,6 @@
 //! Pkunk dialogue, ported from pkunkc.c.
 
-pub(crate) use super::script::StoryKey;
-use crate::comm::races::script::{Name, TextFragment};
+pub(crate) use super::script::{Name, StoryKey, TextFragment};
 mod phrases;
 use phrases::*;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

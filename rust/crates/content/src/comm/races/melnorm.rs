@@ -1,7 +1,5 @@
 //! Melnorme dialogue and trading, ported from melnorm.c.
 
-use crate::comm::races::script::TextFragment;
-
 pub(crate) use super::encounter::EncounterApi;
 pub(crate) use uqm_engine::{world::SisState as CSisState, StoryKey};
 pub mod api;
@@ -9,7 +7,7 @@ pub mod numbers;
 mod phrases;
 mod rescue;
 pub(crate) use api::MelnormApi;
-use phrases::*;
+use {self::phrases::*, super::script::TextFragment};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Handler {

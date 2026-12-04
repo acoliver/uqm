@@ -72,7 +72,10 @@ impl<H: Into<Handler>> DialogueHost<H> for Host<'_, '_, H> {
     }
 
     fn npc(&mut self, phrase: i32) {
-        let phrase = u16::try_from(phrase).expect("authored NPC phrase out of range");
+        let Ok(phrase) = u16::try_from(phrase) else {
+            log::error!("authored NPC phrase {phrase} is out of range");
+            return;
+        };
         if let Some(id) = PhraseId::new(phrase) {
             crate::comm::ffi::npc_phrase(self.comm, TextFragment::Phrase(id), None);
         }
@@ -89,7 +92,10 @@ impl<H: Into<Handler>> DialogueHost<H> for Host<'_, '_, H> {
             Some(handler.script()),
             "offering response from a different script"
         );
-        let phrase = PhraseId::new(phrase).expect("authored response must name a phrase");
+        let Some(phrase) = PhraseId::new(phrase) else {
+            log::error!("authored response must name a nonzero phrase");
+            return;
+        };
         let text = response_text(self.comm, phrase, fragments)
             .unwrap_or_else(|error| panic!("invalid dialogue response: {error}"));
         if let Ok(text) = text.into_string() {

@@ -8,6 +8,18 @@ use super::{
 use races::descriptor::CommDescriptor;
 use uqm_engine::{battle::Cx, observe::Io, StoryKey};
 
+trait LiveScript {
+    fn definition(&self, cx: &Cx<'_>) -> CommDescriptor;
+    fn initialize(&self, comm: &mut Comm, cx: &mut Cx<'_>, definition: &mut CommDescriptor);
+    fn intro(&self, comm: &mut Comm, cx: &mut Cx<'_>);
+    fn post(&self, comm: &mut Comm, cx: &mut Cx<'_>);
+}
+
+trait LiveHandler {
+    fn script(&self) -> DialogueKind;
+    fn respond(&self, comm: &mut Comm, cx: &mut Cx<'_>, io: &mut Io<'_>, phrase: u16);
+}
+
 // One registration per authored script. These are exhaustive matches, not
 // ordinal lookups or per-session callback tables.
 macro_rules! scripts {
@@ -18,50 +30,91 @@ macro_rules! scripts {
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
         pub(crate) enum Handler { $($kind(races::$module::Handler)),+ }
 
+        mod registered {
+            use super::*;
+
+            $(pub(super) struct $kind;
+
+            impl LiveScript for $kind {
+                fn definition(&self, cx: &Cx<'_>) -> CommDescriptor {
+                    ($definition)(cx)
+                }
+
+                fn initialize(&self, comm: &mut Comm, cx: &mut Cx<'_>, definition: &mut CommDescriptor) {
+                    live::$module::initialize(comm, cx, definition);
+                }
+
+                fn intro(&self, comm: &mut Comm, cx: &mut Cx<'_>) {
+                    live::$module::intro(comm, cx);
+                }
+
+                fn post(&self, _comm: &mut Comm, _cx: &mut Cx<'_>) {
+                    $(live::$module::$post(_comm, _cx);)?
+                }
+            })+
+        }
+
         $(impl From<races::$module::Handler> for Handler {
             fn from(handler: races::$module::Handler) -> Self { Self::$kind(handler) }
+        }
+
+        impl LiveHandler for races::$module::Handler {
+            fn script(&self) -> DialogueKind {
+                DialogueKind::$kind
+            }
+
+            fn respond(&self, comm: &mut Comm, cx: &mut Cx<'_>, _io: &mut Io<'_>, phrase: u16) {
+                scripts!(@respond $module, comm, cx, _io, *self, phrase);
+            }
         })+
 
         impl DialogueKind {
             #[cfg(test)]
             pub(crate) const ALL: &'static [Self] = &[$(Self::$kind),+];
 
+            fn live(self) -> &'static dyn LiveScript {
+                match self { $(Self::$kind => &registered::$kind),+ }
+            }
+
             fn definition(self, cx: &Cx<'_>) -> CommDescriptor {
-                match self { $(Self::$kind => ($definition)(cx)),+ }
+                self.live().definition(cx)
             }
 
             fn initialize(self, comm: &mut Comm, cx: &mut Cx<'_>, definition: &mut CommDescriptor) {
-                match self { $(Self::$kind => live::$module::initialize(comm, cx, definition)),+ }
+                self.live().initialize(comm, cx, definition);
             }
 
             pub(super) fn intro(self, comm: &mut Comm, cx: &mut Cx<'_>) {
-                match self { $(Self::$kind => live::$module::intro(comm, cx)),+ }
+                self.live().intro(comm, cx);
             }
 
             pub(super) fn post(self, comm: &mut Comm, cx: &mut Cx<'_>) {
-                match self { $(Self::$kind => scripts!(@post comm, cx, $module $(, $post)?)),+ }
+                self.live().post(comm, cx);
             }
         }
 
         impl Handler {
+            fn live(&self) -> &dyn LiveHandler {
+                match self { $(Self::$kind(handler) => handler),+ }
+            }
+
             pub(crate) fn script(self) -> DialogueKind {
-                match self { $(Self::$kind(_) => DialogueKind::$kind),+ }
+                self.live().script()
             }
 
             pub(crate) fn dispatch(self, comm: &mut Comm, cx: &mut Cx<'_>, io: &mut Io<'_>, phrase: u16) {
-                assert_eq!(comm.data.script(), Some(self.script()), "response belongs to a different dialogue script");
-                match self { $(Self::$kind(handler) => scripts!(@respond $module, comm, cx, io, handler, phrase)),+ }
+                let live = self.live();
+                assert_eq!(comm.data.script(), Some(live.script()), "response belongs to a different dialogue script");
+                live.respond(comm, cx, io, phrase);
             }
         }
     };
-    (@respond starbas, $comm:ident, $cx:ident, $io:ident, $handler:ident, $phrase:ident) => {
+    (@respond starbas, $comm:ident, $cx:ident, $io:ident, $handler:expr, $phrase:ident) => {
         live::starbas::respond($comm, $cx, $io, $handler, $phrase)
     };
-    (@respond $module:ident, $comm:ident, $cx:ident, $io:ident, $handler:ident, $phrase:ident) => {
+    (@respond $module:ident, $comm:ident, $cx:ident, $io:ident, $handler:expr, $phrase:ident) => {
         live::$module::respond($comm, $cx, $handler, $phrase)
     };
-    (@post $comm:ident, $cx:ident, $module:ident, $post:ident) => { live::$module::$post($comm, $cx) };
-    (@post $comm:ident, $cx:ident, $module:ident) => { () };
 }
 
 scripts! {

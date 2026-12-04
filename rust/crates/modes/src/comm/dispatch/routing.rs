@@ -2,6 +2,12 @@ use super::super::lifecycle::DialogueKind;
 use uqm_engine::species::{conv, ship};
 use uqm_engine::{StoryKey, World};
 
+struct Route {
+    external_id: u32,
+    ship: u8,
+    first_script: DialogueKind,
+}
+
 macro_rules! conversations {
     ($($name:ident = $external:ident => ($ship:ident, $script:ident)),+ $(,)?) => {
         /// Campaign conversation identity, before story-dependent script selection.
@@ -9,27 +15,33 @@ macro_rules! conversations {
         pub enum Conversation { $($name),+ }
 
         impl Conversation {
-            pub const fn external_id(self) -> u32 {
-                match self { $(Self::$name => conv::$external),+ }
+            const ALL: [Self; [$(Self::$name),+].len()] = [$(Self::$name),+];
+
+            const fn route(self) -> Route {
+                match self {
+                    $(Self::$name => Route {
+                        external_id: conv::$external,
+                        ship: ship::$ship,
+                        first_script: DialogueKind::$script,
+                    }),+
+                }
             }
 
-            pub(super) const fn ship(self) -> u8 {
-                match self { $(Self::$name => ship::$ship),+ }
-            }
+            pub const fn external_id(self) -> u32 { self.route().external_id }
 
-            pub(in crate::comm) const fn first_script(self) -> DialogueKind {
-                match self { $(Self::$name => DialogueKind::$script),+ }
-            }
+            pub(super) const fn ship(self) -> u8 { self.route().ship }
+
+            pub(in crate::comm) const fn first_script(self) -> DialogueKind { self.route().first_script }
         }
 
         impl TryFrom<u32> for Conversation {
             type Error = UnknownConversation;
 
             fn try_from(id: u32) -> Result<Self, Self::Error> {
-                match id {
-                    $(conv::$external => Ok(Self::$name),)+
-                    _ => Err(UnknownConversation { id }),
-                }
+                Self::ALL
+                    .into_iter()
+                    .find(|conversation| conversation.external_id() == id)
+                    .ok_or(UnknownConversation { id })
             }
         }
     };
