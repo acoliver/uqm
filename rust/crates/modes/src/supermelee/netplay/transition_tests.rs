@@ -4,7 +4,7 @@ use super::{
     netconnection::{NetConnection, PeerOptions, ReadyAction, Rejected},
     packet::{DecodeError, Packet},
     packetq::PacketQueue,
-    Effect, Event, NetplaySession, ResetReason,
+    Effect, NetplaySession, ResetReason,
 };
 use crate::supermelee::types::{FleetSlot, MeleeShip};
 use std::{
