@@ -67,6 +67,9 @@ use std::{
     },
     time::{Duration, Instant},
 };
+use uqm_engine::battle::observation::samatra::{
+    Events as SamatraEvents, Snapshot as SamatraSnapshot,
+};
 use uqm_engine::observe::Presented;
 use uqm_engine::{battle::Cx, graphics::presented_frame::PresentedFrame, StoryKey};
 
@@ -246,6 +249,8 @@ struct CoordInner {
     /// Hyperspace position snapshot awaiting its displacement assertion.
     flight_position: FlightPositionTracker,
     pkunk_rebirth: super::pkunk_rebirth::Tracker,
+    /// Battle proof survives the capture steps between Sa-Matra milestones.
+    samatra: crate::automation::samatra::Controller,
     current: current_action::CurrentAction,
     patrol_response_pending: bool,
     /// Queued menu transition events that arrived while the scheduler
@@ -1177,7 +1182,7 @@ impl AutomationObserver {
 
     fn service_samatra(
         &self,
-        cx: &uqm_engine::battle::Cx<'_>,
+        (events, snapshot): (SamatraEvents, Option<SamatraSnapshot>),
         world: &campaign_state::CampaignView,
         inner: &mut CoordInner,
         step: crate::automation::samatra::FightSamatraStep,
@@ -1185,7 +1190,6 @@ impl AutomationObserver {
     ) -> SchedulerEvent {
         use crate::automation::samatra::{Controls, Progress};
         use crate::automation::script::{MenuKey, PlayerKey};
-        let (events, snapshot) = crate::automation::samatra::observe(cx);
         let observation = crate::automation::input_ffi::fleet_fight_observation(world, &self.ui);
         if inner.input_seen % 60 == 1 || inner.sched_state.phase == ActionPhase::WaitingForInput {
             self.write_trace_labeled(
@@ -1193,7 +1197,7 @@ impl AutomationObserver {
                 format!("samatra_state:events={events:?}:snapshot={snapshot:?}:selection={observation:?}"),
             );
         }
-        let progress = inner.current.samatra().observe(
+        let progress = inner.samatra.observe(
             step.max_ticks,
             step.until,
             observation.activity,
@@ -1666,7 +1670,13 @@ impl AutomationObserver {
         } else if let Some(Action::FightSamatra(fight)) =
             self.actions.get(inner.sched_state.step_index)
         {
-            scheduler_event = self.service_samatra(cx, world, inner, *fight, scheduler_event);
+            scheduler_event = self.service_samatra(
+                crate::automation::samatra::observe(cx),
+                world,
+                inner,
+                *fight,
+                scheduler_event,
+            );
         } else if let Some(Action::FightEncounter(fight)) =
             self.actions.get(inner.sched_state.step_index)
         {
@@ -2820,6 +2830,126 @@ mod tests {
         crate::automation::input_admission::with_supplied(|setup| {
             coord.process_input_at_boundary(&mut campaign_state::empty_view, false, setup)
         })
+    }
+
+    #[test]
+    fn samatra_resumes_after_an_open_gate_capture() -> Result<(), Box<dyn std::error::Error>> {
+        use uqm_engine::battle::observation::{samatra::Generator, ShipState};
+
+        let source = br#"{
+            "version": 1, "name": "samatra-capture", "steps": [
+                {"action":"fight_samatra","max_ticks":10,"until":"gate_open"},
+                {"action":"capture","label":"open-gate"},
+                {"action":"fight_samatra","max_ticks":10,"until":"gate_entered"},
+                {"action":"finish"}
+            ], "budgets":{"max_input_ticks":30,"max_presentations":10,"max_wallclock_seconds":60}
+        }"#;
+        let path = "test.json";
+        let script = crate::automation::validate_script(
+            crate::automation::parse_script(source, path)?,
+            path,
+        )?;
+        let output = tempfile::tempdir()?;
+        let coord = AutomationObserver::new(
+            script,
+            output.path().into(),
+            uqm_engine::World::new().activity_control(),
+            Default::default(),
+            Default::default(),
+        );
+        let config = SchedulerConfig {
+            actions: &coord.actions,
+            transitions: &coord.transitions,
+        };
+        let mut inner = coord.inner.lock();
+        let advance = |inner: &mut CoordInner, event| {
+            let next = scheduler_reduce(&inner.sched_state, &config, event).new_state;
+            coord.accept_state(inner, next);
+        };
+        let fight = |inner: &mut CoordInner, activity, events, snapshot, expected| {
+            let Action::FightSamatra(step) = coord.actions[inner.sched_state.step_index] else {
+                panic!("expected a Sa-Matra action");
+            };
+            let mut view = campaign_state::empty_view();
+            view.activity = activity;
+            let event = coord.service_samatra(
+                (events, snapshot),
+                &view,
+                inner,
+                step,
+                SchedulerEvent::AdmittedInput,
+            );
+            assert_eq!(coord.terminal_class(), None);
+            assert_eq!(event, expected);
+            advance(inner, event);
+        };
+
+        let mut events = SamatraEvents {
+            generation: 1,
+            ..Default::default()
+        };
+        let mut snapshot = SamatraSnapshot::initial((8192, 7680));
+        snapshot.player = Some(ShipState {
+            x: 4200,
+            y: 3700,
+            facing: 0,
+            crew: 18,
+        });
+        snapshot.generators = (0..8)
+            .map(|id| Generator {
+                id,
+                x: 4600,
+                y: 4000,
+                hit_points: 15,
+            })
+            .collect();
+        fight(
+            &mut inner,
+            0x201,
+            events,
+            Some(snapshot.clone()),
+            SchedulerEvent::AdmittedInput,
+        );
+
+        events.destroyed = u8::MAX;
+        snapshot.remaining = 0;
+        snapshot.generators.clear();
+        snapshot.gate_open = true;
+        fight(
+            &mut inner,
+            0x201,
+            events,
+            Some(snapshot.clone()),
+            SchedulerEvent::NavigationReached,
+        );
+
+        advance(&mut inner, SchedulerEvent::AdmittedInput);
+        let ActionPhase::WaitingCapture { generation } = inner.sched_state.phase else {
+            panic!("expected the open-gate capture");
+        };
+        advance(&mut inner, SchedulerEvent::CommittedPresent { generation });
+
+        snapshot.bomb_carrier = true;
+        fight(
+            &mut inner,
+            0x201,
+            events,
+            Some(snapshot),
+            SchedulerEvent::AdmittedInput,
+        );
+        events.gate_entered = true;
+        fight(
+            &mut inner,
+            1,
+            events,
+            None,
+            SchedulerEvent::NavigationReached,
+        );
+        assert!(matches!(
+            coord.actions[inner.sched_state.step_index],
+            Action::Finish
+        ));
+        Ok(())
     }
 
     #[test]

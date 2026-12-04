@@ -7,7 +7,6 @@ use crate::automation::{
     flagship_turn::FlagshipTurnTracker,
     fleet_fight::{FleetFight, FleetRetreat},
     planet_minerals::PlanetMineralsTracker,
-    samatra,
     star_flight::StarFlight,
     story_actions::{DeviceTracker, EnergyTracker},
 };
@@ -20,7 +19,6 @@ pub(super) enum CurrentAction {
     Loss(BattleLossTracker),
     Device(DeviceTracker),
     Energy(EnergyTracker),
-    Samatra(samatra::Controller),
     Fight(FleetFight),
     Retreat(FleetRetreat),
     Transit(Encounter),
@@ -64,7 +62,6 @@ impl CurrentAction {
             Some(Action::WaitForBattleShipLoss(_)) => Self::Loss(Default::default()),
             Some(Action::UseDevice(_)) => Self::Device(Default::default()),
             Some(Action::CollectEnergyNode(_)) => Self::Energy(Default::default()),
-            Some(Action::FightSamatra(_)) => Self::Samatra(Default::default()),
             Some(Action::FightEncounter(_)) => Self::Fight(Default::default()),
             Some(Action::RetreatEncounter(_)) => Self::Retreat(Default::default()),
             Some(Action::FlyToStar(step)) => Self::Flight {
@@ -160,13 +157,6 @@ impl CurrentAction {
     pub(super) fn energy(&mut self) -> &mut EnergyTracker {
         let Self::Energy(state) = self else {
             panic!("energy controller outside its action");
-        };
-        state
-    }
-
-    pub(super) fn samatra(&mut self) -> &mut samatra::Controller {
-        let Self::Samatra(state) = self else {
-            panic!("samatra controller outside its action");
         };
         state
     }

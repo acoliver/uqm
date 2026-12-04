@@ -26,6 +26,7 @@ impl CoordInner {
             native_battle_previous_ms: [None; 3],
             flight_position: FlightPositionTracker::default(),
             pkunk_rebirth: Default::default(),
+            samatra: Default::default(),
             current: current_action::CurrentAction::new(first),
             patrol_response_pending: false,
             pending_transitions: Vec::new(),
