@@ -623,6 +623,7 @@ mod tests {
             uqm_engine::test_support::campaign_display::CampaignDisplay::install(&mut game)
                 .unwrap();
         game.kernel.space_context = game.kernel.status_context;
+        game.kernel.screen_context = game.kernel.status_context;
         ContextLease::require(&game.kernel.renderer, game.kernel.status_context).set_frame(
             ContextFrame::retain(&game.kernel.renderer, game.kernel.screen),
         );

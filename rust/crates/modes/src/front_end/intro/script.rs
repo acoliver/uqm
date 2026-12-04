@@ -70,9 +70,14 @@ pub(super) fn parse(table: &LoadedTextTable) -> (Vec<Command>, Vec<ParseIssue>) 
         let Some(opcode) = Arguments::new(source).word(15) else {
             continue;
         };
+        let upper = opcode.to_ascii_uppercase();
+        // Shipped ship spins say `FE TRACED` in place of `TE TRACED`.
+        // The legacy interpreter ignored FE and its arguments.
+        if upper == b"FE" {
+            continue;
+        }
         // Legacy argument scanning starts one byte after the bounded opcode.
         let source = &source[(opcode.len() + 1).min(source.len())..];
-        let upper = opcode.to_ascii_uppercase();
         match parse_command(&upper, source) {
             Some(command) => commands.push(command),
             None => issues.push(ParseIssue {
