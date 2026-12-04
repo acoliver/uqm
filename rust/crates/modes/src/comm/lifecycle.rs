@@ -20,6 +20,16 @@ trait LiveHandler {
     fn respond(&self, comm: &mut Comm, cx: &mut Cx<'_>, io: &mut Io<'_>, phrase: u16);
 }
 
+// Only the starbase sale reads input while it responds.
+macro_rules! respond {
+    (starbas, $comm:ident, $cx:ident, $io:ident, $handler:expr, $phrase:ident) => {
+        live::starbas::respond($comm, $cx, $io, $handler, $phrase)
+    };
+    ($module:ident, $comm:ident, $cx:ident, $io:ident, $handler:expr, $phrase:ident) => {
+        live::$module::respond($comm, $cx, $handler, $phrase)
+    };
+}
+
 // One registration per authored script. These are exhaustive matches, not
 // ordinal lookups or per-session callback tables.
 macro_rules! scripts {
@@ -64,7 +74,7 @@ macro_rules! scripts {
             }
 
             fn respond(&self, comm: &mut Comm, cx: &mut Cx<'_>, _io: &mut Io<'_>, phrase: u16) {
-                scripts!(@respond $module, comm, cx, _io, *self, phrase);
+                respond!($module, comm, cx, _io, *self, phrase);
             }
         })+
 
@@ -108,12 +118,6 @@ macro_rules! scripts {
                 live.respond(comm, cx, io, phrase);
             }
         }
-    };
-    (@respond starbas, $comm:ident, $cx:ident, $io:ident, $handler:expr, $phrase:ident) => {
-        live::starbas::respond($comm, $cx, $io, $handler, $phrase)
-    };
-    (@respond $module:ident, $comm:ident, $cx:ident, $io:ident, $handler:expr, $phrase:ident) => {
-        live::$module::respond($comm, $cx, $handler, $phrase)
     };
 }
 
