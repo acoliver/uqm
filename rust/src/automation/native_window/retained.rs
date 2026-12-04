@@ -1,8 +1,10 @@
 //! A retained input is trusted only after its bytes match the bound digest.
+use super::super::native_checkpoint::NativeCheckpointPlan;
 use super::{
-    digest_exact_bounded, validate_retained_input_identity, NativeRetainedInput,
-    NativeWindowProofError,
+    digest_exact_bounded, validate_retained_input_identity, NativeAcceptanceManifest,
+    NativeProcessIdentity, NativeRetainedInput, NativeWindowProofError, NATIVE_WINDOW_STATE_SCHEMA,
 };
+use crate::automation::script::{parse_script, validate_script};
 use std::path::Path;
 
 pub(super) fn verify_retained_input(
@@ -41,6 +43,44 @@ pub(super) fn verify_retained_input(
         || metadata.len() != input.byte_length
         || digest_exact_bounded(&mut file, input.byte_length, maximum_byte_length)? != input.sha256
     {
+        return Err(NativeWindowProofError::Receipt);
+    }
+    Ok(())
+}
+
+pub(super) fn verify_retained_executable(
+    root: &Path,
+    input: &NativeRetainedInput,
+    process: &NativeProcessIdentity,
+    limit: u64,
+) -> Result<(), NativeWindowProofError> {
+    verify_retained_input(root, input, limit)?;
+    if input.sha256 != process.executable_sha256 {
+        return Err(NativeWindowProofError::Receipt);
+    }
+    Ok(())
+}
+
+pub(super) fn validate_checkpoint_plan(
+    source: &[u8],
+    manifest: &NativeAcceptanceManifest,
+) -> Result<(), NativeWindowProofError> {
+    let path = &manifest.script.relative_path;
+    let document = parse_script(source, path).map_err(|_| NativeWindowProofError::Receipt)?;
+    let script = validate_script(document, path).map_err(|_| NativeWindowProofError::Receipt)?;
+    let mut plan = NativeCheckpointPlan::derive(source, &script)
+        .map_err(|_| NativeWindowProofError::Receipt)?;
+    // Before explicit obligations, this script name selected the linked floors.
+    // Replay that contract only for historical publication histories.
+    if script.native_obligation.is_none()
+        && manifest
+            .publications
+            .iter()
+            .all(|publication| publication.state.schema == NATIVE_WINDOW_STATE_SCHEMA)
+    {
+        plan.linked_floors = script.name() == "linked-playable-v1";
+    }
+    if manifest.window.checkpoint_plan.as_ref() != Some(&plan) {
         return Err(NativeWindowProofError::Receipt);
     }
     Ok(())

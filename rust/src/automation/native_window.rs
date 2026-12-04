@@ -2470,7 +2470,6 @@ fn retained_content_root(
     {
         return Err(NativeWindowProofError::Receipt);
     }
-    retained::verify_retained_input(root, content_package, maximum_byte_length)?;
     Ok(content_root.to_path_buf())
 }
 
@@ -2506,13 +2505,14 @@ fn validate_native_acceptance_failure_provenance(
         manifest.runtime_contract,
         manifest.acceptance_policy,
     )?;
-    if manifest.executable.sha256 != manifest.child.process.executable_sha256 {
-        return Err(NativeWindowProofError::Receipt);
-    }
+    retained::verify_retained_executable(
+        root,
+        &manifest.executable,
+        &manifest.child.process,
+        maximum_byte_length,
+    )?;
     let script_bytes = validate_retained_input(root, &manifest.script, maximum_byte_length)?;
-    require_indexed_input(&manifest.retained_files, &manifest.executable)?;
-    retained::verify_retained_input(root, &manifest.executable, maximum_byte_length)?;
-    require_indexed_input(&manifest.retained_files, &manifest.content_package)?;
+    retained::verify_retained_input(root, &manifest.content_package, maximum_byte_length)?;
     validate_retained_addons(
         root,
         &manifest.command,
@@ -2919,39 +2919,21 @@ fn recording_inventory_consistency(
         manifest.runtime_contract,
         manifest.acceptance_policy,
     )?;
-    if manifest.executable.sha256 != manifest.child.process.executable_sha256 {
-        return Err(NativeWindowProofError::Receipt);
-    }
-    require_indexed_input(&retained_files, &manifest.executable)?;
-    require_indexed_input(&retained_files, &manifest.content_package)?;
+    retained::verify_retained_executable(
+        root,
+        &manifest.executable,
+        &manifest.child.process,
+        maximum_byte_length,
+    )?;
     let source = validate_retained_input(root, &manifest.script, maximum_byte_length)?;
+    retained::verify_retained_input(root, &manifest.content_package, maximum_byte_length)?;
     validate_retained_addons(
         root,
         &manifest.command,
         &manifest.retained_files,
         maximum_byte_length,
     )?;
-    let document = crate::automation::script::parse_script(&source, &manifest.script.relative_path)
-        .map_err(|_| NativeWindowProofError::Receipt)?;
-    let script =
-        crate::automation::script::validate_script(document, &manifest.script.relative_path)
-            .map_err(|_| NativeWindowProofError::Receipt)?;
-    let plan = super::native_checkpoint::NativeCheckpointPlan::derive(&source, &script)
-        .map_err(|_| NativeWindowProofError::Receipt)?;
-    if manifest.window.checkpoint_plan.as_ref() != Some(&plan) {
-        return Err(NativeWindowProofError::Receipt);
-    }
-    Ok(())
-}
-
-fn require_indexed_input(
-    inventory: &[NativeRetainedInput],
-    input: &NativeRetainedInput,
-) -> Result<(), NativeWindowProofError> {
-    if input.byte_length == 0 || !inventory.contains(input) {
-        return Err(NativeWindowProofError::Receipt);
-    }
-    Ok(())
+    retained::validate_checkpoint_plan(&source, manifest)
 }
 
 fn recorded_provenance_consistency(
@@ -3362,8 +3344,7 @@ fn validate_linked_build_receipt_bundle(
         ("inputs/linked-build/Cargo.lock", &receipt.cargo_lock),
     ];
     for (path, expected) in members {
-        if expected.byte_length == 0
-            || expected.relative_path != path
+        if expected.relative_path != path
             || manifest
                 .retained_files
                 .iter()
@@ -4549,18 +4530,78 @@ mod tests {
         drop(source);
         manifest.retained_files = native_acceptance_inventory(&scenario, limits).unwrap();
         validate_native_acceptance_bundle(&scenario, &manifest).unwrap();
+
+        // The runner publishes v2 states, then writes the success manifest with compact history.
+        let trace = fs::read(scenario.join(&manifest.trace_path)).unwrap();
+        for publication in &mut manifest.publications {
+            let state = &mut publication.state;
+            let prefix_len = trace
+                .split_inclusive(|byte| *byte == b'\n')
+                .take(state.semantic.trace_record_count as usize)
+                .map(<[u8]>::len)
+                .sum::<usize>();
+            state.schema = COMMITTED_WINDOW_STATE_SCHEMA.to_string();
+            state.trace_prefix = Some(NativeTracePrefix {
+                byte_length: prefix_len as u64,
+                sha256: format!("{:x}", Sha256::digest(&trace[..prefix_len])),
+            });
+        }
+        fs::write(
+            scenario.join("automation/native-window-state.json"),
+            serde_json::to_vec(&manifest.publications.last().unwrap().state).unwrap(),
+        )
+        .unwrap();
+        manifest.retained_files = native_acceptance_inventory(&scenario, limits).unwrap();
+        let manifest_path = scenario.join("native-acceptance.json");
+        fs::write(&manifest_path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+
         let relocated = tempfile::tempdir().unwrap();
         let relocated_suite = relocated.path().join("suite");
         fs::rename(suite.path(), &relocated_suite).unwrap();
         let scenario = relocated_suite.join("scenarios/0000");
-        validate_native_acceptance_bundle(&scenario, &manifest).unwrap();
+        let decoded: NativeAcceptanceManifest =
+            serde_json::from_slice(&fs::read(scenario.join("native-acceptance.json")).unwrap())
+                .unwrap();
+        assert_eq!(decoded.publications, manifest.publications);
+        validate_native_acceptance_bundle(&scenario, &decoded).unwrap();
+
+        let mut forged = decoded.clone();
+        forged.publications[0]
+            .state
+            .trace_prefix
+            .as_mut()
+            .unwrap()
+            .sha256 = "0".repeat(64);
+        assert!(validate_native_acceptance_bundle(&scenario, &forged).is_err());
         let references = SharedInputs::open(&scenario, 1024 * 1024).unwrap().unwrap();
         let executable = references
             .path(&scenario, "inputs/uqm", limits.member_bytes)
             .unwrap();
         fs::remove_file(&executable).unwrap();
         fs::write(executable, b"different executable").unwrap();
-        assert!(validate_native_acceptance_bundle(&scenario, &manifest).is_err());
+        assert!(validate_native_acceptance_bundle(&scenario, &decoded).is_err());
+    }
+
+    #[test]
+    fn linked_playable_bundle_before_explicit_obligations_still_replays() {
+        let (root, _, mut manifest) = playable_acceptance_fixture();
+        let script_path = root.path().join(&manifest.script.relative_path);
+        let source = fs::read_to_string(&script_path)
+            .unwrap()
+            .replace(r#""native_obligation":"linked_playable","#, "");
+        fs::write(script_path, source.as_bytes()).unwrap();
+        manifest.script.byte_length = source.len() as u64;
+        manifest.script.sha256 = format!("{:x}", Sha256::digest(source.as_bytes()));
+        manifest
+            .window
+            .checkpoint_plan
+            .as_mut()
+            .unwrap()
+            .source_sha256 = manifest.script.sha256.clone();
+        manifest.retained_files =
+            native_acceptance_inventory(root.path(), manifest.runtime_contract.inventory_limits)
+                .unwrap();
+        validate_native_acceptance_bundle(root.path(), &manifest).unwrap();
     }
 
     #[test]

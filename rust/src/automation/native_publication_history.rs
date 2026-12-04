@@ -13,8 +13,8 @@
 //! decoder rejects any document the encoder could not have produced.
 
 use super::native_window::{
-    NativeWindowAck, NativeWindowBounds, NativeWindowChildState, NativeWindowPublication,
-    NativeWindowSemanticSnapshot,
+    NativeTracePrefix, NativeWindowAck, NativeWindowBounds, NativeWindowChildState,
+    NativeWindowPublication, NativeWindowSemanticSnapshot,
 };
 use serde::de::Error as _;
 use serde::ser::Error as _;
@@ -50,6 +50,9 @@ struct Run {
     first: [u64; COUNTERS],
     /// One column of differences per counter, for the publications after the first.
     differences: [Vec<Step>; COUNTERS],
+    /// Absent in historical runs. Otherwise one commitment per publication, including the first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    trace_prefixes: Vec<NativeTracePrefix>,
 }
 
 /// One difference, or a difference repeated at least twice.
@@ -129,6 +132,7 @@ struct RunBuilder<'a> {
     head: &'a NativeWindowPublication,
     last: [u64; COUNTERS],
     differences: [Vec<i64>; COUNTERS],
+    trace_prefixes: Vec<NativeTracePrefix>,
 }
 
 impl<'a> RunBuilder<'a> {
@@ -137,12 +141,15 @@ impl<'a> RunBuilder<'a> {
             head,
             last: counters(head),
             differences: Default::default(),
+            trace_prefixes: head.state.trace_prefix.iter().cloned().collect(),
         }
     }
 
     /// Extend the run, or report that `next` needs a run of its own.
     fn extend(&mut self, next: &NativeWindowPublication) -> bool {
-        if identity(next) != identity(self.head) {
+        if identity(next) != identity(self.head)
+            || next.state.trace_prefix.is_some() != self.head.state.trace_prefix.is_some()
+        {
             return false;
         }
         let current = counters(next);
@@ -152,6 +159,8 @@ impl<'a> RunBuilder<'a> {
         for (column, value) in self.differences.iter_mut().zip(delta) {
             column.push(value);
         }
+        self.trace_prefixes
+            .extend(next.state.trace_prefix.iter().cloned());
         self.last = current;
         true
     }
@@ -170,6 +179,7 @@ impl<'a> RunBuilder<'a> {
             acknowledgement_nonce: self.head.acknowledgement.nonce.clone(),
             first: counters(self.head),
             differences: self.differences.map(|column| steps(&column)),
+            trace_prefixes: self.trace_prefixes,
         }
     }
 }
@@ -233,6 +243,10 @@ fn decode_run(run: Run, output: &mut Vec<NativeWindowPublication>) -> Result<(),
     if lengths.iter().any(|length| *length != lengths[0]) {
         return Err("publication difference columns disagree in length".into());
     }
+    if !run.trace_prefixes.is_empty() && run.trace_prefixes.len() as u64 != lengths[0] + 1 {
+        return Err("trace prefix column disagrees with publication count".into());
+    }
+    let mut trace_prefixes = run.trace_prefixes.into_iter();
     let mut columns = run.differences.each_ref().map(|column| expand(column));
     let mut current = run.first;
     for step in 0..=lengths[0] {
@@ -245,7 +259,7 @@ fn decode_run(run: Run, output: &mut Vec<NativeWindowPublication>) -> Result<(),
         }
         output.push(NativeWindowPublication {
             state: NativeWindowChildState {
-                trace_prefix: None,
+                trace_prefix: trace_prefixes.next(),
                 schema: run.state_schema.clone(),
                 nonce: run.nonce.clone(),
                 pid: run.pid,
