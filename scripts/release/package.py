@@ -29,7 +29,8 @@ def run(*args, **kwargs):
 def smoke(binary, cwd, version, content):
     env = os.environ.copy()
     user_state = cwd / "unused-user-state"
-    for name in ["HOME", "APPDATA", "USERPROFILE", "UQM_CONFIG_DIR"]:
+    for name in ["HOME", "APPDATA", "USERPROFILE", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
+                 "UQM_CONFIG_DIR", "UQM_SAVE_DIR", "UQM_MELEE_DIR"]:
         env[name] = str(user_state)
     kwargs = dict(cwd=cwd, env=env, timeout=30, capture_output=True, text=True, encoding="utf-8")
     output = run(binary, "--version", **kwargs).stdout.strip()
@@ -94,7 +95,24 @@ def copy_payload(binary, content, docs, source, sdl_license):
     shutil.copy2(sdl_license, docs / "SDL2-LICENSE.txt")
 
 
-def linux_packages(stage, work, version, target):
+def digest_file(path):
+    if path.is_symlink() or not path.is_file():
+        raise RuntimeError(f"not a regular package member: {path}")
+    with path.open("rb") as source:
+        return hashlib.file_digest(source, "sha256").hexdigest()
+
+
+def content_inventory(content):
+    return {path.relative_to(content): digest_file(path) for path in content.rglob("*")
+            if path.is_symlink() or not path.is_dir()}
+
+
+def check_payload(binary, content, identity):
+    if (digest_file(binary), content_inventory(content)) != identity:
+        raise RuntimeError("extracted executable or content differs from staged payload")
+
+
+def linux_packages(stage, work, version, target, identity):
     deb_arch, rpm_arch = ("arm64", "aarch64") if target.startswith("aarch64") else ("amd64", "x86_64")
     deb_version = version.replace("-rc.", "~rc.")
     control = stage / "DEBIAN"
@@ -110,9 +128,11 @@ def linux_packages(stage, work, version, target):
     )
     deb = OUT / f"uqm-v{version}-{target}.deb"
     run("dpkg-deb", "--root-owner-group", "--build", stage, deb)
+    deb_digest = digest_file(deb)
     shutil.rmtree(control)
     deb_unpacked = work / "deb-unpacked"
     run("dpkg-deb", "--extract", deb, deb_unpacked)
+    check_payload(deb_unpacked / "usr/bin/uqm", deb_unpacked / "usr/share/uqm", identity)
     smoke(deb_unpacked / "usr/bin/uqm", work, version, deb_unpacked / "usr/share/uqm")
 
     rpm_top = work / "rpmbuild"
@@ -133,6 +153,7 @@ def linux_packages(stage, work, version, target):
     run("rpmbuild", "-bb", spec, "--define", f"_topdir {rpm_top}", "--target", rpm_arch)
     rpm = OUT / f"uqm-v{version}-{target}.rpm"
     shutil.copy2(next((rpm_top / "RPMS").rglob("*.rpm")), rpm)
+    rpm_digest = digest_file(rpm)
     rpm_unpacked = work / "rpm-unpacked"
     rpm_unpacked.mkdir()
     # cpio is used rather than installing into the runner's filesystem.
@@ -140,17 +161,20 @@ def linux_packages(stage, work, version, target):
         run("rpm2cpio", rpm, stdout=output)
     with (work / "payload.cpio").open("rb") as source:
         run("cpio", "-idm", "--quiet", stdin=source, cwd=rpm_unpacked)
+    check_payload(rpm_unpacked / "usr/bin/uqm", rpm_unpacked / "usr/share/uqm", identity)
     smoke(rpm_unpacked / "usr/bin/uqm", work, version, rpm_unpacked / "usr/share/uqm")
-    return [deb, rpm]
+    return {deb: deb_digest, rpm: rpm_digest}
 
 
 
 def write_checksums(assets, destination):
+    records = []
+    for asset, verified in assets.items():
+        if digest_file(asset) != verified:
+            raise RuntimeError(f"package changed after smoke tests: {asset.name}")
+        records.append(f"{verified}  {asset.name}\n")
     with destination.open("w", encoding="ascii", newline="\n") as output:
-        for asset in assets:
-            with asset.open("rb") as source:
-                digest = hashlib.file_digest(source, "sha256").hexdigest()
-            output.write(f"{digest}  {asset.name}\n")
+        output.writelines(records)
 
 
 def package(tag, target):
@@ -169,9 +193,9 @@ def package(tag, target):
     windows = "windows" in target
     mac = "darwin" in target
     source = ROOT / f"rust/target/{target}/release" / ("uqm.exe" if windows else "uqm")
-    assets = []
-    with tempfile.TemporaryDirectory(prefix="package-", dir=OUT) as temporary:
-        work = Path(temporary)
+    assets = {}
+    with tempfile.TemporaryDirectory(prefix="uqm-package-") as temporary:
+        work = Path(temporary).resolve()
         stage = work / "stage"
         if mac:
             app = stage / "UQM.app"
@@ -201,6 +225,8 @@ def package(tag, target):
         else:
             binary = stage / "usr/bin/uqm"
             copy_payload(binary, stage / "usr/share/uqm", stage / "usr/share/doc/uqm", source, sdl_license)
+        staged_content = stage / ("content" if windows else "UQM.app/Contents/Resources/content" if mac else "usr/share/uqm")
+        identity = digest_file(binary), content_inventory(staged_content)
         archive = OUT / f"uqm-{tag}-{target}.{'zip' if windows else 'tar.gz'}"
         if windows:
             with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as output:
@@ -211,7 +237,7 @@ def package(tag, target):
             with tarfile.open(archive, "w:gz") as output:
                 for file in stage.iterdir():
                     output.add(file, arcname=file.name)
-        assets.append(archive)
+        assets[archive] = digest_file(archive)
         unpacked = work / "unpacked"
         unpacked.mkdir()
         if windows:
@@ -222,7 +248,9 @@ def package(tag, target):
             run("tar", "-xzf", archive, "-C", unpacked)
             unpacked_binary = unpacked / ("UQM.app/Contents/MacOS/uqm" if mac else "usr/bin/uqm")
         # Run away from the checkout so development content cannot mask packaging errors.
-        content = unpacked / ("content" if windows else "UQM.app/Contents/Resources/content" if mac else "usr/share/uqm")
+        content_path = Path("content" if windows else "UQM.app/Contents/Resources/content" if mac else "usr/share/uqm")
+        content = unpacked / content_path
+        check_payload(unpacked_binary, content, identity)
         smoke(unpacked_binary, work, version, content)
         if mac:
             run("codesign", "--verify", "--deep", "--strict", unpacked / "UQM.app")
@@ -232,7 +260,7 @@ def package(tag, target):
             command.symlink_to("../UQM.app/Contents/MacOS/uqm")
             smoke(command, work, version, content)
         if not windows and not mac:
-            assets.extend(linux_packages(stage, work, version, target))
+            assets.update(linux_packages(stage, work, version, target, identity))
     write_checksums(assets, OUT / f"SHA256SUMS-{target}")
     print(f"Smoke tests passed: {', '.join(asset.name for asset in assets)}")
 

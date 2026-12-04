@@ -22,57 +22,93 @@ pub fn read_regular_relative_nofollow(
     relative: &Path,
     limit: u64,
 ) -> std::io::Result<Vec<u8>> {
-    use std::ffi::CString;
-    use std::io::Read as _;
-    use std::os::fd::AsFd as _;
-    use std::os::unix::{ffi::OsStrExt as _, fs::OpenOptionsExt as _};
-    use std::path::Component;
+    ArtifactDirectory::open(root)?.read(relative, limit)
+}
 
-    let mut directory = OpenOptions::new()
-        .read(true)
-        .custom_flags(sys::O_CLOEXEC | sys::O_NOFOLLOW | sys::O_DIRECTORY)
-        .open(root)?;
-    let components = relative.components().collect::<Vec<_>>();
-    let (last, parents) = components
-        .split_last()
-        .ok_or_else(|| std::io::Error::other("regular file relative path is empty"))?;
-    for (component, is_directory) in parents
-        .iter()
-        .map(|part| (part, true))
-        .chain([(last, false)])
-    {
-        let Component::Normal(name) = component else {
-            return Err(std::io::Error::other(
-                "regular file path is not normalized relative",
-            ));
-        };
-        let name = CString::new(name.as_bytes())?;
-        let flags = sys::O_RDONLY
-            | sys::O_CLOEXEC
-            | sys::O_NOFOLLOW
-            | sys::O_NONBLOCK
-            | if is_directory { sys::O_DIRECTORY } else { 0 };
-        directory =
-            uqm_platform::os::fd::open_at(directory.as_fd(), &name, flags, 0).map(File::from)?;
+/// Root of a retained directory; subsequent Unix reads never resolve its path again.
+#[cfg(unix)]
+pub struct ArtifactDirectory(File);
+
+#[cfg(unix)]
+impl ArtifactDirectory {
+    pub fn open(root: &Path) -> std::io::Result<Self> {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        OpenOptions::new()
+            .read(true)
+            .custom_flags(sys::O_CLOEXEC | sys::O_NOFOLLOW | sys::O_DIRECTORY)
+            .open(root)
+            .map(Self)
     }
+
+    pub fn read(&self, relative: &Path, limit: u64) -> std::io::Result<Vec<u8>> {
+        read_descriptor(self.open_member(relative)?, limit)
+    }
+
+    pub(super) fn open_member(&self, relative: &Path) -> std::io::Result<File> {
+        use std::ffi::CString;
+        use std::os::fd::AsFd as _;
+        use std::os::unix::ffi::OsStrExt as _;
+        use std::path::Component;
+        let mut directory = self.0.try_clone()?;
+        let components = relative.components().collect::<Vec<_>>();
+        let (last, parents) = components
+            .split_last()
+            .ok_or_else(|| std::io::Error::other("regular file relative path is empty"))?;
+        for (component, is_directory) in parents
+            .iter()
+            .map(|part| (part, true))
+            .chain([(last, false)])
+        {
+            let Component::Normal(name) = component else {
+                return Err(std::io::Error::other(
+                    "regular file path is not normalized relative",
+                ));
+            };
+            let name = CString::new(name.as_bytes())?;
+            let flags = sys::O_RDONLY
+                | sys::O_CLOEXEC
+                | sys::O_NOFOLLOW
+                | sys::O_NONBLOCK
+                | if is_directory { sys::O_DIRECTORY } else { 0 };
+            directory = uqm_platform::os::fd::open_at(directory.as_fd(), &name, flags, 0)
+                .map(File::from)?;
+        }
+        Ok(directory)
+    }
+}
+
+#[cfg(unix)]
+fn read_descriptor(directory: File, limit: u64) -> std::io::Result<Vec<u8>> {
     let before = directory.metadata()?;
-    if !before.is_file() || before.len() > limit {
-        return Err(std::io::Error::other(
-            "regular file type or byte limit is invalid",
-        ));
+    if !before.is_file() {
+        return Err(std::io::Error::other("snapshot is not a regular file"));
     }
-    let mut bytes = Vec::new();
-    (&directory)
-        .take(limit.saturating_add(1))
-        .read_to_end(&mut bytes)?;
+    let bytes = read_exact_bounded(&directory, before.len(), limit)?;
     let after = directory.metadata()?;
-    if bytes.len() as u64 != before.len()
-        || after.len() != before.len()
-        || after.modified()? != before.modified()?
-    {
+    if after.len() != before.len() || after.modified()? != before.modified()? {
         return Err(std::io::Error::other(
             "regular file changed during snapshot read",
         ));
+    }
+    Ok(bytes)
+}
+
+#[cfg(unix)]
+fn read_exact_bounded(
+    reader: impl std::io::Read,
+    length: u64,
+    limit: u64,
+) -> std::io::Result<Vec<u8>> {
+    use std::io::Read as _;
+    if length > limit {
+        return Err(std::io::Error::other("snapshot exceeds its byte limit"));
+    }
+    let mut bytes = Vec::new();
+    reader
+        .take(length.saturating_add(1))
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 != length {
+        return Err(std::io::Error::other("snapshot length changed during read"));
     }
     Ok(bytes)
 }
@@ -387,6 +423,14 @@ mod tests {
     // --- Safe artifact naming ---
 
     #[cfg(unix)]
+    #[cfg(unix)]
+    #[test]
+    fn bounded_regular_read_rejects_oversize_growth_and_truncation() {
+        assert!(read_exact_bounded(&b"abcd"[..], 4, 3).is_err());
+        assert!(read_exact_bounded(&b"abcd"[..], 3, 3).is_err());
+        assert!(read_exact_bounded(&b"abc"[..], 4, 4).is_err());
+        assert_eq!(read_exact_bounded(&b"abc"[..], 3, 3).unwrap(), b"abc");
+    }
     #[test]
     fn nofollow_snapshot_reads_exact_bytes_and_rejects_unsafe_sources() {
         use std::os::unix::fs::symlink;

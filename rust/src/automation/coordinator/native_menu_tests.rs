@@ -54,7 +54,7 @@ fn committed_uniform_menu_fixture_cannot_release_the_native_checkpoint() {
         );
         assert_eq!(inner.checkpoint_step, 0);
     }
-    observer.flush_native_trace().unwrap();
+    observer.write_native_trace(true).unwrap();
     assert!(plan.committed(&records(root.path())).unwrap().is_empty());
     for color in [[255, 255, 255, 255], [50, 50, 50, 255]] {
         for pixel in frame.rgba.as_chunks_mut::<4>().0 {
@@ -73,6 +73,6 @@ fn committed_uniform_menu_fixture_cannot_release_the_native_checkpoint() {
         assert!(!observer.commit_native_checkpoints(&mut inner, &frame));
         assert!(!observer.native_checkpoint_pending(&inner));
     }
-    observer.flush_native_trace().unwrap();
+    observer.write_native_trace(true).unwrap();
     assert_eq!(plan.committed(&records(root.path())).unwrap().len(), 1);
 }

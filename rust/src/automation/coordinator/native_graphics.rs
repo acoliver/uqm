@@ -135,7 +135,7 @@ mod tests {
                 assert_eq!(observer.run.commit.next_sequence(), before);
                 continue;
             }
-            observer.flush_native_trace().unwrap();
+            observer.write_native_trace(true).unwrap();
             let bytes = std::fs::read(root.path().join("trace.jsonl")).unwrap();
             let records: Vec<_> = String::from_utf8(bytes)
                 .unwrap()
@@ -193,7 +193,7 @@ mod tests {
         ] {
             observer.trace_native_graphics(count, samples);
         }
-        observer.flush_native_trace().unwrap();
+        observer.write_native_trace(true).unwrap();
         let bytes = std::fs::read(root.path().join("trace.jsonl")).unwrap();
         let counts: Vec<u64> = String::from_utf8(bytes)
             .unwrap()

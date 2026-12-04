@@ -4,6 +4,7 @@ const prefixes = [
   'rust/scripts/',
   'rust/tests/fixtures/',
   'rust/src/automation/',
+  'rust/crates/process-support/',
   // Hook dispatch and race IDs live here; registry deletions also select recordings.
   'rust/crates/modes/src/battle/',
   'rust/crates/content/src/ships/',

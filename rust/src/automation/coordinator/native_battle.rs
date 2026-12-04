@@ -190,7 +190,7 @@ mod tests {
             blocked: false,
         });
         observer.trace_battle_tick(&sampled);
-        observer.flush_native_trace().unwrap();
+        observer.write_native_trace(true).unwrap();
         let records: Vec<TraceRecord> = std::fs::read_to_string(native.path().join("trace.jsonl"))
             .unwrap()
             .lines()

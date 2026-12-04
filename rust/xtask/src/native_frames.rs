@@ -160,18 +160,15 @@ impl Capture {
     }
 
     fn load(
-        directory: &Path,
+        read: &impl Fn(&str) -> Result<Vec<u8>, String>,
         checkpoint: &uqm_rust::automation::native_checkpoint::NativeCheckpoint,
     ) -> Result<Self, String> {
         let window = read_grid(
-            directory,
+            read,
             &format!("screenshots/checkpoint-{:04}.png", checkpoint.action_index),
         )?;
         let label = if let uqm_rust::automation::Action::Capture(capture) = &checkpoint.action {
-            let renderer = read_grid(
-                directory,
-                &format!("automation/captures/{}.png", capture.label),
-            )?;
+            let renderer = read_grid(read, &format!("automation/captures/{}.png", capture.label))?;
             check_presentation(&capture.label, &window, &renderer)?;
             &capture.label
         } else {
@@ -189,25 +186,57 @@ fn transition_name(semantic_label: &str) -> Option<&'static str> {
     TRANSITION_LABELS.into_iter().find(|known| *known == name)
 }
 
-fn read_grid(directory: &Path, relative: &str) -> Result<Grid, String> {
-    let bytes = std::fs::read(directory.join(relative))
-        .map_err(|error| format!("read {relative}: {error}"))?;
+fn read_grid(
+    read: &impl Fn(&str) -> Result<Vec<u8>, String>,
+    relative: &str,
+) -> Result<Grid, String> {
+    let bytes = read(relative)?;
     Grid::from_png(&bytes).map_err(|error| format!("image {relative}: {error}"))
 }
 
-/// Apply every screen check to one completed scenario directory.
+/// Apply screen checks using the same admitted member identities as suite validation.
 pub(crate) fn validate_scenario(
     directory: &Path,
+    native: &NativeAcceptanceManifest,
+) -> Result<(), String> {
+    let reader = crate::evidence::EvidenceReader::open_native(directory)
+        .map_err(|error| error.to_string())?;
+    validate_retained_scenario(&reader, "", native)
+}
+
+pub(crate) fn validate_retained_scenario(
+    reader: &crate::evidence::EvidenceReader,
+    prefix: &str,
     native: &NativeAcceptanceManifest,
 ) -> Result<(), String> {
     let Some(plan) = &native.window.checkpoint_plan else {
         return Ok(());
     };
-    validate_plan(directory, plan, &native.trace_path)
+    validate_screen(
+        &|member| {
+            reader
+                .read(&format!("{prefix}{member}"))
+                .map_err(|error| format!("read {member}: {error}"))
+        },
+        plan,
+        &native.trace_path,
+    )
 }
 
-fn validate_plan(
-    directory: &Path,
+#[cfg(test)]
+fn validate_plan(directory: &Path, plan: &NativeCheckpointPlan, trace: &str) -> Result<(), String> {
+    validate_screen(
+        &|name| {
+            crate::evidence::read_regular_relative(directory, name)
+                .map_err(|error| format!("read {name}: {error}"))
+        },
+        plan,
+        trace,
+    )
+}
+
+fn validate_screen(
+    read: &impl Fn(&str) -> Result<Vec<u8>, String>,
     plan: &NativeCheckpointPlan,
     trace_path: &str,
 ) -> Result<(), String> {
@@ -216,8 +245,9 @@ fn validate_plan(
         .iter()
         .map(|checkpoint| (checkpoint.id.as_str(), checkpoint))
         .collect();
-    let trace = std::fs::read_to_string(directory.join(trace_path))
-        .map_err(|error| format!("read {trace_path}: {error}"))?;
+    let trace = read(trace_path)?;
+    let trace =
+        std::str::from_utf8(&trace).map_err(|error| format!("read {trace_path}: {error}"))?;
     let mut latest: Option<Capture> = None;
     let mut endpoint: Option<Capture> = None;
     let mut pending: Option<(&str, Capture)> = None;
@@ -255,7 +285,7 @@ fn validate_plan(
                     .get(id)
                     .ok_or_else(|| format!("checkpoint {id} is outside the selected plan"))?;
                 let explicit = checkpoint.class == CheckpointClass::Capture;
-                let capture = Capture::load(directory, checkpoint)?;
+                let capture = Capture::load(read, checkpoint)?;
                 if let Some((name, before)) = &pending {
                     // Semantic publication may precede redraw. It must become
                     // visible before another transition or the next explicit capture.

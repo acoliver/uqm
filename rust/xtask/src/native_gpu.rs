@@ -40,19 +40,21 @@ impl Report {
     }
 
     pub fn decide(&self, scenario: Result<(), String>) -> Result<(), String> {
-        if let Some(first) = self.errors.lines().next() {
-            return Err(format!("GPU command buffer error: {first}"));
+        let diagnosis = self
+            .errors
+            .lines()
+            .next()
+            .map(|first| format!("GPU command buffer error: {first}"))
+            .or_else(|| {
+                self.collection_error
+                    .as_ref()
+                    .map(|error| format!("GPU diagnostic collection failed: {error}"))
+            });
+        match (scenario, diagnosis) {
+            (outcome, None) => outcome,
+            (Ok(()), Some(diagnosis)) => Err(diagnosis),
+            (Err(original), Some(diagnosis)) => Err(format!("{original}; {diagnosis}")),
         }
-        if let Some(error) = &self.collection_error {
-            let original = scenario
-                .err()
-                .map(|error| format!("{error}; "))
-                .unwrap_or_default();
-            return Err(format!(
-                "{original}GPU diagnostic collection failed: {error}"
-            ));
-        }
-        scenario
     }
 }
 
@@ -144,10 +146,21 @@ fn run_scenario_with(
     let retention =
         suite.record_supervision(index, supervision, &captured.stdout, &captured.stderr);
     let accounting = suite.account_scenario(index);
-    gpu.decide(outcome)
-        .and(gpu_retention)
-        .and(retention)
-        .and(accounting)
+    let mut outcome = gpu.decide(outcome);
+    for (operation, cleanup) in [
+        ("GPU evidence retention", gpu_retention),
+        ("supervision evidence retention", retention),
+        ("scenario accounting", accounting),
+    ] {
+        if let Err(detail) = cleanup {
+            let diagnostic = format!("{operation}: {detail}");
+            outcome = Err(outcome.err().map_or_else(
+                || diagnostic.clone(),
+                |original| format!("{original}; {diagnostic}"),
+            ));
+        }
+    }
+    outcome
 }
 
 pub(crate) fn collect(scenario: &Path, start: SystemTime, end: SystemTime) -> Report {
