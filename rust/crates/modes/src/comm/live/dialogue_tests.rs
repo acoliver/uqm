@@ -5,6 +5,7 @@
 
 use crate::comm::lifecycle::{self, DialogueKind};
 use crate::comm::Comm;
+use std::cell::Cell;
 use uqm_engine::strings::{conversation::ConversationTable, owned_table::LoadedTextTable};
 use uqm_engine::{
     battle::{input::InputContext, Battle, Cx},
@@ -70,7 +71,7 @@ impl InputRuntime for Pacing {
     }
 }
 
-const KINDS: [DialogueKind; DialogueKind::COUNT] = {
+const KINDS: [DialogueKind; DialogueKind::ALL.len()] = {
     use DialogueKind::*;
     [
         Blackur, Chmmr, Yehat, Umgah, Mycon, Talkpet, Utwig, Druuge, Syreen, Orz, Spahome, Ilwrath,

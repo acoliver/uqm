@@ -39,8 +39,11 @@ pub enum TextFragment {
 }
 
 impl TextFragment {
-    pub fn phrase(reference: u16) -> Self {
-        Self::Phrase(PhraseId::new(reference).expect("authored fragment must name a phrase"))
+    pub const fn phrase(reference: u16) -> Self {
+        match PhraseId::new(reference) {
+            Some(id) => Self::Phrase(id),
+            None => panic!("authored fragment must name a phrase"),
+        }
     }
 }
 

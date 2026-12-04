@@ -6,7 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use syn::parse::{discouraged::Speculative, ParseStream, Parser};
 
 pub const HANDLERS: &[(&str, &str)] = &[
-    ("src/comm/live/comandr.rs", "callbacks"),
+    ("src/comm/dispatch/routing.rs", "conversations"),
+    ("src/comm/lifecycle.rs", "scripts"),
     ("src/world/story/schema.rs", "game_state_fields"),
 ];
 

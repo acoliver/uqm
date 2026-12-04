@@ -75,7 +75,7 @@ fn public_campaign_copy_does_not_traverse_live_records() {
 #[test]
 #[serial_test::serial]
 fn empty_npc_phrase_does_not_acquire_an_owner() {
-    let game = Game::new();
+    let _game = Game::new();
     uqm_modes::comm::ffi::npc_phrase(
         &mut uqm_modes::comm::Comm::new(),
         uqm_modes::comm::races::script::TextFragment::phrase(1),

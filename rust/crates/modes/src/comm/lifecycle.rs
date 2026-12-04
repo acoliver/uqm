@@ -24,7 +24,7 @@ macro_rules! scripts {
 
         impl DialogueKind {
             #[cfg(test)]
-            const ALL: &'static [Self] = &[$(Self::$kind),+];
+            pub(crate) const ALL: &'static [Self] = &[$(Self::$kind),+];
 
             fn definition(self, cx: &Cx<'_>) -> CommDescriptor {
                 match self { $(Self::$kind => ($definition)(cx)),+ }
