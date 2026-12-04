@@ -1,7 +1,6 @@
-use uqm_engine::world::MUSIC_DISABLED;
+use uqm_engine::world::{MUSIC_DISABLED, SOUND_DISABLED};
 
 pub(crate) const OPT_PC: i32 = 2;
-const SOUND_DISABLED: u8 = 16;
 pub(crate) const GAME_SOUND_PRIORITY: u8 = 2;
 
 pub fn toggle_music(world: &mut uqm_engine::World) {

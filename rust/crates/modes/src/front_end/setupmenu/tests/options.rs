@@ -43,9 +43,14 @@ fn reads_every_supplied_option_without_ambient_runtime_state() {
     );
     assert_eq!(
         options.choices(),
-        [3, 0, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 1, 4, 5, 0, 1, 1, 1]
+        Choices::from_fn(|choice| [
+            3, 0, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 1, 4, 5, 0, 1, 1, 1
+        ][choice.text_index()])
     );
-    assert_eq!(&options.sliders()[..3], &[75, 50, 100]);
+    assert_eq!(
+        (options.musicvol, options.sfxvol, options.speechvol),
+        (75, 50, 100)
+    );
     assert_eq!(range.slider_to_gamma(options.gamma), 1.0);
 }
 
@@ -122,11 +127,18 @@ fn writes_every_preference_and_persists_restart_only_audio_options() {
     let input = InputSession::default();
     let range = GammaRange::new(0.4, 2.5);
     for value in [0, 1] {
-        let mut choices = [value; 24];
-        choices[18] = 4;
-        choices[19] = 5;
-        let options =
-            GlobalOptions::from_widgets(&choices, [20, 40, 60, range.gamma_to_slider(1.0)]);
+        let mut choices = Choices::from_fn(|_| value);
+        choices.player1 = 4;
+        choices.player2 = 5;
+        let options = GlobalOptions::from_widgets(
+            &choices,
+            Sliders {
+                musicvol: 20,
+                sfxvol: 40,
+                speechvol: 60,
+                gamma: range.gamma_to_slider(1.0),
+            },
+        );
         set_global_options(&input, &options, &range, &mut settings);
         let p = input.preferences();
         let console = if value == 1 { 1 } else { 2 };

@@ -17,7 +17,7 @@ pub use message_display::{draw_message, set_menu_flash};
 mod message;
 pub use message::default_message_text;
 
-mod status;
+pub(crate) mod status;
 pub use status::{
     draw_status_message, format_date, message_rect as status_message_rect, status_message_text,
 };

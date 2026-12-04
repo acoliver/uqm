@@ -156,7 +156,7 @@ pub(crate) mod live {
                         );
                     }
                     timeout = timeout.wrapping_add(character_delay(c, word_chars == 0));
-                    if wait_for_any_button_until(cx, io, 1, timeout, 0) != 0 {
+                    if wait_for_any_button_until(cx, io, true, timeout, false) {
                         self.sleepy = false;
                         self.batch = Some(self.context.batch());
                     }
@@ -232,7 +232,7 @@ pub(crate) mod live {
             if row == rows || remaining == 0 {
                 t.string = last_string;
                 printer.batch.take();
-                if wait_for_any_button(cx, io, 1, u32::MAX, 0) == 0 {
+                if !wait_for_any_button(cx, io, true, u32::MAX, false) {
                     break;
                 }
                 t.baseline.y = r.extent.height + 1;
@@ -294,7 +294,7 @@ pub(crate) mod live {
             saved.restore();
         };
         drop(owned);
-        wait_for_no_input(cx, io, u32::MAX, 1);
+        wait_for_no_input(cx, io, u32::MAX, true);
     }
 }
 

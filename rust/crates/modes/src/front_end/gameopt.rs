@@ -17,15 +17,27 @@ use picker::SAVES_PER_PAGE;
 pub use picker::{picker_action, PickerAction};
 pub use runtime::game_options;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OptionsOutcome {
+    Resume,
+    Leave,
+}
+
+impl OptionsOutcome {
+    pub fn resumes(self) -> bool {
+        self == Self::Resume
+    }
+}
+
 pub(crate) mod runtime {
     use super::layout::{BLACK_COLOR, CAPTAIN_NAME_RECT, SHIP_NAME_RECT};
     use super::naming::{draw_name_string, draw_save_name_string};
 
     mod save_load;
 
-    use super::{PickerAction, SAVES_PER_PAGE};
+    use super::{OptionsOutcome, PickerAction, SAVES_PER_PAGE};
     use crate::starbase::ids::{NAMING_STRING_BASE, OPTION_STRING_BASE, SAFE_X};
-    use crate::ui::menu_state::{PM_SAVE_GAME, PM_SOUND_ON};
+    use crate::ui::menu::choice::{self, CombatSpeed, Game, Settings};
     use crate::ui::settings::{play_menu_sound, OPT_PC};
     use crate::ui::sis::{draw_status_message, set_flash_rect, set_menu_flash};
     use save_load::pick_game;
@@ -47,24 +59,6 @@ pub(crate) mod runtime {
     const NUM_COMBAT_SPEEDS: u8 = 4;
     const MENU_SUCCESS: u16 = 1;
     const MENU_FAILURE: u16 = 2;
-
-    const SAVE_GAME: u8 = 0;
-    const LOAD_GAME: u8 = 1;
-    const QUIT_GAME: u8 = 2;
-    const SETTINGS: u8 = 3;
-    const EXIT_GAME_MENU: u8 = 4;
-
-    const SOUND_ON_SETTING: u8 = 0;
-    const SOUND_OFF_SETTING: u8 = 1;
-    const MUSIC_ON_SETTING: u8 = 2;
-    const MUSIC_OFF_SETTING: u8 = 3;
-    const CYBORG_OFF_SETTING: u8 = 4;
-    const CYBORG_NORMAL_SETTING: u8 = 5;
-    const CYBORG_DOUBLE_SETTING: u8 = 6;
-    const CYBORG_SUPER_SETTING: u8 = 7;
-    const CHANGE_CAPTAIN_SETTING: u8 = 8;
-    const CHANGE_SHIP_SETTING: u8 = 9;
-    const EXIT_SETTINGS_MENU: u8 = 10;
 
     const DDSHS_NORMAL: u16 = 0;
     const DDSHS_EDIT: u16 = 1;
@@ -196,44 +190,38 @@ pub(crate) mod runtime {
         cx: &mut Cx<'_>,
         io: &mut Io<'_>,
         solar: Option<SolarSnapshot>,
-        state: &mut u8,
+        state: &mut Game,
     ) -> bool {
         let runtime = cx.kernel.input_runtime();
         let input = runtime.input();
         if cx.world.activity() & CHECK_ABORT != 0
             || key(input, KEY_MENU_CANCEL)
-            || (key(input, KEY_MENU_SELECT) && *state == EXIT_GAME_MENU)
+            || (key(input, KEY_MENU_SELECT) && *state == Game::Exit)
         {
             return false;
         }
         if key(input, KEY_MENU_SELECT) {
             match *state {
-                SAVE_GAME | LOAD_GAME => {
+                Game::Save | Game::Load => {
                     cx.kernel.sis_highlight.context.borrow_mut().take();
-                    if pick_game(cx, io, solar, u32::from(*state == SAVE_GAME), 0) != 0 {
+                    if pick_game(cx, io, solar, *state == Game::Save, false).completed() {
                         return false;
                     }
                     set_menu_flash(cx.kernel, cx.screen_dimensions(), false);
                 }
-                QUIT_GAME => {
+                Game::Quit => {
                     if runtime.confirm_exit(cx) {
                         return false;
                     }
                 }
-                SETTINGS => {
+                Game::Settings => {
                     settings_menu(cx, io);
-                    crate::ui::menu::draw_menu_state(
-                        cx.kernel,
-                        cx.world,
-                        cx.screen_dimensions(),
-                        PM_SAVE_GAME,
-                        i16::from(*state),
-                    );
+                    choice::draw(cx, *state);
                 }
                 _ => {}
             }
         } else {
-            crate::ui::menu::choose_menu_state(cx, input, state, PM_SAVE_GAME);
+            choice::update(cx, input, state);
         }
         true
     }
@@ -242,31 +230,19 @@ pub(crate) mod runtime {
         cx: &mut Cx<'_>,
         io: &mut Io<'_>,
         solar: Option<&crate::planets::solar_system::SolarSystem>,
-    ) -> u32 {
+    ) -> OptionsOutcome {
         let solar = solar.map(|visit| visit.snapshot(cx.screen_dimensions()));
         let runtime = cx.kernel.input_runtime();
         let input = runtime.input();
         if cx.world.last_activity == CHECK_LOAD {
-            crate::ui::menu::draw_menu_state(
-                cx.kernel,
-                cx.world,
-                cx.screen_dimensions(),
-                PM_SAVE_GAME,
-                LOAD_GAME as i16,
-            );
-            if pick_game(cx, io, solar, 0, 1) == 0 {
+            choice::draw(cx, Game::Load);
+            if !pick_game(cx, io, solar, false, true).completed() {
                 cx.world.set_activity(cx.world.activity() | CHECK_ABORT);
             }
-            return 0;
+            return OptionsOutcome::Leave;
         }
-        let mut state = SAVE_GAME;
-        crate::ui::menu::draw_menu_state(
-            cx.kernel,
-            cx.world,
-            cx.screen_dimensions(),
-            PM_SAVE_GAME,
-            i16::from(state),
-        );
+        let mut state = Game::Save;
+        choice::draw(cx, state);
         set_menu_flash(cx.kernel, cx.screen_dimensions(), false);
         input.set_menu_sounds(MENU_SOUND_ARROWS, MENU_SOUND_SELECT);
         io.observer
@@ -277,10 +253,14 @@ pub(crate) mod runtime {
         io.observer
             .checkpoint(&uqm_engine::observe::CheckpointView::GameOptions(false));
         cx.kernel.sis_highlight.context.borrow_mut().take();
-        u32::from(cx.world.activity() & (CHECK_ABORT | CHECK_LOAD) == 0)
+        if cx.world.activity() & (CHECK_ABORT | CHECK_LOAD) == 0 {
+            OptionsOutcome::Resume
+        } else {
+            OptionsOutcome::Leave
+        }
     }
 
-    fn feedback_setting(cx: &Cx<'_>, input: &InputSession, setting: u8) {
+    fn feedback_setting(cx: &Cx<'_>, input: &InputSession, setting: Settings) {
         let text = setting_feedback(
             cx.kernel,
             cx.world.data.game.glob_flags,
@@ -290,12 +270,12 @@ pub(crate) mod runtime {
         draw_status_message(cx.kernel, cx.world, Some(&text));
     }
 
-    fn setting_feedback(kernel: &Kernel, flags: u8, menu: i32, setting: u8) -> Vec<u8> {
+    fn setting_feedback(kernel: &Kernel, flags: u8, menu: i32, setting: Settings) -> Vec<u8> {
         let mut text = Vec::new();
         let option = match setting {
-            SOUND_ON_SETTING | SOUND_OFF_SETTING => Some((0, SOUND_DISABLED)),
-            MUSIC_ON_SETTING | MUSIC_OFF_SETTING => Some((1, MUSIC_DISABLED)),
-            CYBORG_OFF_SETTING..=CYBORG_SUPER_SETTING => Some((2, CYBORG_ENABLED)),
+            Settings::Sound(_) => Some((0, SOUND_DISABLED)),
+            Settings::Music(_) => Some((1, MUSIC_DISABLED)),
+            Settings::CombatSpeed(_) => Some((2, CYBORG_ENABLED)),
             _ => None,
         };
         if let Some((offset, flag)) = option {
@@ -309,55 +289,53 @@ pub(crate) mod runtime {
             text.extend_from_slice(
                 kernel.game_text((OPTION_STRING_BASE + if enabled { 4 } else { 3 }) as usize),
             );
-            if offset == 2 && menu == OPT_PC && setting > CYBORG_NORMAL_SETTING {
-                text.extend_from_slice(if setting == CYBORG_DOUBLE_SETTING {
+            if offset == 2
+                && menu == OPT_PC
+                && matches!(
+                    setting,
+                    Settings::CombatSpeed(CombatSpeed::Double | CombatSpeed::Super)
+                )
+            {
+                text.extend_from_slice(if setting == Settings::CombatSpeed(CombatSpeed::Double) {
                     b"+"
                 } else {
                     b"++"
                 });
             }
-        } else if setting == CHANGE_CAPTAIN_SETTING || setting == CHANGE_SHIP_SETTING {
+        } else if setting == Settings::Captain || setting == Settings::Flagship {
             text.extend_from_slice(kernel.game_text(NAMING_STRING_BASE as usize));
         }
         text.truncate(126);
         text
     }
 
-    fn do_settings(cx: &mut Cx<'_>, io: &mut Io<'_>, input: &InputSession, state: &mut u8) -> bool {
+    fn do_settings(
+        cx: &mut Cx<'_>,
+        io: &mut Io<'_>,
+        input: &InputSession,
+        state: &mut Settings,
+    ) -> bool {
         if cx.world.activity() & CHECK_ABORT != 0 {
             return false;
         }
-        if key(input, KEY_MENU_CANCEL)
-            || (key(input, KEY_MENU_SELECT) && *state == EXIT_SETTINGS_MENU)
+        if key(input, KEY_MENU_CANCEL) || (key(input, KEY_MENU_SELECT) && *state == Settings::Exit)
         {
             return false;
         }
         if key(input, KEY_MENU_SELECT) {
             match *state {
-                SOUND_ON_SETTING | SOUND_OFF_SETTING => {
+                Settings::Sound(enabled) => {
                     crate::ui::settings::toggle_sound_effect(cx.world);
-                    *state ^= 1;
-                    crate::ui::menu::draw_menu_state(
-                        cx.kernel,
-                        cx.world,
-                        cx.screen_dimensions(),
-                        PM_SOUND_ON,
-                        i16::from(*state),
-                    );
+                    *state = Settings::Sound(!enabled);
+                    choice::draw(cx, *state);
                 }
-                MUSIC_ON_SETTING | MUSIC_OFF_SETTING => {
+                Settings::Music(enabled) => {
                     crate::ui::settings::toggle_music(cx.world);
-                    *state ^= 1;
-                    crate::ui::menu::draw_menu_state(
-                        cx.kernel,
-                        cx.world,
-                        cx.screen_dimensions(),
-                        PM_SOUND_ON,
-                        i16::from(*state),
-                    );
+                    *state = Settings::Music(!enabled);
+                    choice::draw(cx, *state);
                 }
-                CHANGE_CAPTAIN_SETTING | CHANGE_SHIP_SETTING => {
-                    name_captain_or_ship(cx, io, input, *state == CHANGE_CAPTAIN_SETTING)
+                Settings::Captain | Settings::Flagship => {
+                    name_captain_or_ship(cx, io, input, *state == Settings::Captain)
                 }
                 _ => {
                     let flags = &mut cx.world.data.game.glob_flags;
@@ -370,18 +348,12 @@ pub(crate) mod runtime {
                         0
                     };
                     *flags = (*flags & !(COMBAT_SPEED_MASK)) | (next << COMBAT_SPEED_SHIFT);
-                    *state = CYBORG_OFF_SETTING + next;
-                    crate::ui::menu::draw_menu_state(
-                        cx.kernel,
-                        cx.world,
-                        cx.screen_dimensions(),
-                        PM_SOUND_ON,
-                        i16::from(*state),
-                    );
+                    *state = Settings::CombatSpeed(CombatSpeed::from_bits(next));
+                    choice::draw(cx, *state);
                 }
             }
             feedback_setting(cx, input, *state);
-        } else if crate::ui::menu::choose_menu_state(cx, input, state, PM_SOUND_ON) != 0 {
+        } else if choice::update(cx, input, state) {
             feedback_setting(cx, input, *state);
         }
         true
@@ -390,14 +362,8 @@ pub(crate) mod runtime {
     fn settings_menu(cx: &mut Cx<'_>, io: &mut Io<'_>) {
         let runtime = cx.kernel.input_runtime();
         let input = runtime.input();
-        let mut state = SOUND_ON_SETTING;
-        crate::ui::menu::draw_menu_state(
-            cx.kernel,
-            cx.world,
-            cx.screen_dimensions(),
-            PM_SOUND_ON,
-            i16::from(state),
-        );
+        let mut state = Settings::Sound(true);
+        choice::draw(cx, state);
         feedback_setting(cx, input, state);
         cx.run_input(io, false, |cx, io| do_settings(cx, io, input, &mut state));
         draw_status_message(cx.kernel, cx.world, None);

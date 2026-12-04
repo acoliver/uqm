@@ -1,7 +1,7 @@
 //! Flagship capacities and physical crew, mineral and fuel positions.
 use crate::starbase::sis_modules as equipment;
 use crate::ui::rgb15;
-use equipment::{fuel_bar_at, ModuleType};
+use equipment::{fuel_bar_at, ModuleSlots};
 use uqm_engine::graphics::{
     context::ContextLease, geometry::Color, geometry::Extent, geometry::Point, geometry::Rect,
 };
@@ -10,10 +10,6 @@ use uqm_engine::world::SisState;
 const CREW_PER_ROW: i32 = 5;
 const SBAY_MASS_PER_ROW: i32 = 50;
 const SHIP_PIECE_OFFSET: i32 = 12;
-
-fn module_fuel_capacity(module: u8) -> u32 {
-    ModuleType::from_u8(module).map_or(0, ModuleType::fuel_capacity)
-}
 
 fn crew_color(i: usize) -> Color {
     const RGB: [(u8, u8, u8); 10] = [
@@ -59,33 +55,20 @@ pub(crate) struct CapacityCell {
 }
 
 pub(crate) fn crew_capacity(state: &SisState) -> u16 {
-    state
-        .module_slots
-        .iter()
-        .map(|&module| crate::ui::sis_capacity_math::module_crew_capacity(module))
-        .sum()
+    ModuleSlots::from_flagship(&state.module_slots).crew_capacity()
 }
 
 pub(crate) fn storage_capacity(state: &SisState) -> u16 {
-    state
-        .module_slots
-        .iter()
-        .map(|&module| crate::ui::sis_capacity_math::module_storage_capacity(module))
-        .sum()
+    ModuleSlots::from_flagship(&state.module_slots).storage_capacity()
 }
 
 pub(crate) fn fuel_capacity(state: &SisState) -> u32 {
-    equipment::FUEL_RESERVE
-        + state
-            .module_slots
-            .iter()
-            .map(|&module| module_fuel_capacity(module))
-            .sum::<u32>()
+    ModuleSlots::from_flagship(&state.module_slots).fuel_tank_capacity()
 }
 
 pub(crate) fn crew_cell(state: &SisState, pc_fonts: bool) -> Option<CapacityCell> {
     let (slot, seat) =
-        crate::ui::sis_capacity_math::crew_pod_for(&state.module_slots, state.crew_enlisted)?;
+        ModuleSlots::from_flagship(&state.module_slots).crew_pod_for(state.crew_enlisted)?;
     let row = i32::from(seat) / CREW_PER_ROW;
     let col = i32::from(seat) % CREW_PER_ROW;
     Some(CapacityCell {
@@ -102,10 +85,8 @@ pub(crate) fn crew_cell(state: &SisState, pc_fonts: bool) -> Option<CapacityCell
 }
 
 pub(crate) fn storage_cell(state: &SisState) -> Option<CapacityCell> {
-    let (slot, cell) = crate::ui::sis_capacity_math::storage_cell_for(
-        &state.module_slots,
-        state.total_element_mass,
-    )?;
+    let (slot, cell) = ModuleSlots::from_flagship(&state.module_slots)
+        .storage_cell_for(state.total_element_mass)?;
     let row = i32::from(cell) / SBAY_MASS_PER_ROW;
     Some(CapacityCell {
         point: Point {
@@ -121,7 +102,7 @@ pub(crate) fn storage_cell(state: &SisState) -> Option<CapacityCell> {
 }
 
 pub(crate) fn fuel_cell(state: &SisState) -> Option<(CapacityCell, Color)> {
-    let capacities = state.module_slots.map(module_fuel_capacity);
+    let capacities = ModuleSlots::from_flagship(&state.module_slots).fuel_volumes();
     let bar = fuel_bar_at(&capacities, state.fuel_on_board, state.fuel_on_board)?;
     Some((
         CapacityCell {
@@ -221,6 +202,7 @@ pub(crate) fn draw_blueprint_cells(context: &ContextLease, state: &SisState, pc_
 #[cfg(test)]
 mod tests {
     use super::*;
+    use equipment::ModuleType;
 
     fn flagship() -> SisState {
         let mut state = uqm_engine::World::new().data.flagship;

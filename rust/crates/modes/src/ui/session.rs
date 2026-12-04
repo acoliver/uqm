@@ -69,7 +69,10 @@ pub struct MenuServices {
         crate::comm::dispatch::Conversation,
         crate::comm::CommOptions,
     ) -> u16,
-    pub game_options: fn(&mut uqm_engine::battle::Cx<'_>, &mut uqm_engine::observe::Io<'_>) -> u32,
+    pub game_options: fn(
+        &mut uqm_engine::battle::Cx<'_>,
+        &mut uqm_engine::observe::Io<'_>,
+    ) -> crate::front_end::gameopt::OptionsOutcome,
     pub ship_spin: fn(
         &mut uqm_engine::battle::Cx<'_>,
         &mut uqm_engine::observe::Io<'_>,

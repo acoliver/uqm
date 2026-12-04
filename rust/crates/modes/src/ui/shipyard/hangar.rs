@@ -1,4 +1,4 @@
-use super::shipyard_layout::{
+use crate::ui::shipyard_layout::{
     HANGAR_DY, HANGAR_SHIPS_ROW, HANGAR_X_COORDS, HANGAR_Y, SHIP_WIN_WIDTH,
 };
 use uqm_engine::battle::link_queue::{LinkId, LinkQueue};
@@ -19,10 +19,10 @@ pub(super) struct ShipWindow {
 pub(super) fn prepare_windows(
     queue: &mut LinkQueue<'_, Fragment, 12>,
     module_frame: FrameId,
-    mut window: u16,
+    window: u16,
     yanked: Option<LinkId<Fragment>>,
 ) -> (
-    [ShipWindow; crate::starbase::shipyard::HANGAR_SHIPS as usize],
+    [ShipWindow; crate::ui::shipyard_layout::HANGAR_SHIPS as usize],
     u16,
 ) {
     let stamp = Stamp {
@@ -35,29 +35,17 @@ pub(super) fn prepare_windows(
         image: stamp,
         left_door: stamp,
         right_door: stamp,
-    }; crate::starbase::shipyard::HANGAR_SHIPS as usize];
+    }; crate::ui::shipyard_layout::HANGAR_SHIPS as usize];
     let mut num_ships: u16 = 1;
     if let Some(id) = yanked {
         let ship = queue.get(id);
-        let info = &mut windows[0];
-        info.ship = Some(id);
-        info.left_door.origin = Point {
-            x: -(SHIP_WIN_WIDTH >> 1),
-            y: 0,
-        };
-        info.right_door.origin = Point {
-            x: SHIP_WIN_WIDTH >> 1,
-            y: 0,
-        };
-        info.left_door.frame = module_frame.relative(1);
-        info.right_door.frame = info.left_door.frame.relative(1);
-        info.image.origin = Point {
-            x: (SHIP_WIN_WIDTH >> 1) + 1,
-            y: SHIP_WIN_WIDTH >> 1,
-        };
-        info.image.frame = ship.melee_icon;
-        info.finished.x = HANGAR_X_COORDS[window as usize % HANGAR_SHIPS_ROW as usize];
-        info.finished.y = HANGAR_Y + HANGAR_DY * (window / HANGAR_SHIPS_ROW as u16) as i16;
+        windows[0] = ship_window(
+            id,
+            ship.melee_icon,
+            module_frame,
+            window,
+            SHIP_WIN_WIDTH >> 1,
+        );
     } else {
         let mut handle;
         if window == u16::MAX {
@@ -85,28 +73,54 @@ pub(super) fn prepare_windows(
             };
             let ship = queue.get(id);
             handle = queue.succ(id);
-            info.ship = Some(id);
-            info.left_door.origin = Point { x: -1, y: 0 };
-            info.right_door.origin = Point { x: 1, y: 0 };
-            info.left_door.frame = module_frame.relative(1);
-            info.right_door.frame = info.left_door.frame.relative(1);
-            info.image.origin = Point {
-                x: (SHIP_WIN_WIDTH >> 1) + 1,
-                y: SHIP_WIN_WIDTH >> 1,
-            };
-            info.image.frame = ship.melee_icon;
-            window = u16::from(ship.index);
-            info.finished.x = HANGAR_X_COORDS[window as usize % HANGAR_SHIPS_ROW as usize];
-            info.finished.y = HANGAR_Y + HANGAR_DY * (window / HANGAR_SHIPS_ROW as u16) as i16;
+            *info = ship_window(id, ship.melee_icon, module_frame, u16::from(ship.index), 1);
         }
     }
     (windows, num_ships)
 }
 
+fn ship_window(
+    id: LinkId<Fragment>,
+    icon: FrameId,
+    module_frame: FrameId,
+    window: u16,
+    door_offset: i16,
+) -> ShipWindow {
+    let left_frame = module_frame.relative(1);
+    ShipWindow {
+        ship: Some(id),
+        finished: Point {
+            x: HANGAR_X_COORDS[window as usize % HANGAR_SHIPS_ROW as usize],
+            y: HANGAR_Y + HANGAR_DY * (window / HANGAR_SHIPS_ROW as u16) as i16,
+        },
+        image: Stamp {
+            origin: Point {
+                x: (SHIP_WIN_WIDTH >> 1) + 1,
+                y: SHIP_WIN_WIDTH >> 1,
+            },
+            frame: icon,
+        },
+        left_door: Stamp {
+            origin: Point {
+                x: -door_offset,
+                y: 0,
+            },
+            frame: left_frame,
+        },
+        right_door: Stamp {
+            origin: Point {
+                x: door_offset,
+                y: 0,
+            },
+            frame: left_frame.relative(1),
+        },
+    }
+}
+
 /// Draw the hangar backdrop through `context`, the shipyard's space context.
 pub(super) fn draw_background(context: &ContextLease, module_frame: FrameId) {
     let frame = module_frame.at(0);
-    if super::shipyard_layout::USE_3DO_HANGAR {
+    if crate::ui::shipyard_layout::USE_3DO_HANGAR {
         context.stamp_frame(frame, Point { x: 0, y: 0 });
     } else {
         let old = context.clip_rect();

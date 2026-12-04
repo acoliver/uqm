@@ -8,6 +8,7 @@ mod records;
 mod render;
 #[cfg(test)]
 mod render_tests;
+mod script;
 pub(super) mod text;
 
 use args::rgb as parse_rgb;
@@ -101,6 +102,7 @@ fn presentation_frame(cx: &mut Cx<'_>, io: &mut Io<'_>, state: &mut Presentation
                     io,
                     LoadedTextTable::load_file(cx.kernel.content().files(), &path).ok(),
                     false,
+                    &path,
                 );
             }
         }
@@ -124,12 +126,22 @@ fn show_slides(
     io: &mut Io<'_>,
     table: Option<LoadedTextTable>,
     ending: bool,
+    source: &CStr,
 ) -> bool {
     let Some(table) = table else {
         io.observer
             .checkpoint(&CheckpointView::PresentationCancelled);
         return false;
     };
+    let (script, issues) = script::parse(&table);
+    for issue in issues {
+        log::warn!(
+            "{}: entry {}: bad slide command {}",
+            source.to_string_lossy(),
+            issue.entry,
+            issue.opcode
+        );
+    }
     if ending {
         io.observer.checkpoint(&CheckpointView::PresentationStarted);
     }
@@ -144,7 +156,7 @@ fn show_slides(
         context.set_background(BLACK_COLOR);
         cx.kernel.input_controls().set_menu_sounds(0, 0);
         let mut state = PresentationState::new(
-            table,
+            script,
             context.clone(),
             ending,
             cx.kernel.input_runtime().input().now().0,
@@ -176,6 +188,7 @@ pub fn show_presentation(cx: &mut Cx<'_>, io: &mut Io<'_>, presentation: &CStr) 
             io,
             LoadedTextTable::load(&cx.kernel.content(), presentation).ok(),
             presentation == c"slides.ending",
+            presentation,
         ),
         "3DOVID" => show_video(
             cx,

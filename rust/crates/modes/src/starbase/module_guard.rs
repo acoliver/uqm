@@ -118,22 +118,18 @@ pub fn check_module_removal(
     };
 
     let block = match module {
-        ModuleType::CrewPod => {
-            let remaining = slots.count(ModuleType::CrewPod) - 1;
-            (u32::from(load.crew_enlisted) > CREW_POD_CAPACITY * remaining)
-                .then_some(ModuleBlock::CrewPodStillNeeded)
-        }
+        ModuleType::CrewPod => (load.crew_enlisted
+            > slots.crew_capacity() - CREW_POD_CAPACITY as u16)
+            .then_some(ModuleBlock::CrewPodStillNeeded),
         ModuleType::FuelTank | ModuleType::HighEffFuelSys => {
             // `volume + FUEL_RESERVE` in the C code is the capacity left
             // after this tank is gone.
             let remaining_capacity = slots.fuel_tank_capacity() - module.fuel_capacity();
             (load.fuel_on_board > remaining_capacity).then_some(ModuleBlock::FuelTankStillNeeded)
         }
-        ModuleType::StorageBay => {
-            let remaining = slots.count(ModuleType::StorageBay) - 1;
-            (u32::from(load.total_element_mass) > STORAGE_BAY_CAPACITY * remaining)
-                .then_some(ModuleBlock::StorageBayStillNeeded)
-        }
+        ModuleType::StorageBay => (load.total_element_mass
+            > slots.storage_capacity() - STORAGE_BAY_CAPACITY as u16)
+            .then_some(ModuleBlock::StorageBayStillNeeded),
         _ => None,
     };
     Ok(block.map_or(ModuleCheck::Allowed, ModuleCheck::Blocked))

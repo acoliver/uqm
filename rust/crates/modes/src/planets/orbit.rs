@@ -350,7 +350,7 @@ pub(crate) mod live {
         {
             return 0;
         }
-        if crate::ui::menu::choose_menu_state(cx, input, menu, 0) != 0 || !selected {
+        if crate::ui::menu::choose_menu_state(cx, input, menu, 0) || !selected {
             return 1;
         }
         crate::ui::sis::clear_flash(cx.kernel);

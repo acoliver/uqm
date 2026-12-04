@@ -1,5 +1,8 @@
 //! Confirmation and popup windows using retained graphics and the supplied input owner.
-use super::{palette::*, util::SavedContext};
+use super::{
+    palette::*,
+    util::{run_modal, SavedContext},
+};
 use uqm_engine::graphics::{
     context::ContextLease, font::FontLease, geometry::Extent, geometry::Point, geometry::Rect,
     geometry::TextAlign,
@@ -83,7 +86,11 @@ fn poll_confirmation(
 ) -> bool {
     let runtime = cx.kernel.input_runtime();
     let mut response = false;
-    loop {
+    let mut observer = runtime.observer();
+    let mut io = Io {
+        observer: &mut *observer,
+    };
+    run_modal(cx, &mut io, |cx| {
         input.set_exit_requested(false);
         input.set_paused(false);
         runtime.update(cx);
@@ -106,14 +113,12 @@ fn poll_confirmation(
             false
         };
         runtime.sleep(cx, ONE_SECOND / 30);
-        if done {
-            break;
-        }
-    }
+        !done
+    });
     response
 }
 
-pub fn do_confirm_exit(cx: &mut Cx<'_>, input: &InputSession) -> u32 {
+pub fn do_confirm_exit(cx: &mut Cx<'_>, input: &InputSession) -> bool {
     let highlight = cx.kernel.sis_highlight.clone();
     if uqm_engine::sound::heart_ffi::playing_track() != 0 {
         uqm_engine::sound::heart_ffi::pause_track();
@@ -156,7 +161,7 @@ pub fn do_confirm_exit(cx: &mut Cx<'_>, input: &InputSession) -> u32 {
             input.set_exit_requested(false);
             input.set_paused(false);
             runtime.flush();
-            u32::from(result)
+            result
         })
     };
     highlight.continue_flash();

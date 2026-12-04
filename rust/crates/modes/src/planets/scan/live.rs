@@ -571,7 +571,7 @@ fn scan_planet(
         let mut line = 0;
         while line < 84 {
             timeout = timeout.wrapping_add((840 * 7 / 4) / 84);
-            if wait_for_any_button_until(cx, io, 1, timeout, 0) != 0 {
+            if wait_for_any_button_until(cx, io, true, timeout, false) {
                 break;
             }
             let batch = context.batch();

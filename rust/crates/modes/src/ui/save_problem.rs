@@ -72,7 +72,7 @@ pub fn render_save_problem(
             }
         });
         context.flush();
-        wait_for_any_button(cx, io, 1, u32::MAX, 0);
+        wait_for_any_button(cx, io, true, u32::MAX, false);
         context.draw_stamp(&saved.lease().context_frame(0), rect.corner);
     };
 }

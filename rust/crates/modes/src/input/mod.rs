@@ -93,7 +93,7 @@ pub(crate) mod live {
         u32::from(input.current().any_button_pressed())
     }
 
-    pub fn confirm_exit(cx: &mut Cx<'_>, input: &InputSession) -> u32 {
+    pub fn confirm_exit(cx: &mut Cx<'_>, input: &InputSession) -> bool {
         let old = input.repeat_config();
         input.set_default_menu_repeat(uqm_engine::host::now_ticks());
         let result = crate::ui::confirm::do_confirm_exit(cx, input);
@@ -114,8 +114,9 @@ pub fn install(
 ) {
     let runtime = NativeInputRuntime::new(observer, controls, kernel.configuration.clone());
     crate::battle::services::install(kernel);
-    kernel
-        .install_options_menu(|cx, io| crate::front_end::gameopt::game_options(cx, io, None) != 0);
+    kernel.install_options_menu(|cx, io| {
+        crate::front_end::gameopt::game_options(cx, io, None).resumes()
+    });
     kernel.install_input_runtime(std::rc::Rc::new(runtime));
 }
 

@@ -1,8 +1,7 @@
-use super::{args::Arguments, records::PresentationState, *};
+use super::{records::PresentationState, script::Stamp, *};
 use crate::starbase::ids::{DRIVE_TOP, JET_TOP, MODULE_TOP, NUM_MODULES, SHIP_PIECE_OFFSET};
 use uqm_engine::graphics::{
     canvas::scale::TFB_SCALE_BILINEAR, canvas::scale::TFB_SCALE_NEAREST, geometry::Point,
-    state::GSCALE_IDENTITY,
 };
 
 pub(super) fn text(
@@ -115,40 +114,14 @@ pub(super) fn generate_sis(cx: &Cx<'_>) -> Option<LoadedDrawable> {
     Some(sis)
 }
 
-pub(super) fn draw(cx: &Cx<'_>, state: &mut PresentationState, source: &[u8]) {
-    let mut words = Arguments::new(source);
-    let sis = words
-        .word(15)
-        .is_some_and(|word| word.eq_ignore_ascii_case(b"SIS"));
-    let mut args = Arguments::new(source);
-    let mut values = [0; 5];
-    let mut count = 0;
-    if sis {
-        args.word(usize::MAX);
-        count = 1;
-    }
-    while count < values.len() {
-        let Some(value) = args.integer() else {
-            break;
-        };
-        values[count] = value;
-        count += 1;
-    }
-    if count < 1 {
-        log::warn!("Bad DRAW command '{}'", String::from_utf8_lossy(source));
-        return;
-    }
-    if count < 5 {
-        values[4] = 0;
-    }
-    if count < 4 {
-        values[3] = GSCALE_IDENTITY;
-    }
-    if count < 3 {
-        values[1] = 0;
-        values[2] = 0;
-    }
-    let [index, x, y, scale, angle] = values;
+pub(super) fn draw(cx: &Cx<'_>, state: &mut PresentationState, stamp: Stamp) {
+    let Stamp {
+        sis,
+        frame: index,
+        at,
+        scale,
+        angle,
+    } = stamp;
     let kind = i32::from(sis);
     let source = if sis {
         if state.sis.is_none() {
@@ -162,7 +135,7 @@ pub(super) fn draw(cx: &Cx<'_>, state: &mut PresentationState, source: &[u8]) {
         image
             .lease()
             .context_frame(0)
-            .wrapped_frame(if sis { 0 } else { index as u16 })
+            .wrapped_frame(if sis { 0 } else { index })
     });
     if angle != 0 {
         if angle != state.last_angle || kind != state.last_draw_kind {
@@ -180,10 +153,7 @@ pub(super) fn draw(cx: &Cx<'_>, state: &mut PresentationState, source: &[u8]) {
     }
     state.context.draw_scaled_stamp(
         &frame,
-        Point {
-            x: x as i16,
-            y: y as i16,
-        },
+        at,
         scale,
         if sis {
             TFB_SCALE_NEAREST

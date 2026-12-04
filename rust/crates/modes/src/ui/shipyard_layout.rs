@@ -12,7 +12,8 @@ pub(crate) const HANGAR_X_COORDS: &[i16] = if USE_3DO_HANGAR {
 } else {
     &[0, 38, 76, 131, 169, 207]
 };
-pub(crate) const HANGAR_ROWS: u8 = 12 / HANGAR_SHIPS_ROW;
+pub(crate) const HANGAR_SHIPS: u8 = 12;
+pub(crate) const HANGAR_ROWS: u8 = HANGAR_SHIPS / HANGAR_SHIPS_ROW;
 pub(crate) const SHIP_WIN_WIDTH: i16 = 34;
 pub(crate) const SHIP_WIN_HEIGHT: i16 = SHIP_WIN_WIDTH + 6;
 

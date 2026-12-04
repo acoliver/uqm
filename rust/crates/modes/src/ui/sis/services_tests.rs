@@ -135,6 +135,19 @@ fn real_sis_and_menu_services_draw_with_retained_resources() {
         campaign_date(&game.kernel, 1, 9, 2155),
         b"A 09\xc2\xb72155".to_vec()
     );
+    check_shipyard_and_menu_flash(&mut game, &mut battle, &context);
+    uqm_engine::host::dispatch().clear();
+    drop(screen);
+    drop(context);
+    drop(effect);
+    display.finish(game);
+}
+
+fn check_shipyard_and_menu_flash(
+    game: &mut Game,
+    battle: &mut uqm_engine::battle::Battle,
+    context: &ContextLease,
+) {
     let rect = Rect {
         corner: Point { x: 10, y: 10 },
         extent: Extent {
@@ -143,9 +156,9 @@ fn real_sis_and_menu_services_draw_with_retained_resources() {
         },
     };
     {
-        use crate::ui::shipyard_selection::{dms_set_mode, ModifyMode};
+        use crate::ui::shipyard::selection::{dms_set_mode, ModifyMode};
         let input = uqm_engine::input::InputSession::default();
-        let mut cx = uqm_engine::battle::Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+        let mut cx = uqm_engine::battle::Cx::new(battle, &mut game.world, &mut game.kernel);
         let rng_before = cx.world.random.seed();
         for (mode, state, sounds, highlighted) in [
             (ModifyMode::Navigate, 0xf0, (15, 16), true),
@@ -168,7 +181,7 @@ fn real_sis_and_menu_services_draw_with_retained_resources() {
             "shipyard selection sampled RNG"
         );
     }
-    highlight_rect(&game.kernel, &context, rect);
+    highlight_rect(&game.kernel, context, rect);
     assert!(game.kernel.sis_highlight.context.borrow().is_some());
     set_menu_flash(&game.kernel, (320, 240), false);
     assert!(game.kernel.sis_highlight.context.borrow().is_none());
@@ -176,11 +189,6 @@ fn real_sis_and_menu_services_draw_with_retained_resources() {
     assert!(game.kernel.sis_highlight.context.borrow().is_some());
     clear_flash(&game.kernel);
     assert!(game.kernel.sis_highlight.context.borrow().is_none());
-    uqm_engine::host::dispatch().clear();
-    drop(screen);
-    drop(context);
-    drop(effect);
-    display.finish(game);
 }
 
 #[test]

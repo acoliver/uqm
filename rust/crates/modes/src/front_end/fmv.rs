@@ -66,7 +66,7 @@ pub fn splash_screen(cx: &mut Cx<'_>, io: &mut Io<'_>, process: impl FnOnce(&mut
     if cx.world.activity() & CHECK_ABORT != 0 {
         return;
     }
-    wait_for_any_button(cx, io, 0, ONE_SECOND * 3, 1);
+    wait_for_any_button(cx, io, false, ONE_SECOND * 3, true);
     if cx.world.activity() & CHECK_ABORT != 0 {
         return;
     }

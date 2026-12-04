@@ -1,10 +1,11 @@
 //! Owned menu tree, focus, selection and event policy.
+use super::fields::{Choice, Choices, Slider, Sliders};
 use uqm_engine::input::InputSession;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Widget {
-    Choice(usize),
-    Slider(usize),
+    Choice(Choice),
+    Slider(Slider),
     Button(usize),
     Label(usize),
     Text,
@@ -26,7 +27,7 @@ pub(super) enum Action {
     Enter(usize, bool),
     Finish,
     EditKeys,
-    ChoiceChanged(usize),
+    ChoiceChanged(Choice),
     GammaStep(i32),
     EditText,
     Rebind(usize),
@@ -51,27 +52,59 @@ pub(super) struct MenuState {
     pub(super) children: [Vec<Widget>; 8],
     pub(super) current: usize,
     pub(super) focus: [usize; 8],
-    pub(super) choices: [usize; 24],
-    pub(super) highlight: [usize; 24],
-    pub(super) counts: [usize; 24],
-    pub(super) sliders: [i32; 4],
+    pub(super) choices: Choices<usize>,
+    pub(super) highlight: Choices<usize>,
+    pub(super) counts: Choices<usize>,
+    pub(super) sliders: Sliders<i32>,
     pub(super) binding_column: usize,
 }
 
 impl MenuState {
-    pub(super) fn new(counts: [usize; 24]) -> Self {
+    pub(super) fn new(counts: Choices<usize>) -> Self {
         use Widget::{Button as B, Choice as C, Control as K, Label as L, Slider as S, Text};
         Self {
             children: [
                 vec![B(2), B(3), B(4), B(5), B(6), B(7), B(0)],
-                vec![C(0), C(23), C(10), S(3), C(2), C(3), B(1)],
-                vec![S(0), S(1), S(2), C(14), C(9), C(21), C(22), B(1)],
-                vec![C(4), C(5), C(6), C(7), C(8), C(13), C(11), C(17), B(1)],
-                vec![L(0), B(1)],
-                vec![C(18), C(19), L(1), B(8), B(1)],
-                vec![C(12), C(15), C(16), B(1)],
                 vec![
-                    C(20),
+                    C(Choice::Res),
+                    C(Choice::Keepaspect),
+                    C(Choice::Fullscreen),
+                    S(Slider::Gamma),
+                    C(Choice::Scaler),
+                    C(Choice::Scanlines),
+                    B(1),
+                ],
+                vec![
+                    S(Slider::Musicvol),
+                    S(Slider::Sfxvol),
+                    S(Slider::Speechvol),
+                    C(Choice::Stereo),
+                    C(Choice::Music3Do),
+                    C(Choice::Musicremix),
+                    C(Choice::Speech),
+                    B(1),
+                ],
+                vec![
+                    C(Choice::Menu),
+                    C(Choice::Text),
+                    C(Choice::Cscan),
+                    C(Choice::Scroll),
+                    C(Choice::Subtitles),
+                    C(Choice::Meleezoom),
+                    C(Choice::Intro),
+                    C(Choice::Shield),
+                    B(1),
+                ],
+                vec![L(0), B(1)],
+                vec![C(Choice::Player1), C(Choice::Player2), L(1), B(8), B(1)],
+                vec![
+                    C(Choice::Fps),
+                    C(Choice::Adriver),
+                    C(Choice::Aquality),
+                    B(1),
+                ],
+                vec![
+                    C(Choice::EditTemplate),
                     L(2),
                     Text,
                     K(0),
@@ -86,10 +119,10 @@ impl MenuState {
             ],
             current: 0,
             focus: [0; 8],
-            choices: [0; 24],
-            highlight: [0; 24],
+            choices: Choices::default(),
+            highlight: Choices::default(),
             counts,
-            sliders: [0; 4],
+            sliders: Sliders::default(),
             binding_column: 0,
         }
     }
@@ -149,7 +182,7 @@ impl MenuState {
         }
         match self.focused() {
             Widget::Choice(choice) => self.choice_event(choice, event),
-            Widget::Slider(3) if matches!(event, Event::Left | Event::Right) => {
+            Widget::Slider(Slider::Gamma) if matches!(event, Event::Left | Event::Right) => {
                 Action::GammaStep(if event == Event::Left { -1 } else { 1 })
             }
             Widget::Slider(slider) if matches!(event, Event::Left | Event::Right) => {
@@ -165,7 +198,7 @@ impl MenuState {
         }
     }
 
-    fn choice_event(&mut self, choice: usize, event: Event) -> Action {
+    fn choice_event(&mut self, choice: Choice, event: Event) -> Action {
         let count = self.counts[choice];
         match event {
             Event::Left => self.highlight[choice] = (self.highlight[choice] + count - 1) % count,

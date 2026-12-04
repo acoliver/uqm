@@ -8,6 +8,8 @@ use syn::parse::{discouraged::Speculative, ParseStream, Parser};
 pub const HANDLERS: &[(&str, &str)] = &[
     ("src/comm/dispatch/routing.rs", "conversations"),
     ("src/comm/lifecycle.rs", "scripts"),
+    ("src/front_end/setupmenu/fields.rs", "fields"),
+    ("src/ui/menu/choice.rs", "menu"),
     ("src/world/story/schema.rs", "game_state_fields"),
 ];
 

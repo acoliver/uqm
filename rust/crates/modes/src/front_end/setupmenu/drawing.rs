@@ -1,5 +1,6 @@
 //! Retained setup rendering, independent of ambient widget focus and resources.
 use super::{
+    fields::{Choice, Slider},
     strings::SetupStrings,
     widgets::{MenuState, Widget},
     NameEntry,
@@ -177,8 +178,9 @@ impl SetupResources {
         }
     }
 
-    fn draw_choice(&self, choice: usize, y: i16, focused: bool, view: &View<'_>, screen: Extent) {
-        let text = &self.strings.choices[choice];
+    fn draw_choice(&self, choice: Choice, y: i16, focused: bool, view: &View<'_>, screen: Extent) {
+        let text_index = choice.text_index();
+        let text = &self.strings.choices[text_index];
         self.text(
             &text.category,
             0,
@@ -186,7 +188,8 @@ impl SetupResources {
             if focused { ACTIVE } else { SELECTED },
             false,
         );
-        let home = 3 * (screen.width / ((COLUMNS[choice] + 1) * 2));
+        let columns = COLUMNS[text_index] + 1;
+        let home = 3 * (screen.width / (columns * 2));
         for index in 0..view.menu.counts[choice] {
             let option = &text.options[index];
             let color = if focused && view.menu.highlight[choice] == index {
@@ -197,14 +200,17 @@ impl SetupResources {
             } else {
                 INACTIVE
             };
-            let name = if matches!(choice, 18..=20) {
+            let name = if matches!(
+                choice,
+                Choice::Player1 | Choice::Player2 | Choice::EditTemplate
+            ) {
                 &view.names[index]
             } else {
                 &option.name
             };
             self.text(
                 name,
-                home + (index % 3) as i16 * (screen.width / (COLUMNS[choice] + 1)),
+                home + (index % 3) as i16 * (screen.width / columns),
                 y + (index / 3) as i16 * 8,
                 color,
                 true,
@@ -212,8 +218,8 @@ impl SetupResources {
         }
     }
 
-    fn draw_slider(&self, slider: usize, y: i16, focused: bool, view: &View<'_>, screen: Extent) {
-        let text = &self.strings.sliders[slider];
+    fn draw_slider(&self, slider: Slider, y: i16, focused: bool, view: &View<'_>, screen: Extent) {
+        let text = &self.strings.sliders[slider.text_index()];
         let color = if focused {
             self.tips(&text.tips, screen);
             ACTIVE
@@ -249,7 +255,7 @@ impl SetupResources {
                 },
             },
         );
-        let value = if slider == 3 {
+        let value = if slider == Slider::Gamma {
             format!("{:.4}", view.gamma)
         } else {
             view.menu.sliders[slider].to_string()

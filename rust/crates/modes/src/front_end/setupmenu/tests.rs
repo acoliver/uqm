@@ -1,21 +1,27 @@
+use super::fields::Sliders;
 use super::*;
 mod native;
 mod options;
 
 #[test]
 fn choice_and_volume_fields_round_trip_without_the_edit_template_choice() {
-    let choices = std::array::from_fn(|index| index % 3);
-    let sliders = [25, 50, 75, 42];
+    let choices = Choices::from_fn(|choice| choice.text_index() % 3);
+    let sliders = Sliders {
+        musicvol: 25,
+        sfxvol: 50,
+        speechvol: 75,
+        gamma: 42,
+    };
     let options = GlobalOptions::from_widgets(&choices, sliders);
     let mut actual = options.choices();
-    actual[20] = choices[20];
+    actual.edit_template = choices.edit_template;
     assert_eq!(actual, choices);
     assert_eq!(options.sliders(), sliders);
 }
 
 #[test]
 fn setup_focus_skips_labels_and_keeps_binding_column_only_between_controls() {
-    let mut menu = MenuState::new([8; 24]);
+    let mut menu = MenuState::new(Choices::from_fn(|_| 8));
     menu.enter(7, true);
     assert_eq!(menu.focus[7], 0);
     assert_eq!(menu.event(Event::Down), Action::None);
@@ -33,7 +39,7 @@ fn setup_focus_skips_labels_and_keeps_binding_column_only_between_controls() {
 
 #[test]
 fn cancel_returns_to_parent_and_root_cancel_applies_instead_of_reverting() {
-    let mut menu = MenuState::new([8; 24]);
+    let mut menu = MenuState::new(Choices::from_fn(|_| 8));
     menu.enter(1, true);
     assert_eq!(menu.event(Event::Cancel), Action::Enter(0, false));
     menu.enter(0, false);
@@ -42,15 +48,18 @@ fn cancel_returns_to_parent_and_root_cancel_applies_instead_of_reverting() {
 
 #[test]
 fn independent_sessions_reset_focus_and_distinguish_highlight_from_selection() {
-    let mut first = MenuState::new([8; 24]);
+    let mut first = MenuState::new(Choices::from_fn(|_| 8));
     first.enter(1, true);
-    first.highlight[0] = 3;
-    assert_eq!(first.choices[0], 0);
-    assert_eq!(first.event(Event::Select), Action::ChoiceChanged(0));
-    assert_eq!(first.choices[0], 3);
-    let second = MenuState::new([8; 24]);
+    first.highlight.res = 3;
+    assert_eq!(first.choices.res, 0);
     assert_eq!(
-        (second.choices[0], second.highlight[0], second.focus[1]),
+        first.event(Event::Select),
+        Action::ChoiceChanged(Choice::Res)
+    );
+    assert_eq!(first.choices.res, 3);
+    let second = MenuState::new(Choices::from_fn(|_| 8));
+    assert_eq!(
+        (second.choices.res, second.highlight.res, second.focus[1]),
         (0, 0, 0)
     );
 }
@@ -69,7 +78,7 @@ fn setup_string_splitting_preserves_empty_last_line_and_final_unsplit_remainder(
 
 #[test]
 fn every_binding_row_routes_select_delete_and_keeps_both_columns_in_bounds() {
-    let mut menu = MenuState::new([7; 24]);
+    let mut menu = MenuState::new(Choices::from_fn(|_| 7));
     menu.enter(7, true);
     for control in 0..7 {
         menu.focus[7] = control + 3;

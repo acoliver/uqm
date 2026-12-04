@@ -8,11 +8,12 @@ use super::{
 };
 use crate::battle::context_access::links;
 use crate::comm::locdata::{CColor, CPoint, CRect};
-use crate::starbase::{gfx::Rgba, platform::ONE_SECOND, sis_modules::FUEL_TANK_SCALE};
+use crate::starbase::{gfx::Rgba, sis_modules::FUEL_TANK_SCALE};
 use std::ffi::c_int;
 use uqm_engine::input_port::frames::{
     KEY_MENU_DOWN, KEY_MENU_LEFT, KEY_MENU_RIGHT, KEY_MENU_SELECT, KEY_MENU_UP,
 };
+use uqm_engine::time::counter_abi::ONE_SECOND;
 use uqm_engine::world::activity::activity_flags::CHECK_ABORT;
 use uqm_engine::{
     battle::{Cx, ShipId},
@@ -147,13 +148,7 @@ fn change_selection(cx: &mut Cx<'_>, state: &mut PickerState, io: &mut Io<'_>) {
             );
             (
                 cx.world.data.flagship.crew_enlisted,
-                cx.world
-                    .data
-                    .flagship
-                    .module_slots
-                    .iter()
-                    .map(|&m| crate::ui::sis_capacity_math::module_crew_capacity(m))
-                    .sum(),
+                crate::ui::sis::capacity::crew_capacity(&cx.world.data.flagship),
             )
         } else {
             links::with_ship_resources(kernel, chosen, |resources| {

@@ -22,6 +22,23 @@ pub struct MenuPulses {
 }
 
 impl MenuPulses {
+    pub(crate) fn read(input: &uqm_engine::input::InputSession) -> Self {
+        use uqm_engine::input::frames::*;
+        let pulses = input.pulsed();
+        let down = |key: u32| pulses.menu[key as usize] != 0;
+        Self {
+            up: down(KEY_MENU_UP),
+            down: down(KEY_MENU_DOWN),
+            left: down(KEY_MENU_LEFT),
+            right: down(KEY_MENU_RIGHT),
+            select: down(KEY_MENU_SELECT),
+            cancel: down(KEY_MENU_CANCEL),
+            special: down(KEY_MENU_SPECIAL),
+            page_up: down(KEY_MENU_PAGE_UP),
+            page_down: down(KEY_MENU_PAGE_DOWN),
+        }
+    }
+
     /// `Left || Up`, the "previous item" test in `DoStarBase` and
     /// `DoMenuChooser`.
     #[must_use]

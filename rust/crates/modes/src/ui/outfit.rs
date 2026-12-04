@@ -1,11 +1,11 @@
 //! Outfit installation, fuel transactions and menu callbacks, ported from outfit.c.
-use super::menu_state::PM_FUEL;
+use super::menu::choice::{self, Outfit};
 use super::session::{draw_piece, MenuAssets};
-use crate::starbase::ids;
+use crate::starbase::ids::{self, LANDER_WIDTH, LANDER_X, LANDER_Y};
+use crate::starbase::module_chooser::{SlotKind, LAST_PURCHASE_MODULE};
 use crate::starbase::module_guard;
-use crate::starbase::sis_modules as equipment;
 use crate::starbase::sis_modules::ModuleType;
-use crate::ui::menu::draw_campaign_menu;
+use crate::starbase::MenuPulses;
 use crate::ui::sis;
 use sis::{
     clear_flash, clear_sis_rect, delta_sis_gauges, draw_campaign_message, draw_flagship_name,
@@ -16,7 +16,6 @@ use uqm_engine::graphics::{
     geometry::Color, geometry::Extent, geometry::Point, geometry::Rect, geometry::TextAlign,
     intersection::Stamp,
 };
-use uqm_engine::input::frames::*;
 use uqm_engine::observe::Io;
 use uqm_engine::state::game_state_keys::get_game_state;
 use uqm_engine::time::counter_abi::ONE_SECOND;
@@ -24,15 +23,7 @@ use uqm_engine::world::activity::activity_flags;
 use uqm_engine::World;
 use uqm_engine::{battle::Cx, input::InputSession, StoryKey};
 
-const OUTFIT_FUEL: u8 = 0;
-const OUTFIT_MODULES: u8 = 1;
-const OUTFIT_SAVELOAD: u8 = 2;
-const OUTFIT_EXIT: u8 = 3;
-const OUTFIT_DOFUEL: u8 = 4;
 use super::outfit_state::{apply_piece, can_install, EMPTY_SLOT};
-const LANDER_X: i16 = 24;
-const LANDER_Y: i16 = 67;
-const LANDER_WIDTH: i16 = 15;
 const LANDER_DISASTERS: [crate::planet_side::hazards::HazardKind; 4] = [
     crate::planet_side::hazards::HazardKind::Earthquake,
     crate::planet_side::hazards::HazardKind::Biological,
@@ -44,14 +35,7 @@ const SOUND_SELECT: u16 = 1 << 4;
 const SOUND_CANCEL: u16 = 1 << 5;
 const SOUND_FUEL: u16 = (1 << 0) | (1 << 1) | (1 << 7) | (1 << 8);
 
-const fn rgb15(r: u8, g: u8, b: u8) -> Color {
-    Color {
-        r: (r << 3) | (r >> 2),
-        g: (g << 3) | (g >> 2),
-        b: (b << 3) | (b >> 2),
-        a: 255,
-    }
-}
+use super::rgb15;
 const BLACK: Color = rgb15(0, 0, 0);
 
 fn draw_module_strings(cx: &mut Cx<'_>, menu: &mut OutfitSession, module: u8) {
@@ -84,7 +68,7 @@ fn draw_module_strings(cx: &mut Cx<'_>, menu: &mut OutfitSession, module: u8) {
         s.frame = menu.assets.art().at(module as u16);
         status.stamp_frame(s.frame, s.origin);
         let buffer = format!(
-            "{}\0",
+            "{}",
             cx.world.data.game.module_cost[module as usize] as u32
                 * module_guard::MODULE_COST_SCALE
         );
@@ -140,106 +124,43 @@ fn display_landers(cx: &mut Cx<'_>, menu: &mut OutfitSession) {
     }
 }
 
-fn slot_piece(world: &World, state: u8, item: i16) -> u8 {
-    if state == ModuleType::PlanetLander as u8 || state == EMPTY_SLOT + 3 {
-        if item < world.data.flagship.num_landers as i16 {
-            ModuleType::PlanetLander as u8
-        } else {
-            EMPTY_SLOT + 3
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Fitting {
+    Slot(SlotKind),
+    Offer(ModuleType),
+}
+
+impl Fitting {
+    fn kind(self) -> SlotKind {
+        match self {
+            Self::Slot(kind) => kind,
+            Self::Offer(piece) => SlotKind::holding(piece),
         }
-    } else if state == ModuleType::FusionThruster as u8 || state == EMPTY_SLOT {
-        world.data.flagship.drive_slots[item as usize]
-    } else if state == ModuleType::TurningJets as u8 || state == EMPTY_SLOT + 1 {
-        world.data.flagship.jet_slots[item as usize]
-    } else {
-        world.data.flagship.module_slots[item as usize]
     }
 }
 
-// The C InitFlash label is entered both after a transaction and after moving
-// between slot classes. Horizontal movement instead offsets the existing Rect.
-fn init_flash(cx: &mut Cx<'_>, menu: &mut OutfitSession, piece: u8) {
-    let state = menu.state;
-    let mut width = ids::SHIP_PIECE_OFFSET;
-    let rect = &mut menu.flash_rect;
-    if state == ModuleType::PlanetLander as u8 || state == EMPTY_SLOT + 3 {
-        *rect = Rect {
-            corner: Point {
-                x: LANDER_X - 1,
-                y: LANDER_Y - 1,
-            },
-            extent: Extent {
-                width: 13,
-                height: 15,
-            },
-        };
-        width = LANDER_WIDTH;
-    } else if state == ModuleType::FusionThruster as u8 || state == EMPTY_SLOT {
-        *rect = Rect {
-            corner: Point {
-                x: ids::DRIVE_TOP.x - 1,
-                y: ids::DRIVE_TOP.y - 1,
-            },
-            extent: Extent {
-                width: 8,
-                height: 6,
-            },
-        };
-    } else if state == ModuleType::TurningJets as u8 || state == EMPTY_SLOT + 1 {
-        *rect = Rect {
-            corner: Point {
-                x: ids::JET_TOP.x - 1,
-                y: ids::JET_TOP.y - 1,
-            },
-            extent: Extent {
-                width: 9,
-                height: 10,
-            },
-        };
-    } else {
-        *rect = Rect {
-            corner: Point {
-                x: ids::MODULE_TOP.x - 1,
-                y: ids::MODULE_TOP.y - 1,
-            },
-            extent: Extent {
-                width: ids::SHIP_PIECE_OFFSET + 2,
-                height: 34,
-            },
-        };
+fn slot_piece(world: &World, kind: SlotKind, item: i16) -> u8 {
+    let flagship = &world.data.flagship;
+    match kind {
+        SlotKind::Lander if item < i16::from(flagship.num_landers) => {
+            ModuleType::PlanetLander as u8
+        }
+        SlotKind::Lander => kind.empty_piece(),
+        SlotKind::Drive => flagship.drive_slots[item as usize],
+        SlotKind::Jet => flagship.jet_slots[item as usize],
+        SlotKind::Module => flagship.module_slots[item as usize],
     }
-    rect.corner.x += width * menu.delta_item;
+}
+
+fn init_flash(cx: &mut Cx<'_>, menu: &mut OutfitSession, piece: u8) {
+    menu.flash_rect = menu.fitting.kind().flash_rect(menu.delta_item);
     draw_module_strings(cx, menu, piece);
-    if state < EMPTY_SLOT {
+    if matches!(menu.fitting, Fitting::Offer(_)) {
         set_menu_flash(cx.kernel, cx.screen_dimensions(), true);
     } else {
         let space = ContextLease::require(&cx.kernel.renderer, cx.kernel.space_context);
         highlight_rect(cx.kernel, &space, menu.flash_rect);
     }
-}
-
-fn module_selection_range(world: &World, state: u8) -> (i16, i16) {
-    let mut first: i16 = 0;
-    let mut last = if state == ModuleType::PlanetLander as u8 || state == EMPTY_SLOT + 3 {
-        ids::MAX_LANDERS as i16 - 1
-    } else if state == ModuleType::FusionThruster as u8 || state == EMPTY_SLOT {
-        ids::NUM_DRIVE_SLOTS as i16 - 1
-    } else if state == ModuleType::TurningJets as u8 || state == EMPTY_SLOT + 1 {
-        ids::NUM_JET_SLOTS as i16 - 1
-    } else {
-        if world.story_state(StoryKey::CHMMR_BOMB_STATE) == 3 {
-            first = ids::NUM_BOMB_MODULES as i16;
-        }
-        equipment::NUM_MODULE_SLOTS as i16 - 1
-    };
-    if state < ModuleType::CrewPod as u8 {
-        first = state as i16;
-        last = state as i16;
-    } else if state < EMPTY_SLOT {
-        first = ModuleType::CrewPod as i16;
-        last = crate::starbase::module_chooser::LAST_PURCHASE_MODULE as i16;
-    }
-    (first, last)
 }
 
 fn finish_module_transaction(
@@ -257,7 +178,7 @@ fn finish_module_transaction(
         sis::UNDEFINED_DELTA,
         cost,
     );
-    if menu.state == ModuleType::PlanetLander as u8 || menu.state == EMPTY_SLOT + 3 {
+    if menu.fitting.kind() == SlotKind::Lander {
         display_landers(cx, menu);
     } else {
         draw_piece(
@@ -283,185 +204,164 @@ fn finish_module_transaction(
     }
 }
 
-fn do_install_module(cx: &mut Cx<'_>, menu: &mut OutfitSession, input: &InputSession) -> u32 {
-    let size = cx.screen_dimensions();
+fn do_install_module(cx: &mut Cx<'_>, menu: &mut OutfitSession, input: &InputSession) -> bool {
     if cx.world.activity() & activity_flags::CHECK_ABORT != 0 {
         menu.page = OutfitPage::Main;
-        return 1;
+        return true;
     }
-    let select = input.pulsed().menu[KEY_MENU_SELECT as usize] != 0;
-    let mut cancel = input.pulsed().menu[KEY_MENU_CANCEL as usize] != 0;
-    let left = input.pulsed().menu[KEY_MENU_LEFT as usize] != 0;
-    let right = input.pulsed().menu[KEY_MENU_RIGHT as usize] != 0;
-    let up = input.pulsed().menu[KEY_MENU_UP as usize] != 0;
-    let down = input.pulsed().menu[KEY_MENU_DOWN as usize] != 0;
+    let keys = MenuPulses::read(input);
     input.set_menu_sounds(SOUND_ARROWS, SOUND_SELECT);
-    let mut state = menu.state;
-    let old_piece = slot_piece(cx.world, state, menu.delta_item);
-    let (first, last) = module_selection_range(cx.world, state);
+    let old_piece = slot_piece(cx.world, menu.fitting.kind(), menu.delta_item);
     if !menu.initialized {
         menu.initialized = true;
         menu.page = OutfitPage::Install;
-        clear_sis_rect(cx.kernel, cx.world, size, sis::CLEAR_RADAR);
+        clear_sis_rect(
+            cx.kernel,
+            cx.world,
+            cx.screen_dimensions(),
+            sis::CLEAR_RADAR,
+        );
         clear_flash(cx.kernel);
         init_flash(cx, menu, old_piece);
-    } else if select || cancel {
-        let mut new_piece = menu.state;
-        if select && !can_install(cx.world, new_piece, old_piece) {
-            crate::ui::settings::play_menu_failure(cx.kernel, cx.world);
-            return 1;
-        }
-        clear_flash(cx.kernel);
-        if select {
-            if new_piece >= EMPTY_SLOT && old_piece >= EMPTY_SLOT {
-                new_piece -= EMPTY_SLOT - 1;
-                if new_piece > ModuleType::CrewPod as u8 {
-                    new_piece = ModuleType::PlanetLander as u8;
-                }
-            } else {
-                let slot = menu.delta_item;
-                let cost = apply_piece(cx.world, menu.state, slot, new_piece, old_piece);
-                finish_module_transaction(cx, menu, input, new_piece, old_piece, cost);
-            }
-            cancel = false;
-        }
-        if menu.state < EMPTY_SLOT {
-            menu.state += EMPTY_SLOT - 1;
-            if menu.state < EMPTY_SLOT {
-                menu.state = EMPTY_SLOT + 3;
-            } else if menu.state > EMPTY_SLOT + 2 {
-                menu.state = EMPTY_SLOT + 2;
-            }
-            if cancel {
-                new_piece = menu.state;
-            }
-            init_flash(cx, menu, new_piece);
-        } else if !cancel {
-            menu.state = new_piece;
-            init_flash(cx, menu, new_piece);
-        } else {
-            menu.state = OUTFIT_MODULES;
-            draw_campaign_menu(cx, PM_FUEL, menu.state as i16);
-            set_menu_flash(cx.kernel, size, false);
-            menu.page = OutfitPage::Main;
-            clear_sis_rect(cx.kernel, cx.world, size, sis::DRAW_DISPLAY);
-        }
-    } else if left || right || up || down {
-        let mut item = if state < EMPTY_SLOT {
-            menu.state as i16
-        } else {
-            menu.delta_item
-        };
-        loop {
-            if state >= EMPTY_SLOT && (up || down) {
-                if up {
-                    let old = state;
-                    state = state.wrapping_sub(1);
-                    if old == EMPTY_SLOT {
-                        state = EMPTY_SLOT + 3;
-                    }
-                } else {
-                    let old = state;
-                    state = state.wrapping_add(1);
-                    if old == EMPTY_SLOT + 3 {
-                        state = EMPTY_SLOT;
-                    }
-                }
-                item = 0;
-                if cx.world.story_state(StoryKey::CHMMR_BOMB_STATE) == 3 {
-                    if state == EMPTY_SLOT + 3 {
-                        state = if up { EMPTY_SLOT + 2 } else { EMPTY_SLOT };
-                    }
-                    if state == EMPTY_SLOT + 2 {
-                        item = ids::NUM_BOMB_MODULES as i16;
-                    }
-                }
-                menu.delta_item = item;
-            } else if left || up {
-                let old = item;
-                item = item.wrapping_sub(1);
-                if old == first {
-                    item = last;
-                }
-            } else if right || down {
-                let old = item;
-                item = item.wrapping_add(1);
-                if old == last {
-                    item = first;
-                }
-            }
-            if !(state < EMPTY_SLOT
-                && (cx.world.data.game.module_cost[item as usize] == 0
-                    || (item >= ModuleType::GunWeapon as i16
-                        && item <= ModuleType::CannonWeapon as i16
-                        && menu.delta_item > 0
-                        && menu.delta_item < 13)))
-            {
-                break;
-            }
-        }
-        if state < EMPTY_SLOT {
-            if item != menu.state as i16 {
-                menu.state = item as u8;
+    } else if keys.select {
+        select_fitting(cx, menu, input, old_piece);
+    } else if keys.cancel {
+        cancel_fitting(cx, menu);
+    } else if keys.previous() || keys.next() {
+        move_fitting(cx, menu, keys);
+    }
+    true
+}
+
+fn select_fitting(cx: &mut Cx<'_>, menu: &mut OutfitSession, input: &InputSession, old_piece: u8) {
+    let kind = menu.fitting.kind();
+    let new_piece = match menu.fitting {
+        Fitting::Slot(kind) => kind.empty_piece(),
+        Fitting::Offer(piece) => piece as u8,
+    };
+    if !can_install(cx.world, menu.delta_item as usize, new_piece) {
+        crate::ui::settings::play_menu_failure(cx.kernel, cx.world);
+        return;
+    }
+    clear_flash(cx.kernel);
+    if new_piece >= EMPTY_SLOT && old_piece >= EMPTY_SLOT {
+        let offer = kind.first_offer();
+        menu.fitting = Fitting::Offer(offer);
+        init_flash(cx, menu, offer as u8);
+        return;
+    }
+    let cost = apply_piece(cx.world, menu.delta_item, new_piece, old_piece);
+    finish_module_transaction(cx, menu, input, new_piece, old_piece, cost);
+    menu.fitting = Fitting::Slot(kind);
+    init_flash(cx, menu, new_piece);
+}
+
+fn cancel_fitting(cx: &mut Cx<'_>, menu: &mut OutfitSession) {
+    clear_flash(cx.kernel);
+    if let Fitting::Offer(piece) = menu.fitting {
+        let kind = SlotKind::holding(piece);
+        menu.fitting = Fitting::Slot(kind);
+        init_flash(cx, menu, kind.empty_piece());
+    } else {
+        let size = cx.screen_dimensions();
+        menu.choice = Outfit::Modules;
+        choice::draw(cx, menu.choice);
+        set_menu_flash(cx.kernel, size, false);
+        menu.page = OutfitPage::Main;
+        clear_sis_rect(cx.kernel, cx.world, size, sis::DRAW_DISPLAY);
+    }
+}
+
+fn move_fitting(cx: &mut Cx<'_>, menu: &mut OutfitSession, keys: MenuPulses) {
+    match menu.fitting {
+        Fitting::Slot(kind) => move_slot(cx, menu, kind, keys),
+        Fitting::Offer(old) => {
+            let new = next_offer(cx.world, old, menu.delta_item, keys.previous());
+            if new != old {
+                menu.fitting = Fitting::Offer(new);
                 cx.kernel.sis_highlight.pre_update_flash_rect();
-                draw_module_strings(cx, menu, item as u8);
+                draw_module_strings(cx, menu, new as u8);
                 cx.kernel.sis_highlight.post_update_flash_rect();
             }
-        } else if item != menu.delta_item || state != menu.state {
-            let piece = slot_piece(cx.world, state, item);
-            if state == menu.state {
-                let width = if state == ModuleType::PlanetLander as u8 || state == EMPTY_SLOT + 3 {
-                    LANDER_WIDTH
-                } else {
-                    ids::SHIP_PIECE_OFFSET
-                };
-                menu.flash_rect.corner.x += width * (item - menu.delta_item);
-                menu.delta_item = item;
-                draw_module_strings(cx, menu, piece);
-                let space = ContextLease::require(&cx.kernel.renderer, cx.kernel.space_context);
-                highlight_rect(cx.kernel, &space, menu.flash_rect);
-            } else {
-                menu.state = state;
-                init_flash(cx, menu, piece);
-            }
         }
     }
-    1
 }
+
+fn move_slot(cx: &mut Cx<'_>, menu: &mut OutfitSession, kind: SlotKind, keys: MenuPulses) {
+    let bomb = cx.world.story_state(StoryKey::CHMMR_BOMB_STATE) == 3;
+    let (next, item) = if keys.up || keys.down {
+        let next = kind.turn(keys.up, bomb);
+        (next, next.range(bomb).0)
+    } else {
+        (
+            kind,
+            step_item(menu.delta_item, kind.range(bomb), keys.previous()),
+        )
+    };
+    if kind == next && menu.delta_item == item {
+        return;
+    }
+    let piece = slot_piece(cx.world, next, item);
+    menu.delta_item = item;
+    menu.fitting = Fitting::Slot(next);
+    if next != kind {
+        init_flash(cx, menu, piece);
+    } else {
+        menu.flash_rect = next.flash_rect(item);
+        draw_module_strings(cx, menu, piece);
+        let space = ContextLease::require(&cx.kernel.renderer, cx.kernel.space_context);
+        highlight_rect(cx.kernel, &space, menu.flash_rect);
+    }
+}
+
+fn step_item(item: i16, (first, last): (i16, i16), previous: bool) -> i16 {
+    match previous {
+        true if item == first => last,
+        false if item == last => first,
+        true => item - 1,
+        false => item + 1,
+    }
+}
+
+fn next_offer(world: &World, old: ModuleType, slot: i16, previous: bool) -> ModuleType {
+    if SlotKind::holding(old) != SlotKind::Module {
+        return old;
+    }
+    let first = ModuleType::CrewPod as i16;
+    let last = LAST_PURCHASE_MODULE as i16;
+    let mut item = old as i16;
+    for _ in first..=last {
+        item = step_item(item, (first, last), previous);
+        let weapon =
+            (ModuleType::GunWeapon as i16..=ModuleType::CannonWeapon as i16).contains(&item);
+        if world.data.game.module_cost[item as usize] != 0 && !(weapon && (1..13).contains(&slot)) {
+            return ModuleType::from_u8(item as u8).unwrap_or_else(|| panic!("purchasable module"));
+        }
+    }
+    old
+}
+
 fn change_fuel_quantity(cx: &mut Cx<'_>, input: &InputSession) {
     let highlight = cx.kernel.sis_highlight.clone();
-    let mut incr: i32 = if input.pulsed().menu[KEY_MENU_UP as usize] != 0 {
-        equipment::FUEL_TANK_SCALE as i32
-    } else if input.pulsed().menu[KEY_MENU_DOWN as usize] != 0 {
-        -(equipment::FUEL_TANK_SCALE as i32)
-    } else if input.pulsed().menu[KEY_MENU_PAGE_UP as usize] != 0 {
-        equipment::FUEL_VOLUME_PER_ROW as i32
-    } else if input.pulsed().menu[KEY_MENU_PAGE_DOWN as usize] != 0 {
-        -(equipment::FUEL_VOLUME_PER_ROW as i32)
-    } else {
+    let Some(key) = crate::starbase::FuelKey::from_pulses(crate::starbase::MenuPulses::read(input))
+    else {
         return;
     };
-    let max_fit = sis::capacity::fuel_capacity(&cx.world.data.flagship)
-        .wrapping_sub(cx.world.data.flagship.fuel_on_board) as i32;
-    let max_afford =
-        (cx.world.data.flagship.res_units / cx.world.data.game.fuel_cost as u32) as i32;
-    let min_fit = -(cx.world.data.flagship.fuel_on_board as i32);
-    if incr > max_fit {
-        incr = max_fit;
-    }
-    if incr > max_afford * equipment::FUEL_TANK_SCALE as i32 {
-        incr = max_afford * equipment::FUEL_TANK_SCALE as i32;
-    }
-    if incr < min_fit {
-        incr = min_fit;
-    }
-    if incr == 0 {
-        crate::ui::settings::play_menu_failure(cx.kernel, cx.world);
-    } else {
-        let cost = incr / equipment::FUEL_TANK_SCALE as i32 * cx.world.data.game.fuel_cost as i32;
+    let flagship = &cx.world.data.flagship;
+    let change = crate::starbase::change_fuel_quantity(
+        crate::starbase::FuelRuState {
+            fuel_on_board: flagship.fuel_on_board,
+            res_units: flagship.res_units,
+        },
+        sis::capacity::fuel_capacity(flagship),
+        cx.world.data.game.fuel_cost,
+        key,
+    )
+    .unwrap_or_else(|error| panic!("outfit fuel transaction: {error}"));
+    if let crate::starbase::FuelChange::Apply(delta) = change {
         {
             highlight.pre_update_flash_rect();
-            delta_sis_gauges(cx.kernel, cx.world, 0, incr as i16, -cost);
+            delta_sis_gauges(cx.kernel, cx.world, 0, delta.fuel, delta.res_units);
             highlight.post_update_flash_rect();
         };
         sis::capacity::draw_fuel_bars(
@@ -471,6 +371,8 @@ fn change_fuel_quantity(cx: &mut Cx<'_>, input: &InputSession) {
             ),
             &cx.world.data.flagship,
         );
+    } else {
+        crate::ui::settings::play_menu_failure(cx.kernel, cx.world);
     }
     let status = ContextLease::require(&cx.kernel.renderer, cx.kernel.status_context);
     highlight_rect(cx.kernel, &status, sis::gauges::gauge_rect(false));
@@ -480,11 +382,11 @@ fn on_naming_done(kernel: &uqm_engine::Kernel, world: &uqm_engine::World, width:
     sis::gauges::draw_flagship_name(kernel, world, width, false);
 }
 
-fn exit_outfit(kernel: &mut uqm_engine::Kernel, menu: &mut OutfitSession) -> u32 {
+fn exit_outfit(kernel: &mut uqm_engine::Kernel, menu: &mut OutfitSession) -> bool {
     menu.assets.art = None;
     menu.assets.modules = None;
     kernel.naming_callback = None;
-    0
+    false
 }
 
 /// Process an Outfit input frame, retaining installation state in `OutfitSession`.
@@ -499,7 +401,7 @@ fn initialize_outfit(cx: &mut Cx<'_>, menu: &mut OutfitSession, input: &InputSes
     menu.assets.music =
         uqm_engine::sound::resource_types::LoadedMusic::load(&cx.kernel.content(), c"music.outfit")
             .ok();
-    menu.state = OUTFIT_FUEL;
+    menu.choice = Outfit::Fuel;
     menu.assets.modules = load(c"graphics.outfitmodules").ok();
     let background = load(c"graphics.outfit")
         .unwrap_or_else(|error| panic!("outfit background missing: {error}"));
@@ -541,7 +443,7 @@ fn initialize_outfit(cx: &mut Cx<'_>, menu: &mut OutfitSession, input: &InputSes
         }
     }
     {
-        draw_campaign_menu(cx, PM_FUEL, menu.state as i16);
+        choice::draw(cx, menu.choice);
         draw_flagship_name(cx.kernel, cx.world, size.0, false);
     };
     if input.preferences().fonts == crate::ui::settings::OPT_PC {
@@ -553,14 +455,9 @@ fn initialize_outfit(cx: &mut Cx<'_>, menu: &mut OutfitSession, input: &InputSes
         drop(batch);
         set_menu_flash(cx.kernel, size, false);
     };
-    cx.world.data.flagship.fuel_on_board = cx
-        .world
-        .data
-        .flagship
-        .fuel_on_board
-        .wrapping_add(equipment::FUEL_TANK_SCALE >> 1)
-        / equipment::FUEL_TANK_SCALE;
-    cx.world.data.flagship.fuel_on_board *= equipment::FUEL_TANK_SCALE;
+    let fuel = &mut cx.world.data.flagship.fuel_on_board;
+    *fuel = crate::starbase::round_fuel_on_outfit_entry(*fuel)
+        .unwrap_or_else(|error| panic!("outfit entry: {error}"));
 }
 
 fn do_outfit(
@@ -569,79 +466,80 @@ fn do_outfit(
     input: &InputSession,
     io: &mut Io<'_>,
     services: &super::MenuServices,
-) -> u32 {
-    let size = cx.screen_dimensions();
+) -> bool {
     if cx.world.activity() & activity_flags::CHECK_ABORT != 0 {
         return exit_outfit(cx.kernel, menu);
     }
     if !menu.initialized {
         initialize_outfit(cx, menu, input);
-    } else if input.pulsed().menu[KEY_MENU_CANCEL as usize] != 0
-        || (input.pulsed().menu[KEY_MENU_SELECT as usize] != 0 && menu.state == OUTFIT_EXIT)
-    {
-        if menu.state == OUTFIT_DOFUEL {
-            menu.state = OUTFIT_FUEL;
+        return true;
+    }
+    let keys = MenuPulses::read(input);
+    let size = cx.screen_dimensions();
+    if matches!(menu.page, OutfitPage::Fuel) {
+        if keys.select || keys.cancel {
+            menu.page = OutfitPage::Main;
             set_menu_flash(cx.kernel, size, false);
         } else {
-            return exit_outfit(cx.kernel, menu);
-        }
-    } else if input.pulsed().menu[KEY_MENU_SELECT as usize] != 0 {
-        match menu.state {
-            OUTFIT_FUEL => {
-                menu.state = OUTFIT_DOFUEL;
-                let status = ContextLease::require(&cx.kernel.renderer, cx.kernel.status_context);
-                highlight_rect(cx.kernel, &status, sis::gauges::gauge_rect(false));
-            }
-            OUTFIT_DOFUEL => {
-                menu.state = OUTFIT_FUEL;
-                set_menu_flash(cx.kernel, size, false);
-            }
-            OUTFIT_MODULES => {
-                menu.state = EMPTY_SLOT + 2;
-                menu.delta_item = if cx.world.story_state(StoryKey::CHMMR_BOMB_STATE) != 3 {
-                    0
-                } else {
-                    ids::NUM_BOMB_MODULES as i16
-                };
-                menu.initialized = false;
-                do_install_module(cx, menu, input);
-            }
-            OUTFIT_SAVELOAD => {
-                if (services.game_options)(cx, io) == 0 {
-                    return exit_outfit(cx.kernel, menu);
-                }
-                {
-                    draw_campaign_menu(cx, PM_FUEL, menu.state as i16);
-                    set_menu_flash(cx.kernel, size, false);
-                };
-            }
-            _ => {}
-        }
-    } else {
-        if menu.state == OUTFIT_DOFUEL {
             input.set_menu_sounds(SOUND_FUEL, SOUND_SELECT | SOUND_CANCEL);
-        } else {
-            input.set_menu_sounds(SOUND_ARROWS, SOUND_SELECT);
-        }
-        if menu.state == OUTFIT_DOFUEL {
             change_fuel_quantity(cx, input);
             cx.kernel.input_runtime().sleep(cx, ONE_SECOND / 30);
-        } else {
-            crate::ui::menu::choose_menu_state(cx, input, &mut menu.state, PM_FUEL);
         }
+    } else if keys.cancel || (keys.select && menu.choice == Outfit::Exit) {
+        return exit_outfit(cx.kernel, menu);
+    } else if keys.select {
+        return select_outfit_item(cx, menu, input, io, services);
+    } else {
+        input.set_menu_sounds(SOUND_ARROWS, SOUND_SELECT);
+        choice::update(cx, input, &mut menu.choice);
     }
-    1
+    true
+}
+
+fn select_outfit_item(
+    cx: &mut Cx<'_>,
+    menu: &mut OutfitSession,
+    input: &InputSession,
+    io: &mut Io<'_>,
+    services: &super::MenuServices,
+) -> bool {
+    match menu.choice {
+        Outfit::Fuel => {
+            menu.page = OutfitPage::Fuel;
+            let status = ContextLease::require(&cx.kernel.renderer, cx.kernel.status_context);
+            highlight_rect(cx.kernel, &status, sis::gauges::gauge_rect(false));
+        }
+        Outfit::Modules => {
+            menu.fitting = Fitting::Slot(SlotKind::Module);
+            menu.delta_item = SlotKind::Module
+                .range(cx.world.story_state(StoryKey::CHMMR_BOMB_STATE) == 3)
+                .0;
+            menu.initialized = false;
+            do_install_module(cx, menu, input);
+        }
+        Outfit::Options => {
+            if !(services.game_options)(cx, io).resumes() {
+                return exit_outfit(cx.kernel, menu);
+            }
+            choice::draw(cx, menu.choice);
+            set_menu_flash(cx.kernel, cx.screen_dimensions(), false);
+        }
+        Outfit::Exit => return exit_outfit(cx.kernel, menu),
+    }
+    true
 }
 
 #[derive(Default)]
 enum OutfitPage {
     #[default]
     Main,
+    Fuel,
     Install,
 }
 struct OutfitSession {
     initialized: bool,
-    state: u8,
+    choice: Outfit,
+    fitting: Fitting,
     delta_item: i16,
     flash_rect: Rect,
     assets: MenuAssets,
@@ -651,7 +549,8 @@ impl Default for OutfitSession {
     fn default() -> Self {
         Self {
             initialized: false,
-            state: 0,
+            choice: Outfit::Fuel,
+            fitting: Fitting::Slot(SlotKind::Module),
             delta_item: 0,
             flash_rect: Rect {
                 corner: Point { x: 0, y: 0 },
@@ -674,8 +573,8 @@ pub fn run(
     let input = runtime.input();
     let mut menu = OutfitSession::default();
     cx.run_input(io, true, |cx, io| match menu.page {
-        OutfitPage::Main => do_outfit(cx, &mut menu, input, io, services) != 0,
-        OutfitPage::Install => do_install_module(cx, &mut menu, input) != 0,
+        OutfitPage::Main | OutfitPage::Fuel => do_outfit(cx, &mut menu, input, io, services),
+        OutfitPage::Install => do_install_module(cx, &mut menu, input),
     });
     cx.kernel.naming_callback = None;
     menu.assets.music.take()
@@ -700,5 +599,61 @@ fn draw_installed_modules(cx: &Cx<'_>, module_frame: FrameId) {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use uqm_engine::{
+        graphics::drawable::ContextFrame, input::frames::*, state::game_state::StoryState,
+    };
+
+    #[test]
+    #[serial_test::serial]
+    fn outfit_fuel_pulses_respect_room_balance_and_empty_tank() {
+        if !uqm_engine::test_support::native_process::own_graphics_process(concat!(
+            module_path!(),
+            "::outfit_fuel_pulses_respect_room_balance_and_empty_tank"
+        )) {
+            return;
+        }
+        let mut game = crate::test_support::native_game();
+        let display =
+            uqm_engine::test_support::campaign_display::CampaignDisplay::install(&mut game)
+                .unwrap();
+        game.kernel.space_context = game.kernel.status_context;
+        game.kernel.screen_context = game.kernel.status_context;
+        ContextLease::require(&game.kernel.renderer, game.kernel.status_context).set_frame(
+            ContextFrame::retain(&game.kernel.renderer, game.kernel.screen),
+        );
+        game.kernel
+            .set_status_message_mode(sis::status::StatusMessageMode::ResUnits as u32);
+        game.world.story = Some(StoryState::new());
+        game.world.data.game.fuel_cost = 20;
+        let flagship = &mut game.world.data.flagship;
+        flagship
+            .module_slots
+            .fill(crate::starbase::sis_modules::EMPTY_MODULE_SLOT);
+        flagship.fuel_on_board = 900;
+        flagship.res_units = 20;
+        let input = InputSession::default();
+        let mut battle = uqm_engine::battle::Battle::new();
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+        for (key, fuel, ru) in [
+            (KEY_MENU_PAGE_UP, 1000, 0),
+            (KEY_MENU_UP, 1000, 0),
+            (KEY_MENU_PAGE_DOWN, 0, 200),
+            (KEY_MENU_DOWN, 0, 200),
+        ] {
+            input.clear_menu_state();
+            let mut pressed = InputState::default();
+            pressed.menu[key as usize] = 1;
+            input.advance(pressed, pressed, 1);
+            change_fuel_quantity(&mut cx, &input);
+            let actual = &cx.world.data.flagship;
+            assert_eq!((actual.fuel_on_board, actual.res_units), (fuel, ru));
+        }
+        display.finish(game);
     }
 }

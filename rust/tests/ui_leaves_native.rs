@@ -125,8 +125,8 @@ fn cancellation_restores_confirmation_popup_pixels_and_input_policy() {
             observer: &mut observer,
         };
         for (keys, expected) in [
-            (vec![KEY_MENU_CANCEL], 0),
-            (vec![KEY_MENU_RIGHT, KEY_MENU_SELECT], 1),
+            (vec![KEY_MENU_CANCEL], false),
+            (vec![KEY_MENU_RIGHT, KEY_MENU_SELECT], true),
         ] {
             runtime.keys.borrow_mut().extend(keys);
             assert_eq!(
@@ -135,7 +135,7 @@ fn cancellation_restores_confirmation_popup_pixels_and_input_policy() {
             );
             assert_eq!(
                 cx.world.activity() & 0x4000,
-                if expected == 1 { 0x4000 } else { 0 }
+                if expected { 0x4000 } else { 0 }
             );
             assert!(!runtime.input.paused());
             assert!(!runtime.input.exit_requested());
@@ -204,10 +204,13 @@ fn wait_samples_initial_state_then_admits_each_nested_sample_and_flushes_once() 
             observer: &mut observer,
         };
         let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
-        assert_eq!(
-            uqm_modes::ui::util::wait_for_any_button(&mut cx, &mut io, 1, u32::MAX, 1),
-            1
-        );
+        assert!(uqm_modes::ui::util::wait_for_any_button(
+            &mut cx,
+            &mut io,
+            true,
+            u32::MAX,
+            true,
+        ));
     }
     assert_eq!(runtime.updates.get(), 3);
     assert_eq!(runtime.sleeps.get(), 1);
@@ -219,5 +222,61 @@ fn wait_samples_initial_state_then_admits_each_nested_sample_and_flushes_once() 
         "flush does not rewrite the already sampled frame"
     );
     drop(runtime);
+    display.finish(game);
+}
+
+#[test]
+#[serial_test::serial]
+fn abort_during_pause_restores_pixels_and_clears_pause_state() {
+    if !native_process::own_graphics_process(
+        "abort_during_pause_restores_pixels_and_clears_pause_state",
+    ) {
+        return;
+    }
+    use uqm_engine::world::activity::activity_flags::{CHECK_ABORT, CHECK_PAUSE};
+    let mut game = Game::new();
+    let display = campaign_display::CampaignDisplay::install(&mut game).unwrap();
+    game.kernel.screen_context = game.kernel.status_context;
+    let context = ContextLease::require(&game.kernel.renderer, game.kernel.screen_context);
+    context.set_frame(ContextFrame::retain(
+        &game.kernel.renderer,
+        game.kernel.screen,
+    ));
+    let background = Color {
+        r: 9,
+        g: 17,
+        b: 25,
+        a: 255,
+    };
+    context.set_background(background);
+    context.clear();
+    let pause =
+        uqm_engine::graphics::drawable::LoadedDrawable::create(&game.kernel.renderer, 8, 12, 8, 1)
+            .unwrap();
+    game.kernel.activity_frame = pause.first_frame();
+    let runtime = Rc::new(Runtime {
+        input: InputSession::default(),
+        keys: RefCell::new([u32::MAX].into()),
+        updates: Cell::new(0),
+        sleeps: Cell::new(0),
+        flushes: Cell::new(0),
+        context: context.clone(),
+    });
+    game.kernel.install_input_runtime(runtime.clone());
+    runtime.input.set_paused(true);
+    runtime.input.set_menu_key(KEY_ABORT as usize, true);
+    game.with_context(|cx| uqm_modes::ui::util::pause_game(cx, &runtime.input));
+    assert!(!runtime.input.paused());
+    assert_eq!(
+        game.world.activity() & (CHECK_ABORT | CHECK_PAUSE),
+        CHECK_ABORT
+    );
+    context.flush();
+    let restored = context.target().pixel(Point { x: 160, y: 120 });
+    assert_eq!((restored.r, restored.g, restored.b), (9, 17, 25));
+    game.kernel.activity_frame = Default::default();
+    drop(pause);
+    drop(runtime);
+    drop(context);
     display.finish(game);
 }

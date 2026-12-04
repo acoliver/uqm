@@ -183,9 +183,9 @@ fn converse<R>(
     body: impl FnOnce(&mut Comm, &mut Cx<'_>) -> R,
 ) -> R {
     let status = if matches!(kind, DialogueKind::Starbas | DialogueKind::Comandr) {
-        crate::starbase::platform::StatusMessageMode::ResUnits
+        crate::ui::sis::status::StatusMessageMode::ResUnits
     } else {
-        crate::starbase::platform::StatusMessageMode::Credits
+        crate::ui::sis::status::StatusMessageMode::Credits
     };
     let previous = cx.kernel.set_status_message_mode(status as u32);
     let mut comm = Comm::new();

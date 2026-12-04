@@ -5,9 +5,15 @@ use uqm_engine::graphics::{
 };
 use uqm_engine::sound::heart_ffi::{pause_track, playing_track, resume_track};
 use uqm_engine::time::counter_abi::ONE_SECOND;
+use uqm_engine::world::activity::activity_flags::{
+    CHECK_ABORT, CHECK_LOAD, CHECK_PAUSE, CHECK_RESTART,
+};
 use uqm_engine::{
     battle::Cx,
-    input::{frames::KEY_PAUSE, InputSession},
+    input::{
+        frames::{KEY_ABORT, KEY_PAUSE},
+        InputSession,
+    },
     observe::Io,
 };
 
@@ -112,20 +118,24 @@ pub fn draw_starcon_box(
     });
 }
 
-pub fn pause_game(cx: &mut Cx<'_>, input: &InputSession) -> u32 {
+pub fn pause_game(cx: &mut Cx<'_>, input: &InputSession) {
     if cx.kernel.activity_frame.is_null()
-        || cx.world.activity() & (0x4000 | 0x100) != 0
-        || cx.world.last_activity & (0x1000 | 0x2000) != 0
+        || cx.world.activity() & (CHECK_ABORT | CHECK_PAUSE) != 0
+        || cx.world.last_activity & (CHECK_LOAD | CHECK_RESTART) != 0
     {
-        return 0;
+        return;
     }
-    cx.world.set_activity(cx.world.activity() | 0x100);
+    cx.world.set_activity(cx.world.activity() | CHECK_PAUSE);
     if playing_track() != 0 {
         pause_track();
     }
     let context = ContextLease::require(&cx.kernel.renderer, cx.kernel.screen_context);
     let activity = ContextFrame::retain(&cx.kernel.renderer, cx.kernel.activity_frame);
     let runtime = cx.kernel.input_runtime();
+    let mut observer = runtime.observer();
+    let mut io = Io {
+        observer: &mut *observer,
+    };
     context.with_origin(Point { x: 0, y: 0 }, || {
         context.with_unclipped(|| {
             let bounds = context.clip_rect();
@@ -136,32 +146,50 @@ pub fn pause_game(cx: &mut Cx<'_>, input: &InputSession) -> u32 {
             context.system_rect(Some(rect));
             context.draw_stamp(&activity, rect.corner);
             context.flush();
-            for pressed in [true, false, true] {
-                while (input.immediate().menu[KEY_PAUSE as usize] != 0) == pressed && input.paused()
-                {
-                    input.begin_input_frame();
-                    runtime.yield_task(cx);
-                }
-            }
+            poll_pause(cx, &mut io, input);
             input.set_paused(false);
             saved.restore();
             context.system_rect(None);
         })
     });
-    let mut observer = runtime.observer();
-    let mut io = Io {
-        observer: &mut *observer,
-    };
-    wait_for_no_input(cx, &mut io, ONE_SECOND / 4, 1);
+    wait_for_no_input(cx, &mut io, ONE_SECOND / 4, true);
     if playing_track() != 0 {
         resume_track();
     }
     runtime.yield_task(cx);
-    cx.world.set_activity(cx.world.activity() & !0x100);
-    1
+    cx.world.set_activity(cx.world.activity() & !CHECK_PAUSE);
 }
 
-fn wait_until(cx: &mut Cx<'_>, io: &mut Io<'_>, released: bool, timeout: u32, reset: u32) -> u32 {
+fn poll_pause(cx: &mut Cx<'_>, io: &mut Io<'_>, input: &InputSession) {
+    let runtime = cx.kernel.input_runtime();
+    let mut edges = [true, false, true].into_iter().peekable();
+    run_modal(cx, io, |cx| {
+        if input.immediate().menu[KEY_ABORT as usize] != 0 || cx.kernel.renderer.quit_posted() {
+            cx.world.activity_control().raise_flags(CHECK_ABORT);
+        }
+        if cx.world.activity() & CHECK_ABORT != 0 || !input.paused() {
+            return false;
+        }
+        let pressed = input.immediate().menu[KEY_PAUSE as usize] != 0;
+        while edges.next_if(|&want| want != pressed).is_some() {}
+        if edges.peek().is_none() {
+            return false;
+        }
+        input.begin_input_frame();
+        runtime.yield_task(cx);
+        true
+    });
+}
+
+pub(super) fn run_modal(
+    cx: &mut Cx<'_>,
+    io: &mut Io<'_>,
+    mut step: impl FnMut(&mut Cx<'_>) -> bool,
+) {
+    while cx.nested_input(io, &mut step) == Some(true) {}
+}
+
+fn wait_until(cx: &mut Cx<'_>, io: &mut Io<'_>, released: bool, timeout: u32, reset: bool) -> bool {
     let runtime = cx.kernel.input_runtime();
     let input = runtime.input();
     runtime.update(cx);
@@ -171,7 +199,7 @@ fn wait_until(cx: &mut Cx<'_>, io: &mut Io<'_>, released: bool, timeout: u32, re
             || uqm_engine::time::units::GameTickDeadline(timeout)
                 .remaining(input.now())
                 .is_some())
-        && cx.world.activity() & 0x4000 == 0
+        && cx.world.activity() & CHECK_ABORT == 0
         && !cx.kernel.renderer.quit_posted()
     {
         let Some(sampled) = cx.nested_input(io, |cx| {
@@ -183,21 +211,21 @@ fn wait_until(cx: &mut Cx<'_>, io: &mut Io<'_>, released: bool, timeout: u32, re
         };
         pressed = sampled;
     }
-    if reset != 0 {
+    if reset {
         runtime.flush();
     }
-    u32::from(pressed != released)
+    pressed != released
 }
 
 pub fn wait_for_any_button_until(
     cx: &mut Cx<'_>,
     io: &mut Io<'_>,
-    new_button: u32,
+    new_button: bool,
     timeout: u32,
-    reset: u32,
-) -> u32 {
-    if new_button != 0 && wait_for_no_input_until(cx, io, timeout, 0) == 0 {
-        return 0;
+    reset: bool,
+) -> bool {
+    if new_button && !wait_for_no_input_until(cx, io, timeout, false) {
+        return false;
     }
     wait_until(cx, io, false, timeout, reset)
 }
@@ -205,10 +233,10 @@ pub fn wait_for_any_button_until(
 pub fn wait_for_any_button(
     cx: &mut Cx<'_>,
     io: &mut Io<'_>,
-    new_button: u32,
+    new_button: bool,
     duration: u32,
-    reset: u32,
-) -> u32 {
+    reset: bool,
+) -> bool {
     let timeout = if duration == u32::MAX {
         duration
     } else {
@@ -217,11 +245,16 @@ pub fn wait_for_any_button(
     wait_for_any_button_until(cx, io, new_button, timeout, reset)
 }
 
-pub fn wait_for_no_input_until(cx: &mut Cx<'_>, io: &mut Io<'_>, timeout: u32, reset: u32) -> u32 {
+pub fn wait_for_no_input_until(
+    cx: &mut Cx<'_>,
+    io: &mut Io<'_>,
+    timeout: u32,
+    reset: bool,
+) -> bool {
     wait_until(cx, io, true, timeout, reset)
 }
 
-pub fn wait_for_no_input(cx: &mut Cx<'_>, io: &mut Io<'_>, duration: u32, reset: u32) -> u32 {
+pub fn wait_for_no_input(cx: &mut Cx<'_>, io: &mut Io<'_>, duration: u32, reset: bool) -> bool {
     let timeout = if duration == u32::MAX {
         duration
     } else {
@@ -248,7 +281,7 @@ pub fn sleep_game(cx: &mut Cx<'_>) {
     let mut io = Io {
         observer: &mut *observer,
     };
-    wait_for_no_input(cx, &mut io, ONE_SECOND / 10, 1);
+    wait_for_no_input(cx, &mut io, ONE_SECOND / 10, true);
     crate::ui::settings::resume_music();
     if playing_track() != 0 {
         resume_track();

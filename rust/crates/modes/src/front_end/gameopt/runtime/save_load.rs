@@ -102,17 +102,33 @@ fn picker_frame(
     true
 }
 
+#[derive(PartialEq, Eq)]
+pub(super) enum PickOutcome {
+    Saved,
+    Loaded,
+    Cancelled,
+    Aborted,
+}
+
+impl PickOutcome {
+    pub(super) fn completed(self) -> bool {
+        matches!(self, Self::Saved | Self::Loaded)
+    }
+}
+
 pub(super) fn pick_game(
     cx: &mut Cx<'_>,
     io: &mut Io<'_>,
     solar: Option<SolarSnapshot>,
-    saving: u32,
-    from_main_menu: u32,
-) -> u32 {
+    saving: bool,
+    from_main_menu: bool,
+) -> PickOutcome {
     let runtime = cx.kernel.input_runtime();
     let input = runtime.input();
     log::info!(
-        "RUST_PICKER: enter saving={saving} main_menu={from_main_menu} activity={:#x}",
+        "RUST_PICKER: enter saving={} main_menu={} activity={:#x}",
+        u8::from(saving),
+        u8::from(from_main_menu),
         cx.world.activity()
     );
     let display = PickerDisplay::new(cx.kernel);
@@ -121,7 +137,7 @@ pub(super) fn pick_game(
         _scope: input.scoped_callback(None),
     };
     let summaries = cx.kernel.save_slots().describe();
-    let mut state = PickerState::new(summaries, saving != 0, cx.kernel.last_save_slot);
+    let mut state = PickerState::new(summaries, saving, cx.kernel.last_save_slot);
     display.context.with_text_state(|| {
         let saved = crate::ui::util::SavedContext::capture(&display.context, None);
         let rect = display.context.clip_rect();
@@ -135,14 +151,14 @@ pub(super) fn pick_game(
             display.context.clear();
             display.redraw(cx.kernel, cx.world, cx.screen_dimensions(), &state);
             display.header(state.saving);
-            if from_main_menu == 0 {
+            if !from_main_menu {
                 display.context.transition(
                     cx.kernel.input_runtime().input(),
                     Some(display.context.clip_rect()),
                 );
             }
         });
-        if from_main_menu != 0 {
+        if from_main_menu {
             display.context.fade_screen(253, (ONE_SECOND / 2) as i16);
         }
         input.set_menu_sounds(
@@ -156,7 +172,7 @@ pub(super) fn pick_game(
             cx.world.set_activity(cx.world.activity() | CHECK_LOAD);
         }
         let restore = cx.world.activity() & CHECK_ABORT == 0
-            && (state.saving || (!state.success && from_main_menu == 0));
+            && (state.saving || (!state.success && !from_main_menu));
         if restore {
             display.context.transition_source(Some(rect));
             display.context.with_batch(|| {
@@ -168,7 +184,15 @@ pub(super) fn pick_game(
         }
     });
     drop(restore);
-    u32::from(state.success)
+    if cx.world.activity() & CHECK_ABORT != 0 {
+        PickOutcome::Aborted
+    } else if !state.success {
+        PickOutcome::Cancelled
+    } else if state.saving {
+        PickOutcome::Saved
+    } else {
+        PickOutcome::Loaded
+    }
 }
 
 fn run_picker(

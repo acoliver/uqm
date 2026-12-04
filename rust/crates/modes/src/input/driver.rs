@@ -217,7 +217,7 @@ impl uqm_engine::input::InputRuntime for NativeInputRuntime {
     }
 
     fn confirm_exit(&self, cx: &mut uqm_engine::battle::Cx<'_>) -> bool {
-        confirm_exit(cx, &self.input) != 0
+        confirm_exit(cx, &self.input)
     }
 
     fn update(&self, cx: &mut uqm_engine::battle::Cx<'_>) {
