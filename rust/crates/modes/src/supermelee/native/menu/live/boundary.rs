@@ -34,20 +34,6 @@ pub(super) fn netplay_notify_seed_random(
         seed,
     );
 }
-pub(super) fn netplay_notify_all_set_ship(state: &MeleeSession, side: u16, index: u16) {
-    let ship = state.melee_setup.teams[side as usize].ships[index as usize] as u32;
-    state
-        .netplay
-        .notify_ship(side as usize, index as usize, ship);
-}
-pub(super) fn netplay_notify_all_set_team_name(state: &MeleeSession, side: u16) {
-    let name = state.melee_setup.teams[side as usize].c_name();
-    state.netplay.notify_name(side as usize, name.to_bytes());
-}
-pub(super) fn netplay_notify_all_set_fleet(state: &MeleeSession, side: usize) {
-    let ships = state.melee_setup.teams[side].ships.map(|ship| ship as u32);
-    state.netplay.notify_fleet(side, &ships);
-}
 pub(super) fn close_player_network_connection(
     state: &mut MeleeSession,
     cx: &mut uqm_engine::battle::Cx<'_>,

@@ -1,9 +1,7 @@
 //! Ownership contracts at the protocol's stream boundary.
 #![forbid(unsafe_code)]
 use std::io;
-use uqm_modes::supermelee::netplay::{
-    checkbuf::ChecksumBuffer, packet::Packet, packetq::PacketQueue,
-};
+use uqm_modes::supermelee::netplay::{packet::Packet, packetq::PacketQueue};
 
 #[test]
 fn short_writes_keep_the_unsent_suffix_and_fifo_order() {
@@ -39,20 +37,6 @@ fn short_writes_keep_the_unsent_suffix_and_fifo_order() {
         .unwrap();
     assert_eq!(wire, [first, second, Packet::Ping(3).encode()].concat());
     assert!(queue.is_empty());
-}
-
-#[test]
-fn checksum_storage_preserves_interval_rounding_and_cyclic_reuse() {
-    for delay in 0..9 {
-        for interval in 1..5 {
-            let mut checksums = ChecksumBuffer::new(delay, interval);
-            assert_eq!(checksums.len(), (2 * delay + 2).div_ceil(interval));
-            for frame in (0..100).step_by(interval) {
-                checksums.add(frame as u32, frame as u32 ^ 0x1234);
-                assert_eq!(checksums.get(frame as u32), frame as u32 ^ 0x1234);
-            }
-        }
-    }
 }
 
 #[test]

@@ -1,178 +1,95 @@
-//! Local and remote team-change protocol.
+//! Present setup edits and deliver the peer effects the menu owns.
 use super::*;
 use crate::starbase::ids::NETMELEE_STRING_BASE;
-use crate::supermelee::types::MeleeShip as SetupShip;
+use crate::supermelee::{
+    session::EditSource,
+    types::{FleetSlot, MeleeShip, NUM_MELEE_COLUMNS, NUM_MELEE_ROWS},
+};
 
 pub(super) fn view_name(cx: &mut uqm_engine::battle::Cx<'_>, state: &mut MeleeSession, side: u16) {
     if state.melee_started == 0 {
         name(cx, state, side, 4, None);
     }
 }
-fn change_ship(
+pub(super) fn edit_ship(
     cx: &mut uqm_engine::battle::Cx<'_>,
     state: &mut MeleeSession,
+    source: EditSource,
     side: u16,
-    index: u16,
-    ship: u32,
-) -> bool {
-    let ship_kind = SetupShip::from_u8(
-        u8::try_from(ship).unwrap_or_else(|error| panic!("melee ship width: {error}")),
-    )
-    .unwrap_or_else(|| panic!("validated melee ship"));
-    let menu = &mut *state;
-    let changed = menu
-        .melee_setup
-        .set_ship_with_cost(side as usize, index, ship_kind, |ship| {
-            uqm_content::ships::catalog::choice_cost(
-                &menu.catalog,
-                uqm_content::ships::catalog::CatalogIndex::new(ship as u16),
-            )
-        })
-        .unwrap_or_else(|error| panic!("validated melee fleet slot: {error}"));
-    if !changed {
-        return false;
-    }
-    if menu.melee_started == 0 {
-        if ship == 255 {
-            let r = slot_rect(side, index / 7, index % 7);
-            repair_frame(cx, state, &r);
-        } else {
-            ship_box(menu, side, index as usize, ship, false);
+    slot: FleetSlot,
+    ship: MeleeShip,
+) {
+    let side_index = usize::from(side);
+    let edit = state.edit_ship(source, side_index, slot, ship);
+    if edit.changed {
+        if state.melee_started == 0 {
+            if ship == MeleeShip::MeleeNone {
+                let r = slot_rect(
+                    side,
+                    (slot.index() / NUM_MELEE_COLUMNS) as u16,
+                    (slot.index() % NUM_MELEE_COLUMNS) as u16,
+                );
+                repair_frame(cx, state, &r);
+            } else {
+                ship_box(state, side, slot.index(), u32::from(ship as u8), false);
+            }
+            worth(cx, state, side, 4);
         }
-        worth(cx, state, side, 4);
+        if state.melee_option == 10
+            && state.side == side
+            && FleetSlot::from_grid(state.row, state.col) == Some(slot)
+        {
+            state.current_ship = u32::from(ship as u8);
+            draw_ship_strings(cx, state, state.current_ship);
+        }
     }
-    if state.melee_option == 10 && state.side == side && index == (state.row * 7 + state.col) {
-        state.current_ship = ship;
-        draw_ship_strings(cx, state, ship);
+    if edit.send {
+        state.netplay.notify_ship(
+            side_index,
+            slot,
+            state.melee_setup.teams[side_index].ships[slot.index()],
+        );
     }
-    true
 }
-fn change_name(
+
+pub(super) fn edit_name(
     cx: &mut uqm_engine::battle::Cx<'_>,
     state: &mut MeleeSession,
+    source: EditSource,
     side: u16,
     value: &std::ffi::CStr,
 ) -> bool {
-    if !state.melee_setup.teams[side as usize].rename(value.to_bytes()) {
-        return false;
-    }
-    if state.row != 2 || state.side != side || state.cur_index == u16::MAX {
+    let side_index = usize::from(side);
+    let edit = state.edit_name(source, side_index, value);
+    if edit.changed
+        && (usize::from(state.row) != NUM_MELEE_ROWS
+            || state.side != side
+            || state.cur_index == u16::MAX)
+    {
         view_name(cx, state, side);
     }
-    true
+    if edit.send {
+        state
+            .netplay
+            .notify_name(side_index, state.melee_setup.teams[side_index].c_name());
+    }
+    edit.changed
 }
-/// The menu and its graphics must be live on the game thread.
-pub fn local_change_ship(
+
+/// Keep ship redraws and notifications in slot order, then update the name.
+pub(crate) fn load_team(
     cx: &mut uqm_engine::battle::Cx<'_>,
     state: &mut MeleeSession,
     side: u16,
-    index: u16,
-    ship: u32,
-) -> bool {
-    if !change_ship(cx, state, side, index, ship) {
-        return false;
-    }
-    if state.melee_setup.sent[side as usize].ships[index as usize] == SetupShip::MeleeUnset {
-        netplay_notify_all_set_ship(state, side, index);
-        state.melee_setup.sent[side as usize].ships[index as usize] =
-            SetupShip::from_u8(ship as u8).unwrap_or_else(|| panic!("validated melee ship"));
-    }
-    true
-}
-/// The menu and its graphics must be live on the game thread.
-pub fn local_change_team_name(
-    cx: &mut uqm_engine::battle::Cx<'_>,
-    state: &mut MeleeSession,
-    side: u16,
-    value: &std::ffi::CStr,
-) -> bool {
-    if !change_name(cx, state, side, value) {
-        return false;
-    }
-    if state.melee_setup.sent[side as usize].name.is_none() {
-        netplay_notify_all_set_team_name(state, side);
-        state.melee_setup.sent[side as usize].set_name(Some(value));
-    }
-    true
-}
-/// The menu and its graphics must be live on the game thread.
-pub fn local_change_team(
-    cx: &mut uqm_engine::battle::Cx<'_>,
-    state: &mut MeleeSession,
-    side: usize,
     team: &crate::supermelee::setup::team::MeleeTeam,
-) -> bool {
-    let mut changed = false;
-    for (index, ship) in team.ships.iter().enumerate() {
-        changed |= local_change_ship(cx, state, side as u16, index as u16, *ship as u32);
-    }
-    changed |= local_change_team_name(cx, state, side as u16, team.c_name());
-    changed
-}
-pub(super) fn bootstrap_sync_team(state: &mut MeleeSession, side: usize) {
-    netplay_notify_all_set_fleet(state, side);
-    let setup = &mut state.melee_setup;
-    for index in 0..14 {
-        assert_eq!(setup.sent[side].ships[index], SetupShip::MeleeUnset);
-        setup.sent[side].ships[index] = setup.teams[side].ships[index];
-    }
-    netplay_notify_all_set_team_name(state, side as u16);
-    let setup = &mut state.melee_setup;
-    setup.sent[side].set_name(Some(setup.teams[side].c_name()));
-}
-/// The menu and its graphics must be live on the game thread.
-pub(super) fn remote_ship(
-    cx: &mut uqm_engine::battle::Cx<'_>,
-    state: &mut MeleeSession,
-    remote: usize,
-    side: u16,
-    index: u16,
-    ship: u32,
 ) {
-    let sent = state.melee_setup.sent[side as usize].ships[index as usize];
-    if sent == SetupShip::MeleeUnset {
-        change_ship(cx, state, side, index, ship);
-        netplay_notify_all_set_ship(state, side, index);
-        return;
+    for (slot, ship) in FleetSlot::all().zip(team.ships) {
+        edit_ship(cx, state, EditSource::Local, side, slot, ship);
     }
-    state.melee_setup.sent[side as usize].ships[index as usize] = SetupShip::MeleeUnset;
-    if ship != sent as u32 && remote == side as usize {
-        change_ship(cx, state, side, index, ship);
-        return;
-    }
-    if state.melee_setup.teams[side as usize].ships[index as usize] != sent {
-        netplay_notify_all_set_ship(state, side, index);
-        state.melee_setup.sent[side as usize].ships[index as usize] =
-            SetupShip::from_u8(ship as u8).unwrap_or_else(|| panic!("validated remote ship"));
-    }
+    edit_name(cx, state, EditSource::Local, side, team.c_name());
 }
-/// The menu and its graphics must be live on the game thread.
-pub(super) fn remote_name(
-    cx: &mut uqm_engine::battle::Cx<'_>,
-    state: &mut MeleeSession,
-    remote: usize,
-    side: u16,
-    value: &std::ffi::CStr,
-) {
-    let sent = state.melee_setup.sent[side as usize].name.clone();
-    let Some(sent) = sent else {
-        change_name(cx, state, side, value);
-        netplay_notify_all_set_team_name(state, side);
-        return;
-    };
-    if value == sent.as_c_str() && remote == side as usize {
-        change_name(cx, state, side, value);
-        state.melee_setup.sent[side as usize].set_name(None);
-        return;
-    }
-    if state.melee_setup.teams[side as usize].c_name() != sent.as_c_str() {
-        netplay_notify_all_set_team_name(state, side);
-        state.melee_setup.sent[side as usize].set_name(Some(value));
-    } else {
-        state.melee_setup.sent[side as usize].set_name(None);
-    }
-}
-pub(super) fn confirmation_cancelled(
+
+fn confirmation_cancelled(
     cx: &mut uqm_engine::battle::Cx<'_>,
     state: &mut MeleeSession,
     side: u16,
@@ -215,21 +132,17 @@ pub(crate) fn apply_protocol_event(
     match event.effect {
         Effect::ResetSentTeams => state.melee_setup.reset_sent(),
         Effect::Bootstrap => {
-            bootstrap_sync_team(state, event.player);
+            state.bootstrap_team(event.player);
             flush_menu(state, cx, io);
         }
         Effect::ConfirmationCancelled => {
             confirmation_cancelled(cx, state, event.player as u16);
         }
-        Effect::Ship { side, index, ship } => {
-            remote_ship(cx, state, event.player, side, index, ship);
+        Effect::Ship { side, slot, ship } => {
+            edit_ship(cx, state, EditSource::Peer(event.player), side, slot, ship);
         }
         Effect::TeamName { side, name } => {
-            let mut terminated = name;
-            terminated.push(0);
-            let name = std::ffi::CStr::from_bytes_until_nul(&terminated)
-                .unwrap_or_else(|error| panic!("terminated remote name: {error}"));
-            remote_name(cx, state, event.player, side, name);
+            edit_name(cx, state, EditSource::Peer(event.player), side, &name);
         }
         Effect::Seed(seed) => {
             cx.world.random.reseed(seed);

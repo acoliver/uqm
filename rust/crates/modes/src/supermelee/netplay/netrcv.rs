@@ -5,11 +5,11 @@ use super::{
     session::SessionCore,
 };
 use crate::supermelee::netplay::READ_BUFFER_SIZE;
-use std::io;
+use std::{io, rc::Rc};
 use uqm_engine::battle::net::NetState;
 
 impl SessionCore {
-    pub fn dispatch(
+    pub(super) fn dispatch(
         &self,
         player: usize,
         packet: &Packet,
@@ -23,36 +23,64 @@ impl SessionCore {
             conn.packet_types_received[packet.kind()] += 1;
             super::packethandlers::handle(self, &mut conn, packet)
         };
-        self.apply_events(events, emit);
+        self.apply_effects(player, events, emit);
         result
     }
-    pub(super) fn apply_events(&self, events: Vec<Event>, emit: &mut dyn FnMut(Event)) {
-        for event in events {
-            if event.effect == Effect::EndBattle {
-                // The frame-count send precedes installing the next ready exchange.
-                let _ = self.flush_player(event.player);
-                let events = self
-                    .connection_mut(event.player)
-                    .unwrap_or_else(|| panic!("end connection"))
-                    .local_ready(ReadyAction::EndBattle2, false, self.frame_count.get());
-                self.apply_events(events, emit);
-            } else if event.effect == Effect::FinishReset {
-                // Reset feedback may close the peer while flushing its reply.
-                if let Some(mut conn) = self.connection_mut(event.player) {
-                    conn.reset_complete();
-                }
-            } else {
-                let seed = matches!(event.effect, Effect::Seed(_));
-                let player = event.player;
-                emit(event);
-                if seed {
+    pub(super) fn apply_effects(
+        &self,
+        player: usize,
+        effects: Vec<Effect>,
+        emit: &mut dyn FnMut(Event),
+    ) {
+        let Some(identity) = self.connection(player).map(|conn| conn.identity.clone()) else {
+            return;
+        };
+        for effect in effects {
+            if !self.peer_present(player, &identity) {
+                break;
+            }
+            match effect {
+                Effect::EndBattle => self.announce_end_frame(player, emit),
+                Effect::FinishReset => {
+                    // The reset reply may have failed while reporting remote feedback.
                     self.connection_mut(player)
-                        .unwrap_or_else(|| panic!("seed connection"))
-                        .flags
-                        .random_seed = true;
+                        .unwrap_or_else(|| panic!("reset connection"))
+                        .reset_complete();
+                }
+                _ => {
+                    let seed = matches!(effect, Effect::Seed(_));
+                    emit(self.event(player, effect));
+                    if seed && self.peer_present(player, &identity) {
+                        self.connection_mut(player)
+                            .unwrap_or_else(|| panic!("seed connection"))
+                            .flags
+                            .random_seed = true;
+                    }
                 }
             }
         }
+    }
+
+    fn announce_end_frame(&self, player: usize, emit: &mut dyn FnMut(Event)) {
+        let run = self
+            .running()
+            .unwrap_or_else(|| panic!("end outside a match"));
+        let target = run.announce_end_frame(player);
+        self.connection_mut(player)
+            .unwrap_or_else(|| panic!("end connection"))
+            .queue(Packet::FrameCount(target));
+        // The frame-count send precedes installing the next ready exchange.
+        let _ = self.flush_player(player);
+        let effects = self
+            .connection_mut(player)
+            .unwrap_or_else(|| panic!("end connection"))
+            .local_ready(ReadyAction::EndBattle2, false);
+        self.apply_effects(player, effects, emit);
+    }
+
+    fn peer_present(&self, side: usize, identity: &Rc<()>) -> bool {
+        self.connection(side)
+            .is_some_and(|conn| conn.is_peer(identity) && !conn.flags.disconnected)
     }
     pub fn net_input_blocking(
         &self,
@@ -92,19 +120,19 @@ impl SessionCore {
             deadline.nap();
         }
     }
-    fn connection_progress(&self) -> [(u32, usize); 2] {
+    fn connection_progress(&self) -> [(NetState, usize); 2] {
         std::array::from_fn(|side| {
             self.connection(side)
-                .map_or((0, 0), |conn| (conn.state as u32, conn.packets_received))
+                .map_or((NetState::Unconnected, 0), |conn| {
+                    (conn.state, conn.packets_received)
+                })
         })
     }
-    fn error(&self, side: usize, emit: &mut dyn FnMut(Event)) {
-        let event = self
-            .connection(side)
-            .unwrap_or_else(|| panic!("error connection"))
-            .event(Effect::Error);
-        emit(event);
-        self.disconnect(side, emit);
+    fn error(&self, side: usize, identity: &Rc<()>, emit: &mut dyn FnMut(Event)) {
+        emit(self.event(side, Effect::Error));
+        if self.peer_present(side, identity) {
+            self.disconnect(side, emit);
+        }
     }
     fn poll_connection(&self, side: usize, emit: &mut dyn FnMut(Event)) {
         let conn = self
@@ -114,53 +142,57 @@ impl SessionCore {
             .socket
             .unwrap_or_else(|| panic!("connection without transport"));
         let connecting = conn.state == NetState::Connecting;
+        let identity = conn.identity.clone();
         drop(conn);
         if connecting {
             let result = self.transport.borrow_mut().poll(socket);
             match result {
                 Ok(false) => return,
                 Err(_) => {
-                    self.error(side, emit);
+                    self.error(side, &identity, emit);
                     return;
                 }
                 Ok(true) => {}
             }
-            let event = {
+            {
                 let mut conn = self
                     .connection_mut(side)
                     .unwrap_or_else(|| panic!("connected connection"));
                 conn.flags.discriminant = conn.options.server;
                 conn.flags.connected = true;
                 conn.state = NetState::Init;
-                conn.event(Effect::ResetSentTeams)
-            };
-            emit(event);
-            {
+            }
+            emit(self.event(side, Effect::ResetSentTeams));
+            if !self.peer_present(side, &identity) {
+                return;
+            }
+            let effects = {
                 let mut conn = self
                     .connection_mut(side)
-                    .unwrap_or_else(|| panic!("connected connection"));
+                    .unwrap_or_else(|| panic!("init connection"));
                 conn.queue(Packet::Init {
                     protocol: super::PROTOCOL_VERSION,
                     version: super::UQM_VERSION,
                 });
-                conn.local_ready(ReadyAction::EnterSetup, false, self.frame_count.get());
-            }
+                conn.local_ready(ReadyAction::EnterSetup, false)
+            };
+            self.apply_effects(side, effects, emit);
         }
-        if self
-            .connection(side)
-            .unwrap_or_else(|| panic!("receive connection"))
-            .flags
-            .connected
+        if self.peer_present(side, &identity)
+            && self
+                .connection(side)
+                .is_some_and(|conn| conn.flags.connected)
         {
-            self.receive(side, emit);
+            self.receive(side, socket, &identity, emit);
         }
     }
-    fn receive(&self, side: usize, emit: &mut dyn FnMut(Event)) {
-        let socket = self
-            .connection(side)
-            .unwrap_or_else(|| panic!("receive connection"))
-            .socket
-            .unwrap_or_else(|| panic!("receive without transport"));
+    fn receive(
+        &self,
+        side: usize,
+        socket: uqm_engine::host::Connection,
+        identity: &Rc<()>,
+        emit: &mut dyn FnMut(Event),
+    ) {
         loop {
             let mut bytes = [0; READ_BUFFER_SIZE];
             let used = self
@@ -182,7 +214,7 @@ impl SessionCore {
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => return,
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
                 Err(_) => {
-                    self.error(side, emit);
+                    self.error(side, identity, emit);
                     return;
                 }
             };
@@ -204,18 +236,18 @@ impl SessionCore {
                 match decoded {
                     Ok((packet, length)) => {
                         let result = self.dispatch(side, &packet, emit);
-                        if self.connection(side).is_none() {
+                        if !self.peer_present(side, identity) {
                             return;
                         }
                         if result.is_err() {
-                            self.error(side, emit);
+                            self.error(side, identity, emit);
                             return;
                         }
                         processed += length;
                     }
                     Err(DecodeError::Incomplete) => break,
                     Err(_) => {
-                        self.error(side, emit);
+                        self.error(side, identity, emit);
                         return;
                     }
                 }

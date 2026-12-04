@@ -26,7 +26,7 @@ pub mod live {
     pub(crate) mod drawing;
     mod editing;
     use battle::*;
-    use changes::{local_change_ship, local_change_team, local_change_team_name, view_name};
+    use changes::{load_team, view_name};
     use drawing::{
         connection_box, controls, current, draw_ship_strings, flash_selection, highlight,
         init_screen, name, redraw, repair_frame, ship_box, slot_rect, status, status_game,
@@ -81,10 +81,10 @@ pub mod live {
         if !state.load_config(&mut cx.kernel.player_control) {
             cx.kernel.player_control[0] = HUMAN_CONTROL | 16;
             let team = state.load.builtins[0].clone();
-            local_change_team(cx, state, 0, &team);
+            load_team(cx, state, 0, &team);
             cx.kernel.player_control[1] = COMPUTER_CONTROL | 16;
             let team = state.load.builtins[1].clone();
-            local_change_team(cx, state, 1, &team);
+            load_team(cx, state, 1, &team);
         }
     }
 
@@ -362,7 +362,6 @@ pub mod live {
             drop(state.fleet_picker.take());
             drop(state.menu_graphic.take());
             drop(state.build_picker.take());
-            state.netplay.setup_input_delay(0);
         };
         runtime.flush();
     }

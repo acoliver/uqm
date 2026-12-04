@@ -4,7 +4,7 @@ use super::{custom, elements, ships::Ship, value};
 use crate::automation::parity::Journal;
 use uqm_engine::battle::access::observe::ElementObservation;
 use uqm_engine::battle::observation::ShipState;
-use uqm_modes::battle::netplay::CrcState;
+use uqm_modes::supermelee::netplay::checksum::CrcState;
 
 pub fn checkpoint(
     cx: &uqm_engine::battle::Cx<'_>,
@@ -48,7 +48,7 @@ pub fn checkpoint(
     let seed = cx.world.random.seed();
     value(&mut fields, "mode", "rng", seed);
     let mut crc = CrcState::new();
-    crc.process_u32(seed);
+    crc.u32_le(seed);
     for (index, element) in elements.iter().enumerate() {
         let prefix = format!("elements.{index}");
         elements::element(&mut fields, &prefix, element, journal);

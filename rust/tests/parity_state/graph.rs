@@ -80,7 +80,7 @@ pub(super) fn elements_and_fighters(observer: &AutomationObserver, directory: &P
     }
     let (before, line) = snapshot(observer, directory);
     let mut expected = CrcState::new();
-    expected.process_u32(123456);
+    expected.u32_le(123456);
     for element in [&*first, &*second, &*neutral] {
         uqm_modes::supermelee::netplay::checksum::crc_process_element(
             &mut expected,

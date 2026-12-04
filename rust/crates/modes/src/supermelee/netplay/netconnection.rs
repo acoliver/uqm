@@ -1,6 +1,10 @@
 //! Owned protocol state for one remote player.
-use super::{checkbuf::ChecksumBuffer, packet::Packet, packetq::PacketQueue};
-use crate::supermelee::netplay::{CHECKSUM_INTERVAL, READ_BUFFER_SIZE};
+use super::{packet::Packet, packetq::PacketQueue};
+use crate::supermelee::{
+    netplay::READ_BUFFER_SIZE,
+    types::{FleetSlot, MeleeShip},
+};
+use std::{ffi::CString, rc::Rc};
 use uqm_engine::battle::net::NetState;
 
 #[derive(Debug, Clone)]
@@ -32,27 +36,42 @@ impl Default for Options {
     }
 }
 #[derive(Debug, Default)]
-pub struct Exchange {
-    pub local: bool,
-    pub remote: bool,
+struct ResetExchange {
+    local: bool,
+    remote: bool,
+    next: Option<NetState>,
 }
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+enum LocalConfirmation {
+    #[default]
+    Idle,
+    Confirmed,
+    Canceling,
+    Reconfirming,
+}
+
 #[derive(Debug, Default)]
-pub struct Handshake {
-    pub local: bool,
-    pub remote: bool,
-    pub canceling: bool,
+struct Confirmation {
+    local: LocalConfirmation,
+    remote: bool,
 }
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+enum Ready {
+    #[default]
+    Idle,
+    Local(ReadyAction),
+    Remote,
+}
+
 #[derive(Debug, Default)]
 pub struct Flags {
     pub connected: bool,
     pub disconnected: bool,
     pub discriminant: bool,
-    pub handshake: Handshake,
-    pub ready: Exchange,
-    pub reset: Exchange,
     pub random_seed: bool,
     pub input_delay: usize,
-    pub checksum_interval: usize,
 }
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum ReadyAction {
@@ -76,11 +95,21 @@ pub enum Effect {
     Error,
     Bootstrap,
     ConfirmationCancelled,
-    Ship { side: u16, index: u16, ship: u32 },
-    TeamName { side: u16, name: Vec<u8> },
+    Ship {
+        side: u16,
+        slot: FleetSlot,
+        ship: MeleeShip,
+    },
+    TeamName {
+        side: u16,
+        name: CString,
+    },
     Seed(u32),
     Abort(u32),
-    Reset { reason: u32, remote: bool },
+    Reset {
+        reason: u32,
+        remote: bool,
+    },
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Event {
@@ -90,92 +119,90 @@ pub struct Event {
 }
 #[derive(Debug)]
 pub struct NetConnection {
+    // The slot and even the transport handle can be reused during a callback.
+    pub(super) identity: Rc<()>,
     pub socket: Option<uqm_engine::host::Connection>,
     pub player: usize,
     pub state: NetState,
     pub flags: Flags,
-    pub ready_action: Option<ReadyAction>,
-    pub reset_next: Option<NetState>,
+    confirmation: Confirmation,
+    ready: Ready,
+    reset: ResetExchange,
     pub ready_generation: usize,
     pub reset_generation: usize,
     pub options: PeerOptions,
     pub queue: PacketQueue,
     pub packets_received: usize,
     pub packet_types_received: [usize; 18],
-    pub checksums: ChecksumBuffer,
     pub read_buffer: Vec<u8>,
-    pub battle_active: bool,
-    pub end_frame_count: u32,
 }
 impl NetConnection {
-    pub fn new(player: usize, options: PeerOptions) -> Self {
+    pub(super) fn new(player: usize, options: PeerOptions) -> Self {
         Self {
+            identity: Rc::new(()),
             socket: None,
             player,
             state: NetState::Unconnected,
-            flags: Flags {
-                checksum_interval: CHECKSUM_INTERVAL,
-                ..Flags::default()
-            },
-            ready_action: None,
-            reset_next: None,
+            flags: Flags::default(),
+            confirmation: Confirmation::default(),
+            ready: Ready::default(),
+            reset: ResetExchange::default(),
             ready_generation: 0,
             reset_generation: 0,
             options,
             queue: PacketQueue::default(),
             packets_received: 0,
             packet_types_received: [0; 18],
-            checksums: ChecksumBuffer::default(),
             read_buffer: Vec::with_capacity(READ_BUFFER_SIZE),
-            battle_active: false,
-            end_frame_count: 0,
         }
     }
-    pub fn queue(&mut self, packet: Packet) {
+    pub(super) fn is_peer(&self, identity: &Rc<()>) -> bool {
+        Rc::ptr_eq(&self.identity, identity)
+    }
+
+    pub(super) fn queue(&mut self, packet: Packet) {
         assert!(self.flags.connected);
         self.queue.push(packet);
     }
-    pub fn event(&self, effect: Effect) -> Event {
-        Event {
-            player: self.player,
-            battle_active: self.battle_active,
-            effect,
+    pub fn ready_action(&self) -> Option<ReadyAction> {
+        match self.ready {
+            Ready::Local(action) => Some(action),
+            _ => None,
         }
     }
-    pub fn local_ready(&mut self, action: ReadyAction, notify: bool, frame: u32) -> Vec<Event> {
+    pub fn remote_is_ready(&self) -> bool {
+        self.ready == Ready::Remote
+    }
+    pub(super) fn local_ready(&mut self, action: ReadyAction, notify: bool) -> Vec<Effect> {
         assert!(super::ready::meaningful(self.state));
-        assert!(!self.flags.ready.local);
-        self.ready_action = Some(action);
+        assert!(self.ready_action().is_none());
         if notify {
             self.queue(Packet::Ready);
         }
-        if !self.flags.ready.remote {
-            self.flags.ready.local = true;
-            return Vec::new();
+        if self.remote_is_ready() {
+            self.both_ready(action)
+        } else {
+            self.ready = Ready::Local(action);
+            Vec::new()
         }
-        self.flags.ready.remote = false;
-        self.both_ready(frame)
     }
-    pub fn remote_ready(&mut self, frame: u32) -> Vec<Event> {
+    pub(super) fn remote_ready(&mut self) -> Vec<Effect> {
         assert!(super::ready::meaningful(self.state));
-        assert!(!self.flags.ready.remote);
-        if !self.flags.ready.local {
-            self.flags.ready.remote = true;
-            return Vec::new();
+        assert!(!self.remote_is_ready());
+        if let Some(action) = self.ready_action() {
+            self.both_ready(action)
+        } else {
+            self.ready = Ready::Remote;
+            Vec::new()
         }
-        self.flags.ready.local = false;
-        self.both_ready(frame)
     }
-    fn both_ready(&mut self, frame: u32) -> Vec<Event> {
-        let action = self
-            .ready_action
-            .take()
-            .unwrap_or_else(|| panic!("ready action"));
+    fn both_ready(&mut self, action: ReadyAction) -> Vec<Effect> {
+        self.ready = Ready::Idle;
         self.ready_generation += 1;
         match action {
             ReadyAction::EnterSetup => {
                 self.state = NetState::InSetup;
-                vec![self.event(Effect::Connected), self.event(Effect::Bootstrap)]
+                vec![Effect::Connected, Effect::Bootstrap]
             }
             ReadyAction::Transition(next) => {
                 self.state = next;
@@ -183,10 +210,7 @@ impl NetConnection {
             }
             ReadyAction::EndBattle => {
                 self.state = NetState::EndingBattle;
-                let target = frame.wrapping_add(1);
-                self.end_frame_count = self.end_frame_count.max(target);
-                self.queue(Packet::FrameCount(target));
-                vec![self.event(Effect::EndBattle)]
+                vec![Effect::EndBattle]
             }
             ReadyAction::EndBattle2 => {
                 self.state = NetState::EndingBattle2;
@@ -194,46 +218,116 @@ impl NetConnection {
             }
         }
     }
-    pub fn confirm(&mut self) -> bool {
+    pub fn local_confirmed(&self) -> bool {
+        matches!(
+            self.confirmation.local,
+            LocalConfirmation::Confirmed | LocalConfirmation::Reconfirming
+        )
+    }
+    pub fn remote_confirmed(&self) -> bool {
+        self.confirmation.remote
+    }
+    pub fn confirmation_canceling(&self) -> bool {
+        matches!(
+            self.confirmation.local,
+            LocalConfirmation::Canceling | LocalConfirmation::Reconfirming
+        )
+    }
+    fn announce_confirmation(&mut self) {
+        self.queue(if self.remote_confirmed() {
+            Packet::Handshake1
+        } else {
+            Packet::Handshake0
+        });
+    }
+    pub(super) fn confirm(&mut self) -> bool {
         assert_eq!(self.state, NetState::InSetup);
-        if self.flags.handshake.local {
-            return false;
-        }
-        self.flags.handshake.local = true;
-        if !self.flags.handshake.canceling {
-            self.queue(if self.flags.handshake.remote {
-                Packet::Handshake1
-            } else {
-                Packet::Handshake0
-            });
-        }
+        self.confirmation.local = match self.confirmation.local {
+            LocalConfirmation::Idle => {
+                self.announce_confirmation();
+                LocalConfirmation::Confirmed
+            }
+            LocalConfirmation::Canceling => LocalConfirmation::Reconfirming,
+            _ => return false,
+        };
         true
     }
-    pub fn cancel_confirmation(&mut self) -> bool {
+    pub(super) fn cancel_confirmation(&mut self) -> bool {
         assert_eq!(self.state, NetState::InSetup);
-        if !self.flags.handshake.local {
-            return false;
-        }
-        self.flags.handshake.local = false;
-        if !self.flags.handshake.canceling {
-            self.flags.handshake.canceling = true;
-            self.queue(Packet::HandshakeCancel);
-        }
+        self.confirmation.local = match self.confirmation.local {
+            LocalConfirmation::Confirmed => {
+                self.queue(Packet::HandshakeCancel);
+                LocalConfirmation::Canceling
+            }
+            LocalConfirmation::Reconfirming => LocalConfirmation::Canceling,
+            _ => return false,
+        };
         true
     }
-    pub fn reset_complete(&mut self) {
-        if self.flags.reset.local && self.flags.reset.remote {
-            if let Some(next) = self.reset_next.take() {
-                self.flags.reset = Exchange::default();
+    pub(super) fn receive_confirmation(&mut self, packet: &Packet) -> Result<(), Rejected> {
+        if self.state != NetState::InSetup {
+            return Err(Rejected);
+        }
+        match packet {
+            Packet::Handshake0 if !self.remote_confirmed() => {
+                self.confirmation.remote = true;
+                if self.confirmation.local == LocalConfirmation::Confirmed {
+                    self.queue(Packet::Handshake1);
+                }
+            }
+            Packet::Handshake1 if self.confirmation_canceling() => {
+                self.confirmation.remote = true;
+            }
+            Packet::Handshake1 if self.local_confirmed() => {
+                if !self.remote_confirmed() {
+                    self.queue(Packet::Handshake1);
+                }
+                self.confirmation = Confirmation::default();
+                self.state = NetState::PreBattle;
+            }
+            Packet::HandshakeCancel if self.remote_confirmed() => {
+                self.confirmation.remote = false;
+                self.queue(Packet::HandshakeCancelAck);
+            }
+            Packet::HandshakeCancelAck if self.confirmation_canceling() => {
+                self.confirmation.local = if self.local_confirmed() {
+                    self.announce_confirmation();
+                    LocalConfirmation::Confirmed
+                } else {
+                    LocalConfirmation::Idle
+                };
+            }
+            _ => return Err(Rejected),
+        }
+        Ok(())
+    }
+
+    pub fn local_reset_pending(&self) -> bool {
+        self.reset.local
+    }
+    pub fn remote_reset_pending(&self) -> bool {
+        self.reset.remote
+    }
+    pub fn reset_next(&self) -> Option<NetState> {
+        self.reset.next
+    }
+    pub(super) fn register_reset(&mut self, next: NetState) {
+        self.reset.next = Some(next);
+        self.reset_complete();
+    }
+    pub(super) fn reset_complete(&mut self) {
+        if self.reset.local && self.reset.remote {
+            if let Some(next) = self.reset.next.take() {
+                self.reset = ResetExchange::default();
                 self.reset_generation += 1;
                 self.state = next;
             }
         }
     }
-    pub fn local_reset(&mut self, reason: u32) -> Vec<Event> {
-        assert!(!self.flags.reset.local);
-        self.flags.reset.local = true;
-        if self.flags.reset.remote {
+    pub(super) fn local_reset(&mut self, reason: u32) -> Vec<Effect> {
+        assert!(!self.reset.local);
+        self.reset.local = true;
+        if self.reset.remote {
             self.reset_complete();
             Vec::new()
         } else {
@@ -241,17 +335,17 @@ impl NetConnection {
             self.reset_feedback(reason, false)
         }
     }
-    pub fn remote_reset(&mut self, reason: u32) -> Vec<Event> {
-        assert!(!self.flags.reset.remote);
-        self.flags.reset.remote = true;
-        if !self.flags.reset.local {
+    pub(super) fn remote_reset(&mut self, reason: u32) -> Vec<Effect> {
+        assert!(!self.reset.remote);
+        self.reset.remote = true;
+        if !self.reset.local {
             self.queue(Packet::Reset(reason as u16));
-            self.flags.reset.local = true;
+            self.reset.local = true;
             let mut effects = self.reset_feedback(reason, true);
             if effects.is_empty() {
                 self.reset_complete();
             } else {
-                effects.push(self.event(Effect::FinishReset));
+                effects.push(Effect::FinishReset);
             }
             effects
         } else {
@@ -259,11 +353,39 @@ impl NetConnection {
             Vec::new()
         }
     }
-    fn reset_feedback(&self, reason: u32, remote: bool) -> Vec<Event> {
-        if (NetState::PreBattle..=NetState::EndingBattle2).contains(&self.state) {
-            vec![self.event(Effect::Reset { reason, remote })]
+    fn reset_feedback(&self, reason: u32, remote: bool) -> Vec<Effect> {
+        if matches!(
+            self.state,
+            NetState::PreBattle
+                | NetState::InterBattle
+                | NetState::SelectShip
+                | NetState::InBattle
+                | NetState::EndingBattle
+                | NetState::EndingBattle2
+        ) {
+            vec![Effect::Reset { reason, remote }]
         } else {
             Vec::new()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::supermelee::netplay::{packethandlers, NetplaySession};
+
+    #[test]
+    fn a_remote_only_reset_rejects_setup_traffic_before_it_can_change_confirmation() {
+        let session = NetplaySession::default();
+        let mut conn = NetConnection::new(0, PeerOptions::default());
+        conn.state = NetState::InSetup;
+        conn.flags.connected = true;
+        conn.reset.remote = true;
+        let (events, result) = packethandlers::handle(&session, &mut conn, &Packet::Handshake0);
+        assert_eq!(result, Err(Rejected));
+        assert!(events.is_empty());
+        assert!(!conn.remote_confirmed());
+        assert!(conn.queue.is_empty());
     }
 }

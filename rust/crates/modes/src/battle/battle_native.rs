@@ -108,7 +108,6 @@ fn reset_aborted_melee(
 
 pub(crate) mod engine {
     use super::*;
-    use crate::battle::netplay::CrcState as crc_State;
     use crate::battle::tactrans_native::{flee_preprocess, reset_winner, stop_ditty};
     use std::rc::Rc;
     use uqm_engine::battle::ai_constants::MAX_SHIP_MASS;
@@ -120,8 +119,7 @@ pub(crate) mod engine {
     use uqm_engine::battle::services::Arena;
     use uqm_engine::battle::Cx;
 
-    use crate::supermelee::netplay::crc::{crc_finish, crc_init};
-    use crate::supermelee::netplay::{ResetReason, CHECKSUM_INTERVAL};
+    use crate::supermelee::netplay::ResetReason;
     use uqm_engine::battle::ElementHook;
     use uqm_engine::battle::STAMP_PRIMITIVE;
     use uqm_engine::graphics::geometry::Color;
@@ -336,27 +334,16 @@ pub(crate) mod engine {
         next_time: u32,
     }
 
-    fn lockstep_input(driver: &mut Driver<'_, '_, '_>, net: &dyn BattleNet, frame: u32) {
-        let cx = driver.context();
-        if net.peer_count() > 0 && frame.is_multiple_of(CHECKSUM_INTERVAL as u32) {
-            let mut state = crc_State::new();
-            crc_init(&mut state);
-            crate::supermelee::netplay::checksum::crc_process_game_state(cx, &mut state);
-            net.record_checksum(frame, crc_finish(&state), driver);
+    pub(crate) fn lockstep_input(driver: &mut Driver<'_, '_, '_>, net: &dyn BattleNet) {
+        if let Some(checksum) = net.sample_checksum(driver.context()) {
+            net.send_checksum(checksum, driver);
         }
         let order = battle_input_order(&driver.context().kernel.player_control, NETWORK_CONTROL);
         process_input(driver, net, order);
-        if net.peer_count() > 0 {
-            let delay = net.input_delay();
-            let world = &mut *driver.context().world;
-            if frame as usize >= delay
-                && (frame as usize - delay).is_multiple_of(CHECKSUM_INTERVAL)
-                && world.activity() & CHECK_ABORT == 0
-                && !net.verify_checksum((frame as usize - delay) as u32)
-            {
-                world.set_activity(world.activity() | CHECK_ABORT);
-                net.reset(ResetReason::SyncLoss as u32, driver);
-            }
+        let world = &mut *driver.context().world;
+        if world.activity() & CHECK_ABORT == 0 && !net.verify_delayed_checksum() {
+            world.set_activity(world.activity() | CHECK_ABORT);
+            net.reset(ResetReason::SyncLoss as u32, driver);
         }
     }
 
@@ -367,8 +354,7 @@ pub(crate) mod engine {
                 .kernel
                 .input_controls()
                 .set_menu_sounds(0, 0);
-            let frame = self.run.net.frame();
-            lockstep_input(driver, self.run.net.as_ref(), frame);
+            lockstep_input(driver, self.run.net.as_ref());
             let (cx, io) = driver.parts();
             let context = uqm_engine::graphics::context::ContextLease::require(
                 &cx.kernel.renderer,
@@ -416,7 +402,7 @@ pub(crate) mod engine {
                 return false;
             }
             complete_observed_frame(cx, io);
-            self.run.net.set_frame(frame.wrapping_add(1));
+            self.run.net.advance_frame();
             true
         }
     }
@@ -539,7 +525,6 @@ pub(crate) mod engine {
             reset_winner(cx.kernel);
             let ready = if select_all_ships(cx, arena) {
                 battle_song(cx.kernel, cx.world, true);
-                self.run.net.init_end_frames();
                 self.run.net.negotiate(true, NetState::InBattle, driver)
             } else {
                 false

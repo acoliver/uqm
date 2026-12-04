@@ -1,8 +1,7 @@
 //! Super Melee wire protocol and owned deterministic session runtime.
 mod battle;
-pub mod checkbuf;
 pub mod checksum;
-pub(crate) mod crc;
+mod crc;
 pub mod netconnection;
 pub(crate) mod netmelee;
 mod netrcv;
@@ -18,8 +17,6 @@ pub use netconnection::{Effect, Event};
 pub use session::NetplaySession;
 pub use state::{ResetReason, ABORT_VERSION_MISMATCH};
 
-/// Frames between checksum exchanges while a battle runs.
-pub const CHECKSUM_INTERVAL: usize = 1;
 /// Bytes read from a peer socket per pass.
 pub const READ_BUFFER_SIZE: usize = 2048;
 /// Wire protocol version that both peers must share.
@@ -30,4 +27,7 @@ pub const MIN_UQM_VERSION: [u8; 3] = [0, 6, 9];
 pub const UQM_VERSION: [u8; 3] = [0, 8, 0];
 #[cfg(test)]
 mod driver_tests;
-pub(crate) mod netinput;
+#[cfg(test)]
+mod packet_tests;
+#[cfg(test)]
+mod transition_tests;
