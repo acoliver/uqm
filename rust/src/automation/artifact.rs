@@ -44,7 +44,7 @@ impl ArtifactDirectory {
         read_descriptor(self.open_member(relative)?, limit)
     }
 
-    fn open_member(&self, relative: &Path) -> std::io::Result<File> {
+    pub(super) fn open_member(&self, relative: &Path) -> std::io::Result<File> {
         use std::ffi::CString;
         use std::os::fd::AsFd as _;
         use std::os::unix::ffi::OsStrExt as _;
