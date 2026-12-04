@@ -8,7 +8,10 @@ impl AutomationObserver {
         step: crate::automation::story_actions::UseDeviceStep,
         event: SchedulerEvent,
     ) -> SchedulerEvent {
-        use crate::automation::story_actions::DeviceProgress;
+        use crate::automation::story_actions::{DeviceProgress, DeviceTracker};
+        if inner.sched_state.phase == ActionPhase::WaitingForInput {
+            *inner.current.device() = DeviceTracker::default();
+        }
         let mut observation = self.ui.devices();
         observation.in_orbit =
             input_ffi::departure_snapshot(world, self.ui.solar_snapshot()).in_orbit != 0;
