@@ -413,3 +413,26 @@ fn prepare_devices_menu(cx: &mut Cx<'_>) -> Option<Menu> {
     );
     Some(menu)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use uqm_engine::{state::game_state::StoryState, world::activity::ActivityKind, Game};
+
+    #[test]
+    fn portal_spawner_spends_exact_fuel_and_rejects_an_empty_tank() {
+        let mut game = Game::new();
+        game.world.story = Some(StoryState::new());
+        game.world.set_activity(ActivityKind::InHyperspace as u16);
+        game.world.data.flagship.fuel_on_board = 1000;
+        game.with_context(|cx| {
+            let mut next = 0;
+            assert_eq!(invoke(cx, None, 0, &mut next), 1);
+            assert_eq!(cx.world.data.flagship.fuel_on_board, 0);
+            assert_eq!(cx.world.story_state(StoryKey::PORTAL_COUNTER), 1);
+            assert_eq!(invoke(cx, None, 0, &mut next), 0);
+            assert_eq!(cx.world.data.flagship.fuel_on_board, 0);
+            assert_eq!(next, 0);
+        });
+    }
+}

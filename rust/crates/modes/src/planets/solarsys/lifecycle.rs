@@ -294,7 +294,7 @@ fn run_planet_orbit(
                 }
                 crate::planets::orbit::OrbitSubmenu::Roster => roster_menu(cx, io) != 0,
                 crate::planets::orbit::OrbitSubmenu::Options => {
-                    game_options(cx, io, Some(solar)) != 0
+                    game_options(cx, io, Some(solar)).resumes()
                 }
             },
             save_location: save_solar_location,
@@ -639,7 +639,7 @@ fn do_solar_sys_menu(
     {
         return 0;
     }
-    if crate::ui::menu::choose_menu_state(cx, input, &mut menu.current, PM_STARMAP) != 0 {
+    if crate::ui::menu::choose_menu_state(cx, input, &mut menu.current, PM_STARMAP) {
         return 1;
     }
     if cx.world.last_activity == CHECK_LOAD {
@@ -659,7 +659,7 @@ fn do_solar_sys_menu(
         CARGO => cargo_menu(cx, io),
         ROSTER => select = roster_menu(cx, io) as u32,
         GAME_MENU => {
-            if game_options(cx, io, Some(solar)) == 0 {
+            if !game_options(cx, io, Some(solar)).resumes() {
                 return 0;
             }
         }

@@ -1,5 +1,8 @@
 //! Setup choices and their conversion to supplied runtime configuration.
-use super::GammaRange;
+use super::{
+    fields::{Choices, Sliders},
+    GammaRange,
+};
 use uqm_engine::input::InputSession;
 use uqm_engine::{
     configuration::runtime::{AudioSettings, DisplaySettings},
@@ -38,70 +41,74 @@ pub struct GlobalOptions {
 }
 
 impl GlobalOptions {
-    pub(super) fn choices(&self) -> [usize; 24] {
-        [
-            self.res,
-            self.driver,
-            self.scaler,
-            self.scanlines,
-            self.menu,
-            self.text,
-            self.cscan,
-            self.scroll,
-            self.subtitles,
-            self.music3do,
-            self.fullscreen,
-            self.intro,
-            self.fps,
-            self.meleezoom,
-            self.stereo,
-            self.adriver,
-            self.aquality,
-            self.shield,
-            self.player1,
-            self.player2,
-            0,
-            self.musicremix,
-            self.speech,
-            self.keepaspect,
-        ]
-        .map(|value| value as usize)
-    }
-
-    pub(super) fn from_widgets(c: &[usize; 24], s: [i32; 4]) -> Self {
-        Self {
-            res: c[0] as u32,
-            driver: c[1] as u32,
-            scaler: c[2] as u32,
-            scanlines: c[3] as u32,
-            menu: c[4] as u32,
-            text: c[5] as u32,
-            cscan: c[6] as u32,
-            scroll: c[7] as u32,
-            subtitles: c[8] as u32,
-            music3do: c[9] as u32,
-            fullscreen: c[10] as u32,
-            intro: c[11] as u32,
-            fps: c[12] as u32,
-            meleezoom: c[13] as u32,
-            stereo: c[14] as u32,
-            adriver: c[15] as u32,
-            aquality: c[16] as u32,
-            shield: c[17] as u32,
-            player1: c[18] as u32,
-            player2: c[19] as u32,
-            musicremix: c[21] as u32,
-            speech: c[22] as u32,
-            keepaspect: c[23] as u32,
-            musicvol: s[0],
-            sfxvol: s[1],
-            speechvol: s[2],
-            gamma: s[3],
+    pub(super) fn choices(&self) -> Choices<usize> {
+        Choices {
+            res: self.res as usize,
+            driver: self.driver as usize,
+            scaler: self.scaler as usize,
+            scanlines: self.scanlines as usize,
+            menu: self.menu as usize,
+            text: self.text as usize,
+            cscan: self.cscan as usize,
+            scroll: self.scroll as usize,
+            subtitles: self.subtitles as usize,
+            music3do: self.music3do as usize,
+            fullscreen: self.fullscreen as usize,
+            intro: self.intro as usize,
+            fps: self.fps as usize,
+            meleezoom: self.meleezoom as usize,
+            stereo: self.stereo as usize,
+            adriver: self.adriver as usize,
+            aquality: self.aquality as usize,
+            shield: self.shield as usize,
+            player1: self.player1 as usize,
+            player2: self.player2 as usize,
+            edit_template: 0,
+            musicremix: self.musicremix as usize,
+            speech: self.speech as usize,
+            keepaspect: self.keepaspect as usize,
         }
     }
 
-    pub(super) fn sliders(&self) -> [i32; 4] {
-        [self.musicvol, self.sfxvol, self.speechvol, self.gamma]
+    pub(super) fn from_widgets(c: &Choices<usize>, s: Sliders<i32>) -> Self {
+        Self {
+            res: c.res as u32,
+            driver: c.driver as u32,
+            scaler: c.scaler as u32,
+            scanlines: c.scanlines as u32,
+            menu: c.menu as u32,
+            text: c.text as u32,
+            cscan: c.cscan as u32,
+            scroll: c.scroll as u32,
+            subtitles: c.subtitles as u32,
+            music3do: c.music3do as u32,
+            fullscreen: c.fullscreen as u32,
+            intro: c.intro as u32,
+            fps: c.fps as u32,
+            meleezoom: c.meleezoom as u32,
+            stereo: c.stereo as u32,
+            adriver: c.adriver as u32,
+            aquality: c.aquality as u32,
+            shield: c.shield as u32,
+            player1: c.player1 as u32,
+            player2: c.player2 as u32,
+            musicremix: c.musicremix as u32,
+            speech: c.speech as u32,
+            keepaspect: c.keepaspect as u32,
+            musicvol: s.musicvol,
+            sfxvol: s.sfxvol,
+            speechvol: s.speechvol,
+            gamma: s.gamma,
+        }
+    }
+
+    pub(super) fn sliders(&self) -> Sliders<i32> {
+        Sliders::from_fn(|key| match key {
+            super::fields::Slider::Musicvol => self.musicvol,
+            super::fields::Slider::Sfxvol => self.sfxvol,
+            super::fields::Slider::Speechvol => self.speechvol,
+            super::fields::Slider::Gamma => self.gamma,
+        })
     }
 }
 

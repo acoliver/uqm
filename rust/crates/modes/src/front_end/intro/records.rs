@@ -4,7 +4,7 @@ use uqm_engine::graphics::{
 };
 
 pub(super) struct PresentationState {
-    pub table: LoadedTextTable,
+    pub script: Vec<script::Command>,
     pub context: ContextLease,
     pub fonts: [Option<LoadedFont>; 5],
     pub frame: Option<LoadedDrawable>,
@@ -17,7 +17,7 @@ pub(super) struct PresentationState {
     pub start_time: u32,
     pub last_sync_time: u32,
     pub ending: bool,
-    pub oper_index: u16,
+    pub oper_index: usize,
     pub movie_frame: i32,
     pub movie_end_frame: i32,
     pub interframe_delay: i32,
@@ -34,9 +34,14 @@ pub(super) struct PresentationState {
 }
 
 impl PresentationState {
-    pub fn new(table: LoadedTextTable, context: ContextLease, ending: bool, now: u32) -> Self {
+    pub fn new(
+        script: Vec<script::Command>,
+        context: ContextLease,
+        ending: bool,
+        now: u32,
+    ) -> Self {
         Self {
-            table,
+            script,
             context,
             fonts: std::array::from_fn(|_| None),
             frame: None,

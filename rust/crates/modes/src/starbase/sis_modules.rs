@@ -12,6 +12,8 @@
 
 /// `NUM_MODULE_SLOTS` (`sis.h:36`). Tied to `CSisState::module_slots` by a
 /// layout test below.
+use super::module_guard::{CREW_POD_CAPACITY, STORAGE_BAY_CAPACITY};
+
 pub const NUM_MODULE_SLOTS: usize = 16;
 /// `NUM_MODULES` (`sis.h:89`), also the length of `GlobData.module_cost`.
 pub const NUM_MODULES: usize = 20;
@@ -149,6 +151,60 @@ impl ModuleSlots {
         Self([ModuleSlot::Empty; NUM_MODULE_SLOTS])
     }
 
+    pub(crate) fn from_flagship(raw: &[u8; NUM_MODULE_SLOTS]) -> Self {
+        Self(
+            raw.map(|byte| {
+                ModuleType::from_u8(byte).map_or(ModuleSlot::Empty, ModuleSlot::Installed)
+            }),
+        )
+    }
+
+    pub(crate) fn fuel_volumes(&self) -> [u32; NUM_MODULE_SLOTS] {
+        self.0.map(ModuleSlot::fuel_capacity)
+    }
+
+    pub(crate) fn crew_capacity(&self) -> u16 {
+        self.count(ModuleType::CrewPod) as u16 * CREW_POD_CAPACITY as u16
+    }
+
+    pub(crate) fn storage_capacity(&self) -> u16 {
+        self.count(ModuleType::StorageBay) as u16 * STORAGE_BAY_CAPACITY as u16
+    }
+
+    pub(crate) fn crew_pod_for(&self, crew: u16) -> Option<(u16, u16)> {
+        self.cell_for(ModuleType::CrewPod, CREW_POD_CAPACITY as u16, crew, false)
+    }
+
+    pub(crate) fn storage_cell_for(&self, mass: u16) -> Option<(u16, u16)> {
+        self.cell_for(
+            ModuleType::StorageBay,
+            STORAGE_BAY_CAPACITY as u16,
+            mass,
+            true,
+        )
+    }
+
+    fn cell_for(
+        &self,
+        module: ModuleType,
+        capacity: u16,
+        mut used: u16,
+        inclusive: bool,
+    ) -> Option<(u16, u16)> {
+        for (slot, &piece) in self.0.iter().enumerate().rev() {
+            let volume = if piece == ModuleSlot::Installed(module) {
+                capacity
+            } else {
+                0
+            };
+            if used < volume || (inclusive && used == volume) {
+                return Some((slot as u16, used));
+            }
+            used -= volume;
+        }
+        None
+    }
+
     /// Validate raw `ModuleSlots[]` bytes from the SIS state.
     pub fn from_raw(raw: &[u8]) -> Result<Self, ModuleSlotsError> {
         if raw.len() != NUM_MODULE_SLOTS {
@@ -224,7 +280,7 @@ pub fn fuel_bar_layout(
     fuel_on_board: u32,
 ) -> Result<Vec<FuelBar>, FuelLayoutError> {
     let capacity = slots.fuel_tank_capacity();
-    let capacities = slots.0.map(ModuleSlot::fuel_capacity);
+    let capacities = slots.fuel_volumes();
     let mut bars = Vec::new();
     let mut level = FUEL_RESERVE;
     while level < capacity {

@@ -1,5 +1,6 @@
 //! Retained setup rendering, independent of ambient widget focus and resources.
 use super::{
+    fields::{Choice, Slider},
     strings::SetupStrings,
     widgets::{MenuState, Widget},
     NameEntry,
@@ -177,8 +178,8 @@ impl SetupResources {
         }
     }
 
-    fn draw_choice(&self, choice: usize, y: i16, focused: bool, view: &View<'_>, screen: Extent) {
-        let text = &self.strings.choices[choice];
+    fn draw_choice(&self, choice: Choice, y: i16, focused: bool, view: &View<'_>, screen: Extent) {
+        let text = &self.strings.choices[choice.text_index()];
         self.text(
             &text.category,
             0,
@@ -212,8 +213,8 @@ impl SetupResources {
         }
     }
 
-    fn draw_slider(&self, slider: usize, y: i16, focused: bool, view: &View<'_>, screen: Extent) {
-        let text = &self.strings.sliders[slider];
+    fn draw_slider(&self, slider: Slider, y: i16, focused: bool, view: &View<'_>, screen: Extent) {
+        let text = &self.strings.sliders[slider.text_index()];
         let color = if focused {
             self.tips(&text.tips, screen);
             ACTIVE
@@ -249,7 +250,7 @@ impl SetupResources {
                 },
             },
         );
-        let value = if slider == 3 {
+        let value = if slider == Slider::Gamma {
             format!("{:.4}", view.gamma)
         } else {
             view.menu.sliders[slider].to_string()

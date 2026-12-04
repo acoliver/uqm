@@ -8,11 +8,12 @@ use super::{
 };
 use crate::battle::context_access::links;
 use crate::comm::locdata::{CColor, CPoint, CRect};
-use crate::starbase::{gfx::Rgba, platform::ONE_SECOND, sis_modules::FUEL_TANK_SCALE};
+use crate::starbase::{gfx::Rgba, sis_modules::FUEL_TANK_SCALE};
 use std::ffi::c_int;
 use uqm_engine::input_port::frames::{
     KEY_MENU_DOWN, KEY_MENU_LEFT, KEY_MENU_RIGHT, KEY_MENU_SELECT, KEY_MENU_UP,
 };
+use uqm_engine::time::counter_abi::ONE_SECOND;
 use uqm_engine::world::activity::activity_flags::CHECK_ABORT;
 use uqm_engine::{
     battle::{Cx, ShipId},

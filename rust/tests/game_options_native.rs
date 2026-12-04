@@ -60,11 +60,11 @@ impl InputRuntime for ScriptedInput {
     }
 }
 
-fn options(keys: &[u32]) -> (u32, u8, [u8; 16], [u8; 16]) {
-    options_entry(keys, false)
+fn options(keys: &[u32]) -> (bool, u8, [u8; 16], [u8; 16]) {
+    options_entry(keys, false, 2)
 }
 
-fn options_entry(keys: &[u32], from_main: bool) -> (u32, u8, [u8; 16], [u8; 16]) {
+fn options_entry(keys: &[u32], from_main: bool, menu: i32) -> (bool, u8, [u8; 16], [u8; 16]) {
     use campaign_display::CampaignDisplay;
     use uqm_engine::graphics::{context::ContextLease, drawable::ContextFrame};
     use uqm_modes::starbase::ids::{
@@ -88,7 +88,7 @@ fn options_entry(keys: &[u32], from_main: bool) -> (u32, u8, [u8; 16], [u8; 16])
     game.kernel.space_context = game.kernel.status_context;
     game.kernel.star_con_font = game.kernel.tiny_font;
     game.kernel.configuration.update_preferences(|preferences| {
-        preferences.menu = 2;
+        preferences.menu = menu;
         preferences.fonts = 1;
     });
     game.kernel
@@ -113,7 +113,7 @@ fn options_entry(keys: &[u32], from_main: bool) -> (u32, u8, [u8; 16], [u8; 16])
         game.kernel.screen,
     ));
     let runtime = Rc::new(ScriptedInput {
-        input: InputSession::default(),
+        input: InputSession::new(Default::default(), game.kernel.configuration.clone()),
         keys: RefCell::new(keys.iter().map(|&key| key as usize).collect()),
     });
     game.kernel.install_input_runtime(runtime.clone());
@@ -147,7 +147,7 @@ fn options_entry(keys: &[u32], from_main: bool) -> (u32, u8, [u8; 16], [u8; 16])
         "settings must not consume RNG"
     );
     let state = (
-        result,
+        result.resumes(),
         game.world.data.game.glob_flags,
         game.world.data.flagship.commander_name,
         game.world.data.flagship.ship_name,
@@ -167,7 +167,7 @@ fn options_cancel_returns_without_changing_campaign_settings() {
         return;
     }
     let (result, flags, captain, ship) = options(&[KEY_MENU_CANCEL]);
-    assert_eq!((result, flags), (1, 0));
+    assert_eq!((result, flags), (true, 0));
     assert_eq!(&captain[..2], b"A\0");
     assert_eq!(&ship[..2], b"A\0");
 }
@@ -181,8 +181,8 @@ fn first_open_empty_picker_rejects_empty_selection_and_cancels_with_supplied_con
         return;
     }
     let (result, flags, captain, ship) =
-        options_entry(&[KEY_MENU_SELECT, KEY_MENU_RIGHT, KEY_MENU_CANCEL], true);
-    assert_eq!((result, flags), (0, 0));
+        options_entry(&[KEY_MENU_SELECT, KEY_MENU_RIGHT, KEY_MENU_CANCEL], true, 2);
+    assert_eq!((result, flags), (false, 0));
     assert_eq!(&captain[..2], b"A\0");
     assert_eq!(&ship[..2], b"A\0");
 }
@@ -198,11 +198,17 @@ fn nested_settings_toggle_audio_and_cycle_every_cyborg_speed() {
     let next = KEY_MENU_RIGHT;
     let select = KEY_MENU_SELECT;
     let cancel = KEY_MENU_CANCEL;
-    let (result, flags, _, _) = options(&[
-        next, next, next, select, select, select, next, select, select, next, select, select,
-        select, select, cancel, cancel,
-    ]);
-    assert_eq!((result, flags), (1, 0));
+    for menu in [1, 2] {
+        let (result, flags, _, _) = options_entry(
+            &[
+                next, next, next, select, select, select, next, select, select, next, select,
+                select, select, select, cancel, cancel,
+            ],
+            false,
+            menu,
+        );
+        assert_eq!((result, flags), (true, 0));
+    }
 }
 
 #[test]
@@ -233,7 +239,7 @@ fn captain_and_ship_editors_keep_cancelled_names_and_accept_empty_names() {
             KEY_MENU_CANCEL,
             KEY_MENU_CANCEL,
         ]);
-        assert_eq!((result, flags), (1, 0));
+        assert_eq!((result, flags), (true, 0));
         assert_eq!(captain[0], if accept { 0 } else { b'A' });
         assert_eq!(ship[0], if accept { 0 } else { b'A' });
     }

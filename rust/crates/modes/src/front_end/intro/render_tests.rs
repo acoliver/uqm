@@ -97,7 +97,7 @@ fn commands_draw_retained_frames_and_preserve_wait_call_skip_and_restore_order()
     };
     let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
     let mut state = PresentationState::new(
-        LoadedTextTable::new(vec![
+        script::parse(&LoadedTextTable::new(vec![
             b"DIMS 320 240".to_vec(),
             b"TC ff0000".to_vec(),
             b"BATCH".to_vec(),
@@ -106,7 +106,8 @@ fn commands_draw_retained_frames_and_preserve_wait_call_skip_and_restore_order()
             b"WAIT 20".to_vec(),
             b"CALL missing.txt".to_vec(),
             b"NOOP".to_vec(),
-        ]),
+        ]))
+        .0,
         context.clone(),
         false,
         0,
@@ -167,12 +168,13 @@ fn commands_draw_retained_frames_and_preserve_wait_call_skip_and_restore_order()
     cx.world.set_activity(CHECK_ABORT);
     assert_eq!(admit(&mut cx, &mut io, &mut state), Some(false));
     cx.world.set_activity(0);
-    assert!(!show_slides(&mut cx, &mut io, None, false));
+    assert!(!show_slides(&mut cx, &mut io, None, false, c"fixture"));
     assert!(show_slides(
         &mut cx,
         &mut io,
         Some(LoadedTextTable::new(vec![b"DIMS 40 20".to_vec()])),
-        false
+        false,
+        c"fixture"
     ));
     assert_eq!(context.clip_rect().extent.width, 320);
     assert_eq!(
@@ -181,7 +183,13 @@ fn commands_draw_retained_frames_and_preserve_wait_call_skip_and_restore_order()
     );
     driver.panic_on_run.set(true);
     assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        show_slides(&mut cx, &mut io, Some(LoadedTextTable::new(vec![])), false);
+        show_slides(
+            &mut cx,
+            &mut io,
+            Some(LoadedTextTable::new(vec![])),
+            false,
+            c"fixture",
+        );
     }))
     .is_err());
     assert_eq!(context.clip_rect().extent.width, 320);
@@ -236,7 +244,7 @@ fn command_matrix_renders_text_transitions_and_retains_generated_sis_frames() {
             };
             let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
             let mut state = PresentationState::new(
-                LoadedTextTable::new(vec![
+                script::parse(&LoadedTextTable::new(vec![
                     b"TVA C".to_vec(),
                     b"TE N".to_vec(),
                     b"TC 00ff00".to_vec(),
@@ -267,7 +275,8 @@ fn command_matrix_renders_text_transitions_and_retains_generated_sis_frames() {
                     b"FONT 0 missing-font".to_vec(),
                     b"TEXT 10 10 A".to_vec(),
                     b"".to_vec(),
-                ]),
+                ]))
+                .0,
                 context.clone(),
                 false,
                 0,
@@ -323,12 +332,24 @@ fn command_matrix_renders_text_transitions_and_retains_generated_sis_frames() {
             context.flush();
             let pixel = context.target().pixel(Point { x: 40, y: 40 });
             assert_eq!((pixel.r, pixel.g, pixel.b), (255, 255, 255));
-            render::draw(&cx, &mut state, b"SIS 50 50 256 90");
+            render::draw(
+                &cx,
+                &mut state,
+                script::parse_stamp(b"SIS 50 50 256 90").unwrap(),
+            );
             context.flush();
             assert_eq!(context.target().pixel(Point { x: 50, y: 50 }).r, 255);
-            render::draw(&cx, &mut state, b"SIS 50 50 256 90");
+            render::draw(
+                &cx,
+                &mut state,
+                script::parse_stamp(b"SIS 50 50 256 90").unwrap(),
+            );
             state.frame = Some(LoadedDrawable::create(&cx.kernel.renderer, 2, 2, 2, 1).unwrap());
-            render::draw(&cx, &mut state, b"0 60 60 256 90");
+            render::draw(
+                &cx,
+                &mut state,
+                script::parse_stamp(b"0 60 60 256 90").unwrap(),
+            );
             drop(state);
             drop(context);
             drop(driver);

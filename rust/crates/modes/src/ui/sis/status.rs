@@ -1,7 +1,13 @@
 //! Status labels rendered from the supplied campaign and display owners.
 use super::{rgb15, STATUS_MESSAGE_HEIGHT, STATUS_MESSAGE_WIDTH};
 use crate::starbase::ids;
-use crate::starbase::platform::StatusMessageMode;
+/// Status panel message selection at the kernel boundary.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u32)]
+pub(crate) enum StatusMessageMode {
+    ResUnits = 2,
+    Credits = 3,
+}
 use std::borrow::Cow;
 use uqm_engine::graphics::{
     context::ContextLease, drawable::ContextFrame, geometry::Extent, geometry::Point,

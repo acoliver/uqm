@@ -50,3 +50,48 @@ fn owned_text_preserves_empty_rows_and_bounds_without_borrowing_the_buffer() {
     assert!(text::lines(b"", 15).next().is_none());
     assert!(text::lines(b"a", 0).next().is_none());
 }
+
+#[test]
+fn all_shipped_slide_tables_parse_and_all_calls_resolve() {
+    use super::script::{parse, Command};
+    use std::{collections::BTreeSet, path::Path};
+    use uqm_engine::{
+        strings::owned_table::LoadedTextTable, test_support::native_session::ContentMount,
+    };
+
+    let content =
+        ContentMount::new(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../sc2/content"));
+    let mut pending = [
+        c"base/cutscene/intro/intro.txt",
+        c"base/cutscene/ending/ending.txt",
+        c"addons/remix/4/cutscene/intro/intro.txt",
+        c"addons/remix/4/cutscene/ending/ending.txt",
+        c"base/cutscene/spins/ship00.txt",
+        c"base/cutscene/spins/ship04.txt",
+        c"base/cutscene/spins/ship10.txt",
+    ]
+    .map(ToOwned::to_owned)
+    .to_vec();
+    let mut seen = BTreeSet::new();
+    while let Some(path) = pending.pop() {
+        if !seen.insert(path.clone()) {
+            continue;
+        }
+        let table = LoadedTextTable::load_file(content.content_directory(), &path)
+            .unwrap_or_else(|error| panic!("{path:?}: {error}"));
+        let (commands, issues) = parse(&table);
+        assert!(issues.is_empty(), "{path:?}: {issues:?}");
+        assert!(!commands.is_empty(), "{path:?}");
+        pending.extend(commands.into_iter().filter_map(|command| match command {
+            Command::Call(path) => Some(path),
+            _ => None,
+        }));
+    }
+    for path in [
+        c"base/cutscene/ending/victory1.txt",
+        c"base/cutscene/ending/victory2.txt",
+        c"base/cutscene/ending/final.txt",
+    ] {
+        assert!(seen.contains(path), "wrapper omitted {path:?}");
+    }
+}

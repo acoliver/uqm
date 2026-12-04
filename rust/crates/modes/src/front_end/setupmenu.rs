@@ -9,6 +9,8 @@ use uqm_engine::{
 };
 
 mod drawing;
+mod fields;
+use fields::{Choice, Choices};
 mod gamma;
 mod options;
 mod strings;
@@ -71,13 +73,13 @@ impl<'a> SetupSession<'a> {
             &mut gamma,
         );
         let mut counts =
-            std::array::from_fn(|index| resources.strings.choices[index].options.len());
-        counts[0] = if uqm_engine::graphics::present::supports_hardware_scaling() {
+            Choices::from_fn(|choice| resources.strings.choices[choice.text_index()].options.len());
+        counts.res = if uqm_engine::graphics::present::supports_hardware_scaling() {
             6
         } else {
             2
         };
-        counts[0] += usize::from(options.res == 6);
+        counts.res += usize::from(options.res == 6);
         let mut menu = MenuState::new(counts);
         menu.choices = options.choices();
         menu.sliders = options.sliders();
@@ -102,7 +104,7 @@ impl<'a> SetupSession<'a> {
             names: &self.names,
             controls: &self.controls,
             entry: &self.entry,
-            gamma: self.gamma.slider_to_gamma(self.menu.sliders[3]),
+            gamma: self.gamma.slider_to_gamma(self.menu.sliders.gamma),
         }
     }
 
@@ -111,7 +113,7 @@ impl<'a> SetupSession<'a> {
     }
 
     fn populate_keys(&mut self) {
-        let template = self.menu.choices[20];
+        let template = self.menu.choices.edit_template;
         self.entry.text = self.names[template].clone();
         self.controls = std::array::from_fn(|control| {
             std::array::from_fn(|alternate| {
@@ -135,16 +137,16 @@ impl<'a> SetupSession<'a> {
                 self.transition = true;
             }
             Action::EditKeys => {
-                self.menu.choices[20] = 0;
+                self.menu.choices.edit_template = 0;
                 self.populate_keys();
                 self.menu.enter(7, true);
                 self.transition = true;
             }
-            Action::ChoiceChanged(20) => self.populate_keys(),
+            Action::ChoiceChanged(Choice::EditTemplate) => self.populate_keys(),
             Action::ChoiceChanged(_) => (),
             Action::GammaStep(direction) => {
                 self.gamma
-                    .step(&mut self.menu.sliders[3], direction, |gamma| {
+                    .step(&mut self.menu.sliders.gamma, direction, |gamma| {
                         uqm_engine::graphics::present::set_gamma(gamma)
                     })
             }
@@ -157,7 +159,7 @@ impl<'a> SetupSession<'a> {
                 sdl_input::rebind_input_state(
                     &self.configuration.input,
                     self.configuration.bindings,
-                    self.menu.choices[20] as i32,
+                    self.menu.choices.edit_template as i32,
                     control as i32,
                     self.menu.binding_column as i32,
                     || {
@@ -176,7 +178,7 @@ impl<'a> SetupSession<'a> {
                 sdl_input::remove_input_state(
                     &self.configuration.input,
                     self.configuration.bindings,
-                    self.menu.choices[20] as i32,
+                    self.menu.choices.edit_template as i32,
                     control as i32,
                     self.menu.binding_column as i32,
                 );
@@ -207,7 +209,7 @@ impl<'a> SetupSession<'a> {
             self.entry.text = CStr::from_bytes_until_nul(&buffer)
                 .unwrap_or_else(|_| panic!("edited template not terminated"))
                 .to_owned();
-            let template = self.menu.choices[20];
+            let template = self.menu.choices.edit_template;
             self.names[template] = templates::rename_template(&input, template, &self.entry.text);
         }
         input.set_menu_sounds(15, 1 << 4);

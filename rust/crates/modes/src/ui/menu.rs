@@ -4,11 +4,12 @@ use super::menu_state::{
     PM_SOUND_ON, PM_STARMAP,
 };
 use super::palette::*;
+use super::settings::OPT_PC;
 use uqm_engine::input::frames::*;
 use uqm_engine::time::counter_abi::ONE_SECOND;
 use uqm_engine::Kernel;
-const OPT_PC: i32 = 2;
 
+pub(crate) mod choice;
 mod render;
 pub use render::draw_menu_state;
 
@@ -22,7 +23,7 @@ pub(crate) fn choose_menu_state(
     input: &uqm_engine::input::InputSession,
     state: &mut u8,
     base_state: u8,
-) -> u32 {
+) -> bool {
     use super::menu_state::{navigate, MenuKeys};
     let pulsed = input.pulsed();
     let keys = MenuKeys {
@@ -39,14 +40,14 @@ pub(crate) fn choose_menu_state(
         cx.world.data.game.glob_flags,
         keys,
     ) else {
-        return 0;
+        return false;
     };
     draw_campaign_menu(cx, step.display.0, step.display.1);
     *state = step.state;
     if step.paced {
         cx.kernel.input_runtime().sleep(cx, ONE_SECOND / 20);
     }
-    1
+    true
 }
 
 pub mod hyperspace;
@@ -64,10 +65,7 @@ mod tests {
         let rng_before = cx.world.random.seed();
         let input = uqm_engine::input::InputSession::default();
         let mut selection = 1;
-        assert_eq!(
-            choose_menu_state(&mut cx, &input, &mut selection, PM_CREW),
-            0
-        );
+        assert!(!choose_menu_state(&mut cx, &input, &mut selection, PM_CREW));
         assert_eq!(selection, 1);
         assert!(cx.kernel.sis_highlight.context.borrow().is_none());
         assert_eq!(

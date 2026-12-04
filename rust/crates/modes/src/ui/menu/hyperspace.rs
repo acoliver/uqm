@@ -17,12 +17,12 @@ pub fn hyperspace_menu(
     crate::navigation::hyper_menu::run(
         cx,
         io,
-        |cx, state| choose_menu_state(cx, input, state, PM_STARMAP) != 0,
+        |cx, state| choose_menu_state(cx, input, state, PM_STARMAP),
         |cx, io, selection| submenu(cx, io, selection),
         |cx, io, operation| {
             use crate::navigation::hyper_menu::Display;
             if operation == Display::Wait {
-                crate::ui::util::wait_for_no_input(cx, io, ONE_SECOND / 2, 0);
+                crate::ui::util::wait_for_no_input(cx, io, ONE_SECOND / 2, false);
                 return;
             }
             let space = ContextLease::require(&cx.kernel.renderer, cx.kernel.space_context);

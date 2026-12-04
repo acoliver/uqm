@@ -1,6 +1,6 @@
 //! Campaign crew-purchase accounting.
 
-use crate::starbase::shipyard::SHIP_COST;
+use crate::starbase::shipyard::{self, SHIP_COST};
 use crate::ui::{
     rgb15,
     shipyard_layout::{escort_ship_rect, SHIP_WIN_WIDTH},
@@ -29,26 +29,20 @@ pub(super) fn crew_transaction(cx: &mut Cx<'_>, delta: i16, redraw: impl FnOnce(
     if delta == 0 {
         return;
     }
-    let mut bought = purchased_crew(cx.world).wrapping_add(delta);
-    if bought < 0 {
-        bought = if delta < 0 { 0 } else { 0x7fff };
-    } else if delta > 0 {
-        if bought as i32 >= crate::starbase::shipyard::CREW_EXPENSE_THRESHOLD
-            && (bought as i32 - delta as i32) < crate::starbase::shipyard::CREW_EXPENSE_THRESHOLD
-        {
-            cx.world.data.game.crew_cost += 2;
-            redraw(cx);
-        }
-    } else if (bought as i32) < crate::starbase::shipyard::CREW_EXPENSE_THRESHOLD
-        && bought as i32 - delta as i32 >= crate::starbase::shipyard::CREW_EXPENSE_THRESHOLD
-    {
-        cx.world.data.game.crew_cost -= 2;
+    let totals = shipyard::crew_transaction(
+        purchased_crew(cx.world),
+        cx.world.data.game.crew_cost,
+        delta,
+    );
+    if totals.cost_changed {
+        cx.world.data.game.crew_cost = totals.crew_cost;
         redraw(cx);
     }
+    let bought = totals.purchased;
     if uqm_engine::world::fleet::check_alliance(
         cx.world,
         uqm_engine::species::ship::SHOFIXTI_SHIP as u16,
-    ) != (crate::starbase::platform::AlliedState::GoodGuy as u16)
+    ) != (crate::comm::dispatch::GOOD_GUY)
     {
         cx.world
             .set_story_state(StoryKey::CREW_PURCHASED0, bought as u8 as u32);
@@ -67,11 +61,11 @@ pub(super) fn label(world: &mut World, id: LinkId<Fragment>) -> (bool, String) {
         races.get(template).crew_level
     };
     let buffer = if ship.crew_level >= max_crew {
-        format!("{}\0", ship.crew_level)
+        format!("{}", ship.crew_level)
     } else if ship.crew_level == 0 {
-        String::from("SCRAP\0")
+        String::from("SCRAP")
     } else {
-        format!("{}/{}\0", ship.crew_level, max_crew)
+        format!("{}/{}", ship.crew_level, max_crew)
     };
     (ship.crew_level != 0, buffer)
 }
@@ -100,7 +94,7 @@ pub(super) fn show_ship_crew(
     } else {
         rgb15(0x12, 0, 0)
     });
-    super::session::text(context, &buffer, baseline, TextAlign::Center);
+    crate::ui::session::text(context, &buffer, baseline, TextAlign::Center);
 }
 
 pub(super) fn dms_hire_escort_ship_crew(cx: &mut Cx<'_>, id: LinkId<Fragment>) -> i16 {
@@ -141,13 +135,7 @@ pub(super) fn dms_dismiss_escort_ship_crew(cx: &mut Cx<'_>, id: LinkId<Fragment>
     let mut delta = 0;
     if ship.crew_level > 0 {
         let cost = if ship.crew_level > 1 {
-            let bought = purchased_crew(cx.world);
-            cx.world.data.game.crew_cost as i32
-                - if bought == crate::starbase::shipyard::CREW_EXPENSE_THRESHOLD as i16 {
-                    2
-                } else {
-                    0
-                }
+            shipyard::dismiss_refund(cx.world.data.game.crew_cost, purchased_crew(cx.world))
         } else {
             SHIP_COST[ship.race_id as usize] as i32
         };
@@ -167,7 +155,7 @@ pub(super) fn dms_dismiss_escort_ship_crew(cx: &mut Cx<'_>, id: LinkId<Fragment>
 }
 
 pub(super) fn dms_hire_flag_ship_crew(cx: &mut Cx<'_>, input: &InputSession) -> i16 {
-    let Some(cell) = super::sis::capacity::crew_cell(
+    let Some(cell) = crate::ui::sis::capacity::crew_cell(
         &cx.world.data.flagship,
         input.preferences().fonts == crate::ui::settings::OPT_PC,
     ) else {
@@ -194,19 +182,13 @@ pub(super) fn dms_dismiss_flag_ship_crew(cx: &mut Cx<'_>, input: &InputSession) 
     if cx.world.data.flagship.crew_enlisted == 0 {
         return 0;
     }
-    let bought = purchased_crew(cx.world);
     highlight.pre_update_flash_rect();
-    let cost = cx.world.data.game.crew_cost as i32
-        - if bought == crate::starbase::shipyard::CREW_EXPENSE_THRESHOLD as i16 {
-            2
-        } else {
-            0
-        };
+    let cost = shipyard::dismiss_refund(cx.world.data.game.crew_cost, purchased_crew(cx.world));
     {
         delta_sis_gauges(cx.kernel, cx.world, -1, 0, cost);
         highlight.post_update_flash_rect();
     };
-    let cell = super::sis::capacity::crew_cell(
+    let cell = crate::ui::sis::capacity::crew_cell(
         &cx.world.data.flagship,
         input.preferences().fonts == crate::ui::settings::OPT_PC,
     )

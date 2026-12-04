@@ -11,7 +11,7 @@ use uqm_engine::graphics::{
 use uqm_engine::input::InputSession;
 
 #[derive(Clone, Copy)]
-pub(super) enum ModifyMode {
+pub(in crate::ui) enum ModifyMode {
     Navigate,
     AddEscort,
     EditCrew,
@@ -76,7 +76,7 @@ pub(super) fn dms_flash_active_ship(cx: &mut uqm_engine::battle::Cx<'_>, state: 
     }
 }
 
-pub(super) fn dms_set_mode(
+pub(in crate::ui) fn dms_set_mode(
     cx: &mut uqm_engine::battle::Cx<'_>,
     input: &InputSession,
     state: u8,

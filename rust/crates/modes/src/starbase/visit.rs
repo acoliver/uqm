@@ -26,6 +26,13 @@ pub struct TimePassage {
     pub days: u32,
 }
 
+impl TimePassage {
+    pub(crate) const ARRIVAL: Self = Self {
+        fade_seconds: TIME_PASSAGE_FADE_SECONDS,
+        days: LOST_DAYS,
+    };
+}
+
 /// The arrival time passage, if this visit has one.
 ///
 /// The Starbase conversation starts at once, after `DoTimePassage`, when the
@@ -34,10 +41,8 @@ pub struct TimePassage {
 /// that skips it changes the game, so there is no switch to turn it off.
 #[must_use]
 pub fn entry_time_passage(moonbase_on_ship: bool, chmmr_bomb_state: u8) -> Option<TimePassage> {
-    (moonbase_on_ship || chmmr_bomb_state == CHMMR_BOMB_STATE_TRANSPORTED).then_some(TimePassage {
-        fade_seconds: TIME_PASSAGE_FADE_SECONDS,
-        days: LOST_DAYS,
-    })
+    (moonbase_on_ship || chmmr_bomb_state == CHMMR_BOMB_STATE_TRANSPORTED)
+        .then_some(TimePassage::ARRIVAL)
 }
 
 /// What `CleanupAfterStarBase` does.
@@ -68,11 +73,15 @@ pub fn cleanup_after_starbase(current_activity: ActivityValue) -> CleanupOutcome
     CleanupOutcome::Apply {
         global_flags_and_data: 0,
         current_activity: ActivityValue::new(activity_flags::CHECK_LOAD),
-        next_activity: ActivityValue::from_kind_and_flags(
-            ActivityKind::InInterplanetary,
-            activity_flags::START_INTERPLANETARY,
-        ),
+        next_activity: departure_activity(),
     }
+}
+
+pub(crate) fn departure_activity() -> ActivityValue {
+    ActivityValue::from_kind_and_flags(
+        ActivityKind::InInterplanetary,
+        activity_flags::START_INTERPLANETARY,
+    )
 }
 
 #[cfg(test)]

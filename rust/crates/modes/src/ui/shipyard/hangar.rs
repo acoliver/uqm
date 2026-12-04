@@ -1,4 +1,4 @@
-use super::shipyard_layout::{
+use crate::ui::shipyard_layout::{
     HANGAR_DY, HANGAR_SHIPS_ROW, HANGAR_X_COORDS, HANGAR_Y, SHIP_WIN_WIDTH,
 };
 use uqm_engine::battle::link_queue::{LinkId, LinkQueue};
@@ -22,7 +22,7 @@ pub(super) fn prepare_windows(
     mut window: u16,
     yanked: Option<LinkId<Fragment>>,
 ) -> (
-    [ShipWindow; crate::starbase::shipyard::HANGAR_SHIPS as usize],
+    [ShipWindow; crate::ui::shipyard_layout::HANGAR_SHIPS as usize],
     u16,
 ) {
     let stamp = Stamp {
@@ -35,7 +35,7 @@ pub(super) fn prepare_windows(
         image: stamp,
         left_door: stamp,
         right_door: stamp,
-    }; crate::starbase::shipyard::HANGAR_SHIPS as usize];
+    }; crate::ui::shipyard_layout::HANGAR_SHIPS as usize];
     let mut num_ships: u16 = 1;
     if let Some(id) = yanked {
         let ship = queue.get(id);
@@ -106,7 +106,7 @@ pub(super) fn prepare_windows(
 /// Draw the hangar backdrop through `context`, the shipyard's space context.
 pub(super) fn draw_background(context: &ContextLease, module_frame: FrameId) {
     let frame = module_frame.at(0);
-    if super::shipyard_layout::USE_3DO_HANGAR {
+    if crate::ui::shipyard_layout::USE_3DO_HANGAR {
         context.stamp_frame(frame, Point { x: 0, y: 0 });
     } else {
         let old = context.clip_rect();

@@ -2,9 +2,9 @@
 use super::*;
 use crate::starbase::ids;
 use crate::starbase::module_guard;
-use crate::starbase::platform::StatusMessageMode;
 use crate::starbase::sis_modules as equipment;
 use crate::starbase::sis_modules::ModuleType;
+use crate::ui::sis::status::StatusMessageMode;
 use uqm_engine::graphics::{
     drawable::ContextFrame, drawable::FrameId, font::FontLease, geometry::Extent, geometry::Point,
     geometry::Rect, geometry::TextAlign,

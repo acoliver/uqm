@@ -1,18 +1,22 @@
 //! Shipyard menu, crew transactions and hangar animation, ported from shipyard.c.
-use super::menu_state::PM_CREW;
+use super::menu::choice::{self, Shipyard};
 use super::session::{draw_piece, MenuAssets};
-use super::shipyard_catalog as catalog;
-use super::shipyard_crew as crew;
 use super::shipyard_layout::{move_cursor, SHIP_WIN_HEIGHT, SHIP_WIN_WIDTH, USE_3DO_HANGAR};
-use super::shipyard_selection::{
+use selection::{
     dms_flash_active_ship, dms_flash_escort_ship_crew_count, dms_flash_flag_ship_crew_count,
     dms_set_mode, ModifyMode, SOUND_ARROWS, SOUND_SELECT,
 };
-use super::{shipyard_frame as frame, shipyard_hangar as hangar};
+mod catalog;
+#[cfg(test)]
+mod catalog_tests;
+mod crew;
+#[cfg(test)]
+mod crew_tests;
+mod frame;
+mod hangar;
+pub(super) mod selection;
 use crate::starbase::ids;
 use crate::starbase::sis_modules as equipment;
-use crate::starbase::sis_modules::ModuleType;
-use crate::ui::menu::draw_campaign_menu;
 use crate::ui::rgb15;
 use crate::ui::sis;
 use catalog::{get_available_race_count, get_available_race_from_index};
@@ -40,10 +44,6 @@ use uqm_engine::{input::InputSession, World};
 use uqm_engine::time::counter_abi::ONE_SECOND;
 mod animation;
 use animation::PowerLines;
-const SHIPYARD: u32 = 2;
-const SHIPYARD_CREW: u8 = 0;
-const SHIPYARD_SAVELOAD: u8 = 1;
-const SHIPYARD_EXIT: u8 = 2;
 const SHIP_WIN_FRAMES: i32 = ((SHIP_WIN_WIDTH >> 1) + 1) as i32;
 const MODIFY_CREW_FLAG: i16 = 1 << 8;
 use crate::starbase::shipyard::SHIP_COST;
@@ -106,7 +106,7 @@ fn draw_race_strings(
         stamp.origin.x += (ids::RADAR_WIDTH >> 1) as i16;
         stamp.origin.y += (ids::RADAR_HEIGHT >> 1) as i16;
         status.stamp_frame(stamp.frame, stamp.origin);
-        let cost = format!("{}\0", SHIP_COST[race as usize]);
+        let cost = format!("{}", SHIP_COST[race as usize]);
         status.replace_font(cx.kernel.tiny_font_lease());
         status.set_foreground(rgb15(0, 0x1f, 0));
         super::session::text(&status, &cost, baseline, TextAlign::Right);
@@ -275,7 +275,7 @@ fn dms_modify_crew(
         menu.delta_item &= MODIFY_CREW_FLAG;
     }
     crew_transaction(cx, delta, |cx| {
-        draw_campaign_menu(cx, PM_CREW, SHIPYARD_CREW as i16);
+        choice::draw(cx, Shipyard::Crew);
     });
 }
 
@@ -293,7 +293,7 @@ fn dms_try_add_escort_ship(cx: &mut Cx<'_>, input: &InputSession, menu: &mut Shi
     if added {
         show_combat_ship(cx, input, menu, menu.state as u16, None);
         {
-            draw_campaign_menu(cx, PM_CREW, SHIPYARD_CREW as i16);
+            choice::draw(cx, Shipyard::Crew);
             delta_sis_gauges(
                 cx.kernel,
                 cx.world,
@@ -348,7 +348,7 @@ fn dms_add_escort_ship(
         {
             menu.delta_item &= !MODIFY_CREW_FLAG;
             clear_flash(cx.kernel);
-            draw_campaign_menu(cx, PM_CREW, SHIPYARD_CREW as i16);
+            choice::draw(cx, Shipyard::Crew);
             dms_set_mode(cx, input, menu.state, ModifyMode::Navigate);
         };
     } else if select {
@@ -467,8 +467,9 @@ fn dms_navigate_ship_slots(
         }
     } else if cancel {
         menu.page = ShipyardPage::Main;
-        menu.state = SHIPYARD_CREW;
-        draw_campaign_menu(cx, PM_CREW, menu.state as i16);
+        menu.choice = Shipyard::Crew;
+        menu.state = 0;
+        choice::draw(cx, menu.choice);
         dms_set_mode(cx, input, menu.state, ModifyMode::Exit);
     }
 }
@@ -479,10 +480,10 @@ fn do_modify_ships(
     input: &InputSession,
     io: &mut Io<'_>,
     services: &super::MenuServices,
-) -> u32 {
+) -> bool {
     if cx.world.activity() & activity_flags::CHECK_ABORT != 0 {
         menu.page = ShipyardPage::Main;
-        return 1;
+        return true;
     }
     if !menu.initialized {
         {
@@ -550,13 +551,12 @@ fn do_modify_ships(
         }
     }
     cx.kernel.input_runtime().sleep(cx, ONE_SECOND / 30);
-    1
+    true
 }
 
 fn draw_blue_print(
     cx: &mut Cx<'_>,
     input: &InputSession,
-    menu: &mut ShipyardSession,
     flagship: &uqm_engine::world::SisState,
     context: &uqm_engine::graphics::context::ContextLease,
 ) {
@@ -591,17 +591,9 @@ fn draw_blue_print(
     }
     for slot in 0..equipment::NUM_MODULE_SLOTS {
         let piece = flagship.module_slots[slot];
-        if !(menu.state as u32 == SHIPYARD && piece as u32 == ModuleType::CrewPod as u32) {
-            draw_piece(&graphics, flagship, frame, piece as u16, slot as u16, true);
-        }
+        draw_piece(&graphics, flagship, frame, piece as u16, slot as u16, true);
     }
     context.set_foreground(rgb15(0x0a, 0x0a, 0x1f));
-    for slot in 0..equipment::NUM_MODULE_SLOTS {
-        let piece = flagship.module_slots[slot];
-        if menu.state as u32 == SHIPYARD && piece as u32 == ModuleType::CrewPod as u32 {
-            draw_piece(&graphics, flagship, frame, piece as u16, slot as u16, true);
-        }
-    }
     super::sis::capacity::draw_blueprint_cells(
         context,
         flagship,
@@ -610,11 +602,11 @@ fn draw_blue_print(
     drop(blueprints);
 }
 
-fn exit_shipyard(input: &InputSession, menu: &mut ShipyardSession) -> u32 {
+fn exit_shipyard(input: &InputSession, menu: &mut ShipyardSession) -> bool {
     input.clear_callback();
     menu.assets.modules = None;
     menu.power = None;
-    0
+    false
 }
 
 /// Processes one shipyard input frame, including entry and exit resource handling.
@@ -625,7 +617,7 @@ fn do_shipyard(
     input: &InputSession,
     io: &mut Io<'_>,
     services: &super::MenuServices,
-) -> u32 {
+) -> bool {
     let size = cx.screen_dimensions();
     if cx.world.activity() & activity_flags::CHECK_ABORT != 0 {
         return exit_shipyard(input, menu);
@@ -634,73 +626,79 @@ fn do_shipyard(
     let cancel = input.pulsed().menu[KEY_MENU_CANCEL as usize] != 0;
     input.set_menu_sounds(SOUND_ARROWS, SOUND_SELECT);
     if !menu.initialized {
-        let flagship = cx.world.data.flagship;
-        let renderer = &cx.kernel.renderer;
-        let context = ContextLease::require(renderer, cx.kernel.space_context);
-        {
-            menu.page = ShipyardPage::Main;
-            menu.assets.modules =
-                LoadedDrawable::load(renderer, &cx.kernel.content(), c"graphics.shipyard").ok();
-            menu.power = Some(Rc::new(RefCell::new(PowerLines {
-                context: context.clone(),
-                frame: ContextFrame::retain(renderer, menu.assets.modules().at(24)),
-                palette: PaletteCycle::load(&cx.kernel.content(), c"colortable.hangar")
-                    .unwrap_or_else(|error| panic!("hangar palette missing: {error}")),
-                next_time: 0,
-                input: input.clone(),
-            })));
-            menu.assets.music = uqm_engine::sound::resource_types::LoadedMusic::load(
-                &cx.kernel.content(),
-                c"music.shipyard",
-            )
-            .ok();
-            // Entered from the starbase menu, which draws through the screen context.
-            let screen = ContextLease::require(renderer, cx.kernel.screen_context);
-            screen.transition_source(None);
-            let batch = screen.batch();
-            crate::ui::border::draw_sis_frame(cx.kernel, cx.world, size);
-            let message = cx
-                .kernel
-                .game_text((ids::STARBASE_STRING_BASE + 3) as usize);
-            let title = cx.kernel.game_text(ids::STARBASE_STRING_BASE as usize);
-            draw_campaign_message(cx.kernel, cx.world, size.0, Some(message));
-            draw_title(cx.kernel, size.0, title);
-            draw_blue_print(cx, input, menu, &flagship, &context);
-            menu.state = SHIPYARD_CREW;
-            draw_campaign_menu(cx, PM_CREW, menu.state as i16);
-            hangar::draw_background(&context, menu.assets.modules());
-            if !USE_3DO_HANGAR {
-                animate_power_lines(menu, true);
-            }
-            context.replace_font(cx.kernel.tiny_font_lease());
-            screen.transition(input, None);
-            drop(batch);
-            crate::ui::settings::play_loaded_music(cx.world, menu.assets.music.as_ref(), 1, 1);
-        };
-        show_combat_ship(cx, input, menu, u16::MAX, None);
-        let power = menu
-            .power
-            .as_ref()
-            .unwrap_or_else(|| panic!("hangar power lines not loaded"))
-            .clone();
-        frame::install(input, move || power.borrow_mut().draw(false));
-        set_menu_flash(cx.kernel, size, false);
-        menu.initialized = true;
-    } else if cancel || (select && menu.state == SHIPYARD_EXIT) {
+        initialize_shipyard(cx, menu, input);
+    } else if cancel || (select && menu.choice == Shipyard::Exit) {
         return exit_shipyard(input, menu);
-    } else if select && menu.state != SHIPYARD_SAVELOAD {
+    } else if select && menu.choice != Shipyard::Options {
         menu.initialized = false;
         do_modify_ships(cx, menu, input, io, services);
     } else if select {
-        if (services.game_options)(cx, io) == 0 {
+        if !(services.game_options)(cx, io).resumes() {
             return exit_shipyard(input, menu);
         }
-        draw_campaign_menu(cx, PM_CREW, menu.state as i16);
+        choice::draw(cx, menu.choice);
         set_menu_flash(cx.kernel, size, false);
     } else {
-        crate::ui::menu::choose_menu_state(cx, input, &mut menu.state, PM_CREW);
+        choice::update(cx, input, &mut menu.choice);
     }
-    1
+    true
+}
+
+fn initialize_shipyard(cx: &mut Cx<'_>, menu: &mut ShipyardSession, input: &InputSession) {
+    let size = cx.screen_dimensions();
+    let flagship = cx.world.data.flagship;
+    let renderer = &cx.kernel.renderer;
+    let context = ContextLease::require(renderer, cx.kernel.space_context);
+    {
+        menu.page = ShipyardPage::Main;
+        menu.assets.modules =
+            LoadedDrawable::load(renderer, &cx.kernel.content(), c"graphics.shipyard").ok();
+        menu.power = Some(Rc::new(RefCell::new(PowerLines {
+            context: context.clone(),
+            frame: ContextFrame::retain(renderer, menu.assets.modules().at(24)),
+            palette: PaletteCycle::load(&cx.kernel.content(), c"colortable.hangar")
+                .unwrap_or_else(|error| panic!("hangar palette missing: {error}")),
+            next_time: 0,
+            input: input.clone(),
+        })));
+        menu.assets.music = uqm_engine::sound::resource_types::LoadedMusic::load(
+            &cx.kernel.content(),
+            c"music.shipyard",
+        )
+        .ok();
+        // Entered from the starbase menu, which draws through the screen context.
+        let screen = ContextLease::require(renderer, cx.kernel.screen_context);
+        screen.transition_source(None);
+        let batch = screen.batch();
+        crate::ui::border::draw_sis_frame(cx.kernel, cx.world, size);
+        let message = cx
+            .kernel
+            .game_text((ids::STARBASE_STRING_BASE + 3) as usize);
+        let title = cx.kernel.game_text(ids::STARBASE_STRING_BASE as usize);
+        draw_campaign_message(cx.kernel, cx.world, size.0, Some(message));
+        draw_title(cx.kernel, size.0, title);
+        draw_blue_print(cx, input, &flagship, &context);
+        menu.choice = Shipyard::Crew;
+        menu.state = 0;
+        choice::draw(cx, menu.choice);
+        hangar::draw_background(&context, menu.assets.modules());
+        if !USE_3DO_HANGAR {
+            animate_power_lines(menu, true);
+        }
+        context.replace_font(cx.kernel.tiny_font_lease());
+        screen.transition(input, None);
+        drop(batch);
+        crate::ui::settings::play_loaded_music(cx.world, menu.assets.music.as_ref(), 1, 1);
+    };
+    show_combat_ship(cx, input, menu, u16::MAX, None);
+    let power = menu
+        .power
+        .as_ref()
+        .unwrap_or_else(|| panic!("hangar power lines not loaded"))
+        .clone();
+    frame::install(input, move || power.borrow_mut().draw(false));
+    set_menu_flash(cx.kernel, size, false);
+    menu.initialized = true;
 }
 
 #[derive(Clone, Copy)]
@@ -710,6 +708,7 @@ enum ShipyardPage {
 }
 struct ShipyardSession {
     initialized: bool,
+    choice: Shipyard,
     state: u8,
     delta_item: i16,
     assets: MenuAssets,
@@ -740,6 +739,7 @@ pub fn run(
     let _hook_scope = input.scoped_callback(None);
     let mut menu = ShipyardSession {
         initialized: false,
+        choice: Shipyard::Crew,
         state: 0,
         delta_item: 0,
         assets: MenuAssets::default(),
@@ -747,8 +747,8 @@ pub fn run(
         power: None,
     };
     cx.run_input(io, true, |cx, io| match menu.page {
-        ShipyardPage::Main => do_shipyard(cx, &mut menu, input, io, services) != 0,
-        ShipyardPage::Modify => do_modify_ships(cx, &mut menu, input, io, services) != 0,
+        ShipyardPage::Main => do_shipyard(cx, &mut menu, input, io, services),
+        ShipyardPage::Modify => do_modify_ships(cx, &mut menu, input, io, services),
     });
     input.clear_callback();
     menu.assets.music.take()

@@ -143,7 +143,7 @@ fn real_sis_and_menu_services_draw_with_retained_resources() {
         },
     };
     {
-        use crate::ui::shipyard_selection::{dms_set_mode, ModifyMode};
+        use crate::ui::shipyard::selection::{dms_set_mode, ModifyMode};
         let input = uqm_engine::input::InputSession::default();
         let mut cx = uqm_engine::battle::Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         let rng_before = cx.world.random.seed();

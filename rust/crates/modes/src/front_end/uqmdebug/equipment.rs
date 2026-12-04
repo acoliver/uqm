@@ -6,7 +6,7 @@ use crate::starbase::ids::{
     IP_SHIP_THRUST_INCREMENT, IP_SHIP_TURN_DECREMENT, IP_SHIP_TURN_WAIT, MAX_LANDERS,
     NUM_BOMB_MODULES, NUM_DRIVE_SLOTS,
 };
-use crate::starbase::shipyard::CREW_POD_CAPACITY;
+use crate::starbase::module_guard::CREW_POD_CAPACITY;
 use crate::starbase::sis_modules::{
     ModuleType, FUEL_RESERVE, FUEL_TANK_CAPACITY, HEFUEL_TANK_CAPACITY,
 };
