@@ -190,32 +190,41 @@ fn respond(
         io.observer
             .checkpoint(&CheckpointView::ResponsesReady(false));
         replay(comm, input, cx, io);
-        return;
-    }
-    let up = segue::check_up_external(input);
-    if up || segue::check_down_external(input) {
-        let count = comm.responses().count();
-        let current = comm.responses().selected().max(0) as usize;
-        let next = if up {
-            (current + count - 1) % count
-        } else {
-            (current + 1) % count
-        };
-        comm.responses_mut().select(next as i32);
-        let (mut top, count, selected) = shown_responses(comm);
-        let selected_below =
-            super::sis_graphics::refresh_responses(comm, cx.world.activity(), top, count, selected);
-        if selected < top {
-            top = 0;
-            comm.top_response = Some(top);
-            c_bridge::call_refresh_responses(comm, cx, top, count, selected);
-        } else if selected_below {
-            top = selected;
-            comm.top_response = Some(top);
-            c_bridge::call_refresh_responses(comm, cx, top, count, selected);
+    } else {
+        let up = segue::check_up_external(input);
+        if up || segue::check_down_external(input) {
+            let count = comm.responses().count();
+            let current = comm.responses().selected().max(0) as usize;
+            let next = if up {
+                (current + count - 1) % count
+            } else {
+                (current + 1) % count
+            };
+            comm.responses_mut().select(next as i32);
+            let (mut top, count, selected) = shown_responses(comm);
+            let selected_below = super::sis_graphics::refresh_responses(
+                comm,
+                cx.world.activity(),
+                top,
+                count,
+                selected,
+            );
+            if selected < top {
+                top = 0;
+                comm.top_response = Some(top);
+                c_bridge::call_refresh_responses(comm, cx, top, count, selected);
+            } else if selected_below {
+                top = selected;
+                comm.top_response = Some(top);
+                c_bridge::call_refresh_responses(comm, cx, top, count, selected);
+            }
         }
     }
     c_bridge::call_update_comm_graphics(comm, input, &mut cx.world.random);
+    let deadline = comm.next_response_deadline;
+    cx.kernel.input_runtime().sleep_until(cx, deadline);
+    comm.next_response_deadline =
+        c_bridge::clock::now_ticks() + (c_bridge::ONE_SECOND_TICKS as u32) / 40;
 }
 
 /// Replay the alien's last speech under what the player said (C

@@ -5,7 +5,7 @@
 
 use crate::comm::lifecycle::{self, DialogueKind};
 use crate::comm::Comm;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use uqm_engine::strings::{conversation::ConversationTable, owned_table::LoadedTextTable};
 use uqm_engine::{
     battle::{input::InputContext, Battle, Cx},
@@ -20,6 +20,19 @@ use uqm_engine::{
 /// lets queued alien speech finish.
 struct Pacing(InputSession, Cell<u32>, u32);
 
+thread_local! {
+    static PACING_SLEEPS: RefCell<Vec<(u32, u32)>> = const { RefCell::new(Vec::new()) };
+    static RELEASE_LEFT_ON_SLEEP: Cell<bool> = const { Cell::new(false) };
+}
+
+fn release_left_on_next_sleep() {
+    RELEASE_LEFT_ON_SLEEP.with(|release| release.set(true));
+}
+
+fn take_pacing_sleeps() -> Vec<(u32, u32)> {
+    PACING_SLEEPS.with(|sleeps| std::mem::take(&mut *sleeps.borrow_mut()))
+}
+
 impl InputRuntime for Pacing {
     fn input(&self) -> &InputSession {
         &self.0
@@ -33,7 +46,19 @@ impl InputRuntime for Pacing {
     fn yield_poll(&self, _: &mut Cx<'_>) {}
     fn yield_task(&self, _: &mut Cx<'_>) {}
     fn sleep(&self, _: &mut Cx<'_>, _: u32) {}
-    fn sleep_until(&self, _: &mut Cx<'_>, _: u32) {
+    fn sleep_until(&self, _: &mut Cx<'_>, deadline: u32) {
+        PACING_SLEEPS.with(|sleeps| {
+            sleeps
+                .borrow_mut()
+                .push((deadline, uqm_engine::test_support::music_fade_interval()));
+        });
+        if RELEASE_LEFT_ON_SLEEP.with(Cell::get) {
+            RELEASE_LEFT_ON_SLEEP.with(|release| release.set(false));
+            let left = uqm_engine::input_port::frames::KEY_MENU_LEFT as usize;
+            self.0.set_menu_key(left, false);
+            let immediate = self.0.immediate();
+            self.0.advance(immediate, immediate, 0);
+        }
         uqm_engine::sound::heart_ffi::jump_track();
     }
     fn flush(&self) {}
@@ -1330,6 +1355,155 @@ fn a_conversation_runs_speech_choice_callback_and_speech_through_its_frame_loop(
                 Some(69)
             );
             assert!(comm.is_talking_finished());
+        });
+        cx.world.clock.uninit();
+    });
+}
+
+#[test]
+#[serial_test::serial]
+fn response_selection_requests_the_c_one_second_music_fade() {
+    if !uqm_engine::test_support::native_process::own_graphics_process(concat!(
+        module_path!(),
+        "::response_selection_requests_the_c_one_second_music_fade"
+    )) {
+        return;
+    }
+    fn selected(_: &mut Comm, _: &mut Cx<'_>, _: u16) {}
+    with_fixture(|game, art| {
+        campaign(&game.kernel.renderer, &mut game.world, art, &[]);
+        let mut battle = Battle::new();
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+        converse(&mut cx, DialogueKind::Arilou, |comm, cx| {
+            uqm_engine::test_support::clear_music_fade();
+            comm.add_response(61, "A", Some(selected));
+            comm.responses_mut().start_display();
+            let activity = cx.world.activity();
+            crate::comm::talk_segue::select_response(activity, comm)
+                .expect("the selected response has a handler");
+            assert_eq!(
+                uqm_engine::test_support::music_fade_interval(),
+                840,
+                "C requests a one-second fade when the player selects a response"
+            );
+        });
+        cx.world.clock.uninit();
+    });
+}
+
+#[test]
+#[serial_test::serial]
+fn replay_requests_the_c_one_second_background_fade() {
+    use uqm_engine::observe::Unobserved;
+    if !uqm_engine::test_support::native_process::own_graphics_process(concat!(
+        module_path!(),
+        "::replay_requests_the_c_one_second_background_fade"
+    )) {
+        return;
+    }
+    with_fixture(|game, art| {
+        campaign(&game.kernel.renderer, &mut game.world, art, &[]);
+        let mut battle = Battle::new();
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+        converse(&mut cx, DialogueKind::Arilou, |comm, cx| {
+            uqm_engine::test_support::clear_music_fade();
+            comm.add_response(61, "A", None);
+            comm.responses_mut().start_display();
+            comm.set_talking_finished(true);
+            let input = cx.kernel.input_runtime().input().clone();
+            let left = uqm_engine::input_port::frames::KEY_MENU_LEFT as usize;
+            input.set_menu_key(left, true);
+            input.advance(input.immediate(), input.immediate(), 0);
+            release_left_on_next_sleep();
+            let mut observer = Unobserved;
+            let mut io = Io {
+                observer: &mut observer,
+            };
+            take_pacing_sleeps();
+            crate::comm::ffi::rust_do_communication(comm, &input, cx, &mut io);
+            assert!(
+                !RELEASE_LEFT_ON_SLEEP.with(Cell::get),
+                "the scripted replay input release ran during pacing"
+            );
+            input.set_menu_key(left, false);
+            input.advance(input.immediate(), input.immediate(), 0);
+            let during_replay: Vec<_> = take_pacing_sleeps()
+                .into_iter()
+                .map(|(_, interval)| interval)
+                .collect();
+            assert!(
+                during_replay.contains(&840),
+                "the replay frame observes C's 840-tick background fade"
+            );
+        });
+        cx.world.clock.uninit();
+    });
+}
+
+#[test]
+#[serial_test::serial]
+fn response_phase_paces_against_the_saved_frame_deadline() {
+    use uqm_engine::observe::Unobserved;
+    if !uqm_engine::test_support::native_process::own_graphics_process(concat!(
+        module_path!(),
+        "::response_phase_paces_against_the_saved_frame_deadline"
+    )) {
+        return;
+    }
+    fn selected(_: &mut Comm, _: &mut Cx<'_>, _: u16) {}
+    with_fixture(|game, art| {
+        campaign(&game.kernel.renderer, &mut game.world, art, &[]);
+        let mut battle = Battle::new();
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+        converse(&mut cx, DialogueKind::Arilou, |comm, cx| {
+            comm.add_response(61, "A", Some(selected));
+            comm.set_talking_finished(true);
+            let input = cx.kernel.input_runtime().input().clone();
+            input.advance(input.immediate(), input.immediate(), 0);
+            let mut observer = Unobserved;
+            let mut io = Io {
+                observer: &mut observer,
+            };
+            take_pacing_sleeps();
+
+            // Frame 1: hail zeroed the saved deadline, so it is already due.
+            crate::comm::ffi::rust_do_communication(comm, &input, cx, &mut io);
+            let frame_one = take_pacing_sleeps();
+            assert_eq!(
+                frame_one.iter().map(|(d, _)| *d).collect::<Vec<_>>(),
+                [0],
+                "the initial response frame sleeps until the zeroed saved deadline"
+            );
+            let saved_after_one = comm.next_response_deadline;
+            assert!(
+                saved_after_one > 0,
+                "frame one sets the next saved deadline"
+            );
+
+            // Frame 2 (timely): the frame sleeps until the deadline frame one saved.
+            crate::comm::ffi::rust_do_communication(comm, &input, cx, &mut io);
+            let frame_two = take_pacing_sleeps();
+            assert_eq!(
+                frame_two.iter().map(|(d, _)| *d).collect::<Vec<_>>(),
+                [saved_after_one],
+                "a timely next frame sleeps until the saved deadline"
+            );
+
+            // Frame 3 (overrun): work ran past the saved deadline. The frame
+            // must still sleep on the saved value (no fresh wait), then advance it.
+            comm.next_response_deadline = 0;
+            let before_overrun = crate::comm::talk_segue::c_bridge::clock::now_ticks();
+            crate::comm::ffi::rust_do_communication(comm, &input, cx, &mut io);
+            let frame_three = take_pacing_sleeps();
+            assert_eq!(
+                frame_three.iter().map(|(d, _)| *d).collect::<Vec<_>>(),
+                [0],
+                "an overrunning frame still sleeps on the stale saved deadline"
+            );
+            assert!(
+                comm.next_response_deadline > before_overrun,
+                "an overrunning frame re-anchors the deadline past the current clock"
+            );
         });
         cx.world.clock.uninit();
     });

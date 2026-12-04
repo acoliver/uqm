@@ -1193,13 +1193,13 @@ fn compute_fade_volume(fade: &FadeState, now: u32) -> i32 {
 mod pipeline_tests;
 
 /// Interval of the scheduled music fade; 0 when none is running.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub(crate) fn music_fade_interval() -> u32 {
     session().stream.fade.lock_arc().interval
 }
 
 /// Retires any scheduled music fade, for tests that shut the engine down.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub(crate) fn clear_music_fade() {
     *session().stream.fade.lock_arc() = FadeState::new();
 }
