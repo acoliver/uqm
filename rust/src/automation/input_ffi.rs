@@ -1,21 +1,4 @@
-//! C-facing ABI shells for input automation.
-//!
-//! These are the `extern "C"` exports called from `gameinp.c::DoInput`.
-//! Each follows the execution-contract §3 shell order:
-//! 1. ABI entry counter (saturating)
-//! 2. Acquire-load activation (inactive → neutral fast path)
-//! 3. Active gate entry
-//! 4. Depth/reentry guard
-//! 5. Terminal mirror check
-//! 6. Pure transition under mutex
-//! 7. Unlock before external work
-//! 8. External effects (setter/getter)
-//! 9. Ordered publish/cancel
-//! 10. Validated commit
-//! 11. Conservative fallback on error/panic
-//!
-//! @plan PLAN-20260723-RUNTIME-AUTOMATION.P06
-//! @requirement REQ-INJECT-001..007, REQ-FFI-001
+//! Input and presentation adapters for the automation observer.
 
 use super::{campaign_state::CampaignView, ui_observation::UiObservation};
 use crate::automation::coordinator::AutomationObserver;
@@ -408,7 +391,7 @@ struct PresentHooks(std::sync::Arc<AutomationObserver>);
 
 impl uqm_engine::graphics::present::PresentObserver for PresentHooks {
     fn suppress_present(&mut self) -> bool {
-        self.0.runtime.mirror.is_terminal()
+        self.0.capture_generation().is_none()
     }
 
     fn capture(
@@ -416,8 +399,10 @@ impl uqm_engine::graphics::present::PresentObserver for PresentHooks {
         count: u64,
         samples: &[uqm_engine::graphics::presentation_diagnostics::PresentationSample],
     ) -> Option<u64> {
+        let _callback = self.0.enter_callback()?;
+        let generation = self.0.capture_generation()?;
         self.0.trace_native_graphics(count, samples);
-        Some(self.0.runtime.mirror.capture_generation())
+        Some(generation)
     }
 
     fn presented(
@@ -464,20 +449,10 @@ pub(crate) fn service_input(
     setup: &mut super::input_admission::Target<'_>,
     sink: &mut dyn uqm_engine::observe::Observer,
 ) -> i32 {
-    // Step 1: ABI entry (saturating).
-    let rt = &observer.runtime;
-    rt.record_abi_entry();
-
-    // Step 2: Acquire-load activation.
-    if !rt.mirror.is_active() {
-        return 0; // Inactive fast path: no stop.
-    }
-
-    // Step 2b: Check terminal — if already terminal, return stop to
-    // break the DoInput loop. This is the key mechanism that makes
-    // DoInput break out when the scheduler finishes.
-
-    if rt.mirror.is_terminal() {
+    let Some(_callback) = observer.enter_callback() else {
+        return 0;
+    };
+    if observer.terminal_class().is_some() {
         // Re-assert CHECK_ABORT every frame. Game logic (handle_select)
         // can overwrite CurrentActivity, clearing our CHECK_ABORT. By
         // re-asserting on every DoInput call, we ensure the activity
@@ -504,17 +479,10 @@ pub(crate) fn service_input(
 // ===========================================================================
 
 pub(crate) fn after_input_update(observer: &AutomationObserver, activity: u16) -> i32 {
-    // Step 1: ABI entry (saturating).
-    let rt = &observer.runtime;
-    rt.record_abi_entry();
-
-    // Step 2: Acquire-load activation.
-    if !rt.mirror.is_active() {
-        return 0; // Inactive fast path: no stop.
-    }
-
-    // Step 2b: Check terminal — if terminal, return stop to break DoInput.
-    if rt.mirror.is_terminal() {
+    let Some(_callback) = observer.enter_callback() else {
+        return 0;
+    };
+    if observer.terminal_class().is_some() {
         return 1; // Terminal: stop the DoInput loop.
     }
 

@@ -10,13 +10,13 @@ impl AutomationObserver {
     ) -> SchedulerEvent {
         use crate::automation::story_actions::{DeviceProgress, DeviceTracker};
         if inner.sched_state.phase == ActionPhase::WaitingForInput {
-            inner.device = DeviceTracker::default();
+            *inner.current.device() = DeviceTracker::default();
         }
         let mut observation = self.ui.devices();
         observation.in_orbit =
             input_ffi::departure_snapshot(world, self.ui.solar_snapshot()).in_orbit != 0;
         observation.pc_menu = self._configuration.preferences().menu == 2;
-        let progress = inner.device.observe(step, observation);
+        let progress = inner.current.device().observe(step, observation);
         let input = match &progress {
             DeviceProgress::Input(key) => *key,
             _ => None,
@@ -34,12 +34,12 @@ impl AutomationObserver {
         match progress {
             DeviceProgress::Input(_) => event,
             DeviceProgress::Complete(label) => {
-                self.write_trace_labeled(inner, RecordKind::SemanticAssertion, label);
+                self.write_trace_labeled(inner, label);
                 SchedulerEvent::NavigationReached
             }
             DeviceProgress::Failed(label) => {
-                self.write_trace_labeled(inner, RecordKind::SemanticAssertion, label);
-                self.set_terminal(inner, TerminalClass::SemanticMismatch);
+                self.write_trace_labeled(inner, label);
+                self.set_terminal(TerminalClass::SemanticMismatch);
                 event
             }
         }
@@ -82,6 +82,7 @@ mod tests {
         };
         let event = SchedulerEvent::AdmittedInput;
         let mut inner = observer.inner.lock();
+        inner.current = current_action::CurrentAction::Device(Default::default());
         assert_eq!(
             observer.service_device(&world, &mut inner, step, event),
             event
@@ -97,14 +98,14 @@ mod tests {
             observer.service_device(&world, &mut inner, step, event),
             SchedulerEvent::NavigationReached
         );
-        assert_eq!(inner.terminal_class, None);
+        assert_eq!(observer.terminal_class(), None);
 
         inner.sched_state.phase = ActionPhase::WaitingForInput;
         assert_eq!(
             observer.service_device(&world, &mut inner, step, event),
             event
         );
-        assert_eq!(inner.terminal_class, None);
+        assert_eq!(observer.terminal_class(), None);
         let expired = UseDeviceStep {
             max_ticks: 1,
             ..step
@@ -113,6 +114,9 @@ mod tests {
             observer.service_device(&world, &mut inner, expired, event),
             event
         );
-        assert_eq!(inner.terminal_class, Some(TerminalClass::SemanticMismatch));
+        assert_eq!(
+            observer.terminal_class(),
+            Some(TerminalClass::SemanticMismatch)
+        );
     }
 }

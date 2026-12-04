@@ -82,6 +82,13 @@ impl Journal {
         })
     }
 
+    #[cfg(test)]
+    pub(super) fn reject_checkpoint_writes(&mut self, directory: &Path) -> std::io::Result<()> {
+        let read_only = File::open(directory.join("parity.fields"))?;
+        self.fields = BufWriter::with_capacity(0, read_only);
+        Ok(())
+    }
+
     /// The event log this journal reads; the observed game records into it.
     pub fn sink(&self) -> &Sink {
         &self.sink
@@ -149,13 +156,16 @@ impl Journal {
             None => panic!("unregistered logical parent {parent:?}"),
         }
     }
-    pub fn register_parent(&mut self, parent: SlotKey, name: String) {
-        if name.starts_with("group:") || name.starts_with("frame-set:") {
-            self.parents.insert(parent, name);
-        } else {
-            self.parents.entry(parent).or_insert(name);
-        }
+    /// A snapshot may name an owner that already has a spawn identity.
+    pub fn seed_parent(&mut self, parent: SlotKey, name: String) {
+        self.parents.entry(parent).or_insert(name);
     }
+
+    /// A group or frame-set observation identifies the current occupant.
+    pub fn bind_parent(&mut self, parent: SlotKey, name: String) {
+        self.parents.insert(parent, name);
+    }
+
     pub fn resource(&self, address: usize) -> String {
         if address == 0 {
             return "none".into();
@@ -478,16 +488,31 @@ mod tests {
     ) -> Result<(), Box<dyn std::error::Error>> {
         let directory = tempfile::tempdir()?;
         let mut journal = Journal::create(directory.path())?;
-        journal.register_parent(key(17), "group:31".into());
-        journal.register_parent(key(17), "group:32".into());
-        assert_eq!(journal.parent(Some(key(17))), "group:32");
-        journal.parents.insert(key(18), "ship:0:2:5".into());
-        journal.register_parent(key(18), "ships.0.0".into());
-        assert_eq!(journal.parent(Some(key(18))), "ship:0:2:5");
-        journal.register_parent(key(19), "frame-set:ship:0:1:5:ship".into());
-        journal.register_parent(key(19), "frame-set:ship:0:2:5:ship".into());
-        journal.register_parent(key(19), "frame-single:fallback".into());
-        assert_eq!(journal.parent(Some(key(19))), "frame-set:ship:0:2:5:ship");
+        let mut previous = BTreeMap::new();
+        for (key, label, replace) in [
+            (key(17), "group:31", true),
+            (key(17), "group:32", true),
+            (key(18), "ship:0:2:5", true),
+            (key(18), "ships.0.0", false),
+            (key(19), "frame-set:ship:0:1:5:ship", true),
+            (key(19), "frame-set:ship:0:2:5:ship", true),
+            (key(19), "frame-single:fallback", false),
+        ] {
+            if label.starts_with("group:")
+                || label.starts_with("frame-set:")
+                || label.starts_with("ship:")
+            {
+                previous.insert(key, label);
+            } else {
+                previous.entry(key).or_insert(label);
+            }
+            if replace {
+                journal.bind_parent(key, label.into());
+            } else {
+                journal.seed_parent(key, label.into());
+            }
+            assert_eq!(journal.parent(Some(key)), previous[&key]);
+        }
         assert_eq!(journal.parent(None), "none");
         Ok(())
     }

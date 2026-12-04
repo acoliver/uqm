@@ -220,6 +220,40 @@ impl TraceRecord {
     /// Schema 3 adds native-only diagnostics; replay records remain schema 2.
     pub const NATIVE_SCHEMA: u16 = 3;
 
+    pub(super) fn header(
+        kind: RecordKind,
+        input_seen: u64,
+        present_seen: u64,
+        elapsed_ms: u64,
+    ) -> Self {
+        let schema = if matches!(kind, RecordKind::NativeBattle | RecordKind::NativeGraphics) {
+            Self::NATIVE_SCHEMA
+        } else {
+            Self::SCHEMA
+        };
+        Self {
+            schema,
+            run: 1,
+            sequence: 0,
+            input_seen,
+            present_seen,
+            elapsed_ms,
+            kind,
+            label: None,
+            from: None,
+            to: None,
+            terminal_reason: None,
+            seed_application: None,
+            presentation: None,
+            activity: None,
+            readiness: None,
+            command_acknowledgement: None,
+            checkpoint: None,
+            failure: None,
+            native_battle: None,
+        }
+    }
+
     /// Native-only diagnostic records use schema 3; other kinds retain schema 2.
     #[must_use]
     pub fn has_valid_schema(&self) -> bool {

@@ -33,7 +33,7 @@ impl AutomationObserver {
         current: SchedulerEvent,
     ) -> SchedulerEvent {
         for label in result.labels {
-            self.write_trace_labeled(inner, RecordKind::SemanticAssertion, label);
+            self.write_trace_labeled(inner, label);
         }
         if result.reached {
             SchedulerEvent::ConditionReached

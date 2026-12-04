@@ -176,3 +176,18 @@ fn first_difference_reports_boundary_and_individual_side_fields() {
         "{report}"
     );
 }
+
+#[cfg(feature = "native")]
+#[test]
+fn shipped_parity_corpus_is_a_valid_view_of_the_scenario_inventory() {
+    let manifest = manifest::parse(&corpus_text()).unwrap();
+    uqm_rust::automation::suite::validate_scenario_view(
+        &root().join("rust/scripts"),
+        manifest
+            .entries
+            .iter()
+            .map(|entry| entry.scenario.as_str())
+            .chain(manifest.expectations.keys().map(String::as_str)),
+    )
+    .unwrap();
+}

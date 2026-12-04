@@ -10,6 +10,30 @@ use uqm_engine::observe::{
 pub(crate) struct Handle(pub(crate) Arc<AutomationObserver>);
 
 impl Handle {
+    fn admit_reentrant(&self, view: InputView) -> Injected {
+        if matches!(view, InputView::Active) {
+            return Injected {
+                stop: true,
+                ..Default::default()
+            };
+        }
+        if matches!(
+            view,
+            InputView::BeforeUpdate
+                | InputView::Nested
+                | InputView::AfterUpdate(_)
+                | InputView::PendingSpeech
+                | InputView::CommunicationCompleted
+        ) {
+            self.0.reject_reentry();
+            return Injected {
+                stop: true,
+                ..Default::default()
+            };
+        }
+        neutral(view)
+    }
+
     fn admit(
         &mut self,
         view: &InputView,
@@ -86,6 +110,16 @@ impl Handle {
     }
 }
 
+fn neutral(view: InputView) -> Injected {
+    Injected {
+        seed: match view {
+            InputView::Seed { fallback, .. } => Some(fallback),
+            _ => None,
+        },
+        ..Default::default()
+    }
+}
+
 /// The campaign copy an admission boundary observes, taken before any effect runs.
 fn campaign(view: &InputView, cx: &Cx<'_>) -> Option<CampaignView> {
     CampaignView::for_input(*view, || CampaignView::capture(cx))
@@ -93,6 +127,13 @@ fn campaign(view: &InputView, cx: &Cx<'_>) -> Option<CampaignView> {
 
 impl Observer for Handle {
     fn input_admitted(&mut self, view: &InputView, cx: &mut Cx<'_>) -> Injected {
+        let owner = self.0.clone();
+        let Some(_callback) = owner.enter_callback() else {
+            return neutral(*view);
+        };
+        if owner.in_transaction() {
+            return self.admit_reentrant(*view);
+        }
         let world = campaign(view, cx);
         self.admit(view, &world, &mut input_admission::Supplied { cx })
     }
@@ -102,20 +143,37 @@ impl Observer for Handle {
         view: &InputView,
         setup: &mut dyn InputSetup,
     ) -> Injected {
+        let owner = self.0.clone();
+        let Some(_callback) = owner.enter_callback() else {
+            return neutral(*view);
+        };
+        if owner.in_transaction() {
+            return self.admit_reentrant(*view);
+        }
         let world = input_admission::with_context(setup, |cx| campaign(view, cx));
         self.admit(view, &world, setup)
     }
 
     fn battle_diagnostics(&self) -> bool {
-        self.0.native_diagnostics() || self.0.observes_pkunk_rebirth()
+        self.0
+            .enter_callback()
+            .is_some_and(|_callback| self.0.native_diagnostics() || self.0.observes_pkunk_rebirth())
     }
 
     fn battle_tick(&mut self, tick: &uqm_engine::observe::battle::BattleTick) {
-        self.0.trace_battle_tick(tick);
+        if let Some(_callback) = self.0.enter_callback() {
+            if !self.0.in_transaction() {
+                self.0.trace_battle_tick(tick);
+            }
+        }
     }
 
     fn replacement_gate(&mut self, gate: &uqm_engine::observe::battle::ReplacementGate) {
-        self.0.trace_replacement_gate(gate);
+        if let Some(_callback) = self.0.enter_callback() {
+            if !self.0.in_transaction() {
+                self.0.trace_replacement_gate(gate);
+            }
+        }
     }
 
     fn simulation(&mut self, cx: &Cx<'_>, boundary: &str) {
@@ -123,6 +181,9 @@ impl Observer for Handle {
     }
 
     fn checkpoint(&mut self, view: &CheckpointView<'_>) {
+        let Some(_callback) = self.0.enter_callback() else {
+            return;
+        };
         match *view {
             CheckpointView::PlanetSide(snapshot) => {
                 self.0.planet_side.lock().clone_from(snapshot);

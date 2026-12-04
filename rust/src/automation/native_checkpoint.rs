@@ -66,7 +66,10 @@ impl NativeCheckpointPlan {
             checkpoints,
             // This additional proof is an explicit existing scenario obligation.
             // General actions never inherit its battle or presentation floors.
-            linked_floors: script.name() == "linked-playable-v1",
+            linked_floors: matches!(
+                script.native_obligation,
+                Some(super::script::NativeObligation::LinkedPlayable)
+            ),
             expects_quit: script
                 .steps()
                 .iter()

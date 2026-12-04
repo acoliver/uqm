@@ -5,7 +5,13 @@ use super::*;
 impl AutomationObserver {
     /// Admit V3b loading at the existing initialized-game hook.
     pub(crate) fn activate_save_capture(&self) {
-        if let Some(request) = self.inner.lock().save_capture.as_mut() {
+        let Some(_callback) = self.enter_callback() else {
+            return;
+        };
+        let Some(mut inner) = self.transaction() else {
+            return;
+        };
+        if let Some(request) = inner.save_capture.as_mut() {
             request.admit_load();
         }
     }
@@ -19,12 +25,8 @@ impl AutomationObserver {
             return;
         }
         if let Err(error) = request.load(cx) {
-            self.write_trace_labeled(
-                &mut inner,
-                RecordKind::SemanticAssertion,
-                format!("save_capture_load_failed:{error:#}"),
-            );
-            self.set_terminal(&mut inner, TerminalClass::SemanticMismatch);
+            self.write_trace_labeled(&inner, format!("save_capture_load_failed:{error:#}"));
+            self.set_terminal(TerminalClass::SemanticMismatch);
         }
     }
 
@@ -45,7 +47,15 @@ impl AutomationObserver {
 
     /// Complete the admitted save after the input observer returns its borrowed owner.
     pub(crate) fn complete_save_capture(&self, cx: &mut uqm_engine::battle::Cx<'_>) {
-        let mut inner = self.inner.lock();
+        let Some(_callback) = self.enter_callback() else {
+            return;
+        };
+        if self.terminal_class().is_some() {
+            return;
+        }
+        let Some(mut inner) = self.transaction() else {
+            return;
+        };
         let Some(request) = inner.save_capture.as_mut() else {
             return;
         };
@@ -59,8 +69,8 @@ impl AutomationObserver {
                 format!("save_capture_failed:{error:#}"),
             ),
         };
-        self.write_trace_labeled(&mut inner, RecordKind::SemanticAssertion, label);
-        self.set_terminal(&mut inner, class);
+        self.write_trace_labeled(&inner, label);
+        self.set_terminal(class);
     }
 }
 
@@ -108,8 +118,7 @@ mod tests {
         assert_eq!(request.pending_admission, Some(9));
         assert!(!request.captured);
         assert_eq!(request.loaded_tick, 17);
-        assert!(inner.terminal_class.is_none());
-        assert!(!observer.runtime.mirror.is_terminal());
+        assert!(observer.terminal_class().is_none());
         assert!(!observer.save_input(&mut inner, false, &mut || panic!("second reservation")));
     }
 }

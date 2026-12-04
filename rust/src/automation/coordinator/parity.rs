@@ -35,7 +35,7 @@ impl AutomationObserver {
         }
     }
 
-    pub(super) fn write_action_phase(&self, inner: &mut CoordInner) {
+    pub(super) fn write_action_phase(&self, inner: &CoordInner) {
         if !uqm_engine::host::is_replay() {
             return;
         }
@@ -52,7 +52,6 @@ impl AutomationObserver {
         );
         self.write_trace_labeled(
             inner,
-            RecordKind::SemanticAssertion,
             format!(
                 "action_phase:step={index}:action={action}:phase={:?}",
                 inner.sched_state.phase
@@ -71,6 +70,7 @@ impl AutomationObserver {
 
     /// The parity journal's event log, for the observed game to record into.
     pub fn parity_sink(&self) -> Option<uqm_engine::collections::observation::Sink> {
+        let _callback = self.enter_callback()?;
         self.parity
             .as_ref()
             .map(|journal| journal.lock().sink().clone())
@@ -88,17 +88,16 @@ impl AutomationObserver {
 
     fn parity_failure(&self, boundary: &str, error: std::io::Error) {
         eprintln!("automation: parity {boundary} failed: {error}");
-        // A fixture checkpoint can run while the input boundary owns CoordInner.
-        // Publish through the existing first-writer terminal mirror instead.
-        self.runtime
-            .mirror
-            .terminal
-            .try_set(TerminalClass::TraceFailure);
+        self.run.commit.fail(error);
+        self.set_terminal(TerminalClass::TraceFailure);
     }
 
     pub fn parity_checkpoint(&self, cx: &uqm_engine::battle::Cx<'_>, boundary: &str) {
+        let Some(_callback) = self.enter_callback() else {
+            return;
+        };
         let coord = self;
-        if coord.runtime.mirror.is_terminal() {
+        if coord.terminal_class().is_some() {
             return;
         }
         let Some(journal) = &coord.parity else {
@@ -111,11 +110,17 @@ impl AutomationObserver {
     }
 
     pub fn parity_input(&self, activity: u16) {
+        let Some(_callback) = self.enter_callback() else {
+            return;
+        };
         let coord = self;
         let Some(journal) = &coord.parity else {
             return;
         };
-        let count = coord.inner.lock().input_seen;
+        let Some(count) = coord.inner.try_lock().map(|inner| inner.input_seen) else {
+            self.reject_reentry();
+            return;
+        };
         let keys = super::super::input_ffi::current_inputs(&self.input);
         let result = journal.lock().input(
             count,
@@ -141,55 +146,6 @@ fn native_wall_deadline(declared: Duration, native_ticks: Option<u64>) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn reentrant_checkpoint_failure_publishes_before_another_boundary_can_succeed() {
-        const CHILD: &str = "UQM_REENTRANT_PARITY_FAILURE";
-        if std::env::var_os(CHILD).is_none() {
-            let status = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", "automation::coordinator::parity::tests::reentrant_checkpoint_failure_publishes_before_another_boundary_can_succeed"])
-                .env(CHILD, "1").status().unwrap();
-            assert!(status.success());
-            return;
-        }
-        let source = serde_json::to_vec(&serde_json::json!({
-            "version":1,"name":"failure","steps":[{"action":"finish"}],
-            "budgets":{"max_input_ticks":10,"max_presentations":10,"max_wallclock_seconds":10}
-        }))
-        .unwrap();
-        let script = crate::automation::validate_script(
-            crate::automation::parse_script(&source, "test.json").unwrap(),
-            "test.json",
-        )
-        .unwrap();
-        let directory = tempfile::tempdir().unwrap();
-        let _app = {
-            let game = uqm_engine::Game::new();
-            let observer = Some(AutomationObserver::new(
-                script,
-                directory.path().into(),
-                game.world.activity_control(),
-                uqm_engine::input::InputControls::default(),
-                Default::default(),
-            ));
-            crate::app::Application::new(game, observer)
-        };
-        let coord = _app.observer().cloned().unwrap();
-        let mut inner = coord.inner.lock();
-        coord.parity_failure(
-            "fixture",
-            std::io::Error::new(std::io::ErrorKind::WriteZero, "injected output failure"),
-        );
-        assert_eq!(
-            coord.runtime.mirror.terminal.load(),
-            Some(TerminalClass::TraceFailure)
-        );
-        coord.set_terminal(&mut inner, TerminalClass::Success);
-        assert_eq!(inner.terminal_class, Some(TerminalClass::TraceFailure));
-        assert!(coord.admit_boundary(&mut inner, CallbackKind::Input));
-        drop(inner);
-        assert_ne!(_app.observer().unwrap().finalize(0).unwrap(), 0);
-    }
 
     #[test]
     fn native_deadline_keeps_declared_budget_for_short_scripts() {

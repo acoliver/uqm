@@ -25,7 +25,7 @@ impl AutomationObserver {
         use crate::automation::navigation::NavigationControl;
         use crate::automation::script::TurnDirection;
 
-        let progress = inner.flagship_turn.observe(
+        let progress = inner.current.flagship_turn().observe(
             mode::require_live(world, &self.ui, self.scene.lock().active_scene()),
             world.flight_facing,
             turn.direction,
@@ -48,12 +48,12 @@ impl AutomationObserver {
                     self.reject_input(inner, "turn_flagship", -1, -1);
                     return scheduler_event;
                 }
-                self.write_trace_labeled(inner, RecordKind::SemanticAssertion, proof.trace_label());
+                self.write_trace_labeled(inner, proof.trace_label());
                 SchedulerEvent::NavigationReached
             }
             Err(error) => {
-                self.write_trace_labeled(inner, RecordKind::SemanticAssertion, error.trace_label());
-                self.set_terminal(inner, TerminalClass::SemanticMismatch);
+                self.write_trace_labeled(inner, error.trace_label());
+                self.set_terminal(TerminalClass::SemanticMismatch);
                 scheduler_event
             }
         }
@@ -118,7 +118,9 @@ impl AutomationObserver {
         activity: crate::mainloop::types::ActivityValue,
     ) {
         if activity.kind() == crate::mainloop::types::ActivityKind::InHyperspace {
-            self.inner.lock().departure.native_frame_pending = false;
+            if let Some(mut inner) = self.inner.try_lock() {
+                inner.departure.native_frame_pending = false;
+            }
         }
     }
 
@@ -136,7 +138,6 @@ impl AutomationObserver {
             inner.departure.native_frame_pending = self.native_checkpoint_plan.is_some();
             self.write_trace_labeled(
                 inner,
-                RecordKind::SemanticAssertion,
                 format!(
                     "hyperspace_departure_started:ship={},{}:facing={}",
                     snapshot.ship_x, snapshot.ship_y, snapshot.ship_facing
@@ -159,7 +160,6 @@ impl AutomationObserver {
             scheduler_event = SchedulerEvent::NavigationReached;
             self.write_trace_labeled(
                 inner,
-                RecordKind::SemanticAssertion,
                 crate::automation::navigation::HYPERSPACE_REACHED_LABEL.to_string(),
             );
             return scheduler_event;
@@ -248,7 +248,6 @@ impl AutomationObserver {
             scheduler_event = SchedulerEvent::NavigationReached;
             self.write_trace_labeled(
                 inner,
-                RecordKind::SemanticAssertion,
                 format!(
                     "{}:planet={}",
                     if contact {

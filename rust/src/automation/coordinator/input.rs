@@ -25,21 +25,17 @@ impl AutomationObserver {
 
     #[must_use]
     pub fn start_scene_replaces_introduction(&self) -> bool {
-        self.inner
-            .lock()
-            .pending_start_scene
-            .replaces_introduction()
-    }
-
-    pub(super) fn activate_input_runtime() -> Arc<RuntimeModel> {
-        let runtime = Arc::new(RuntimeModel::new());
-        runtime.activate();
-        runtime
+        let Some(_callback) = self.enter_callback() else {
+            return false;
+        };
+        let Some(inner) = self.inner.try_lock() else {
+            return false;
+        };
+        inner.pending_start_scene.replaces_introduction()
     }
 
     pub(super) fn admit_boundary(&self, inner: &mut CoordInner, kind: CallbackKind) -> bool {
-        if let Some(class) = self.runtime.mirror.terminal.load() {
-            self.set_terminal(inner, class);
+        if self.terminal_class().is_some() {
             return true;
         }
         let now = Instant::now();
@@ -72,10 +68,10 @@ impl AutomationObserver {
                 expected,
             );
             eprintln!("{report}");
-            self.write_trace_labeled(inner, RecordKind::SemanticAssertion, report);
+            self.write_trace_labeled(inner, report);
         }
         if let Some(class) = watchdog_terminal_class(result.outcome) {
-            self.set_terminal(inner, class);
+            self.set_terminal(class);
             return true;
         }
         inner.last_progress = now;
@@ -103,18 +99,26 @@ impl AutomationObserver {
         setup: &mut crate::automation::input_admission::Target<'_>,
         sink: &mut dyn uqm_engine::observe::Observer,
     ) -> bool {
-        let mut inner = self.inner.lock();
+        let Some(_callback) = self.enter_callback() else {
+            return false;
+        };
+        let Some(mut inner) = self.transaction() else {
+            return true;
+        };
         let event = match crate::automation::input_admission::with_context(setup, |cx| {
             self.prepare_input_boundary(&mut inner, cx, capture, button_wait)
         }) {
             std::ops::ControlFlow::Break(stop) => return stop,
             std::ops::ControlFlow::Continue(event) => event,
         };
-        if self.parity_fixture_input(&mut inner, event, setup, sink) {
+        if self.parity_fixture_input(&mut inner, event, setup, sink)
+            || self.terminal_class().is_some()
+        {
             return true;
         }
         crate::automation::input_admission::with_context(setup, |cx| {
             self.queue_input_fixture(&mut inner, cx, event)
+                || self.terminal_class().is_some()
                 || self.commit_input_event(&mut inner, event)
         })
     }
@@ -126,7 +130,7 @@ impl AutomationObserver {
         capture: &mut dyn FnMut() -> campaign_state::CampaignView,
         button_wait: bool,
     ) -> std::ops::ControlFlow<bool, SchedulerEvent> {
-        if inner.terminal_class.is_some() {
+        if self.terminal_class().is_some() {
             return std::ops::ControlFlow::Break(true);
         }
         if self.reject_unobserved_player_input(inner) {
@@ -180,13 +184,13 @@ impl AutomationObserver {
             released_semantic_select,
             orbit_transition_pending,
         );
-        if inner.terminal_class.is_some() {
+        if self.terminal_class().is_some() {
             return std::ops::ControlFlow::Break(true);
         }
 
         scheduler_event = self.service_navigation(cx, world, inner, scheduler_event);
 
-        if inner.terminal_class.is_some() {
+        if self.terminal_class().is_some() {
             return std::ops::ControlFlow::Break(true);
         }
         std::ops::ControlFlow::Continue(scheduler_event)
@@ -214,18 +218,14 @@ impl AutomationObserver {
             && scheduler_event == SchedulerEvent::AdmittedInput
         {
             match crate::automation::melee_fixture::trigger(cx, self) {
-                Ok(()) => self.write_trace_labeled(
-                    inner,
-                    RecordKind::SemanticAssertion,
-                    "melee_mutual_loss_fixture_triggered".to_string(),
-                ),
+                Ok(()) => self
+                    .write_trace_labeled(inner, "melee_mutual_loss_fixture_triggered".to_string()),
                 Err(error) => {
                     self.write_trace_labeled(
                         inner,
-                        RecordKind::SemanticAssertion,
                         format!("melee_mutual_loss_fixture_failed:{error}"),
                     );
-                    self.set_terminal(inner, TerminalClass::SemanticMismatch);
+                    self.set_terminal(TerminalClass::SemanticMismatch);
                     return true;
                 }
             }
@@ -257,7 +257,6 @@ impl AutomationObserver {
                 Ok(()) => {
                     self.write_trace_labeled(
                         inner,
-                        RecordKind::SemanticAssertion,
                         if gallery {
                             "planet_side_mineral_gallery_queued"
                         } else {
@@ -269,13 +268,12 @@ impl AutomationObserver {
                 Err(error) => {
                     self.write_trace_labeled(
                         inner,
-                        RecordKind::SemanticAssertion,
                         format!(
                             "planet_side_collision_fixture_duplicate:{}",
                             error.operation
                         ),
                     );
-                    self.set_terminal(inner, TerminalClass::SemanticMismatch);
+                    self.set_terminal(TerminalClass::SemanticMismatch);
                     return true;
                 }
             }
@@ -300,8 +298,10 @@ impl AutomationObserver {
             return true;
         }
 
+        self.enter_current_action(inner, previous_state);
+
         // Step 4: Write trace.
-        self.write_trace(inner, RecordKind::InputTick);
+        self.write_trace(inner, Event::InputTick);
 
         // Step 4b: Replay menu transitions that arrived before the scheduler
         // was ready for them.
@@ -323,7 +323,7 @@ impl AutomationObserver {
             if class == TerminalClass::SemanticMismatch {
                 self.trace_unsatisfied_planet_side_wait(inner);
             }
-            self.set_terminal(inner, class);
+            self.set_terminal(class);
             return true;
         }
 
@@ -364,11 +364,7 @@ mod tests {
         ));
         assert_eq!(observer.inner.lock().input_seen, 1);
         assert_eq!(observer.inner.lock().sched_state, SchedulerState::initial());
-        observer
-            .runtime
-            .mirror
-            .terminal
-            .try_set(TerminalClass::SemanticMismatch);
+        observer.set_terminal(TerminalClass::SemanticMismatch);
         assert_eq!(
             crate::automation::input_admission::with_supplied(|setup| input_ffi::service_input(
                 &observer,
@@ -386,59 +382,176 @@ mod tests {
         assert_eq!(observer.inner.lock().input_seen, 1);
     }
 
+    use uqm_engine::observe::{InputSetup, InputView, Observer, PeerSetup};
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum CallbackCase {
+        Active,
+        RecursiveInput,
+        FailedCheckpoint,
+    }
+
+    struct Setup<'a> {
+        coordinator: &'a AutomationObserver,
+        effects: Vec<&'static str>,
+        ready: bool,
+        case: CallbackCase,
+    }
+    impl InputSetup for Setup<'_> {
+        fn configure_fleet(&mut self, ships: [[u8; 7]; 2], cyborg: bool) -> Result<(), String> {
+            assert_eq!(ships, [[0; 7]; 2]);
+            assert!(cyborg);
+            assert!(self.coordinator.inner.try_lock().is_none());
+            self.effects.push("configure");
+            Ok(())
+        }
+        fn connect_peer(
+            &mut self,
+            player: u16,
+            server: bool,
+            port: u16,
+            observer: &mut dyn Observer,
+        ) -> Result<Option<u16>, String> {
+            assert_eq!((player, server, port), (1, true, 0));
+            assert!(self.coordinator.inner.try_lock().is_none());
+            assert!(
+                uqm_engine::Game::new()
+                    .with_context(|cx| observer.input_admitted(&InputView::Active, cx))
+                    .stop
+            );
+            if self.case == CallbackCase::RecursiveInput {
+                assert!(
+                    uqm_engine::Game::new()
+                        .with_context(|cx| observer.input_admitted(&InputView::Nested, cx))
+                        .stop
+                );
+                assert!(self.coordinator.finalize(0).is_err());
+            }
+            if self.case == CallbackCase::FailedCheckpoint {
+                uqm_engine::Game::new().with_context(|cx| observer.simulation(cx, "setup"));
+            }
+            self.effects.push("connect");
+            Ok(Some(2020))
+        }
+        fn peer_setup(&self, _: u16) -> Option<PeerSetup> {
+            Some(PeerSetup {
+                ready: self.ready,
+                disconnected: false,
+            })
+        }
+        fn poll_peer(&mut self, observer: &mut dyn Observer) {
+            assert!(self.coordinator.inner.try_lock().is_none());
+            assert!(
+                uqm_engine::Game::new()
+                    .with_context(|cx| observer.input_admitted(&InputView::Active, cx))
+                    .stop
+            );
+            self.effects.push("poll");
+            self.ready = true;
+        }
+        fn with_context(&mut self, operation: &mut dyn FnMut(&mut uqm_engine::battle::Cx<'_>)) {
+            uqm_engine::Game::new().with_context(|cx| operation(cx));
+        }
+    }
+    struct ChangingFrame<'a> {
+        game: &'a mut uqm_engine::Game,
+        borrowed: bool,
+    }
+
+    impl InputSetup for ChangingFrame<'_> {
+        fn with_context(&mut self, operation: &mut dyn FnMut(&mut uqm_engine::battle::Cx<'_>)) {
+            if self.borrowed {
+                self.game.world.set_activity(4);
+            }
+            self.borrowed = true;
+            self.game.with_context(operation);
+        }
+
+        fn configure_fleet(&mut self, _: [[u8; 7]; 2], _: bool) -> Result<(), String> {
+            Err("no fleet in this frame".into())
+        }
+
+        fn connect_peer(
+            &mut self,
+            _: u16,
+            _: bool,
+            _: u16,
+            _: &mut dyn Observer,
+        ) -> Result<Option<u16>, String> {
+            Err("no peer in this frame".into())
+        }
+
+        fn peer_setup(&self, _: u16) -> Option<PeerSetup> {
+            None
+        }
+
+        fn poll_peer(&mut self, _: &mut dyn Observer) {
+            panic!("no peer in this frame");
+        }
+    }
+
+    #[test]
+    fn admission_observes_activity_before_the_setup_frame_is_lent_again(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let source = br#"{"version":1,"name":"pre-effect","steps":[{"action":"assert_activity","mask":255,"equals":3},{"action":"assert_activity","mask":255,"equals":4},{"action":"finish"}],"budgets":{"max_input_ticks":10,"max_presentations":10,"max_wallclock_seconds":60}}"#;
+        let script = crate::automation::validate_script(
+            crate::automation::parse_script(source, "test.json")?,
+            "test.json",
+        )?;
+        let output = tempfile::tempdir()?;
+        let mut game = uqm_engine::Game::new();
+        game.world.set_activity(3);
+        let owner = AutomationObserver::new(
+            script,
+            output.path().into(),
+            game.world.activity_control(),
+            Default::default(),
+            Default::default(),
+        );
+        let mut observer = crate::automation::observer::Handle(owner.clone());
+        let mut setup = ChangingFrame {
+            game: &mut game,
+            borrowed: false,
+        };
+        for _ in 0..2 {
+            assert!(
+                !observer
+                    .input_admitted_with_setup(&InputView::BeforeUpdate, &mut setup)
+                    .stop
+            );
+        }
+        assert_eq!(game.world.activity(), 4);
+        assert!(
+            game.with_context(|cx| observer.input_admitted(&InputView::BeforeUpdate, cx))
+                .stop
+        );
+        assert_eq!(owner.finalize(0), Ok(0));
+        let trace = std::fs::read_to_string(output.path().join("trace.jsonl"))?;
+        let mut observed = Vec::new();
+        for line in trace.lines() {
+            if let Some(activity) = TraceRecord::from_jsonl(line)?.activity {
+                observed.push((activity.word, activity.passed));
+            }
+        }
+        assert_eq!(observed, [(3, true), (4, true)]);
+        Ok(())
+    }
+
     #[test]
     fn setup_effects_complete_inside_the_admitted_scheduler_transaction() {
-        use uqm_engine::observe::{InputSetup, InputView, Observer, PeerSetup};
-        struct Setup<'a> {
-            coordinator: &'a AutomationObserver,
-            effects: Vec<&'static str>,
-            ready: bool,
-        }
-        impl InputSetup for Setup<'_> {
-            fn configure_fleet(&mut self, ships: [[u8; 7]; 2], cyborg: bool) -> Result<(), String> {
-                assert_eq!(ships, [[0; 7]; 2]);
-                assert!(cyborg);
-                assert!(self.coordinator.inner.try_lock().is_none());
-                self.effects.push("configure");
-                Ok(())
-            }
-            fn connect_peer(
-                &mut self,
-                player: u16,
-                server: bool,
-                port: u16,
-                observer: &mut dyn Observer,
-            ) -> Result<Option<u16>, String> {
-                assert_eq!((player, server, port), (1, true, 0));
-                assert!(self.coordinator.inner.try_lock().is_none());
-                assert!(
-                    uqm_engine::Game::new()
-                        .with_context(|cx| observer.input_admitted(&InputView::Active, cx))
-                        .stop
-                );
-                self.effects.push("connect");
-                Ok(Some(2020))
-            }
-            fn peer_setup(&self, _: u16) -> Option<PeerSetup> {
-                Some(PeerSetup {
-                    ready: self.ready,
-                    disconnected: false,
-                })
-            }
-            fn poll_peer(&mut self, observer: &mut dyn Observer) {
-                assert!(self.coordinator.inner.try_lock().is_none());
-                assert!(
-                    uqm_engine::Game::new()
-                        .with_context(|cx| observer.input_admitted(&InputView::Active, cx))
-                        .stop
-                );
-                self.effects.push("poll");
-                self.ready = true;
-            }
-            fn with_context(&mut self, operation: &mut dyn FnMut(&mut uqm_engine::battle::Cx<'_>)) {
-                uqm_engine::Game::new().with_context(|cx| operation(cx));
-            }
-        }
+        exercise_admission(CallbackCase::Active).unwrap();
+    }
+
+    #[test]
+    fn recursive_setup_admission_stops_without_a_second_tick() {
+        exercise_admission(CallbackCase::RecursiveInput).unwrap();
+    }
+
+    #[test]
+    fn failed_checkpoint_inside_setup_cannot_commit_the_action() {
+        exercise_admission(CallbackCase::FailedCheckpoint).unwrap();
+    }
+
+    fn exercise_admission(case: CallbackCase) -> Result<(), Box<dyn std::error::Error>> {
         let source = serde_json::to_vec(&serde_json::json!({
             "version": 1, "name": "borrowed-setup", "steps": [
                 {"action":"configure_parity_melee","ships":[[0,0,0,0,0,0,0],[0,0,0,0,0,0,0]],"cyborg":true},
@@ -446,25 +559,32 @@ mod tests {
                 {"action":"finish"}
             ],
             "budgets":{"max_input_ticks":10,"max_presentations":100,"max_wallclock_seconds":60}
-        })).unwrap();
+        }))?;
         let script = crate::automation::validate_script(
-            crate::automation::parse_script(&source, "test.json").unwrap(),
+            crate::automation::parse_script(&source, "test.json")?,
             "test.json",
-        )
-        .unwrap();
-        let directory = tempfile::tempdir().unwrap();
-        let coordinator = AutomationObserver::new(
+        )?;
+        let directory = tempfile::tempdir()?;
+        let mut coordinator = AutomationObserver::new(
             script,
             directory.path().into(),
             uqm_engine::World::new().activity_control(),
             uqm_engine::input::InputControls::default(),
             Default::default(),
         );
+        if case == CallbackCase::FailedCheckpoint {
+            let mut journal = crate::automation::parity::Journal::create(directory.path())?;
+            journal.reject_checkpoint_writes(directory.path())?;
+            Arc::get_mut(&mut coordinator)
+                .ok_or("shared before construction completed")?
+                .parity = Some(Mutex::new(journal));
+        }
         let mut handle = crate::automation::observer::Handle(coordinator.clone());
         let mut setup = Setup {
             coordinator: &coordinator,
             effects: vec![],
             ready: false,
+            case,
         };
         assert!(
             !handle
@@ -472,14 +592,37 @@ mod tests {
                 .stop
         );
         assert_eq!(coordinator.inner.lock().sched_state.step_index, 1);
-        assert!(
-            !handle
+        let stopping = case != CallbackCase::Active;
+        assert_eq!(
+            handle
                 .input_admitted_with_setup(&InputView::BeforeUpdate, &mut setup)
-                .stop
+                .stop,
+            stopping
         );
-        assert_eq!(coordinator.inner.lock().sched_state.step_index, 2);
+        assert_eq!(
+            coordinator.inner.lock().sched_state.step_index,
+            if stopping { 1 } else { 2 }
+        );
         assert_eq!(coordinator.inner.lock().input_seen, 2);
-        assert_eq!(setup.effects, ["configure", "connect", "poll"]);
+        match case {
+            CallbackCase::RecursiveInput => {
+                assert_eq!(
+                    coordinator.terminal_class(),
+                    Some(TerminalClass::SemanticMismatch)
+                );
+                assert_eq!(coordinator.finalize(0)?, 1);
+            }
+            CallbackCase::FailedCheckpoint => {
+                assert_eq!(
+                    coordinator.terminal_class(),
+                    Some(TerminalClass::TraceFailure)
+                );
+                assert!(coordinator.finalize(0).is_err());
+                assert!(!directory.path().join("teardown-complete.json").exists());
+            }
+            CallbackCase::Active => assert_eq!(setup.effects, ["configure", "connect", "poll"]),
+        }
+        Ok(())
     }
 
     #[test]
@@ -561,7 +704,7 @@ mod tests {
             }
             assert!(super::super::tests::process_supplied(&coord));
             assert_eq!(
-                coord.inner.lock().terminal_class,
+                coord.terminal_class(),
                 Some(TerminalClass::SemanticMismatch)
             );
         }

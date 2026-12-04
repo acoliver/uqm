@@ -87,8 +87,7 @@ mod parity_mode;
 mod parity_state;
 mod pkunk_rebirth;
 pub mod planet_minerals;
-pub mod proof;
-pub mod runtime;
+mod runtime;
 pub mod samatra;
 mod save_capture;
 pub mod scenario;
@@ -100,9 +99,8 @@ pub mod ship_resources;
 pub mod star_flight;
 pub mod story_actions;
 pub mod suite;
-pub mod sync_model;
 pub mod trace;
-pub mod transport;
+mod trace_event;
 pub mod ui_observation;
 pub mod watchdog;
 
@@ -131,10 +129,7 @@ pub use input::{
     setter_set_menu_key, CallbackControl, MainMenuTransitionEvent, MenuKeySnapshot, SetterResult,
     MENU_KEY_INDICES, NUM_MENU_KEYS,
 };
-pub use lifecycle::{
-    check_terminal_guard, map_status, reassert_abort_if_terminal, run_lifecycle, GameLifecycle,
-    LifecycleResult, TeardownReceipt,
-};
+pub use lifecycle::{map_status, ResolvedScenarioRecord, TeardownReceipt};
 #[cfg(feature = "debug-process")]
 pub use native_window::{
     acknowledge_native_window_state, activate_native_window_proof, active_native_window_config,
@@ -156,11 +151,6 @@ pub use native_window::{
     NATIVE_WINDOW_STATE_SCHEMA,
 };
 pub use outcome::TerminalClass;
-pub use proof::{
-    counter_paths_are_distinct, inactive_teardown_is_distinct, teardown_is_distinct,
-    validate_proof_run, ArchRequirementStatus, ArchitectureReview, PreflightCheck, ProofIdentity,
-    ProofReceipt, ProofValidationError,
-};
 pub use scenario::{AutomationScene, SceneActivationBoundary, SceneError, ScenePlan};
 pub use script::{
     parse_script, validate_script, Action, ActivityAssertion, Budgets, CaptureStep,
@@ -182,8 +172,4 @@ pub use setup::{setup_automation, AutomationOptions, AutomationSetup, BuildCapab
 pub use trace::{
     AckOutcome, CheckpointEvidence, CommandAcknowledgement, FailureEvidence, PresentationEvidence,
     ReadinessEvidence, RecordKind, SeedDomain, TraceRecord,
-};
-pub use transport::{
-    ack_trace_record, AckKind, AckRecord, AckTraceContext, CommandId, TransportCounters,
-    TransportPacket, TransportState, MAX_SOCKET_PATH_LEN, PACKETS_PER_PUMP, PROTOCOL_VERSION,
 };

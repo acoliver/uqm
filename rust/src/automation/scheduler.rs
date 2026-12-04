@@ -8,6 +8,7 @@
 
 mod assertions;
 mod battle_waits;
+mod state;
 use assertions::reduce_capture_and_assertion;
 
 use crate::automation::script::{Action, MainMenuTransition, MenuKey, PlayerKey};
@@ -149,26 +150,6 @@ pub struct SchedulerState {
     pub state_version: u64,
     pub capture_generation: CaptureGeneration,
     pub terminal: Option<TerminalOutcome>,
-}
-
-impl SchedulerState {
-    /// `true` if this state is terminal (absorbing).
-    #[must_use]
-    pub const fn is_terminal(self) -> bool {
-        self.terminal.is_some()
-    }
-
-    /// Initial state at step 0, waiting for input.
-    #[must_use]
-    pub const fn initial() -> Self {
-        Self {
-            step_index: 0,
-            phase: ActionPhase::WaitingForInput,
-            state_version: 0,
-            capture_generation: CaptureGeneration(0),
-            terminal: None,
-        }
-    }
 }
 
 // ===========================================================================

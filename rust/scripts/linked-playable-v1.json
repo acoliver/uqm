@@ -1,6 +1,7 @@
 {
   "version": 1,
   "name": "linked-playable-v1",
+  "native_obligation": "linked_playable",
   "budgets": {
     "max_input_ticks": 2500,
     "max_presentations": 5000,

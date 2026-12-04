@@ -16,6 +16,7 @@
 //! @requirement REQ-FFI-001..005, REQ-SCHED-001, REQ-WATCH-001
 
 use super::input_ffi::{contact_snapshot, navigation_snapshot};
+mod current_action;
 mod device;
 mod fixtures;
 mod initialization;
@@ -33,15 +34,14 @@ mod terminal;
 mod tracing;
 
 use crate::automation::{
-    battle_fight::{BattleFightTracker, BattleSnapshot, FightControl, FightProgress},
-    battle_outcome::{self, BattleLossTracker},
-    campaign_state,
-    flagship_turn::{FlagshipTurnTracker, TurnProgress},
+    battle_fight::{BattleSnapshot, FightControl, FightProgress},
+    battle_outcome, campaign_state,
+    flagship_turn::TurnProgress,
     flight_position::{self, FlightPositionTracker},
     input_ffi, mode,
     outcome::TerminalClass,
-    planet_minerals::{self, CollectProgress, PlanetMineralsTracker},
-    runtime::{FinalizationResult, RuntimeModel},
+    planet_minerals::{self, CollectProgress},
+    runtime::Run,
     scenario::{self, PendingStartScene, SceneActivationBoundary},
     scheduler::{
         scheduler_reduce, ActionPhase, CaptureGeneration, EffectPlan, SchedulerConfig,
@@ -49,14 +49,15 @@ use crate::automation::{
     },
     script::{Action, ActivityAssertion, ValidatedScript},
     ship_element, ship_resources,
-    trace::{
-        ActivityEvidence, ReadinessEvidence, RecordKind, SeedApplication, SeedDomain, TraceRecord,
-    },
+    trace::{ActivityEvidence, ReadinessEvidence, SeedApplication, SeedDomain, TraceRecord},
+    trace_event::{Event, Semantic},
     watchdog::{
         watchdog_reduce, CallbackKind, ClockSample, WatchdogEntry, WatchdogLimits, WatchdogOutcome,
     },
 };
 
+#[cfg(test)]
+use crate::automation::trace::RecordKind;
 use parking_lot::Mutex;
 use std::{
     path::PathBuf,
@@ -65,6 +66,9 @@ use std::{
         Arc,
     },
     time::{Duration, Instant},
+};
+use uqm_engine::battle::observation::samatra::{
+    Events as SamatraEvents, Snapshot as SamatraSnapshot,
 };
 use uqm_engine::observe::Presented;
 use uqm_engine::{battle::Cx, graphics::presented_frame::PresentedFrame, StoryKey};
@@ -244,25 +248,11 @@ struct CoordInner {
     native_battle_previous_ms: [Option<u64>; 3],
     /// Hyperspace position snapshot awaiting its displacement assertion.
     flight_position: FlightPositionTracker,
-    /// Fleet sizes at the start of the battle a ship-loss wait is watching.
-    battle_loss: BattleLossTracker,
     pkunk_rebirth: super::pkunk_rebirth::Tracker,
-    /// Facing at which the current `turn_flagship` step began.
-    flagship_turn: FlagshipTurnTracker,
-    /// Ticks and trip of the current `collect_planet_minerals` step.
-    planet_minerals: PlanetMineralsTracker,
-    /// Ticks and starting ship counts of the current `fight_battle` step.
-    battle_fight: BattleFightTracker,
-    fleet_fight: crate::automation::fleet_fight::FleetFight,
-    fleet_retreat: crate::automation::fleet_fight::FleetRetreat,
+    /// Battle proof survives the capture steps between Sa-Matra milestones.
     samatra: crate::automation::samatra::Controller,
-    star_flight: crate::automation::star_flight::StarFlight,
-    star_encounter_active: bool,
+    current: current_action::CurrentAction,
     patrol_response_pending: bool,
-    device: crate::automation::story_actions::DeviceTracker,
-    energy: crate::automation::story_actions::EnergyTracker,
-    finalized: bool,
-    terminal_class: Option<TerminalClass>,
     /// Queued menu transition events that arrived while the scheduler
     /// was not in WaitingSemantic. Replayed when the scheduler enters
     /// WaitingSemantic.
@@ -300,7 +290,6 @@ struct CoordInner {
     departure: navigation::Departure,
     /// Release a semantically injected Select key on the next callback.
     release_semantic_select: bool,
-    replay_final_activity: u16,
     parity_fixture: Option<crate::automation::melee_fixture::FixtureRun>,
     save_capture: Option<super::save_capture::Request>,
 }
@@ -327,8 +316,6 @@ pub struct AutomationObserver {
     /// The validated script actions.
     actions: Vec<Action>,
     native_checkpoint_plan: Option<super::native_checkpoint::NativeCheckpointPlan>,
-    #[cfg(feature = "debug-process")]
-    native_linked_floors: bool,
     native_trace: Option<Mutex<super::native_trace::NativeTraceJournal>>,
     parity: Option<Mutex<super::parity::Journal>>,
     /// The typed main-menu transition assertions from the script.
@@ -339,8 +326,7 @@ pub struct AutomationObserver {
     started_at: Instant,
     /// Output root for artifacts/traces.
     output_root: PathBuf,
-    /// The runtime model reference (borrowed from input_ffi's global).
-    pub(crate) runtime: Arc<RuntimeModel>,
+    run: Run,
     orbit_exit_phase: AtomicU64,
     pub(crate) battle: super::battle_observer::BattleObservation,
     /// Mutable inner state.
@@ -367,14 +353,10 @@ impl AutomationObserver {
         ))
     }
 
-    pub fn runtime(&self) -> &RuntimeModel {
-        &self.runtime
-    }
-
-    /// Initialize the global coordinator with a validated script.
+    /// Initialize a run-owned coordinator with a validated script.
     ///
     /// This is called from `main.rs` after `setup_automation` succeeds.
-    /// It activates the runtime model and writes the run_start trace.
+    /// It opens admission and writes the run_start trace.
     pub fn new(
         script: ValidatedScript,
         output_root: PathBuf,
@@ -436,11 +418,10 @@ impl AutomationObserver {
 
         let now = Instant::now();
 
-        let runtime = Self::activate_input_runtime();
-
         let parity = Self::create_parity(&output_root);
         let parity_failed = Self::trace_initialization_failed(&parity, "parity");
         let native_trace_failed = Self::trace_initialization_failed(&native_trace, "native");
+        let inner = CoordInner::new(now, PendingStartScene::new(start_scene), actions.first());
         let coord = AutomationObserver {
             ui: Default::default(),
             scene: Default::default(),
@@ -457,18 +438,16 @@ impl AutomationObserver {
             seed: script.seed(),
             actions,
             native_checkpoint_plan,
-            #[cfg(feature = "debug-process")]
-            native_linked_floors: script.name() == "linked-playable-v1",
             native_trace: native_trace.ok().flatten(),
             parity: parity.ok().flatten(),
             transitions,
             watchdog_limits,
             started_at: now,
             output_root,
-            runtime,
+            run: Run::default(),
             orbit_exit_phase: AtomicU64::new(0),
             battle: Default::default(),
-            inner: Mutex::new(CoordInner::new(now, PendingStartScene::new(start_scene), 0)),
+            inner: Mutex::new(inner),
         };
 
         coord.record_start(
@@ -482,10 +461,10 @@ impl AutomationObserver {
     }
 
     fn record_start(&self, trace_failed: bool) {
-        let mut inner = self.inner.lock();
-        self.write_trace(&mut inner, RecordKind::RunStart);
+        let inner = self.inner.lock();
+        self.write_trace(&inner, Event::RunStart);
         if trace_failed {
-            self.set_terminal(&mut inner, TerminalClass::TraceFailure);
+            self.set_terminal(TerminalClass::TraceFailure);
         }
     }
 
@@ -499,16 +478,19 @@ impl AutomationObserver {
 
     /// Write only deterministic runtime observations, excluding host timing.
     pub fn write_replay_summary(&self, path: &std::path::Path) -> Result<(), String> {
-        let inner = self.inner.lock();
-        if let Some(journal) = &self.parity {
-            journal.lock().flush().map_err(|e| e.to_string())?;
+        let callback = self.enter_callback();
+        let Some(inner) = self.inner.try_lock() else {
+            return Err("cannot summarize an active automation transaction".into());
+        };
+        if let (Some(_), Some(journal)) = (&callback, &self.parity) {
+            journal.lock().flush().map_err(|error| error.to_string())?;
         }
         let summary = serde_json::json!({
-            "completed": inner.terminal_class == Some(TerminalClass::Success),
+            "completed": self.terminal_class() == Some(TerminalClass::Success),
             "inputs_admitted": inner.input_seen,
             "steps": uqm_engine::host::steps(),
             "presents": inner.present_seen,
-            "final_activity": inner.replay_final_activity,
+            "final_activity": self.run.terminal.get().map_or(0, |terminal| terminal.activity),
         });
         std::fs::write(path, format!("{summary}\n")).map_err(|error| error.to_string())
     }
@@ -522,7 +504,7 @@ impl AutomationObserver {
         let coord = self;
         let inner = coord.inner.lock();
         (
-            coord.runtime.commit.next_sequence(),
+            coord.run.commit.next_sequence(),
             inner.accepted_player_inputs,
             inner.verified_battle_frames,
         )
@@ -530,15 +512,25 @@ impl AutomationObserver {
 
     /// Terminate active automation when an external evidence publisher fails.
     pub fn external_trace_failure(&self, detail: impl Into<String>) {
-        let coord = self;
-        let mut inner = coord.inner.lock();
-        coord.write_trace_labeled(&mut inner, RecordKind::SemanticAssertion, detail.into());
-        coord.set_terminal(&mut inner, TerminalClass::TraceFailure);
+        let Some(_callback) = self.enter_callback() else {
+            return;
+        };
+        let detail = detail.into();
+        if let Some(inner) = self.inner.try_lock() {
+            self.write_trace_labeled(&inner, detail.clone());
+        }
+        self.run.commit.fail(std::io::Error::other(detail));
+        self.set_terminal(TerminalClass::TraceFailure);
     }
 
     /// Activate the script's start scene after game structures and initial
     /// events are initialized, before the first activity dispatch.
     pub(crate) fn prepare_start_scene(&self, cx: &mut Cx<'_>) -> Option<scenario::ScenePlan> {
+        let _callback = self.enter_callback()?;
+        if self.in_transaction() {
+            self.reject_reentry();
+            return None;
+        }
         self.complete_admitted_load(cx);
 
         let scene = {
@@ -549,12 +541,8 @@ impl AutomationObserver {
             {
                 Ok(scene) => scene,
                 Err(error) => {
-                    self.write_trace_labeled(
-                        &mut inner,
-                        RecordKind::SemanticAssertion,
-                        error.to_string(),
-                    );
-                    self.set_terminal(&mut inner, TerminalClass::SemanticMismatch);
+                    self.write_trace_labeled(&inner, error.to_string());
+                    self.set_terminal(TerminalClass::SemanticMismatch);
                     return None;
                 }
             }
@@ -565,25 +553,22 @@ impl AutomationObserver {
         match self.activate_scene(cx, scene, SceneActivationBoundary::GameInitialized, |_| {}) {
             Ok(plan) => Some(plan),
             Err(error) => {
-                let mut inner = self.inner.lock();
-                self.write_trace_labeled(
-                    &mut inner,
-                    RecordKind::SemanticAssertion,
-                    error.to_string(),
-                );
-                self.set_terminal(&mut inner, TerminalClass::SemanticMismatch);
+                let inner = self.inner.lock();
+                self.write_trace_labeled(&inner, error.to_string());
+                self.set_terminal(TerminalClass::SemanticMismatch);
                 None
             }
         }
     }
 
     pub(crate) fn finish_start_scene(&self, plan: &scenario::ScenePlan) {
-        let mut inner = self.inner.lock();
-        self.write_trace_labeled(
-            &mut inner,
-            RecordKind::SemanticAssertion,
-            format!("scene_activated:{}", plan.scene.name()),
-        );
+        let Some(_callback) = self.enter_callback() else {
+            return;
+        };
+        let Some(inner) = self.transaction() else {
+            return;
+        };
+        self.write_trace_labeled(&inner, format!("scene_activated:{}", plan.scene.name()));
     }
 
     // -----------------------------------------------------------------------
@@ -597,20 +582,21 @@ impl AutomationObserver {
     }
 
     fn process_player_input_observation_inner(&self) -> bool {
-        let mut inner = self.inner.lock();
+        let Some(_callback) = self.enter_callback() else {
+            return false;
+        };
+        let Some(mut inner) = self.transaction() else {
+            return true;
+        };
         let held = inner.held_repeat_key.take();
-        if inner.terminal_class.is_some() {
+        if self.terminal_class().is_some() {
             return true;
         }
         if !discard_held_repeat(held, |index| {
             input_ffi::discard_menu_pulse(&self.input, index)
         }) {
-            self.write_trace_labeled(
-                &mut inner,
-                RecordKind::SemanticAssertion,
-                "held_menu_repeat_discard_rejected".to_string(),
-            );
-            self.set_terminal(&mut inner, TerminalClass::SemanticMismatch);
+            self.write_trace_labeled(&inner, "held_menu_repeat_discard_rejected".to_string());
+            self.set_terminal(TerminalClass::SemanticMismatch);
             return true;
         }
         let Some(pending) = inner.pending_player_input.take() else {
@@ -621,35 +607,32 @@ impl AutomationObserver {
             self.read_player_input_state(index)
         }) {
             PlayerInputObservation::Matched { current, pulsed } => {
-                self.write_trace_labeled(
-                    &mut inner,
-                    RecordKind::SemanticAssertion,
-                    player_input_observation_trace_label(
-                        pending.key,
-                        pending.injection.value,
+                self.write_semantic(
+                    &inner,
+                    Semantic::PlayerObserved {
+                        key: pending.key,
+                        intended: pending.injection.value,
                         current,
                         pulsed,
-                    ),
+                    },
                 );
                 let Some(next) = accepted_player_input_count(inner.accepted_player_inputs, pulsed)
                 else {
-                    self.write_trace_labeled(
-                        &mut inner,
-                        RecordKind::SemanticAssertion,
-                        "accepted_player_inputs_overflow".to_string(),
-                    );
-                    self.set_terminal(&mut inner, TerminalClass::CounterOverflow);
+                    self.write_trace_labeled(&inner, "accepted_player_inputs_overflow".to_string());
+                    self.set_terminal(TerminalClass::CounterOverflow);
                     return true;
                 };
                 inner.accepted_player_inputs = next;
-                self.write_trace_labeled(
-                    &mut inner,
-                    RecordKind::SemanticAssertion,
-                    player_input_trace_label(pending.key, pending.injection.value),
+                self.write_semantic(
+                    &inner,
+                    Semantic::PlayerApplied {
+                        key: pending.key,
+                        intended: pending.injection.value,
+                    },
                 );
                 if inner.sched_state.is_terminal() {
                     let class = map_scheduler_terminal(inner.sched_state.terminal);
-                    self.set_terminal(&mut inner, class);
+                    self.set_terminal(class);
                     return true;
                 }
                 false
@@ -669,6 +652,12 @@ impl AutomationObserver {
     /// to finish before its pending response list can become selectable.
     #[must_use]
     pub fn should_skip_pending_communication_speech(&self) -> bool {
+        let Some(_callback) = self.enter_callback() else {
+            return false;
+        };
+        if self.in_transaction() {
+            return false;
+        }
         let coord = self;
         let inner = coord.inner.lock();
         let index = match coord.actions.get(inner.sched_state.step_index) {
@@ -684,6 +673,12 @@ impl AutomationObserver {
     /// prerequisite chain targets the pending communication list.
     #[must_use]
     pub fn pending_communication_response_action(&self, response_count: usize) -> bool {
+        let Some(_callback) = self.enter_callback() else {
+            return false;
+        };
+        if self.in_transaction() {
+            return false;
+        }
         if response_count == 0 {
             return false;
         }
@@ -706,6 +701,12 @@ impl AutomationObserver {
     /// therefore skip its final NPC speech segment.
     #[must_use]
     pub fn should_skip_communication_closing_speech(&self) -> bool {
+        let Some(_callback) = self.enter_callback() else {
+            return false;
+        };
+        if self.in_transaction() {
+            return false;
+        }
         let coord = self;
         let inner = coord.inner.lock();
         matches!(
@@ -722,6 +723,12 @@ impl AutomationObserver {
         capture: &mut dyn FnMut() -> campaign_state::CampaignView,
         setup: &mut crate::automation::input_admission::Target<'_>,
     ) -> bool {
+        let Some(_callback) = self.enter_callback() else {
+            return false;
+        };
+        if self.in_transaction() {
+            return false;
+        }
         for _ in 0..4 {
             if self.should_skip_pending_communication_speech() {
                 return true;
@@ -749,6 +756,12 @@ impl AutomationObserver {
         capture: &mut dyn FnMut() -> campaign_state::CampaignView,
         setup: &mut crate::automation::input_admission::Target<'_>,
     ) -> bool {
+        let Some(_callback) = self.enter_callback() else {
+            return false;
+        };
+        if self.in_transaction() {
+            return false;
+        }
         for _ in 0..2 {
             let before = self.inner.lock().sched_state.step_index;
             if self.process_input_at_boundary(capture, false, setup) {
@@ -803,7 +816,6 @@ impl AutomationObserver {
                 scheduler_event = SchedulerEvent::ConditionReached;
                 self.write_trace_labeled(
                     inner,
-                    RecordKind::SemanticAssertion,
                     format!(
                         "communication_completed:count={completions}:minimum={}",
                         wait.minimum_completions
@@ -819,7 +831,6 @@ impl AutomationObserver {
                 scheduler_event = SchedulerEvent::ConditionReached;
                 self.write_trace_labeled(
                     inner,
-                    RecordKind::SemanticAssertion,
                     format!("communication_replay_active:generation={generation}"),
                 );
             }
@@ -843,7 +854,6 @@ impl AutomationObserver {
                 scheduler_event = SchedulerEvent::ConditionReached;
                 self.write_trace_labeled(
                     inner,
-                    RecordKind::SemanticAssertion,
                     format!(
                         "communication_responses_reached:generation={}:count={}:minimum={}",
                         snapshot.response_generation, snapshot.response_count, wait.minimum
@@ -854,7 +864,6 @@ impl AutomationObserver {
                 // production state was instead of leaving a bare mismatch.
                 self.write_trace_labeled(
                     inner,
-                    RecordKind::SemanticAssertion,
                     format!(
                         "communication_responses_wait_expired:minimum={}:active={}:completions={}:consumed_completions={}:response_generation={}:consumed_generation={}:count={}",
                         wait.minimum,
@@ -887,15 +896,15 @@ impl AutomationObserver {
                         inner.release_semantic_select = true;
                         inner.consumed_response_generation = generation;
                         scheduler_event = SchedulerEvent::ConditionReached;
-                        self.write_trace_labeled(inner, RecordKind::SemanticAssertion,
+                        self.write_trace_labeled(inner,
                             format!("response_selected:generation={generation}:count={count}:index={index}:phrase={}", select.phrase));
                     }
                     Ok(_) => {
                         let _ = uqm_engine::sound::trackplayer::jump_track(0);
                     }
                     Err(error) => {
-                        self.write_trace_labeled(inner, RecordKind::SemanticAssertion, error);
-                        self.set_terminal(inner, TerminalClass::SemanticMismatch);
+                        self.write_trace_labeled(inner, error);
+                        self.set_terminal(TerminalClass::SemanticMismatch);
                     }
                 }
             }
@@ -919,7 +928,6 @@ impl AutomationObserver {
                     scheduler_event = SchedulerEvent::ConditionReached;
                     self.write_trace_labeled(
                         inner,
-                        RecordKind::SemanticAssertion,
                         format!(
                             "communication_response_selected:generation={generation}:count={count}:index={}",
                             select.index
@@ -956,7 +964,6 @@ impl AutomationObserver {
                 scheduler_event = SchedulerEvent::ConditionReached;
                 self.write_trace_labeled(
                     inner,
-                    RecordKind::SemanticAssertion,
                     format!(
                         "planet_menu_selected:generation={generation}:phase={:?}",
                         select.phase
@@ -982,7 +989,6 @@ impl AutomationObserver {
                 scheduler_event = SchedulerEvent::ConditionReached;
                 self.write_trace_labeled(
                     inner,
-                    RecordKind::SemanticAssertion,
                     format!("battle_ship_picked:generation={generation}"),
                 );
             }
@@ -1001,16 +1007,11 @@ impl AutomationObserver {
                 // game state was instead of leaving a bare mismatch.
                 self.write_trace_labeled(
                     inner,
-                    RecordKind::SemanticAssertion,
                     evaluation.failure_label("state_wait_expired", &wait.predicate),
                 );
             } else if evaluation.held {
                 scheduler_event = SchedulerEvent::ConditionReached;
-                self.write_trace_labeled(
-                    inner,
-                    RecordKind::SemanticAssertion,
-                    evaluation.label("state_reached"),
-                );
+                self.write_trace_labeled(inner, evaluation.label("state_reached"));
             }
         } else if let Some(Action::WaitForDispatch(wait)) =
             self.actions.get(inner.sched_state.step_index)
@@ -1024,7 +1025,6 @@ impl AutomationObserver {
                 scheduler_event = SchedulerEvent::ConditionReached;
                 self.write_trace_labeled(
                     inner,
-                    RecordKind::SemanticAssertion,
                     format!(
                         "dispatch_observed:generation={generation}:encounter={}:dialogue={}",
                         wait.encounter, wait.dialogue
@@ -1046,7 +1046,8 @@ impl AutomationObserver {
         use crate::automation::navigation::NavigationControl;
 
         let progress = inner
-            .planet_minerals
+            .current
+            .planet_minerals()
             .observe(&self.planet_snapshot(), &collect);
         match progress {
             Ok(CollectProgress::Steering(control)) => {
@@ -1060,7 +1061,7 @@ impl AutomationObserver {
                     self.reject_input(inner, "collect_planet_minerals", -1, -1);
                     return scheduler_event;
                 }
-                self.write_trace_labeled(inner, RecordKind::SemanticAssertion, proof.trace_label());
+                self.write_trace_labeled(inner, proof.trace_label());
                 SchedulerEvent::NavigationReached
             }
             Err(error) => {
@@ -1068,12 +1069,8 @@ impl AutomationObserver {
                     self.reject_input(inner, "collect_planet_minerals", -1, -1);
                     return scheduler_event;
                 }
-                self.write_trace_labeled(
-                    inner,
-                    RecordKind::SemanticAssertion,
-                    error.trace_label(&collect),
-                );
-                self.set_terminal(inner, TerminalClass::SemanticMismatch);
+                self.write_trace_labeled(inner, error.trace_label(&collect));
+                self.set_terminal(TerminalClass::SemanticMismatch);
                 scheduler_event
             }
         }
@@ -1091,7 +1088,8 @@ impl AutomationObserver {
         scheduler_event: SchedulerEvent,
     ) -> SchedulerEvent {
         let progress = inner
-            .battle_fight
+            .current
+            .battle_fight()
             .observe(&BattleSnapshot::live(cx, world), &fight);
         match progress {
             Ok(FightProgress::Fighting { control, report }) => {
@@ -1099,11 +1097,7 @@ impl AutomationObserver {
                     self.reject_input(inner, "fight_battle", -1, -1);
                 }
                 if let Some(report) = report {
-                    self.write_trace_labeled(
-                        inner,
-                        RecordKind::SemanticAssertion,
-                        report.trace_label(),
-                    );
+                    self.write_trace_labeled(inner, report.trace_label());
                 }
                 scheduler_event
             }
@@ -1112,7 +1106,7 @@ impl AutomationObserver {
                     self.reject_input(inner, "fight_battle", -1, -1);
                     return scheduler_event;
                 }
-                self.write_trace_labeled(inner, RecordKind::SemanticAssertion, proof.trace_label());
+                self.write_trace_labeled(inner, proof.trace_label());
                 SchedulerEvent::NavigationReached
             }
             Err(error) => {
@@ -1120,8 +1114,8 @@ impl AutomationObserver {
                     self.reject_input(inner, "fight_battle", -1, -1);
                     return scheduler_event;
                 }
-                self.write_trace_labeled(inner, RecordKind::SemanticAssertion, error.trace_label());
-                self.set_terminal(inner, TerminalClass::SemanticMismatch);
+                self.write_trace_labeled(inner, error.trace_label());
+                self.set_terminal(TerminalClass::SemanticMismatch);
                 scheduler_event
             }
         }
@@ -1134,12 +1128,7 @@ impl AutomationObserver {
         step: crate::automation::story_actions::CollectEnergyNodeStep,
         event: SchedulerEvent,
     ) -> SchedulerEvent {
-        use crate::automation::story_actions::{
-            EnergyObservation, EnergyProgress, EnergyTracker, ARTIFACT_FLAGS,
-        };
-        if inner.sched_state.phase == ActionPhase::WaitingForInput {
-            inner.energy = EnergyTracker::default();
-        }
+        use crate::automation::story_actions::{EnergyObservation, EnergyProgress, ARTIFACT_FLAGS};
         let trip = self.planet_side.lock().clone();
         let (nodes, retrieved) = (trip.energy_nodes, trip.energy_retrieved);
         let flags = ARTIFACT_FLAGS
@@ -1147,7 +1136,7 @@ impl AutomationObserver {
             .map(|(key, _)| world.story_value(*key).map(u32::from))
             .collect::<Option<Vec<_>>>();
         let Some(flags) = flags else {
-            self.set_terminal(inner, TerminalClass::SemanticMismatch);
+            self.set_terminal(TerminalClass::SemanticMismatch);
             return event;
         };
         let observation = EnergyObservation {
@@ -1158,7 +1147,7 @@ impl AutomationObserver {
             vault_unlocked: world.story_value(StoryKey::SHIP_VAULT_UNLOCKED) == Some(1),
             flags,
         };
-        let progress = inner.energy.observe(step, &observation);
+        let progress = inner.current.energy().observe(step, &observation);
         let control = if let EnergyProgress::Steering(control) = &progress {
             *control
         } else {
@@ -1180,12 +1169,12 @@ impl AutomationObserver {
             }
             EnergyProgress::Steering(_) => event,
             EnergyProgress::Complete(label) => {
-                self.write_trace_labeled(inner, RecordKind::SemanticAssertion, label);
+                self.write_trace_labeled(inner, label);
                 SchedulerEvent::NavigationReached
             }
             EnergyProgress::Failed(label) => {
-                self.write_trace_labeled(inner, RecordKind::SemanticAssertion, label);
-                self.set_terminal(inner, TerminalClass::SemanticMismatch);
+                self.write_trace_labeled(inner, label);
+                self.set_terminal(TerminalClass::SemanticMismatch);
                 event
             }
         }
@@ -1193,7 +1182,7 @@ impl AutomationObserver {
 
     fn service_samatra(
         &self,
-        cx: &uqm_engine::battle::Cx<'_>,
+        (events, snapshot): (SamatraEvents, Option<SamatraSnapshot>),
         world: &campaign_state::CampaignView,
         inner: &mut CoordInner,
         step: crate::automation::samatra::FightSamatraStep,
@@ -1201,12 +1190,10 @@ impl AutomationObserver {
     ) -> SchedulerEvent {
         use crate::automation::samatra::{Controls, Progress};
         use crate::automation::script::{MenuKey, PlayerKey};
-        let (events, snapshot) = crate::automation::samatra::observe(cx);
         let observation = crate::automation::input_ffi::fleet_fight_observation(world, &self.ui);
         if inner.input_seen % 60 == 1 || inner.sched_state.phase == ActionPhase::WaitingForInput {
             self.write_trace_labeled(
                 inner,
-                RecordKind::SemanticAssertion,
                 format!("samatra_state:events={events:?}:snapshot={snapshot:?}:selection={observation:?}"),
             );
         }
@@ -1259,12 +1246,12 @@ impl AutomationObserver {
         match progress {
             Progress::Running(_) => event,
             Progress::Complete(label) => {
-                self.write_trace_labeled(inner, RecordKind::SemanticAssertion, label);
+                self.write_trace_labeled(inner, label);
                 SchedulerEvent::NavigationReached
             }
             Progress::Failed(label) => {
-                self.write_trace_labeled(inner, RecordKind::SemanticAssertion, label.to_string());
-                self.set_terminal(inner, TerminalClass::SemanticMismatch);
+                self.write_trace_labeled(inner, label.to_string());
+                self.set_terminal(TerminalClass::SemanticMismatch);
                 event
             }
         }
@@ -1278,7 +1265,7 @@ impl AutomationObserver {
         event: SchedulerEvent,
     ) -> SchedulerEvent {
         use crate::automation::fleet_fight::Progress;
-        let progress = inner.fleet_fight.observe(
+        let progress = inner.current.fleet_fight().observe(
             max_ticks,
             crate::automation::input_ffi::fleet_fight_observation(world, &self.ui),
         );
@@ -1301,13 +1288,14 @@ impl AutomationObserver {
         match progress {
             Progress::Input(_) => {}
             Progress::Won(label) => {
-                self.write_trace_labeled(inner, RecordKind::SemanticAssertion, label);
-                inner.fleet_fight = crate::automation::fleet_fight::FleetFight::default();
+                self.write_trace_labeled(inner, label);
+                *inner.current.fleet_fight() =
+                    crate::automation::fleet_fight::FleetFight::default();
                 return SchedulerEvent::NavigationReached;
             }
             Progress::Failed(label) => {
-                self.write_trace_labeled(inner, RecordKind::SemanticAssertion, label);
-                self.set_terminal(inner, TerminalClass::SemanticMismatch);
+                self.write_trace_labeled(inner, label);
+                self.set_terminal(TerminalClass::SemanticMismatch);
             }
         }
         event
@@ -1321,7 +1309,7 @@ impl AutomationObserver {
         event: SchedulerEvent,
     ) -> SchedulerEvent {
         use crate::automation::fleet_fight::RetreatProgress;
-        let progress = inner.fleet_retreat.observe(
+        let progress = inner.current.fleet_retreat().observe(
             max_ticks,
             input_ffi::fleet_fight_observation(world, &self.ui),
         );
@@ -1360,13 +1348,13 @@ impl AutomationObserver {
         }
         match progress {
             RetreatProgress::Escaped(label) => {
-                self.write_trace_labeled(inner, RecordKind::SemanticAssertion, label);
-                inner.fleet_retreat = Default::default();
+                self.write_trace_labeled(inner, label);
+                *inner.current.fleet_retreat() = Default::default();
                 SchedulerEvent::NavigationReached
             }
             RetreatProgress::Failed(label) => {
-                self.write_trace_labeled(inner, RecordKind::SemanticAssertion, label);
-                self.set_terminal(inner, TerminalClass::SemanticMismatch);
+                self.write_trace_labeled(inner, label);
+                self.set_terminal(TerminalClass::SemanticMismatch);
                 event
             }
             RetreatProgress::Input { .. } => event,
@@ -1381,23 +1369,18 @@ impl AutomationObserver {
         event: SchedulerEvent,
     ) -> SchedulerEvent {
         use crate::automation::script::{MenuKey, PlayerKey};
-        use crate::automation::star_flight::{Progress, StarFlight};
-        if inner.sched_state.phase == ActionPhase::WaitingForInput {
-            inner.star_flight = StarFlight::default();
-            inner.star_encounter_active = false;
-        }
+        use crate::automation::star_flight::Progress;
         if let Some(phrase) = flight.encounter_response.as_deref() {
             if self.service_patrol_contact(world, inner, phrase) {
-                inner.star_flight.resume_after_encounter();
+                inner.current.star_flight().resume_after_encounter();
                 return event;
             }
         }
         if self.ui.encounter_menu_active() && !flight.target.is_arilou_home() {
-            if !inner.star_encounter_active {
+            if !*inner.current.encounter_active() {
                 let observation = input_ffi::fleet_fight_observation(world, &self.ui);
                 self.write_trace_labeled(
                     inner,
-                    RecordKind::SemanticAssertion,
                     format!(
                         "flight_encounter_started:crew={:?}:activity={}:escape_generation={}:position={:?}",
                         observation.flagship_crew,
@@ -1407,23 +1390,23 @@ impl AutomationObserver {
                     ),
                 );
             }
-            inner.star_encounter_active = true;
+            *inner.current.encounter_active() = true;
         }
-        if inner.star_encounter_active {
+        if *inner.current.encounter_active() {
             let result = if flight.retreat_encounters {
                 self.service_fleet_retreat(world, inner, flight.max_ticks, event)
             } else {
                 self.service_fleet_fight(world, inner, flight.max_ticks, event)
             };
             if result == SchedulerEvent::NavigationReached {
-                inner.star_encounter_active = false;
-                inner.star_flight.resume_after_encounter();
+                *inner.current.encounter_active() = false;
+                inner.current.star_flight().resume_after_encounter();
             }
             // A fleet win resumes the interrupted flight, not the next action.
             return event;
         }
         let progress =
-            input_ffi::star_flight_progress(world, flight, &self.ui, &mut inner.star_flight);
+            input_ffi::star_flight_progress(world, flight, &self.ui, inner.current.star_flight());
         let input = match &progress {
             Progress::Input(key) => *key,
             _ => None,
@@ -1451,16 +1434,16 @@ impl AutomationObserver {
         match progress {
             Progress::Input(_) => event,
             Progress::Selected(label) => {
-                self.write_trace_labeled(inner, RecordKind::SemanticAssertion, label);
+                self.write_trace_labeled(inner, label);
                 event
             }
             Progress::Arrived(label) => {
-                self.write_trace_labeled(inner, RecordKind::SemanticAssertion, label);
+                self.write_trace_labeled(inner, label);
                 SchedulerEvent::NavigationReached
             }
             Progress::Failed(label) => {
-                self.write_trace_labeled(inner, RecordKind::SemanticAssertion, label);
-                self.set_terminal(inner, TerminalClass::SemanticMismatch);
+                self.write_trace_labeled(inner, label);
+                self.set_terminal(TerminalClass::SemanticMismatch);
                 event
             }
         }
@@ -1479,7 +1462,6 @@ impl AutomationObserver {
             inner.patrol_response_pending = false;
             self.write_trace_labeled(
                 inner,
-                RecordKind::SemanticAssertion,
                 format!("patrol_communication_completed:count={completions}"),
             );
         }
@@ -1506,7 +1488,6 @@ impl AutomationObserver {
                     inner.patrol_response_pending = true;
                     self.write_trace_labeled(
                         inner,
-                        RecordKind::SemanticAssertion,
                         format!("patrol_response_selected:generation={generation}:phrase={phrase}"),
                     );
                 }
@@ -1514,8 +1495,8 @@ impl AutomationObserver {
                     let _ = uqm_engine::sound::trackplayer::jump_track(0);
                 }
                 Err(error) => {
-                    self.write_trace_labeled(inner, RecordKind::SemanticAssertion, error);
-                    self.set_terminal(inner, TerminalClass::SemanticMismatch);
+                    self.write_trace_labeled(inner, error);
+                    self.set_terminal(TerminalClass::SemanticMismatch);
                 }
             }
         } else if active {
@@ -1542,20 +1523,17 @@ impl AutomationObserver {
         let transit_budget =
             Self::transit_budget(world, self.actions.get(inner.sched_state.step_index));
         if let Some(max_ticks) = transit_budget {
-            if inner.sched_state.phase == ActionPhase::WaitingForInput {
-                inner.star_encounter_active = false;
-            }
             if self.ui.encounter_menu_active() {
-                inner.star_encounter_active = true;
+                *inner.current.encounter_active() = true;
             }
-            if inner.star_encounter_active {
+            if *inner.current.encounter_active() {
                 let result = if policy == PatrolPolicy::Retreat {
                     self.service_fleet_retreat(world, inner, max_ticks, scheduler_event)
                 } else {
                     self.service_fleet_fight(world, inner, max_ticks, scheduler_event)
                 };
                 if result == SchedulerEvent::NavigationReached {
-                    inner.star_encounter_active = false;
+                    *inner.current.encounter_active() = false;
                 }
                 return scheduler_event;
             }
@@ -1612,7 +1590,7 @@ impl AutomationObserver {
                 } else {
                     format!("contact_wrong_race:want={}:actual={race:?}", step.race)
                 };
-                self.write_trace_labeled(inner, RecordKind::SemanticAssertion, label);
+                self.write_trace_labeled(inner, label);
                 scheduler_event = if reached {
                     SchedulerEvent::NavigationReached
                 } else {
@@ -1655,7 +1633,6 @@ impl AutomationObserver {
                 scheduler_event = SchedulerEvent::NavigationReached;
                 self.write_trace_labeled(
                     inner,
-                    RecordKind::SemanticAssertion,
                     format!("navigation_reached:planet={}", navigation.planet),
                 );
             } else if !self.set_navigation_controls(control) {
@@ -1693,7 +1670,13 @@ impl AutomationObserver {
         } else if let Some(Action::FightSamatra(fight)) =
             self.actions.get(inner.sched_state.step_index)
         {
-            scheduler_event = self.service_samatra(cx, world, inner, *fight, scheduler_event);
+            scheduler_event = self.service_samatra(
+                crate::automation::samatra::observe(cx),
+                world,
+                inner,
+                *fight,
+                scheduler_event,
+            );
         } else if let Some(Action::FightEncounter(fight)) =
             self.actions.get(inner.sched_state.step_index)
         {
@@ -1740,7 +1723,6 @@ impl AutomationObserver {
                 if remaining % 250 == 0 {
                     self.write_trace_labeled(
                         inner,
-                        RecordKind::SemanticAssertion,
                         format!(
                             "moon_navigation_state:remaining={remaining}:active={}:in_ip_flight={}:in_orbit={}:wait_intersect={}:inner={}:moon={}:ship={},{}:target={},{}:orbital_data={}:target_data={}",
                             snapshot.active,
@@ -1769,7 +1751,6 @@ impl AutomationObserver {
                 scheduler_event = SchedulerEvent::NavigationReached;
                 self.write_trace_labeled(
                     inner,
-                    RecordKind::SemanticAssertion,
                     format!(
                         "navigation_reached:planet={}:moon={}:orbital_data={}:target_data={}",
                         navigation.planet,
@@ -1803,13 +1784,13 @@ impl AutomationObserver {
                 &config,
                 SchedulerEvent::MenuTransition { from, to },
             );
-            inner.sched_state = transition.new_state;
+            self.accept_state(inner, transition.new_state);
             let label = if inner.sched_state.terminal == Some(TerminalOutcome::SemanticMismatch) {
                 format!("menu_transition_failed:from={from}:to={to}")
             } else {
                 format!("menu_transition_passed:from={from}:to={to}")
             };
-            self.write_trace_labeled(inner, RecordKind::SemanticAssertion, label);
+            self.write_trace_labeled(inner, label);
         }
     }
 
@@ -1826,7 +1807,7 @@ impl AutomationObserver {
             &self.planet_side.lock().observation,
             wait.outcome,
         );
-        self.write_trace_labeled(inner, RecordKind::SemanticAssertion, label);
+        self.write_trace_labeled(inner, label);
     }
 
     fn verify_runtime_assertions(
@@ -1848,33 +1829,26 @@ impl AutomationObserver {
                 &self.ui,
                 self.scene.lock().active_scene(),
             ) {
-                Ok(observed) if observed == assertion.mode => self.write_trace_labeled(
-                    inner,
-                    RecordKind::SemanticAssertion,
-                    format!("mode_verified:{}", observed.name()),
-                ),
+                Ok(observed) if observed == assertion.mode => {
+                    self.write_trace_labeled(inner, format!("mode_verified:{}", observed.name()))
+                }
                 Ok(observed) => {
                     self.write_trace_labeled(
                         inner,
-                        RecordKind::SemanticAssertion,
                         format!(
                             "mode_mismatch:expected={}:observed={}",
                             assertion.mode.name(),
                             observed.name()
                         ),
                     );
-                    self.set_terminal(inner, TerminalClass::SemanticMismatch);
+                    self.set_terminal(TerminalClass::SemanticMismatch);
                     return true;
                 }
                 Err(error) => {
                     // An observation that names no mode, or more than one, is
                     // never resolved by picking a nearest match.
-                    self.write_trace_labeled(
-                        inner,
-                        RecordKind::SemanticAssertion,
-                        format!("mode_ambiguous:{error}"),
-                    );
-                    self.set_terminal(inner, TerminalClass::SemanticMismatch);
+                    self.write_trace_labeled(inner, format!("mode_ambiguous:{error}"));
+                    self.set_terminal(TerminalClass::SemanticMismatch);
                     return true;
                 }
             }
@@ -1890,19 +1864,14 @@ impl AutomationObserver {
             {
                 Ok(()) => self.write_trace_labeled(
                     inner,
-                    RecordKind::SemanticAssertion,
                     format!(
                         "dispatch_verified:encounter={}:dialogue={}",
                         assertion.encounter, assertion.dialogue
                     ),
                 ),
                 Err(error) => {
-                    self.write_trace_labeled(
-                        inner,
-                        RecordKind::SemanticAssertion,
-                        error.to_string(),
-                    );
-                    self.set_terminal(inner, TerminalClass::SemanticMismatch);
+                    self.write_trace_labeled(inner, error.to_string());
+                    self.set_terminal(TerminalClass::SemanticMismatch);
                     return true;
                 }
             }
@@ -1913,18 +1882,10 @@ impl AutomationObserver {
             Some(Action::AssertGameOptions(_))
         ) {
             match self.ui.verify_game_options_active() {
-                Ok(()) => self.write_trace_labeled(
-                    inner,
-                    RecordKind::SemanticAssertion,
-                    "game_options_active".to_string(),
-                ),
+                Ok(()) => self.write_trace_labeled(inner, "game_options_active".to_string()),
                 Err(error) => {
-                    self.write_trace_labeled(
-                        inner,
-                        RecordKind::SemanticAssertion,
-                        error.to_string(),
-                    );
-                    self.set_terminal(inner, TerminalClass::SemanticMismatch);
+                    self.write_trace_labeled(inner, error.to_string());
+                    self.set_terminal(TerminalClass::SemanticMismatch);
                     return true;
                 }
             }
@@ -1936,12 +1897,11 @@ impl AutomationObserver {
             match self.ui.verify_communication_responses(assertion.minimum) {
                 Ok(actual) => self.write_trace_labeled(
                     inner,
-                    RecordKind::SemanticAssertion,
                     format!("communication_responses_active:count={actual}"),
                 ),
                 Err(error) => {
-                    self.write_trace_labeled(inner, RecordKind::SemanticAssertion, error);
-                    self.set_terminal(inner, TerminalClass::SemanticMismatch);
+                    self.write_trace_labeled(inner, error);
+                    self.set_terminal(TerminalClass::SemanticMismatch);
                     return true;
                 }
             }
@@ -1954,13 +1914,12 @@ impl AutomationObserver {
                     inner.verified_battle_frames = inner.verified_battle_frames.max(actual);
                     self.write_trace_labeled(
                         inner,
-                        RecordKind::SemanticAssertion,
                         format!("battle_frames_verified:count={actual}"),
                     );
                 }
                 Err(error) => {
-                    self.write_trace_labeled(inner, RecordKind::SemanticAssertion, error);
-                    self.set_terminal(inner, TerminalClass::SemanticMismatch);
+                    self.write_trace_labeled(inner, error);
+                    self.set_terminal(TerminalClass::SemanticMismatch);
                     return true;
                 }
             }
@@ -1972,18 +1931,12 @@ impl AutomationObserver {
                 mode::require_live(world, &self.ui, self.scene.lock().active_scene()),
                 flight_position::live_position(world),
             ) {
-                Ok(position) => self.write_trace_labeled(
-                    inner,
-                    RecordKind::SemanticAssertion,
-                    flight_position::recorded_trace_label(position),
-                ),
+                Ok(position) => {
+                    self.write_trace_labeled(inner, flight_position::recorded_trace_label(position))
+                }
                 Err(error) => {
-                    self.write_trace_labeled(
-                        inner,
-                        RecordKind::SemanticAssertion,
-                        error.trace_label(),
-                    );
-                    self.set_terminal(inner, TerminalClass::SemanticMismatch);
+                    self.write_trace_labeled(inner, error.trace_label());
+                    self.set_terminal(TerminalClass::SemanticMismatch);
                     return true;
                 }
             }
@@ -1996,18 +1949,10 @@ impl AutomationObserver {
                 flight_position::live_position(world),
                 assertion.minimum_logical_units,
             ) {
-                Ok(proof) => self.write_trace_labeled(
-                    inner,
-                    RecordKind::SemanticAssertion,
-                    proof.trace_label(),
-                ),
+                Ok(proof) => self.write_trace_labeled(inner, proof.trace_label()),
                 Err(error) => {
-                    self.write_trace_labeled(
-                        inner,
-                        RecordKind::SemanticAssertion,
-                        error.trace_label(),
-                    );
-                    self.set_terminal(inner, TerminalClass::SemanticMismatch);
+                    self.write_trace_labeled(inner, error.trace_label());
+                    self.set_terminal(TerminalClass::SemanticMismatch);
                     return true;
                 }
             }
@@ -2020,18 +1965,10 @@ impl AutomationObserver {
                 flight_position::live_position(world),
                 assertion.maximum_logical_units,
             ) {
-                Ok(proof) => self.write_trace_labeled(
-                    inner,
-                    RecordKind::SemanticAssertion,
-                    proof.trace_label(),
-                ),
+                Ok(proof) => self.write_trace_labeled(inner, proof.trace_label()),
                 Err(error) => {
-                    self.write_trace_labeled(
-                        inner,
-                        RecordKind::SemanticAssertion,
-                        error.trace_label(),
-                    );
-                    self.set_terminal(inner, TerminalClass::SemanticMismatch);
+                    self.write_trace_labeled(inner, error.trace_label());
+                    self.set_terminal(TerminalClass::SemanticMismatch);
                     return true;
                 }
             }
@@ -2043,18 +1980,12 @@ impl AutomationObserver {
                 mode::require_live(world, &self.ui, self.scene.lock().active_scene()),
                 flight_position::live_position(world),
             ) {
-                Ok(position) => self.write_trace_labeled(
-                    inner,
-                    RecordKind::SemanticAssertion,
-                    flight_position::saved_trace_label(position),
-                ),
+                Ok(position) => {
+                    self.write_trace_labeled(inner, flight_position::saved_trace_label(position))
+                }
                 Err(error) => {
-                    self.write_trace_labeled(
-                        inner,
-                        RecordKind::SemanticAssertion,
-                        error.trace_label(),
-                    );
-                    self.set_terminal(inner, TerminalClass::SemanticMismatch);
+                    self.write_trace_labeled(inner, error.trace_label());
+                    self.set_terminal(TerminalClass::SemanticMismatch);
                     return true;
                 }
             }
@@ -2068,16 +1999,11 @@ impl AutomationObserver {
             ) {
                 Ok((saved, observed)) => self.write_trace_labeled(
                     inner,
-                    RecordKind::SemanticAssertion,
                     flight_position::restored_trace_label(saved, observed),
                 ),
                 Err(error) => {
-                    self.write_trace_labeled(
-                        inner,
-                        RecordKind::SemanticAssertion,
-                        error.trace_label(),
-                    );
-                    self.set_terminal(inner, TerminalClass::SemanticMismatch);
+                    self.write_trace_labeled(inner, error.trace_label());
+                    self.set_terminal(TerminalClass::SemanticMismatch);
                     return true;
                 }
             }
@@ -2090,18 +2016,10 @@ impl AutomationObserver {
                 ship_resources::live_resources(world),
                 *assertion,
             ) {
-                Ok(proof) => self.write_trace_labeled(
-                    inner,
-                    RecordKind::SemanticAssertion,
-                    proof.trace_label(),
-                ),
+                Ok(proof) => self.write_trace_labeled(inner, proof.trace_label()),
                 Err(error) => {
-                    self.write_trace_labeled(
-                        inner,
-                        RecordKind::SemanticAssertion,
-                        error.trace_label(),
-                    );
-                    self.set_terminal(inner, TerminalClass::SemanticMismatch);
+                    self.write_trace_labeled(inner, error.trace_label());
+                    self.set_terminal(TerminalClass::SemanticMismatch);
                     return true;
                 }
             }
@@ -2110,18 +2028,13 @@ impl AutomationObserver {
         {
             let evaluation = self.evaluate_state(cx, predicate, world);
             if evaluation.held {
-                self.write_trace_labeled(
-                    inner,
-                    RecordKind::SemanticAssertion,
-                    evaluation.label("state_verified"),
-                );
+                self.write_trace_labeled(inner, evaluation.label("state_verified"));
             } else {
                 self.write_trace_labeled(
                     inner,
-                    RecordKind::SemanticAssertion,
                     evaluation.failure_label("state_mismatch", predicate),
                 );
-                self.set_terminal(inner, TerminalClass::SemanticMismatch);
+                self.set_terminal(TerminalClass::SemanticMismatch);
                 return true;
             }
         }
@@ -2133,18 +2046,10 @@ impl AutomationObserver {
                 ship_element::live_amounts(world),
                 *assertion,
             ) {
-                Ok(proof) => self.write_trace_labeled(
-                    inner,
-                    RecordKind::SemanticAssertion,
-                    proof.trace_label(),
-                ),
+                Ok(proof) => self.write_trace_labeled(inner, proof.trace_label()),
                 Err(error) => {
-                    self.write_trace_labeled(
-                        inner,
-                        RecordKind::SemanticAssertion,
-                        error.trace_label(),
-                    );
-                    self.set_terminal(inner, TerminalClass::SemanticMismatch);
+                    self.write_trace_labeled(inner, error.trace_label());
+                    self.set_terminal(TerminalClass::SemanticMismatch);
                     return true;
                 }
             }
@@ -2166,7 +2071,6 @@ impl AutomationObserver {
             if actual.0 >= floors.0 && actual.1 >= floors.1 && actual.2 >= floors.2 {
                 self.write_trace_labeled(
                     inner,
-                    RecordKind::SemanticAssertion,
                     format!(
                         "planet_side_collisions_verified:mineral={}:creature_hits={}:seam={}",
                         actual.0, actual.1, actual.2
@@ -2175,7 +2079,6 @@ impl AutomationObserver {
             } else {
                 self.write_trace_labeled(
                     inner,
-                    RecordKind::SemanticAssertion,
                     format!(
                         "planet_side_collisions_failed:mineral={}≥{}:creature_hits={}≥{}:seam={}≥{}",
                         actual.0,
@@ -2186,7 +2089,7 @@ impl AutomationObserver {
                         assertion.seam_hits
                     ),
                 );
-                self.set_terminal(inner, TerminalClass::SemanticMismatch);
+                self.set_terminal(TerminalClass::SemanticMismatch);
                 return true;
             }
         }
@@ -2207,36 +2110,11 @@ impl AutomationObserver {
         let word = world.activity;
         let evidence = activity_evidence(assertion, word);
         let passed = evidence.passed;
-        let record = TraceRecord {
-            schema: TraceRecord::SCHEMA,
-            run: 1,
-            sequence: 0,
-            input_seen: inner.input_seen,
-            present_seen: inner.present_seen,
-            elapsed_ms: self.elapsed_ms(),
-            kind: RecordKind::SemanticAssertion,
-            label: Some(if passed {
-                "activity_assertion_passed".into()
-            } else {
-                "activity_assertion_failed".into()
-            }),
-            from: None,
-            to: None,
-            terminal_reason: None,
-            seed_application: None,
-            presentation: None,
-            activity: Some(evidence),
-            readiness: None,
-            command_acknowledgement: None,
-            checkpoint: None,
-            failure: None,
-            native_battle: None,
-        };
-        if self.append_trace(inner, record) {
+        if self.write_event(inner, Event::Activity(evidence)) {
             return true;
         }
         if !passed {
-            self.set_terminal(inner, TerminalClass::SemanticMismatch);
+            self.set_terminal(TerminalClass::SemanticMismatch);
         }
         !passed
     }
@@ -2247,14 +2125,14 @@ impl AutomationObserver {
 
     fn flush_native_trace(&self) -> std::io::Result<()> {
         if let Some(journal) = &self.native_trace {
-            journal.lock().publish(&self.runtime.commit)?;
+            journal.lock().publish(&self.run.commit)?;
         }
         Ok(())
     }
 
     fn stage_native_trace(&self) -> std::io::Result<()> {
         if let Some(journal) = &self.native_trace {
-            journal.lock().stage(&self.runtime.commit)?;
+            journal.lock().stage(&self.run.commit)?;
         }
         Ok(())
     }
@@ -2264,7 +2142,11 @@ impl AutomationObserver {
         let checkpoint = std::mem::take(&mut inner.native_publication_pending);
         let boundary = presentation == 1 || checkpoint || stopping;
         #[cfg(feature = "debug-process")]
-        if self.native_linked_floors {
+        if self
+            .native_checkpoint_plan
+            .as_ref()
+            .is_some_and(|plan| plan.linked_floors)
+        {
             if let Some(config) = super::native_window::active_native_window_config() {
                 let policy = config.acceptance_policy;
                 let post_visible = presentation - 1;
@@ -2283,6 +2165,12 @@ impl AutomationObserver {
     /// Process a committed present callback. Returns true if the game loop
     /// should stop.
     pub fn process_present(&self, presented: &mut Presented) -> bool {
+        let Some(_callback) = self.enter_callback() else {
+            return true;
+        };
+        if self.in_transaction() {
+            return true;
+        }
         let committed_presentation = presented.frame.as_ref().map(|frame| frame.count);
         let stop = self.process_present_inner(presented.frame.take());
         let boundary = committed_presentation
@@ -2316,7 +2204,7 @@ impl AutomationObserver {
     fn process_present_inner(&self, frame: Option<PresentedFrame>) -> bool {
         let mut inner = self.inner.lock();
 
-        if inner.terminal_class.is_some() {
+        if self.terminal_class().is_some() {
             return true;
         }
         if self.reject_unobserved_player_input(&mut inner) {
@@ -2328,16 +2216,16 @@ impl AutomationObserver {
         }
 
         let Some(frame) = frame else {
-            self.capture_failure(&mut inner, "presented-frame evidence is unavailable");
+            self.capture_failure("presented-frame evidence is unavailable");
             return true;
         };
         if let Err(error) = frame.validate() {
-            self.capture_failure(&mut inner, error);
+            self.capture_failure(error);
             return true;
         }
 
         if self.native_checkpoint_pending(&inner) {
-            if self.write_presentation_trace(&mut inner, &frame) {
+            if self.write_presentation_trace(&inner, &frame) {
                 return true;
             }
             return self.commit_native_checkpoints(&mut inner, &frame);
@@ -2356,7 +2244,8 @@ impl AutomationObserver {
         let previous_state = inner.sched_state;
         inner.sched_state = transition.new_state;
 
-        if self.write_presentation_trace(&mut inner, &frame) {
+        if self.write_presentation_trace(&inner, &frame) {
+            inner.sched_state = previous_state;
             return true;
         }
         if !self.apply_effects(&mut inner, &transition.effects, Some(&frame)) {
@@ -2364,6 +2253,7 @@ impl AutomationObserver {
                 scheduler_state_after_effects(previous_state, transition.new_state, false);
             return true;
         }
+        self.enter_current_action(&mut inner, previous_state);
         if self.commit_native_checkpoints(&mut inner, &frame) {
             return true;
         }
@@ -2376,7 +2266,7 @@ impl AutomationObserver {
                 return false;
             }
             let class = map_scheduler_terminal(inner.sched_state.terminal);
-            self.set_terminal(&mut inner, class);
+            self.set_terminal(class);
             return true;
         }
 
@@ -2389,8 +2279,13 @@ impl AutomationObserver {
 
     /// Advance a script waiting for the initialized production restart menu.
     pub fn process_main_menu_ready(&self) -> bool {
-        let mut inner = self.inner.lock();
-        if inner.terminal_class.is_some() {
+        let Some(_callback) = self.enter_callback() else {
+            return false;
+        };
+        let Some(mut inner) = self.transaction() else {
+            return true;
+        };
+        if self.terminal_class().is_some() {
             return true;
         }
         if self.native_checkpoint_pending(&inner) {
@@ -2409,7 +2304,7 @@ impl AutomationObserver {
         };
         let transition =
             scheduler_reduce(&inner.sched_state, &config, SchedulerEvent::MainMenuReady);
-        inner.sched_state = transition.new_state;
+        self.accept_state(inner, transition.new_state);
         // Readiness ends the startup budget and starts the idle one.
         inner.ready = true;
         inner.last_progress = Instant::now();
@@ -2420,7 +2315,7 @@ impl AutomationObserver {
         );
         if inner.sched_state.is_terminal() {
             let class = map_scheduler_terminal(inner.sched_state.terminal);
-            self.set_terminal(inner, class);
+            self.set_terminal(class);
             return true;
         }
         false
@@ -2430,16 +2325,17 @@ impl AutomationObserver {
     /// observation; whether the script declared it is decided at finalization.
     pub fn observe_quit_selected(&self) {
         let coord = self;
-        let mut inner = coord.inner.lock();
-        if inner.terminal_class.is_some() {
+        let Some(_callback) = self.enter_callback() else {
+            return;
+        };
+        let Some(mut inner) = self.transaction() else {
+            return;
+        };
+        if self.terminal_class().is_some() {
             return;
         }
         inner.quit_selected = true;
-        coord.write_trace_labeled(
-            &mut inner,
-            RecordKind::SemanticAssertion,
-            "quit_selected:activity=0x4000".to_string(),
-        );
+        coord.write_trace_labeled(&inner, "quit_selected:activity=0x4000".to_string());
     }
 
     /// Settle a run that ended with no terminal outcome. A quit is a success
@@ -2457,23 +2353,19 @@ impl AutomationObserver {
         };
         let label = match (inner.quit_selected, declared) {
             (true, true) => {
-                self.write_trace_labeled(
-                    inner,
-                    RecordKind::SemanticAssertion,
-                    QUIT_VERIFIED_LABEL.to_string(),
-                );
-                self.set_terminal(inner, TerminalClass::Success);
+                self.write_trace_labeled(inner, QUIT_VERIFIED_LABEL.to_string());
+                self.set_terminal(TerminalClass::Success);
                 return;
             }
             (true, false) => "quit_unexpected:script_did_not_declare_expect_quit",
             (false, true) => "quit_expected:game_exited_without_quit_selection",
             (false, false) => {
-                self.set_terminal(inner, TerminalClass::SemanticMismatch);
+                self.set_terminal(TerminalClass::SemanticMismatch);
                 return;
             }
         };
-        self.write_trace_labeled(inner, RecordKind::SemanticAssertion, label.to_string());
-        self.set_terminal(inner, TerminalClass::SemanticMismatch);
+        self.write_trace_labeled(inner, label.to_string());
+        self.set_terminal(TerminalClass::SemanticMismatch);
     }
 
     /// Process an observed main-menu transition. Returns true if the game
@@ -2484,15 +2376,20 @@ impl AutomationObserver {
     }
 
     fn process_menu_transition_inner(&self, from_index: u8, to_index: u8) -> bool {
-        let mut inner = self.inner.lock();
-        if inner.terminal_class.is_some() {
+        let Some(_callback) = self.enter_callback() else {
+            return false;
+        };
+        let Some(mut inner) = self.transaction() else {
+            return true;
+        };
+        if self.terminal_class().is_some() {
             return true;
         }
         inner.pending_transitions.push((from_index, to_index));
         self.replay_pending_transitions(&mut inner);
         if inner.sched_state.is_terminal() {
             let class = map_scheduler_terminal(inner.sched_state.terminal);
-            self.set_terminal(&mut inner, class);
+            self.set_terminal(class);
             return true;
         }
         false
@@ -2508,11 +2405,7 @@ impl AutomationObserver {
     /// publishes the ordered trace and teardown receipt before returning the
     /// terminal-aware process status. Evidence failures are fatal.
     pub fn finalize(&self, game_result: i32) -> Result<i32, String> {
-        let coord = self;
-        coord.finalize_inner(game_result)
-    }
-
-    fn finalize_inner(&self, game_result: i32) -> Result<i32, String> {
+        self.run.close()?;
         // Clear any pending fixture request before runtime finalization:
         // the single fixture is one-shot per script, so an unconsumed queue
         // must never leak into another script.
@@ -2520,21 +2413,30 @@ impl AutomationObserver {
 
         let terminal = {
             let mut inner = self.inner.lock();
-            if inner.finalized {
-                return Err("automation coordinator finalized more than once".into());
-            }
             self.reject_unobserved_player_input(&mut inner);
-            if inner.terminal_class.is_none() {
+            if self.terminal_class().is_none() {
                 self.settle_exit_without_terminal(&mut inner);
             }
-            inner.finalized = true;
-            self.write_terminal_trace(&mut inner);
-            inner.terminal_class
+            inner.save_capture = None;
+            inner.armed_capture_label = None;
+            self.ui.take_response_request();
+            self.write_terminal_trace(&inner);
+            self.terminal_class()
         };
 
-        validate_runtime_finalization(self.runtime.finalize())?;
         let status = active_automation_status(terminal, game_result)?;
+        if let Some(journal) = &self.parity {
+            journal
+                .lock()
+                .flush()
+                .map_err(|error| format!("cannot finalize parity journal: {error}"))?;
+        }
+        self.publish_final_trace()?;
+        self.publish_teardown(terminal, game_result, status)?;
+        Ok(status)
+    }
 
+    fn publish_final_trace(&self) -> Result<(), String> {
         if self.native_trace.is_some() {
             self.flush_native_trace()
                 .map_err(|error| format!("cannot finalize native trace: {error}"))?;
@@ -2542,7 +2444,7 @@ impl AutomationObserver {
             super::native_window::publish_final_native_window_presentation(self)?;
         } else {
             let mut trace = Vec::new();
-            self.runtime
+            self.run
                 .commit
                 .publish_all(&mut trace)
                 .map_err(|error| format!("cannot publish ordered automation trace: {error}"))?;
@@ -2550,20 +2452,29 @@ impl AutomationObserver {
                 .map_err(|error| format!("cannot durably publish automation trace: {error}"))?;
         }
 
+        Ok(())
+    }
+
+    fn publish_teardown(
+        &self,
+        terminal: Option<TerminalClass>,
+        game_result: i32,
+        status: i32,
+    ) -> Result<(), String> {
         let teardown = crate::automation::lifecycle::TeardownReceipt {
             schema: "uqm-teardown-v1".into(),
             terminal,
             game_status: game_result,
             process_status: status,
             runtime_finalized: true,
-            runtime_deactivated: !self.runtime.mirror.is_active(),
-            callbacks_quiescent: !self.runtime.can_write(),
+            runtime_deactivated: true,
+            callbacks_quiescent: true,
             trace_durable: true,
         };
         crate::automation::lifecycle::write_teardown_receipt(&self.output_root, &teardown)
             .map_err(|error| format!("cannot durably publish teardown receipt: {error}"))?;
 
-        Ok(status)
+        Ok(())
     }
 
     // -----------------------------------------------------------------------
@@ -2645,8 +2556,7 @@ impl AutomationObserver {
                 return false;
             }
         }
-        if let Some(gen) = effects.arm_capture {
-            self.runtime.mirror.set_capture_generation(gen.0);
+        if effects.arm_capture.is_some() {
             // Store the capture label from the current action so we can
             // write the PNG when the capture completes.
             if let Some(Action::Capture(step)) = self.actions.get(inner.sched_state.step_index) {
@@ -2654,22 +2564,17 @@ impl AutomationObserver {
             }
         }
         if let Some(gen) = effects.complete_capture {
-            self.runtime.mirror.clear_capture_generation();
             let label = inner
                 .armed_capture_label
                 .take()
                 .unwrap_or_else(|| format!("capture_gen{}", gen.0));
             match frame {
                 Some(frame) => self.capture_presented_frame(inner, &label, gen, frame),
-                None => self.capture_failure(inner, "capture completed without a presented frame"),
+                None => self.capture_failure("capture completed without a presented frame"),
             }
         }
         if let Some(count) = effects.complete_presentation_wait {
-            self.write_trace_labeled(
-                inner,
-                RecordKind::SemanticAssertion,
-                presentation_wait_trace_label(count),
-            );
+            self.write_semantic(inner, Semantic::Presentations(count));
         }
         true
     }
@@ -2707,8 +2612,8 @@ impl AutomationObserver {
                 pending.key, pending.injection.value
             ),
         };
-        self.write_trace_labeled(inner, RecordKind::SemanticAssertion, label);
-        self.set_terminal(inner, TerminalClass::SemanticMismatch);
+        self.write_trace_labeled(inner, label);
+        self.set_terminal(TerminalClass::SemanticMismatch);
     }
 
     fn reject_unobserved_player_input(&self, inner: &mut CoordInner) -> bool {
@@ -2717,23 +2622,21 @@ impl AutomationObserver {
         };
         self.write_trace_labeled(
             inner,
-            RecordKind::SemanticAssertion,
             format!(
                 "player_input_observation_missing:key={:?}:intended={}:reason=next_callback",
                 pending.key, pending.injection.value
             ),
         );
-        self.set_terminal(inner, TerminalClass::SemanticMismatch);
+        self.set_terminal(TerminalClass::SemanticMismatch);
         true
     }
 
     fn reject_input(&self, inner: &mut CoordInner, domain: &str, index: i32, value: i32) {
         self.write_trace_labeled(
             inner,
-            RecordKind::SemanticAssertion,
             format!("input_rejected:domain={domain}:index={index}:value={value}"),
         );
-        self.set_terminal(inner, TerminalClass::SemanticMismatch);
+        self.set_terminal(TerminalClass::SemanticMismatch);
     }
 
     fn capture_presented_frame(
@@ -2744,45 +2647,34 @@ impl AutomationObserver {
         frame: &PresentedFrame,
     ) {
         if frame.generation != generation.0 {
-            return self.capture_failure(inner, "presented-frame generation mismatch");
+            return self.capture_failure("presented-frame generation mismatch");
         }
         let png_data = match frame.encode_png() {
             Ok(png) => png,
-            Err(error) => return self.capture_failure(inner, error),
+            Err(error) => return self.capture_failure(error),
         };
         let capture_dir = self.output_root.join("captures");
         if let Err(error) =
             crate::automation::artifact::write_durable(&capture_dir, label, "png", &png_data)
         {
-            return self.capture_failure(inner, format!("durable PNG publication failed: {error}"));
+            return self.capture_failure(format!("durable PNG publication failed: {error}"));
         }
 
-        let mut record = crate::automation::capture::capture_trace_record(
-            0,
-            self.elapsed_ms(),
-            generation,
-            label,
+        self.write_event(
+            inner,
+            Event::Capture {
+                label,
+                frame: crate::automation::capture::presentation_evidence(frame),
+            },
         );
-        record.run = 1;
-        record.input_seen = inner.input_seen;
-        record.present_seen = inner.present_seen;
-        record.presentation = Some(crate::automation::capture::presentation_evidence(frame));
-        self.append_trace(inner, record);
     }
 
-    fn capture_failure(&self, inner: &mut CoordInner, error: impl std::fmt::Display) {
+    fn capture_failure(&self, error: impl std::fmt::Display) {
         eprintln!("[automation] capture failed: {error}");
-        self.set_terminal(inner, TerminalClass::TraceFailure);
+        self.set_terminal(TerminalClass::TraceFailure);
     }
 }
 
-fn record_first_terminal(slot: &mut Option<TerminalClass>, class: TerminalClass) -> bool {
-    if slot.is_some() {
-        return false;
-    }
-    *slot = Some(class);
-    true
-}
 fn scheduler_state_after_effects(
     previous: SchedulerState,
     transitioned: SchedulerState,
@@ -2806,46 +2698,23 @@ fn activity_evidence(assertion: &ActivityAssertion, word: u16) -> ActivityEviden
 
 impl AutomationObserver {
     pub(crate) fn seed_value(&self, domain: u32, fallback: u32) -> u32 {
+        let Some(_callback) = self.enter_callback() else {
+            return fallback;
+        };
         let Some(domain) = SeedDomain::from_ffi(domain) else {
             return fallback;
         };
-        let coord = self;
-        let mut inner = coord.inner.lock();
-        let record = TraceRecord {
-            schema: TraceRecord::SCHEMA,
-            run: 1,
-            sequence: 0,
-            input_seen: inner.input_seen,
-            present_seen: inner.present_seen,
-            elapsed_ms: coord.elapsed_ms(),
-            kind: RecordKind::SeedApplication,
-            label: None,
-            from: None,
-            to: None,
-            terminal_reason: None,
-            seed_application: Some(SeedApplication {
-                domain,
-                seed: coord.seed,
-            }),
-            presentation: None,
-            activity: None,
-            readiness: None,
-            command_acknowledgement: None,
-            checkpoint: None,
-            failure: None,
-            native_battle: None,
+        let Some(inner) = self.inner.try_lock() else {
+            return fallback;
         };
-        coord.append_trace(&mut inner, record);
-        coord.seed
-    }
-}
-
-fn validate_runtime_finalization(result: FinalizationResult) -> Result<(), String> {
-    match result {
-        FinalizationResult::Finalized => Ok(()),
-        other => Err(format!(
-            "automation runtime finalization did not complete: {other:?}"
-        )),
+        self.write_event(
+            &inner,
+            Event::Seed(SeedApplication {
+                domain,
+                seed: self.seed,
+            }),
+        );
+        self.seed
     }
 }
 
@@ -2899,6 +2768,7 @@ fn map_scheduler_terminal(terminal: Option<TerminalOutcome>) -> TerminalClass {
     }
 }
 
+#[cfg(test)]
 fn battle_frame_floor_reached(actual: u64, minimum: u64) -> bool {
     actual >= minimum
 }
@@ -2922,10 +2792,12 @@ fn accepted_player_input_count(current: u64, observed_value: i32) -> Option<u64>
     }
 }
 
+#[cfg(test)]
 fn player_input_trace_label(key: crate::automation::script::PlayerKey, value: i32) -> String {
     format!("player_input:key={key:?}:value={value}")
 }
 
+#[cfg(test)]
 fn player_input_observation_trace_label(
     key: crate::automation::script::PlayerKey,
     intended: i32,
@@ -2937,6 +2809,7 @@ fn player_input_observation_trace_label(
     )
 }
 
+#[cfg(test)]
 fn presentation_wait_trace_label(count: u64) -> String {
     format!("wait_presentations:{count}")
 }
@@ -2957,6 +2830,126 @@ mod tests {
         crate::automation::input_admission::with_supplied(|setup| {
             coord.process_input_at_boundary(&mut campaign_state::empty_view, false, setup)
         })
+    }
+
+    #[test]
+    fn samatra_resumes_after_an_open_gate_capture() -> Result<(), Box<dyn std::error::Error>> {
+        use uqm_engine::battle::observation::{samatra::Generator, ShipState};
+
+        let source = br#"{
+            "version": 1, "name": "samatra-capture", "steps": [
+                {"action":"fight_samatra","max_ticks":10,"until":"gate_open"},
+                {"action":"capture","label":"open-gate"},
+                {"action":"fight_samatra","max_ticks":10,"until":"gate_entered"},
+                {"action":"finish"}
+            ], "budgets":{"max_input_ticks":30,"max_presentations":10,"max_wallclock_seconds":60}
+        }"#;
+        let path = "test.json";
+        let script = crate::automation::validate_script(
+            crate::automation::parse_script(source, path)?,
+            path,
+        )?;
+        let output = tempfile::tempdir()?;
+        let coord = AutomationObserver::new(
+            script,
+            output.path().into(),
+            uqm_engine::World::new().activity_control(),
+            Default::default(),
+            Default::default(),
+        );
+        let config = SchedulerConfig {
+            actions: &coord.actions,
+            transitions: &coord.transitions,
+        };
+        let mut inner = coord.inner.lock();
+        let advance = |inner: &mut CoordInner, event| {
+            let next = scheduler_reduce(&inner.sched_state, &config, event).new_state;
+            coord.accept_state(inner, next);
+        };
+        let fight = |inner: &mut CoordInner, activity, events, snapshot, expected| {
+            let Action::FightSamatra(step) = coord.actions[inner.sched_state.step_index] else {
+                panic!("expected a Sa-Matra action");
+            };
+            let mut view = campaign_state::empty_view();
+            view.activity = activity;
+            let event = coord.service_samatra(
+                (events, snapshot),
+                &view,
+                inner,
+                step,
+                SchedulerEvent::AdmittedInput,
+            );
+            assert_eq!(coord.terminal_class(), None);
+            assert_eq!(event, expected);
+            advance(inner, event);
+        };
+
+        let mut events = SamatraEvents {
+            generation: 1,
+            ..Default::default()
+        };
+        let mut snapshot = SamatraSnapshot::initial((8192, 7680));
+        snapshot.player = Some(ShipState {
+            x: 4200,
+            y: 3700,
+            facing: 0,
+            crew: 18,
+        });
+        snapshot.generators = (0..8)
+            .map(|id| Generator {
+                id,
+                x: 4600,
+                y: 4000,
+                hit_points: 15,
+            })
+            .collect();
+        fight(
+            &mut inner,
+            0x201,
+            events,
+            Some(snapshot.clone()),
+            SchedulerEvent::AdmittedInput,
+        );
+
+        events.destroyed = u8::MAX;
+        snapshot.remaining = 0;
+        snapshot.generators.clear();
+        snapshot.gate_open = true;
+        fight(
+            &mut inner,
+            0x201,
+            events,
+            Some(snapshot.clone()),
+            SchedulerEvent::NavigationReached,
+        );
+
+        advance(&mut inner, SchedulerEvent::AdmittedInput);
+        let ActionPhase::WaitingCapture { generation } = inner.sched_state.phase else {
+            panic!("expected the open-gate capture");
+        };
+        advance(&mut inner, SchedulerEvent::CommittedPresent { generation });
+
+        snapshot.bomb_carrier = true;
+        fight(
+            &mut inner,
+            0x201,
+            events,
+            Some(snapshot),
+            SchedulerEvent::AdmittedInput,
+        );
+        events.gate_entered = true;
+        fight(
+            &mut inner,
+            1,
+            events,
+            None,
+            SchedulerEvent::NavigationReached,
+        );
+        assert!(matches!(
+            coord.actions[inner.sched_state.step_index],
+            Action::Finish
+        ));
+        Ok(())
     }
 
     #[test]
@@ -3036,6 +3029,133 @@ mod tests {
         assert_eq!(Arc::strong_count(&observer), 1);
     }
 
+    fn seed_application(
+        output: &std::path::Path,
+    ) -> Result<crate::app::Application, crate::automation::AutomationError> {
+        let source = br#"{"version":2,"name":"close-seed","seed":42,"fixture":"close-seed","steps":[{"action":"finish"}],"budgets":{"max_input_ticks":10,"max_presentations":10,"max_wallclock_seconds":60}}"#;
+        let script = crate::automation::validate_script(
+            crate::automation::parse_script(source, "test.json")?,
+            "test.json",
+        )?;
+        let game = uqm_engine::Game::new();
+        let observer = AutomationObserver::new(
+            script,
+            output.into(),
+            game.world.activity_control(),
+            Default::default(),
+            Default::default(),
+        );
+        Ok(crate::app::Application::new(game, Some(observer)))
+    }
+
+    fn drain_seed_trace(owner: &AutomationObserver) -> std::io::Result<Vec<u8>> {
+        let mut bytes = Vec::new();
+        owner.run.commit.publish_all(&mut bytes)?;
+        Ok(bytes)
+    }
+
+    fn seed_trace(bytes: &[u8]) -> Result<Vec<TraceRecord>, Box<dyn std::error::Error>> {
+        Ok(std::str::from_utf8(bytes)?
+            .lines()
+            .map(TraceRecord::from_jsonl)
+            .collect::<Result<_, _>>()?)
+    }
+
+    fn run_snapshot(
+        owner: &AutomationObserver,
+    ) -> (SchedulerState, u64, u64, u64, Option<TerminalClass>, u16) {
+        let inner = owner.inner.lock();
+        (
+            inner.sched_state,
+            inner.input_seen,
+            inner.present_seen,
+            inner.accepted_player_inputs,
+            owner.terminal_class(),
+            owner.activity.activity(),
+        )
+    }
+
+    #[test]
+    fn retained_seed_callback_after_finalize_is_neutral() -> Result<(), Box<dyn std::error::Error>>
+    {
+        use crate::automation::lifecycle::TeardownReceipt;
+        use crate::automation::observer::Handle;
+        use uqm_engine::observe::{InputView, Observer};
+
+        assert!(!uqm_engine::host::is_replay());
+        let closed_output = tempfile::tempdir().unwrap();
+        let live_output = tempfile::tempdir().unwrap();
+        let closed_app = seed_application(closed_output.path())?;
+        let mut retained = Handle(closed_app.observer().unwrap().clone());
+        let mut live_app = seed_application(live_output.path())?;
+        let mut live = Handle(live_app.observer().unwrap().clone());
+        assert_eq!(retained.0.finalize(0), Ok(1));
+        drop(closed_app);
+        assert_eq!(Arc::strong_count(&retained.0), 1);
+
+        let trace_path = closed_output.path().join("trace.jsonl");
+        let receipt_path = closed_output.path().join("teardown-complete.json");
+        let trace = std::fs::read(&trace_path).unwrap();
+        let receipt_bytes = std::fs::read(&receipt_path).unwrap();
+        let receipt: TeardownReceipt = serde_json::from_slice(&receipt_bytes).unwrap();
+        assert_eq!(receipt.terminal, Some(TerminalClass::SemanticMismatch));
+        assert_eq!((receipt.game_status, receipt.process_status), (0, 1));
+        assert!(
+            receipt.runtime_finalized
+                && receipt.runtime_deactivated
+                && receipt.callbacks_quiescent
+                && receipt.trace_durable
+        );
+        let durable = seed_trace(&trace)?;
+        assert_eq!(
+            durable
+                .iter()
+                .filter(|r| r.kind == RecordKind::RunEnd)
+                .count(),
+            1
+        );
+        assert!(durable.iter().all(|r| r.seed_application.is_none()));
+        assert!(drain_seed_trace(&retained.0)?.is_empty());
+        let (closed_state, live_state) = (run_snapshot(&retained.0), run_snapshot(&live.0));
+        let closed_sequence = retained.0.run.commit.next_sequence();
+        let live_sequence = live.0.run.commit.next_sequence();
+        let view = InputView::Seed {
+            domain: SeedDomain::NEW_GAME_ID,
+            fallback: 999,
+        };
+        let late = uqm_engine::Game::new().with_context(|cx| retained.input_admitted(&view, cx));
+        let control = live_app
+            .game
+            .with_context(|cx| live.input_admitted(&view, cx));
+        assert_eq!(late.seed, Some(999));
+        assert_eq!(control.seed, Some(42));
+        assert_eq!(run_snapshot(&retained.0), closed_state);
+        assert_eq!(run_snapshot(&live.0), live_state);
+        assert_eq!(retained.0.run.commit.next_sequence(), closed_sequence);
+        assert_eq!(live.0.run.commit.next_sequence(), live_sequence + 1);
+        assert!(drain_seed_trace(&retained.0)?.is_empty());
+        let control = seed_trace(&drain_seed_trace(&live.0)?)?;
+        assert_eq!(control.len(), 2);
+        assert_eq!(control[0].kind, RecordKind::RunStart);
+        assert_eq!(control[1].sequence, live_sequence);
+        assert_eq!(control[1].kind, RecordKind::SeedApplication);
+        assert_eq!(
+            control[1].seed_application,
+            Some(SeedApplication {
+                domain: SeedDomain::NewGame,
+                seed: 42
+            })
+        );
+        assert_eq!(std::fs::read(&trace_path).unwrap(), trace);
+        assert_eq!(std::fs::read(&receipt_path).unwrap(), receipt_bytes);
+        assert!(!live_output.path().join("trace.jsonl").exists());
+        assert!(!late.stop && late.planet_side.is_none() && late.comm_response.is_none());
+        assert!(!retained.0.run.commit.has_failed());
+        assert!(!live.0.run.commit.has_failed());
+        assert!(!live_output.path().join("teardown-complete.json").exists());
+        Ok(())
+    }
+
     #[test]
     fn initialization_without_a_scene_never_enters_the_owner_slot() {
         let source = br#"{"version":1,"name":"no-scene","steps":[{"action":"finish"}],"budgets":{"max_input_ticks":10,"max_presentations":10,"max_wallclock_seconds":60}}"#;
@@ -3052,12 +3172,12 @@ mod tests {
             uqm_engine::input::InputControls::default(),
             Default::default(),
         );
-        let before = observer.runtime.commit.next_sequence();
+        let before = observer.run.commit.next_sequence();
         let mut game = uqm_engine::Game::new();
         let mut battle = uqm_engine::battle::Battle::new();
         let mut cx = uqm_engine::battle::Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         assert!(observer.prepare_start_scene(&mut cx).is_none());
-        assert_eq!(observer.runtime.commit.next_sequence(), before);
+        assert_eq!(observer.run.commit.next_sequence(), before);
     }
 
     #[test]
@@ -3086,6 +3206,31 @@ mod tests {
             "player_input_observed:key=Weapon:intended=1:current=1:pulsed=1"
         );
         assert_eq!(presentation_wait_trace_label(300), "wait_presentations:300");
+        use crate::automation::script::PlayerKey::Thrust;
+        for (event, old) in [
+            (
+                Semantic::PlayerObserved {
+                    key: Thrust,
+                    intended: 1,
+                    current: 1,
+                    pulsed: 0,
+                },
+                player_input_observation_trace_label(Thrust, 1, 1, 0),
+            ),
+            (
+                Semantic::PlayerApplied {
+                    key: Thrust,
+                    intended: 0,
+                },
+                player_input_trace_label(Thrust, 0),
+            ),
+            (
+                Semantic::Presentations(300),
+                presentation_wait_trace_label(300),
+            ),
+        ] {
+            assert_eq!(event.legacy_label(), old);
+        }
     }
 
     #[test]
@@ -3132,6 +3277,70 @@ mod tests {
             observe_player_input_with(press, |_| None),
             PlayerInputObservation::Missing
         );
+    }
+
+    #[test]
+    fn admitted_player_tap_observes_press_hold_and_release(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        use crate::automation::observer::Handle;
+        use crate::automation::script::PlayerKey;
+        use uqm_engine::observe::{InputView, Observer};
+
+        let source = br#"{"version":1,"name":"observed-input","steps":[{"action":"tap_player_key","key":"thrust","value":1,"hold":2,"settle":1},{"action":"finish"}],"budgets":{"max_input_ticks":10,"max_presentations":10,"max_wallclock_seconds":60}}"#;
+        let script = crate::automation::validate_script(
+            crate::automation::parse_script(source, "test.json")?,
+            "test.json",
+        )?;
+        let output = tempfile::tempdir()?;
+        let mut game = uqm_engine::Game::new();
+        let input = uqm_engine::input::InputControls::default();
+        input.set_default_menu_repeat(0);
+        let owner = AutomationObserver::new(
+            script,
+            output.path().into(),
+            game.world.activity_control(),
+            input.clone(),
+            Default::default(),
+        );
+        let mut observer = Handle(owner.clone());
+        let thrust = usize::from(PlayerKey::Thrust.index());
+        for (tick, expected) in [(1, (1, 1)), (2, (1, 0)), (3, (0, 0))] {
+            assert!(
+                !game
+                    .with_context(|cx| observer.input_admitted(&InputView::BeforeUpdate, cx))
+                    .stop
+            );
+            let frame = input.immediate();
+            input.advance(frame, frame, tick);
+            assert_eq!(
+                (
+                    input.current().key[0][thrust],
+                    input.pulsed().key[0][thrust]
+                ),
+                expected
+            );
+            assert!(
+                !game
+                    .with_context(|cx| observer.input_admitted(&InputView::AfterUpdate(0), cx))
+                    .stop
+            );
+        }
+        assert_eq!(owner.inner.lock().accepted_player_inputs, 1);
+        let trace = seed_trace(&drain_seed_trace(&owner)?)?;
+        let observed: Vec<_> = trace
+            .iter()
+            .filter_map(|record| record.label.as_deref())
+            .filter(|label| label.starts_with("player_input_observed:"))
+            .collect();
+        assert_eq!(
+            observed,
+            [
+                "player_input_observed:key=Thrust:intended=1:current=1:pulsed=1",
+                "player_input_observed:key=Thrust:intended=1:current=1:pulsed=0",
+                "player_input_observed:key=Thrust:intended=0:current=0:pulsed=0",
+            ]
+        );
+        Ok(())
     }
 
     #[test]
@@ -3377,7 +3586,7 @@ mod tests {
             "the moon route must answer the patrol with its encounter_response"
         );
         assert_eq!(coord.inner.lock().sched_state.step_index, 0);
-        assert!(coord.inner.lock().terminal_class.is_none());
+        assert!(coord.terminal_class().is_none());
     }
 
     #[test]
@@ -3795,10 +4004,7 @@ mod tests {
             .unwrap()
             .process_present(&mut presented(Some(frame(4, 1)))));
         assert!(process_supplied(&coord));
-        assert_eq!(
-            coord.inner.lock().terminal_class,
-            Some(TerminalClass::Success)
-        );
+        assert_eq!(coord.terminal_class(), Some(TerminalClass::Success));
         assert_eq!(_app.observer().unwrap().finalize(0).unwrap(), 0);
         let trace = std::fs::read(temp.path().join("trace.jsonl")).unwrap();
         let records: Vec<_> = std::str::from_utf8(&trace)
@@ -3889,7 +4095,7 @@ mod tests {
         _app.observer()
             .cloned()
             .unwrap()
-            .runtime
+            .run
             .commit
             .publish_all(&mut trace)
             .unwrap();
@@ -3968,7 +4174,7 @@ mod tests {
         _app.observer()
             .cloned()
             .unwrap()
-            .runtime
+            .run
             .commit
             .publish_all(&mut trace)
             .unwrap();
@@ -4020,12 +4226,7 @@ mod tests {
             crate::app::Application::new(game, observer)
         };
         assert_eq!(
-            _app.observer()
-                .cloned()
-                .unwrap()
-                .inner
-                .lock()
-                .terminal_class,
+            _app.observer().cloned().unwrap().terminal_class(),
             Some(TerminalClass::TraceFailure)
         );
         assert_eq!(
@@ -4034,19 +4235,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn terminal_class_is_first_writer_wins() {
-        let mut terminal = None;
-        assert!(record_first_terminal(
-            &mut terminal,
-            TerminalClass::SemanticMismatch,
-        ));
-        assert!(!record_first_terminal(
-            &mut terminal,
-            TerminalClass::TraceFailure,
-        ));
-        assert_eq!(terminal, Some(TerminalClass::SemanticMismatch));
-    }
     #[test]
     fn rejected_effects_do_not_advance_scheduler_state() {
         let previous = SchedulerState::initial();
@@ -4150,19 +4338,6 @@ mod tests {
             active_automation_status(Some(TerminalClass::SemanticMismatch), 0),
             Ok(1)
         );
-    }
-
-    #[test]
-    fn runtime_finalization_rejects_every_nonfinalized_result() {
-        assert!(validate_runtime_finalization(FinalizationResult::Finalized).is_ok());
-        for result in [
-            FinalizationResult::AlreadyFinalized,
-            FinalizationResult::AlreadyFinalizing,
-            FinalizationResult::ShellsStillActive(1),
-            FinalizationResult::DuplicateRunEnd,
-        ] {
-            assert!(validate_runtime_finalization(result).is_err());
-        }
     }
 
     fn settled(

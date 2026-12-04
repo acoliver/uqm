@@ -14,7 +14,11 @@
 //!   fixture that proves something other than gameplay.
 
 mod domain;
+mod inventory;
+mod paths;
 pub use domain::{Domain, FixtureKind, ScenarioRow};
+pub use inventory::{validate_inventory, validate_scenario_view};
+pub use paths::{domains_for_path, path_is_mapped};
 
 /// Campaign legs that load a save, fly and orbit, and talk to someone.
 const SAVE_ORBIT_COMM: &[Domain] = &[
@@ -26,7 +30,7 @@ const SAVE_ORBIT_COMM: &[Domain] = &[
 /// The complete matrix.
 ///
 /// Adding a scenario file without adding a row here fails
-/// [`tests::every_scenario_on_disk_is_classified`], which is the point.
+/// [`tests::every_scenario_is_classified_exactly_once`], which is the point.
 pub const MATRIX: &[ScenarioRow] = &[
     row("parity-new-game", &[Domain::BootMenu, Domain::NewGame]),
     row("parity-melee-cyborg-a", &[Domain::BattleOutcomes]),
@@ -650,45 +654,6 @@ const fn fixture(scenario: &'static str, kind: FixtureKind) -> ScenarioRow {
     }
 }
 
-/// Which domains a changed source path can affect.
-///
-/// The mapping is deliberately coarse. A path that maps to nothing is not
-/// assumed harmless: [`select_for_changed_paths`] answers with the complete
-/// required suite, because an unmapped path is a path nobody has reasoned
-/// about, and guessing it is safe is how a regression ships.
-#[must_use]
-pub fn domains_for_path(path: &str) -> &'static [Domain] {
-    // Longest-prefix first, so a specific rule wins over a general one.
-    const RULES: &[(&str, &[Domain])] = &[
-        ("rust/src/automation/", &[]), // harness: affects everything, handled below
-        ("rust/src/comm/", &[Domain::CommunicationChoices]),
-        (
-            "rust/src/planets/",
-            &[Domain::NavigationOrbitScan, Domain::PlanetSideResults],
-        ),
-        ("rust/src/battle/", &[Domain::BattleOutcomes]),
-        ("rust/src/save/", &[Domain::SaveLoad]),
-        ("rust/src/load/", &[Domain::SaveLoad]),
-        (
-            "rust/src/mainloop/restart_menu/",
-            &[Domain::BootMenu, Domain::Quit],
-        ),
-        ("rust/src/starbase/", &[Domain::Starbase]),
-        ("rust/scripts/", &[]), // scenarios themselves: run everything
-    ];
-    RULES
-        .iter()
-        .filter(|(prefix, _)| path.starts_with(prefix))
-        .max_by_key(|(prefix, _)| prefix.len())
-        .map_or(&[], |(_, domains)| *domains)
-}
-
-/// Whether a path is mapped at all.
-#[must_use]
-pub fn path_is_mapped(path: &str) -> bool {
-    !domains_for_path(path).is_empty()
-}
-
 /// The scenarios that must run for a set of changed paths.
 ///
 /// Returns every gameplay scenario when any path is unmapped, which includes
@@ -742,22 +707,6 @@ mod tests {
 
     fn script_dir() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("scripts")
-    }
-
-    fn scenarios_on_disk() -> BTreeSet<String> {
-        std::fs::read_dir(script_dir())
-            .expect("scripts directory")
-            .filter_map(Result::ok)
-            .filter_map(|entry| {
-                let path = entry.path();
-                if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
-                    return None;
-                }
-                path.file_stem()
-                    .and_then(|stem| stem.to_str())
-                    .map(str::to_string)
-            })
-            .collect()
     }
 
     /// Every file under a directory, following subdirectories.
@@ -822,33 +771,8 @@ mod tests {
     }
 
     #[test]
-    fn every_scenario_on_disk_is_classified() {
-        // A new scenario that nobody classified is a scenario nobody knows the
-        // coverage of, which is exactly how a matrix stops being true.
-        let classified: BTreeSet<String> =
-            MATRIX.iter().map(|row| row.scenario.to_string()).collect();
-        let on_disk = scenarios_on_disk();
-        assert_eq!(
-            classified.len(),
-            MATRIX.len(),
-            "a scenario is classified by more than one matrix row"
-        );
-        let unclassified: Vec<&String> = on_disk.difference(&classified).collect();
-        assert!(
-            unclassified.is_empty(),
-            "scenarios on disk with no matrix row: {unclassified:?}"
-        );
-    }
-
-    #[test]
-    fn every_classified_scenario_exists() {
-        let on_disk = scenarios_on_disk();
-        let missing: Vec<&str> = MATRIX
-            .iter()
-            .map(|row| row.scenario)
-            .filter(|scenario| !on_disk.contains(*scenario))
-            .collect();
-        assert!(missing.is_empty(), "matrix rows with no file: {missing:?}");
+    fn every_scenario_is_classified_exactly_once() {
+        validate_inventory(&script_dir()).unwrap();
     }
 
     #[test]
@@ -912,6 +836,16 @@ mod tests {
     }
 
     #[test]
+    fn classified_prefixes_exist_and_are_unique() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let mut seen = BTreeSet::new();
+        for (prefix, _) in paths::RULES {
+            assert!(seen.insert(prefix), "duplicate source rule {prefix}");
+            assert!(root.join(prefix).is_dir(), "stale source rule {prefix}");
+        }
+    }
+
+    #[test]
     fn an_unmapped_path_selects_the_complete_suite() {
         // The important half of the policy. A path nobody has classified is a
         // path nobody has reasoned about, so it must not narrow the suite.
@@ -920,7 +854,7 @@ mod tests {
 
         // One unmapped path among mapped ones still widens to everything.
         let mixed = select_for_changed_paths(&[
-            "rust/src/battle/x.rs".to_string(),
+            "rust/crates/modes/src/battle/x.rs".to_string(),
             "docs/whatever.md".to_string(),
         ]);
         assert_eq!(mixed, required_suite());
@@ -933,7 +867,8 @@ mod tests {
 
     #[test]
     fn a_mapped_path_selects_its_domains_and_nothing_else() {
-        let selected = select_for_changed_paths(&["rust/src/battle/frame.rs".to_string()]);
+        let selected =
+            select_for_changed_paths(&["rust/crates/modes/src/battle/mod.rs".to_string()]);
         assert!(selected.contains(&"battle-v1"));
         assert!(
             !selected.contains(&"load-save-v1"),
@@ -944,9 +879,9 @@ mod tests {
 
     #[test]
     fn the_longest_matching_prefix_wins() {
-        // rust/src/mainloop/restart_menu/ is more specific than any shorter
+        // rust/crates/modes/src/mainloop/restart_menu/ is more specific than any shorter
         // rule that might later be added above it.
-        let domains = domains_for_path("rust/src/mainloop/restart_menu/input.rs");
+        let domains = domains_for_path("rust/crates/modes/src/mainloop/restart_menu/menu_logic.rs");
         assert!(domains.contains(&Domain::Quit));
         assert!(domains.contains(&Domain::BootMenu));
     }
@@ -962,14 +897,6 @@ mod tests {
             .collect();
         for scenario in required_suite() {
             assert!(!fixtures.contains(&scenario), "{scenario} is a fixture");
-        }
-    }
-
-    #[test]
-    fn every_selected_scenario_has_a_file() {
-        let on_disk = scenarios_on_disk();
-        for scenario in required_suite() {
-            assert!(on_disk.contains(scenario), "{scenario} has no file");
         }
     }
 

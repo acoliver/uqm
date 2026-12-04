@@ -128,7 +128,7 @@ fn groups(fields: &mut Fields, world: &uqm_engine::World, journal: &mut super::p
     while let Some(id) = next {
         next = groups.succ(id);
         let group = groups.get(id);
-        journal.register_parent(id.slot_key(), format!("group:{}", group.group_id));
+        journal.bind_parent(id.slot_key(), format!("group:{}", group.group_id));
         journal.owner(id.slot_key(), -1, u32::from(group.race_id) + 1);
         let prefix = format!("mode.groups.{}", group.group_id);
         for (name, number) in [

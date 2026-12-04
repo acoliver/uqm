@@ -1,10 +1,4 @@
-//! Failure fixtures issue #29 requires, driven against real processes and the
-//! real transport rather than against models of them.
-//!
-//! Three classes had no such coverage: a child that dies from a signal rather
-//! than a non-zero exit, a previous run's process that is still alive when the
-//! next run starts, and the consequence of an acknowledgement that never
-//! reached its sender.
+//! Failure fixtures using the production supervisor and owned-process scan.
 #![forbid(unsafe_code)]
 
 use std::process::Command;
@@ -12,15 +6,9 @@ use std::time::Duration;
 
 use uqm_platform::os as sys;
 use uqm_rust::automation::child_session::{
-    capture_identity, command_executable_digest, record_owned_process, ChildSession,
-    ChildSessionConfig, StaleProcessScan,
+    capture_identity, command_executable_digest, record_owned_process, scan_stale_owned_process,
+    ChildSession, ChildSessionConfig, StaleProcessScan,
 };
-use uqm_rust::automation::proof::PreflightCheck;
-use uqm_rust::automation::trace::{AckOutcome, OrderedCommit, RecordKind, TraceRecord};
-use uqm_rust::automation::transport::{
-    AckKind, AckTraceContext, CommandId, TransportPacket, TransportState, PROTOCOL_VERSION,
-};
-
 fn config(root: &std::path::Path) -> ChildSessionConfig {
     ChildSessionConfig {
         stdout_log: root.join("out.log"),
@@ -89,9 +77,9 @@ fn a_previous_runs_live_process_is_reclaimed_before_the_next_run_starts() {
         "the leftover must be running"
     );
 
-    let (preflight, scan) =
-        PreflightCheck::establish(&run_root, Duration::from_secs(5), true, true)
-            .expect("a verified leftover is reclaimable");
+    let scan = scan_stale_owned_process(&run_root, Duration::from_secs(5))
+        .expect("a verified leftover is reclaimable");
+    assert!(scan.proves_absence());
 
     match scan {
         StaleProcessScan::Reclaimed {
@@ -100,80 +88,8 @@ fn a_previous_runs_live_process_is_reclaimed_before_the_next_run_starts() {
         } => assert_eq!(reclaimed, identity),
         other => panic!("expected the leftover to be reclaimed, got {other:?}"),
     }
-    assert!(preflight.no_matching_processes);
-    assert!(preflight.passes(), "the next run may now start");
 
     let status = leftover.wait().expect("reap the reclaimed leftover");
     assert!(!status.success(), "it was signalled, not asked to exit");
     assert!(!process_is_live(identity.pid));
-}
-
-#[test]
-fn an_acknowledgement_that_never_arrives_makes_the_retry_a_visible_replay() {
-    // A sender that does not see its acknowledgement retries the command. The
-    // retry must not execute twice, and both the original and the rejected
-    // retry must be attributable in retained evidence.
-    let nonce = [42u8; 32];
-    let commit = OrderedCommit::new();
-    let mut state = TransportState::new(nonce, false);
-    state.attach_trace(commit.clone());
-
-    let packet = TransportPacket {
-        version: PROTOCOL_VERSION,
-        nonce,
-        command_id: CommandId::TapDown.as_u8(),
-        command: Vec::new(),
-    };
-    let context = AckTraceContext {
-        run: 1,
-        input_seen: 0,
-        present_seen: 0,
-        elapsed_ms: 0,
-    };
-
-    let first = state.authenticate(&packet, context);
-    assert_eq!(first.kind, AckKind::Accepted);
-
-    // The acknowledgement is lost in transit, so the sender sends it again.
-    let retry = state.authenticate(&packet, context);
-    assert_eq!(
-        retry.kind,
-        AckKind::RejectedReplay,
-        "a lost acknowledgement must not cause the command to run twice"
-    );
-
-    let mut published = Vec::new();
-    commit
-        .publish_all(&mut published)
-        .expect("publish the acknowledgement records");
-    let records: Vec<TraceRecord> = String::from_utf8(published)
-        .expect("utf8 trace")
-        .lines()
-        .map(TraceRecord::from_jsonl)
-        .collect::<Result<Vec<_>, _>>()
-        .expect("parse trace");
-
-    let acknowledgements: Vec<&TraceRecord> = records
-        .iter()
-        .filter(|record| record.kind == RecordKind::CommandAcknowledgement)
-        .collect();
-    assert_eq!(
-        acknowledgements.len(),
-        2,
-        "both the accepted command and the rejected retry must be recorded"
-    );
-    let outcomes: Vec<AckOutcome> = acknowledgements
-        .iter()
-        .map(|record| {
-            record
-                .command_acknowledgement
-                .as_ref()
-                .expect("acknowledgement payload")
-                .outcome
-        })
-        .collect();
-    assert_eq!(
-        outcomes,
-        vec![AckOutcome::Accepted, AckOutcome::RejectedReplay]
-    );
 }

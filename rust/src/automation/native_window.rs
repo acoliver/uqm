@@ -4280,7 +4280,7 @@ mod tests {
     }
 
     fn add_fixture_checkpoint(root: &Path, manifest: &mut NativeAcceptanceManifest) {
-        let source = br#"{"version":1,"name":"linked-playable-v1","budgets":{"max_input_ticks":2500,"max_presentations":5000,"max_wallclock_seconds":240},"steps":[{"action":"assert_battle_frames","minimum":300},{"action":"finish"}]}"#;
+        let source = br#"{"version":1,"name":"linked-playable-v1","native_obligation":"linked_playable","budgets":{"max_input_ticks":2500,"max_presentations":5000,"max_wallclock_seconds":240},"steps":[{"action":"assert_battle_frames","minimum":300},{"action":"finish"}]}"#;
         fs::write(root.join(&manifest.script.relative_path), source).unwrap();
         manifest.script.byte_length = source.len() as u64;
         manifest.script.sha256 = format!("{:x}", Sha256::digest(source));
