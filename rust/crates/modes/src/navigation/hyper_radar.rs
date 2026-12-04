@@ -1,6 +1,6 @@
 //! Hyperspace radar, nearby star and portal elements.
 use super::hyper_encounters::{allocate, ambient, process_all, XOFFS, YOFFS};
-use super::hyper_transition::{portal_collision, portal_death, star_collision, star_death};
+use super::hyper_transition::{portal_collision, portal_death, star_death, STAR_COLLISION};
 use super::hyper_units::{Geometry, ARILOU_HOME_X, ARILOU_HOME_Y};
 use super::{color, get};
 use crate::planets::generate::consts::{NUM_STAR_COLORS, SUPER_GIANT_STAR};
@@ -172,10 +172,7 @@ pub fn seed_universe(
             );
             cx.element_mut(element).pre = None;
             cx.element_mut(element).post = None;
-            cx.element_mut(element).collide = Some(CollisionHook::new(
-                "navigation::hyper_transition::star_collision",
-                star_collision,
-            ));
+            cx.element_mut(element).collide = Some(STAR_COLLISION);
             cx.setup_element(element);
             if Some(star) == cx.world.current_star && get(cx.world, StoryKey::PORTAL_COUNTER) == 0 {
                 cx.element_mut(element).death = Some(ElementHook::new(

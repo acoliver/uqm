@@ -6,6 +6,7 @@ use uqm_modes::battle::context_access::fixture::FixtureOps;
 use uqm_modes::battle::process_native::{
     dispatch::invoke, invoke_collision::invoke_collision, invoke_element::invoke_element,
 };
+use uqm_modes::navigation::hyper_transition::{STAR_COLLISION, UNHYPER};
 
 fn zoom_matches(
     view: usize,
@@ -48,8 +49,8 @@ fn hooks() -> Hooks {
             "battle::tactrans_native::ship_death",
             uqm_modes::battle::tactrans_native::ship_death,
         )),
-        star_collision: "battle::hyper_transition::star_collision",
-        unhyper: "battle::hyper_transition::unhyper",
+        star_collision: STAR_COLLISION.id,
+        unhyper: UNHYPER.id,
     }
 }
 
