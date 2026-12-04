@@ -74,6 +74,94 @@ fn shofixti_alliance_keeps_purchase_bytes_but_not_price_crossing_side_effects() 
 }
 
 #[test]
+fn escort_hire_with_insufficient_ru_preserves_crew_and_balance() {
+    let mut game = Game::new();
+    game.world.data.flagship.res_units = 2;
+    game.world.data.game.crew_cost = 3;
+    let mut races = game.world.avail_races();
+    let race = races
+        .alloc()
+        .unwrap_or_else(|| panic!("the fleet fixture fits its pool"));
+    races.get_mut(race).crew_level = 30;
+    races.put(race);
+    let mut ships = game.world.built_ships();
+    let ship = ships
+        .alloc()
+        .unwrap_or_else(|| panic!("the escort fixture fits its pool"));
+    ships.get_mut(ship).crew_level = 1;
+    ships.get_mut(ship).max_crew = 30;
+    ships.put(ship);
+    let mut battle = Battle::new();
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+
+    assert_eq!(crew::dms_hire_escort_ship_crew(&mut cx, ship), 0);
+    assert_eq!(cx.world.built_ships().get(ship).crew_level, 1);
+    assert_eq!(cx.world.data.flagship.res_units, 2);
+    assert_eq!(cx.world.data.game.crew_cost, 3);
+}
+
+#[test]
+#[serial_test::serial]
+fn escort_hire_with_exact_ru_fills_last_berth_and_updates_price() {
+    if !uqm_engine::test_support::native_process::own_graphics_process(
+        "ui::shipyard_crew_tests::escort_hire_with_exact_ru_fills_last_berth_and_updates_price",
+    ) {
+        return;
+    }
+    use uqm_engine::test_support::campaign_display::CampaignDisplay;
+
+    let mut game = crate::test_support::native_game();
+    let display = CampaignDisplay::install(&mut game)
+        .unwrap_or_else(|error| panic!("escort hire fixture: {error}"));
+    game.kernel.space_context = game.kernel.status_context;
+    let renderer = &game.kernel.renderer;
+    uqm_engine::graphics::context::ContextLease::require(renderer, game.kernel.status_context)
+        .set_frame(uqm_engine::graphics::drawable::ContextFrame::retain(
+            renderer,
+            game.kernel.screen,
+        ));
+    game.kernel
+        .set_status_message_mode(crate::starbase::platform::StatusMessageMode::ResUnits as u32);
+    game.world.story = Some(StoryState::new());
+    let [low, high] = 999_u16.to_le_bytes();
+    game.world
+        .set_story_state(StoryKey::CREW_PURCHASED0, u32::from(low));
+    game.world
+        .set_story_state(StoryKey::CREW_PURCHASED1, u32::from(high));
+    game.world.data.flagship.res_units = 3;
+    game.world.data.game.crew_cost = 3;
+    let mut races = game.world.avail_races();
+    let race = races
+        .alloc()
+        .unwrap_or_else(|| panic!("the fleet fixture fits its pool"));
+    races.get_mut(race).crew_level = 30;
+    races.put(race);
+    let mut ships = game.world.built_ships();
+    let ship = ships
+        .alloc()
+        .unwrap_or_else(|| panic!("the escort fixture fits its pool"));
+    ships.get_mut(ship).crew_level = 29;
+    ships.get_mut(ship).max_crew = 30;
+    ships.put(ship);
+    let mut battle = Battle::new();
+    let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+
+    let delta = crew::dms_hire_escort_ship_crew(&mut cx, ship);
+    assert_eq!(delta, 1);
+    assert_eq!(cx.world.built_ships().get(ship).crew_level, 30);
+    assert_eq!(cx.world.data.flagship.res_units, 0);
+    assert_eq!(cx.world.data.game.crew_cost, 3);
+    let mut repaints = Vec::new();
+    crew::crew_transaction(&mut cx, delta, |cx| {
+        repaints.push((crew::purchased_crew(cx.world), cx.world.data.game.crew_cost));
+    });
+    assert_eq!(crew::purchased_crew(cx.world), 1000);
+    assert_eq!(cx.world.data.game.crew_cost, 5);
+    assert_eq!(repaints, vec![(999, 5)]);
+    display.finish(game);
+}
+
+#[test]
 fn hangar_labels_distinguish_scrap_partial_full_and_overfull_crew() {
     let mut game = Game::new();
     let mut races = game.world.avail_races();
