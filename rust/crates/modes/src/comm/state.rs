@@ -66,10 +66,6 @@ pub struct Comm {
     /// @plan PLAN-20260314-COMM.P09
     pub top_response: Option<u8>,
 
-    /// Saved deadline for the next PlayerResponseInput sleep, matching
-    /// C ENCOUNTER_STATE.NextTime (zeroed at encounter start by HailAlien).
-    pub next_response_deadline: u32,
-
     /// Speech graphics state (oscilloscope + slider).
     /// @plan PLAN-20260314-COMM.P10
     speech_graphics: SpeechGraphics,
@@ -107,7 +103,6 @@ impl Comm {
             encounter: EncounterState::new(),
             first_talk_call: false,
             top_response: None,
-            next_response_deadline: 0,
             speech_graphics: SpeechGraphics::new(),
         }
     }
@@ -188,7 +183,6 @@ impl Comm {
         self.encounter.reset();
         self.first_talk_call = false;
         self.top_response = None;
-        self.next_response_deadline = 0;
         self.speech_graphics.clear();
     }
 

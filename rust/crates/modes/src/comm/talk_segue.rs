@@ -402,7 +402,7 @@ pub fn select_response(activity: u16, comm: &mut Comm) -> Option<(ResponseFunc, 
     uqm_engine::sound::heart_ffi::stop_track();
     c_bridge::clear_subtitles(comm);
     set_slider_image_frame(comm, 2);
-    fade_music_to_background_bridge(&comm.presentation.renderer);
+    c_bridge::FadeMusic(&comm.presentation.renderer, BACKGROUND as u8, 60);
 
     comm.set_talking_finished(false);
     comm.responses_mut().clear();
@@ -491,13 +491,9 @@ pub fn run_last_replay_bridge(
     dinput::run_last_replay_dinput(comm, cx, io, timeout);
 }
 
-/// Fade music to background volume when choosing a response or replaying speech.
+/// Set background music volume immediately when replaying speech.
 pub fn fade_music_to_background_bridge(renderer: &uqm_engine::graphics::renderer::Renderer) {
-    c_bridge::FadeMusic(
-        renderer,
-        BACKGROUND as u8,
-        c_bridge::ONE_SECOND_TICKS as i16,
-    );
+    c_bridge::FadeMusic(renderer, BACKGROUND as u8, 0);
 }
 
 fn set_slider_image_frame(comm: &mut Comm, index: u16) {
