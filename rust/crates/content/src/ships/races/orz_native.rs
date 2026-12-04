@@ -17,14 +17,11 @@ pub mod engine {
     use uqm_engine::battle::hooks::animation_preprocess;
     use uqm_engine::battle::record::CharacteristicRecord;
     use uqm_engine::battle::views::Missile;
-    use uqm_engine::battle::CollisionHook;
     use uqm_engine::battle::{
-        Concerns, Cx, ElementHook, ElementId, IntelligenceHook, Race, RaceTemplate, ShipHook,
-        ShipId, WeaponHook, WeaponOrigin, WeaponSpawn,
+        CollisionHook, Concerns, Cx, ElementHook, ElementId, IntelligenceHook, Race, RaceTemplate,
+        ShipHook, ShipId, WeaponHook, WeaponOrigin, WeaponSpawn, EMPTY_PRIMITIVE, STAMP_PRIMITIVE,
     };
-    use uqm_engine::battle::{EMPTY_PRIMITIVE, STAMP_PRIMITIVE};
-    use uqm_engine::graphics::geometry::Color;
-    use uqm_engine::graphics::geometry::Point;
+    use uqm_engine::graphics::geometry::{Color, Point};
     use uqm_engine::math;
     use uqm_engine::math::battle_types::{FULL_CIRCLE, HALF_CIRCLE, OCTANT, ONE_SHIFT, QUADRANT};
     use uqm_engine::world::fleet::SPHERE_RADIUS_INCREMENT;
