@@ -126,7 +126,9 @@ pub(super) fn pick_game(
     let runtime = cx.kernel.input_runtime();
     let input = runtime.input();
     log::info!(
-        "RUST_PICKER: enter saving={saving} main_menu={from_main_menu} activity={:#x}",
+        "RUST_PICKER: enter saving={} main_menu={} activity={:#x}",
+        u8::from(saving),
+        u8::from(from_main_menu),
         cx.world.activity()
     );
     let display = PickerDisplay::new(cx.kernel);
