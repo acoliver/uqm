@@ -14,16 +14,16 @@
       "sha256": "47bb84fb69e43942ddf387768682e3d817ac8be352dec189d8571f5c636b79ff"
     },
     "parity/campaign-battle/parity.fields": {
-      "bytes": 67346152,
-      "sha256": "6671b966fd563d38198f6564d1b561b956051a372d8c03bf52afaff3e00326c6"
+      "bytes": 67345234,
+      "sha256": "15a817ef0af86220cb915812c5d3320e631654a52a4f2f3f88014f4a73c85eba"
     },
     "parity/campaign-battle/parity.trace": {
-      "bytes": 1349954,
-      "sha256": "920c2d796d90cd1477e72785ba9443f85304b6b41ad83db08ad825c42dd9c583"
+      "bytes": 1349980,
+      "sha256": "edad66392b4039ed209dd112214faf91736c50985e0fddfda0fafa8c5cd8f8ba"
     },
     "parity/campaign-battle/summary.json": {
-      "bytes": 1496936,
-      "sha256": "e93dfdc5914b2f110810146ebe64376c0791b241288a3e8282afef909fd258c6"
+      "bytes": 1497156,
+      "sha256": "61e754569d6eda47763372a3513e8fdbc640c75a3cbf811de1e44a75c7ee0d65"
     },
     "parity/chmmr-satellites/parity.fields": {
       "bytes": 11367386,
@@ -38,92 +38,92 @@
       "sha256": "47bb84fb69e43942ddf387768682e3d817ac8be352dec189d8571f5c636b79ff"
     },
     "parity/comm/parity.fields": {
-      "bytes": 40924685,
-      "sha256": "1517325a93394fb445acb7d794c8ab7d90541055eddc7b29d3e8eedc267e3fe6"
+      "bytes": 40924686,
+      "sha256": "910e536bd390ef89db70b04443feeaefd821d7ad325257b4acf59b2fdf4125db"
     },
     "parity/comm/parity.trace": {
-      "bytes": 1500852,
-      "sha256": "2327877f7af3b3eedce8608671eab7903f40ced5e06ef8bfd04950b9e1d48dd8"
+      "bytes": 1500956,
+      "sha256": "6557f1d89d9fb758fb594e5b0ef7dd2cc76aa94bdec6d4a153ef994b088176e8"
     },
     "parity/comm/summary.json": {
-      "bytes": 2406079,
-      "sha256": "74e93d0955403d538f77e6bd857a9d2bbef8c8d41bad9d8372a72321c113ce12"
+      "bytes": 2406825,
+      "sha256": "8c65249bee0dbda410623e667de031ecaedc4ad7dfffea93896e01342184b36d"
     },
     "parity/counts/battle-v1.toml": {
       "bytes": 48118,
       "sha256": "e26c6622385012c5d6fc3c8caa6d6259c331b28f40014190f8e8d78500dd11bd"
     },
     "parity/counts/campaign-s01-funded-sol.toml": {
-      "bytes": 394626,
-      "sha256": "3554fdfab592e53d75cb1d832666983c4901d1c61b882175abcaa4d603258c9e"
+      "bytes": 394795,
+      "sha256": "ff8e596be5dffaeb93e9ffda1c09b985a6694d376f4076ed408006a385a1b317"
     },
     "parity/counts/campaign-s02-spindle-pkunk.toml": {
-      "bytes": 914141,
-      "sha256": "f205614dce952b337cfb46130266acfe8db082092b9f2f18701c4478df904e87"
+      "bytes": 914508,
+      "sha256": "3816d12c3f90800e97f542d73130393f4a8a2bf1c1f6ca951e967b77ee977d43"
     },
     "parity/counts/campaign-s03a-north-ready.toml": {
-      "bytes": 469761,
-      "sha256": "d6d90e1c49b7601a0b4a97383b967d428e0784da9abe9e569b5420d90240f2ac"
+      "bytes": 469900,
+      "sha256": "e23c3205b9b2e27053903913d3d45ddbaf7b8d8852e0bfcc44d8df9a6fb47f73"
     },
     "parity/counts/campaign-s03b-broken-ultron.toml": {
-      "bytes": 1231872,
-      "sha256": "e0db79b427eefd27f2f3e85cda8420dfab8fd63e4590c79b26c8db1168fbbd5f"
+      "bytes": 1231985,
+      "sha256": "fb73104f8aab88373154d32bfc54cf2a04660a3457e7e5e37cd6d133efc9d647"
     },
     "parity/counts/campaign-s03c-thraddash-diverted.toml": {
-      "bytes": 1038747,
-      "sha256": "b3ce9a84996853d774bf656acac97217bae17dee21b4f9fab79a55da5965d346"
+      "bytes": 1038975,
+      "sha256": "f20b11713e760883ad30a958a5dc6c40f61d596e05bab78d9139480ec310ddd2"
     },
     "parity/counts/campaign-s03d-north-artifacts.toml": {
       "bytes": 191270,
       "sha256": "a913748d1468afeec29ed177c5f841b8c27f0b47893e11eefd773d804c00f314"
     },
     "parity/counts/campaign-s04a-north-refueled.toml": {
-      "bytes": 1423611,
-      "sha256": "d89ec4d62b94594a88366645d029297ef5f8f2741297df53069d62a46a7fc1b5"
+      "bytes": 1424273,
+      "sha256": "fa72c2df04e222a5609bd09d6ccf5e61639408ab2a57ddb09abb349859ea2efd"
     },
     "parity/counts/campaign-s04b-burvixese-caster.toml": {
-      "bytes": 2052712,
-      "sha256": "a7e44250982963e456976cf0cc6b9b958d921506aceb7cf42941e07a757392af"
+      "bytes": 2053393,
+      "sha256": "f901aadfe853b3dc86ba87729efd4f3cef8d6ef6b1123180b37d16648a94f4cf"
     },
     "parity/counts/campaign-s04c-ilwrath-approach.toml": {
-      "bytes": 2171812,
-      "sha256": "f864a61635174a23cba30b343a05993ecb7767697c5e8d4169cb733b6b84cffd"
+      "bytes": 2173091,
+      "sha256": "3b871c9b58f9198530bc1bd0bf4dc0015df65c6346df8baaaec9195957ce3ed5"
     },
     "parity/counts/campaign-s04d-caster-diversion.toml": {
-      "bytes": 45298,
-      "sha256": "4972e7c5e6e60aa3ad53bd3e77312e168e02a598c707982480646067fa86f014"
+      "bytes": 45332,
+      "sha256": "e5481ccace245f868b4591c2563f61650771b54565289e0c2709a882c484f01c"
     },
     "parity/counts/campaign-s05a-south-refueled.toml": {
-      "bytes": 1093544,
-      "sha256": "eec3fc44edf5610837e96a8d45a304e0dcc4718c0fa0cb2b73960480c2c5c393"
+      "bytes": 1093594,
+      "sha256": "90a65b18a85cb587b5b95a082262d4ce0ff3243b2d2f4e91a5d99dd915e8c286"
     },
     "parity/counts/campaign-s05b-repaired-ultron.toml": {
-      "bytes": 999362,
-      "sha256": "0cb2f87f0aa9cb9ce7ebdf0ddad4131010ee5d3d568df08a0306c19dbef72861"
+      "bytes": 999493,
+      "sha256": "78c1cd129431bf4aff6fe5c8baee41f6c8f4138ff1d15ec2bc66ae6c8bd04208"
     },
     "parity/counts/campaign-s06a-utwig-alliance.toml": {
-      "bytes": 748542,
-      "sha256": "c1aca8473af6f1a91af25a3a6ce33dfb769f54510caaba5a7f493605c062be4b"
+      "bytes": 748577,
+      "sha256": "ae5e3c9eb0dfced9a710093605d6ff68b5b689efeeb25d9ddccd18da16bd37ff"
     },
     "parity/counts/campaign-s06b-bomb-approach.toml": {
-      "bytes": 200445,
-      "sha256": "fe834c3719e13a812b13eba6433f6e7e845b13950b659b9c05374c246b6036df"
+      "bytes": 200462,
+      "sha256": "ec785e998d0f92b414094485c9636b56c0534c98da883a563986d693d7eb31e8"
     },
     "parity/counts/campaign-s06c-utwig-bomb.toml": {
-      "bytes": 2749273,
-      "sha256": "e0d99586fe7b15802f1967e55fb9f3671ca39da2092f9a43eb46c8fea8f0a4a2"
+      "bytes": 2749822,
+      "sha256": "db65898f34e061c1a5fce59d0d336aff99b96d91bd06c0cbb9c3e7d9f9f8bdf6"
     },
     "parity/counts/campaign-s07-taalo-protected.toml": {
-      "bytes": 672339,
-      "sha256": "0c44ed52f9598616eed0446af3b2cd05df3a80b5e68237503dc117638504a029"
+      "bytes": 672867,
+      "sha256": "a0e0ad91679d07ea2befea0b9293c30dbec3ff7d10662dd2c52239127ec64d1d"
     },
     "parity/counts/campaign-s07a-bomb-refueled.toml": {
-      "bytes": 445940,
-      "sha256": "726dac82c9ed5badda56c9fd492b4e0571e5ff0d3fa4048433eaa4de18a7d12b"
+      "bytes": 446032,
+      "sha256": "cf7a805b3a6f4aed90aa2605295c1665d2e52d90566fa0f6f3fb76e1c5b9c9a7"
     },
     "parity/counts/campaign-s07b-west-refueled.toml": {
-      "bytes": 905189,
-      "sha256": "ab03b7436ab0d07ca2e0844fc2598739d81e9e1047ccc5d613d0239af7da42ae"
+      "bytes": 905385,
+      "sha256": "0e7bc339de045905ce110ba0d2693253e75cb264700704e5edd9ee1bb4a0cbd4"
     },
     "parity/counts/campaign-s07c-war-cleared.toml": {
       "bytes": 8805853,
@@ -142,196 +142,196 @@
       "sha256": "6df90cad1e7e7918990d84a0f171c55acf73ff0bcb18c9eb3f0743c70a200b76"
     },
     "parity/counts/campaign-s07g-starbase-armed.toml": {
-      "bytes": 166120,
-      "sha256": "e2ba463bf630af01933d7971675ab654b94259a4591cfadc6897a69f314fb85d"
+      "bytes": 166554,
+      "sha256": "5a1ee673c3725300a8f206f29157eefda7d158b1b5ee2fa39986255c99fbf5ac"
     },
     "parity/counts/campaign-s07h-connected-taalo.toml": {
-      "bytes": 615124,
-      "sha256": "df7b47498718cef57ddaf450aa2be5ae1daec2807d4d4aa6847332a217548051"
+      "bytes": 615212,
+      "sha256": "a3db6f53d1250a87093037c0d9774b06022801d1cac67d35d817e608a75b8f50"
     },
     "parity/counts/campaign-s08-talking-pet.toml": {
-      "bytes": 1706132,
-      "sha256": "cfa01a226843380af12215114ab7ef2172c80e570bd96512c4d4c1f09434ff33"
+      "bytes": 1706185,
+      "sha256": "740e63921d844e154b2d4770dbaf223331dc4d3bf3c93fe3d8a52589dc54434b"
     },
     "parity/counts/campaign-s08a-arilou-home.toml": {
-      "bytes": 1653478,
-      "sha256": "937f4f9e2a8169fce6897b8f7bf08dd5766aee1acca16574365d9e597334cd7f"
+      "bytes": 1653516,
+      "sha256": "81488deef3d0080abc891f433757a438a0b91849d9b19bdc8ad08a1b5cff25d5"
     },
     "parity/counts/campaign-s08a-refitted.toml": {
-      "bytes": 749588,
-      "sha256": "727ca6a93c64c76db1d012f7354046da887dec15a4fd140114efcd88b298edb2"
+      "bytes": 750157,
+      "sha256": "c6b3ccc9d184893390edbe664710a4e88888d2a68697cd615a14eca212131b42"
     },
     "parity/counts/campaign-s08b-crew-ready.toml": {
-      "bytes": 260071,
-      "sha256": "8438534a1f8f557340befa9d7185198dd02c9f55af46a001d45d02c156673ecc"
+      "bytes": 260408,
+      "sha256": "9dbf6363fb4f76ba7d33ed07fb8eee9670996d6b9539de6f3ef37cfd81fa3b4a"
     },
     "parity/counts/campaign-s08c-pkunk-resupply.toml": {
-      "bytes": 313475,
-      "sha256": "2a8a013da4ef15f5221f4a581f6cef326c1c3a9e393c263340743a330156af28"
+      "bytes": 313579,
+      "sha256": "be2a8ab7b4393f37be02509f417c2b0a3fc9edc3ffddd871d835e93396cd4eff"
     },
     "parity/counts/campaign-s08d-fueled-crew.toml": {
-      "bytes": 393536,
-      "sha256": "af75b725032741d0aa8e28ab0f2ca63f5b6c9ba9472210637ce60646debb5183"
+      "bytes": 394057,
+      "sha256": "1f840009f139734f9847e1372d0c18d1e35d3f838695f3bf45fe30f493a0a94d"
     },
     "parity/counts/campaign-s08e-portal-approach.toml": {
       "bytes": 464010,
       "sha256": "e9e2dd358a3afa3e13463d91aed53a022236a52866b50616c0b38b61fd574d1c"
     },
     "parity/counts/campaign-s08f-portal-roundtrip.toml": {
-      "bytes": 1587633,
-      "sha256": "7d0f7d15a2902f0dba53d03c93c62b07921254e6dbc8796da64f94940b2b1a54"
+      "bytes": 1587671,
+      "sha256": "95eb63964cbddc3e000e2a3e95c4e3a577117562f1d6f0454ae8943da9de583f"
     },
     "parity/counts/campaign-s08g-funded-fleet.toml": {
-      "bytes": 745846,
-      "sha256": "b134a81383466b2e5d3f3daeb629afcbd66a4e5879ee2d3d8d14965fc3670c56"
+      "bytes": 746291,
+      "sha256": "949349675d4737fc9bbb3a24ee17b73489ac75b910ba4beb38acf896d291216a"
     },
     "parity/counts/campaign-s08h-full-drives.toml": {
-      "bytes": 680520,
-      "sha256": "bc26228f807894c308d364d00904daafc7404cda9079c689ad8fee0e546be381"
+      "bytes": 681100,
+      "sha256": "0c6af516813802500703193736331befa0410f250ccee14d81c0e946ccb6ff93"
     },
     "parity/counts/campaign-s08i-connected-arilou.toml": {
-      "bytes": 884288,
-      "sha256": "d8c8c6c8f83e5c65cb40f77d99fc8d77892cf675c1e99d7c363afe08ae24c5c3"
+      "bytes": 884414,
+      "sha256": "f21b06d264aea94a7c21f0d0575f8aee1bea684e3de2c144b1a3f79136deaba4"
     },
     "parity/counts/campaign-s08j-connected-talking-pet.toml": {
-      "bytes": 3283729,
-      "sha256": "5c090b5fe46d3390af241e818e1d42ebf36759a0eeb3159a9a6183429af10861"
+      "bytes": 3285849,
+      "sha256": "872c20166a5e3f7e4437d6b16c308b7cc4f8f68981715f98e1326b7ad0c6468e"
     },
     "parity/counts/campaign-s08k-rainbow-funding.toml": {
-      "bytes": 708716,
-      "sha256": "7e08b55e3a75056760fbd6cfd532973dc5b04cde6fd78e6d5b48cf8396a13b8e"
+      "bytes": 708827,
+      "sha256": "e17ed7873249c16e539145d2626061d3cfc570ab2313bae01efefaa2e422d96a"
     },
     "parity/counts/campaign-s08l-umgah-fleet.toml": {
-      "bytes": 971653,
-      "sha256": "6337dbb9d1f7dfe6d95f859bc73f9cda605b2f3195bbba1d297eb683d7e07a5f"
+      "bytes": 973295,
+      "sha256": "3ac6cf8230557acb1d0c1caae80abc5cd381fd32f3b7310d587a85e6ebcadcd8"
     },
     "parity/counts/campaign-s08m-protected-pet-fleet.toml": {
-      "bytes": 1555006,
-      "sha256": "38945abf8c612c10c26c3934bba14d27a2770c903227c178cad0941ff1aec6cc"
+      "bytes": 1555188,
+      "sha256": "8e3814bf9ccacf0ce183ee79f3964d51311c9c0238540fa1cbc468aa43e81c7e"
     },
     "parity/counts/campaign-s09a-shattered-knowledge.toml": {
-      "bytes": 124431,
-      "sha256": "d640c105aa8e268e985204842f04c73ad833527cac61140afc67deea80097f4c"
+      "bytes": 124465,
+      "sha256": "74c05569dccc0266bd6322576c8b3114f079a70407f8ef62e2b994423058e61e"
     },
     "parity/counts/campaign-s09b-syreen-shuttle.toml": {
-      "bytes": 1105463,
-      "sha256": "629023a1a77aad12317a0d25cbaf47cd2e4d370c9f0b8f49053a8be0d32d6262"
+      "bytes": 1105744,
+      "sha256": "5acb6fe663144a28db89e303859f099f0adec846ab8c726a1fc45a4811772f84"
     },
     "parity/counts/campaign-s09c-syreen-vault.toml": {
       "bytes": 343379,
       "sha256": "19b4ab50e933a2d67252357ba195f77f9d81b25c9f89f370158f56d996e25ff0"
     },
     "parity/counts/campaign-s09d-syreen-ambush.toml": {
-      "bytes": 337087,
-      "sha256": "79c9e336654d622fdef0d5d3f92a3cd97e3b1ffccb3d854f461ce4ebc7e3c350"
+      "bytes": 337105,
+      "sha256": "79bec338afedc20cfed13e5856356fc0c2e14d45308cbbf35debcae589dc1982"
     },
     "parity/counts/campaign-s09e-funded-knowledge.toml": {
-      "bytes": 759336,
-      "sha256": "b419f7b09ef582ef45cb784cb79121bdb74ab77b41002bd65299bc3221fbaf2a"
+      "bytes": 759714,
+      "sha256": "8cd3f47d924e687c7046de30651bfaf8930b0fef82588d24ae15783da3ce8360"
     },
     "parity/counts/campaign-s09f-funded-shuttle.toml": {
-      "bytes": 660388,
-      "sha256": "746bf09d8db8c8fee9617e3a518cb17439eea216d1854729901116cadd73839e"
+      "bytes": 660519,
+      "sha256": "900086af10e5886bfb213242519b6ef0f08dbf2e7b083c2fb419df8fc8db1d2f"
     },
     "parity/counts/campaign-s09g-funded-vault.toml": {
       "bytes": 444051,
       "sha256": "8b63e7cb3e3f005969f79c885e7f390060abe0d2c8bd9339b98d2c9f9388b93c"
     },
     "parity/counts/campaign-s09h-rainbow-refuel.toml": {
-      "bytes": 610129,
-      "sha256": "59765c9d22a4c6681473dc5eafe7c02f58e641e9e51aa07c61763e0e048d2181"
+      "bytes": 610221,
+      "sha256": "7b44e574783b3717e174eb2194ed3293ad65aa5ae3629eea0ee41cb30b36ec2b"
     },
     "parity/counts/campaign-s09i-refueled-ambush.toml": {
       "bytes": 681340,
-      "sha256": "58d0ca39fd0b2a57705ebca1bffc820c203a8e74a928671076fff05a54d6fa18"
+      "sha256": "357291bba072e898635c196d65ee36afd2323388e35ee533df808318ea4d24c2"
     },
     "parity/counts/campaign-s09j-connected-shattered.toml": {
-      "bytes": 409483,
-      "sha256": "8980c8f032a00c14b55f767b5a283647e9f8c15a2f8437227f6831ae0d50cbd0"
+      "bytes": 409853,
+      "sha256": "1f88329d3148d17d76b1aafd08249c60b196dccf351e2c9bcc0aa4558fc9549b"
     },
     "parity/counts/campaign-s09k-connected-syreen.toml": {
-      "bytes": 1023183,
-      "sha256": "197dca8dd89b81fb91a2555adf12d2ef0520cb57f0762cb8418e5faf8a33f7aa"
+      "bytes": 1023432,
+      "sha256": "9d723666e12e270430d60f6e10e4df5af93cbe04e864bec0830a98ebc9a0e3c3"
     },
     "parity/counts/campaign-s09l-connected-vault.toml": {
-      "bytes": 580292,
-      "sha256": "c97a1de655b18346e8dd0f14c310aa7c362db48f26bd79f9833c053c5e260702"
+      "bytes": 580415,
+      "sha256": "3e2be400033f3ffc70d2e6bb70121e89122629acab39b76388874e0ebc818daa"
     },
     "parity/counts/campaign-s09m-connected-ambush.toml": {
-      "bytes": 710491,
-      "sha256": "f2ca349e209c738031dcef7965091bbbd973bd5d76e41d609e6f333cfa694bdb"
+      "bytes": 711002,
+      "sha256": "202a17a7508969090fc0c5c126e404d8d1084d684062383740e4fae4d9956cb4"
     },
     "parity/counts/campaign-s09n-vault-resupply.toml": {
-      "bytes": 481515,
-      "sha256": "7687814089d4aed9040d645d5494c9ebe15397bc653ea843a7aac53394f5521e"
+      "bytes": 482120,
+      "sha256": "f9360c69ee600b0071d05b60b6b60b6bf24540cb39f0b9dd09dc41bf542784d9"
     },
     "parity/counts/campaign-s10a-crew-refill.toml": {
-      "bytes": 332254,
-      "sha256": "afbd2cf63a04f7f1eb3549d953c422d5e802e6befdf6cfb1c9737f148210ff46"
+      "bytes": 332591,
+      "sha256": "2149cec232691e5ec887d26fcf2bec257105eb7a4142677604c4a7c02e884c87"
     },
     "parity/counts/campaign-s10a-driven-ambush.toml": {
-      "bytes": 648701,
-      "sha256": "1dd6bff385796f5cf51c4a545aaff50cb559b4c50e7f18d19204ce31a0eafc38"
+      "bytes": 648739,
+      "sha256": "d401fb3ef5067e57a02b232bd29e993ffca46478313f82927f98e283ae9dab90"
     },
     "parity/counts/campaign-s10a-full-drives.toml": {
-      "bytes": 121688,
-      "sha256": "628f94d575c3f6f575b8ef7d50ebd9fc945b19c3dbd7f16f1625fb6a85890979"
+      "bytes": 121707,
+      "sha256": "f035dece6960b0d34a2b01aa3a57b178e0bb22821f21110c79c0f4dd440fe063"
     },
     "parity/counts/campaign-s10a-lure-refuel.toml": {
-      "bytes": 298062,
-      "sha256": "d673c2a719d10397a8beb6e37eb5bec465014fd04c373833c13647579c471bd5"
+      "bytes": 298131,
+      "sha256": "533501bf3f7f7713e10e0b26d19696fa59c1878c88e79cce0ce83ad289069dc3"
     },
     "parity/counts/campaign-s10a-mycon-lure.toml": {
-      "bytes": 383195,
-      "sha256": "3ad10c012cdb6231d0aca5827d421a437c86903207c3a32a5159b5f1133934ec"
+      "bytes": 383267,
+      "sha256": "62ee496fc98d8c100fd999e2ec71fb7c7ea84e18778de13065715ea953e9497a"
     },
     "parity/counts/campaign-s10c-fueled-lure.toml": {
-      "bytes": 284998,
-      "sha256": "3cb43acd5508ff0b65c010f9b71b7d119cbe2284bda1dcc8e740f237c997174b"
+      "bytes": 285070,
+      "sha256": "cc58a6a0f67caa4a6120bc1ab57533fef2703689f520d221a2a015c25ad9757a"
     },
     "parity/counts/campaign-s10d-sun-device.toml": {
-      "bytes": 724675,
-      "sha256": "d7cb1ceeb5979632dfa40f003a0894aa076ddfc79bcfb9b45c029453a60ee8e5"
+      "bytes": 725022,
+      "sha256": "27ea223b3f4b1c3c9d4349b60e0df79aace0a3093e1aa1cb68705981df362e27"
     },
     "parity/counts/campaign-s10e-armed-flagship.toml": {
-      "bytes": 449133,
-      "sha256": "1db4ac1c8ecb74e0cee61ada11a77b9e3ee46176f917d61b6be8dc0d2ec14361"
+      "bytes": 449295,
+      "sha256": "bf4f90feb452971aaf930d67030f5d351d533ac915ce9a519b4062ab1ab422e3"
     },
     "parity/counts/campaign-s10f-sun-fleet.toml": {
-      "bytes": 173919,
-      "sha256": "9bbe7c4521741facadda17da49df6de2cf449499f0fa705a59b47293b18d6394"
+      "bytes": 174493,
+      "sha256": "14ad433d9fbe0051e4b99c5382ba4e4f4831fcd0c9a9acd24d40eb0562fc94d8"
     },
     "parity/counts/campaign-s10g-connected-lure.toml": {
-      "bytes": 890809,
-      "sha256": "64ae4bc412521fd32f04bd14a7b0976c5eca73ed8056508d47e3d6792e8fec4d"
+      "bytes": 890950,
+      "sha256": "e1a6ff528f765317a2ea612b0cf8acd9829190ad056726d8dda24a2cd3bbed07"
     },
     "parity/counts/campaign-s10h-connected-lure-prep.toml": {
-      "bytes": 454555,
-      "sha256": "705e9a1b673417e41aba97bca0808baff705a3d9156d761ad528a9e810527712"
+      "bytes": 454907,
+      "sha256": "38b8f40d3f5071ccf045692b7928e91f8d9174a87aabaf5694c4bba97f45b979"
     },
     "parity/counts/campaign-s10j-connected-combat-prep.toml": {
-      "bytes": 180884,
-      "sha256": "31257b242fa798ab9d688fd5d1a70ee8a7482b7b517013c260dda28315576782"
+      "bytes": 181099,
+      "sha256": "13df66ed08a08c78be232d4dc5ca38f822894d8416181f99269bff4380b9de8d"
     },
     "parity/counts/campaign-s10k-connected-jugger-prep.toml": {
-      "bytes": 154595,
-      "sha256": "008d83b609c09c1c055271649817ee2e3d01c64429118273b81ca29fbcfa8a8e"
+      "bytes": 155125,
+      "sha256": "74c3682ad706d9a75e629dc38d63907c1e4a93cf0e59d679dce73aab19500cb9"
     },
     "parity/counts/campaign-s10l-connected-sun-device.toml": {
       "bytes": 474284,
       "sha256": "264c140de0d30c3582719cfda553e978e383370b39f0c8ae427ca29ad54c4c88"
     },
     "parity/counts/campaign-s11a-connected-chmmr.toml": {
-      "bytes": 815956,
-      "sha256": "b6e15b7474c7dda79299077f3f8108b5891116014520ad99b7c013d07e32aa96"
+      "bytes": 817242,
+      "sha256": "fd80f1c0f8e58675f006304f11877e0bc2e03dd87630eaa3e790d4667c7a06ff"
     },
     "parity/counts/campaign-s11b-connected-final-fleet.toml": {
-      "bytes": 260490,
-      "sha256": "440bb37a1e581b4c6d3ea0b676ebb854f59d5f4422fd30388548fbd434343fa1"
+      "bytes": 260705,
+      "sha256": "9adbec93800236ce72df9af2ec5f173118bf12f218daa5db9c5501d8e3734f48"
     },
     "parity/counts/campaign-s12a-connected-samatra.toml": {
-      "bytes": 643609,
-      "sha256": "c579967c6a8bba97b31e01e23a30ce707283cdd16b3b8840af01cf503274e314"
+      "bytes": 643532,
+      "sha256": "858a75ec6016e925e1adb7992700b725b304160e54e032b1ac3ee465db9162b5"
     },
     "parity/counts/campaign-s12b-connected-remnants.toml": {
       "bytes": 408232,
@@ -346,12 +346,12 @@
       "sha256": "0601775678950e19047eb9cb78cdc8948081e0824e655b54b33c28361387bb5d"
     },
     "parity/counts/comm-encounter-v1.toml": {
-      "bytes": 385258,
-      "sha256": "184984cf4ba465ec064aee42cf662a6c9318b6f27347c0f6a2a69c105d1e5c2b"
+      "bytes": 385327,
+      "sha256": "c7089bc8d0c21e06f061acf6b729d972d7dcc15c042449211e8a5513a21d245c"
     },
     "parity/counts/cyborg-encounter-v1.toml": {
-      "bytes": 242259,
-      "sha256": "3f1c76166066fd13a5c0d6f3a03d03377c457b9b7c4820ed8fa7ce5a97660f5a"
+      "bytes": 242281,
+      "sha256": "739255aac5c9921baf4393bd306914346690dd801c0c43d31b0a7703f2794b20"
     },
     "parity/counts/device-menu-probe.toml": {
       "bytes": 14846,
@@ -574,8 +574,8 @@
       "sha256": "62cf109f44f5d72bb008683e83a751e9766cde50e06ec11a9247b9300fa17eb3"
     },
     "parity/counts/lost-battle-v1.toml": {
-      "bytes": 232314,
-      "sha256": "72cb1cf2b14313e876470d82d23fa372eba00de55d885239232f1fc9876f60d3"
+      "bytes": 232329,
+      "sha256": "8a3f1d58353bf5aeadde5ec9787aa0b0c5b8d8b646bed84791cea6f628e1c10a"
     },
     "parity/counts/main-menu-v1.toml": {
       "bytes": 3484,
@@ -662,16 +662,16 @@
       "sha256": "8d45da4830611cae69e4b6e68531fe8187c1b2a837c9936f5e06c8001fb0385f"
     },
     "parity/counts/pkunk-refuel-v1.toml": {
-      "bytes": 102940,
-      "sha256": "51f93322c916604838b97f1daffa26f5aa49a85ab9c9363114a9eaf83f5b2aa9"
+      "bytes": 103178,
+      "sha256": "2329b088abea1d0110861dcc8b139113fdd994d8e26325305e2fb56c7eeb14fb"
     },
     "parity/counts/probe-encounter-v1.toml": {
-      "bytes": 559907,
-      "sha256": "1f409533d5e8238d2bf136ea749d0f4cb5fa67ecd49adb779bf2dcfc7731cd9b"
+      "bytes": 559981,
+      "sha256": "691a663d6c7464aa252ede20025292a778bbd9b3b3fa36564a74383eb3b2b9c1"
     },
     "parity/counts/probe-encounter-v2.toml": {
-      "bytes": 572180,
-      "sha256": "8fe22ebc3303a853c1b258a4343e6a5e71b684d2f81fcdf5de9f49a5d96ccec9"
+      "bytes": 572110,
+      "sha256": "a2b78b2cc74b82aa7dacfa38229bad38f95a8ccbcdbcca86b4d71e700b551404"
     },
     "parity/counts/probe-encounter-v3.toml": {
       "bytes": 334777,
@@ -682,16 +682,16 @@
       "sha256": "e6d05cff396327a1b2691018dd8b7cf0d4d187f002da71ec7df60c6ba13e4149"
     },
     "parity/counts/probe-encounter-v5.toml": {
-      "bytes": 599704,
-      "sha256": "f85525d66f8a71bdbddca2bd15d3b1b7ccffe64329913673d9f601b970d97d22"
+      "bytes": 599562,
+      "sha256": "7572e9dd3723c82c998b880c74abc4a666aed9f39a98524c2ebea10cfae893a6"
     },
     "parity/counts/probe-encounter-v6.toml": {
-      "bytes": 650991,
-      "sha256": "0445d3fcbd2e0bd65fd57840b3ef286bac60848f59d6a50142fb62e7310dea04"
+      "bytes": 651066,
+      "sha256": "ade813f689453e37c5b31f8c0277e614ce580919695e1548db84c3afd7e12c01"
     },
     "parity/counts/probe-encounter-v7.toml": {
-      "bytes": 656810,
-      "sha256": "c8f9a0a1caaa0e56296ff6850c215c4b3686821684b8bae3e99d13b55dc19336"
+      "bytes": 656885,
+      "sha256": "4a4f4c7edf349989f406965dc078f176d8ec6f539fef0c26eed9b6dc318fcc71"
     },
     "parity/counts/probe-encounter-wait.toml": {
       "bytes": 362642,
@@ -702,20 +702,20 @@
       "sha256": "cc9d0b54c0d668cde9260936a2cfa9837883938dbf69a080f783ac23e2b1732a"
     },
     "parity/counts/real-sol-alliance-from-luna.toml": {
-      "bytes": 260430,
-      "sha256": "04a8cf1e2e2d9612e7b550984ae836bffc25faab639d86351b5ac456684a60ea"
+      "bytes": 260474,
+      "sha256": "70d3375a2118c33d7f73c05d521a8f3440d0d9315eed39bd6286229d3a233ae0"
     },
     "parity/counts/real-sol-alliance-from-mercury.toml": {
-      "bytes": 355251,
-      "sha256": "cfa7f37a8702c154207503aa26058f644c649bffc4f5a0d36671d8b5ba6bcfe9"
+      "bytes": 355438,
+      "sha256": "69870e555136d6eef15eb103e72815b7c66debff7a44ec9ca74a4eb2ac406b3b"
     },
     "parity/counts/real-sol-autopilot.toml": {
       "bytes": 64242,
       "sha256": "b844d87351cea07643e58ba2583bdb7bdc60767e55efd591a43e6e542b4dab97"
     },
     "parity/counts/real-sol-commander-completion.toml": {
-      "bytes": 379018,
-      "sha256": "05036af1ab57142dfb099063af9726e5d18e8250d5a5dcc7862799a4ce755753"
+      "bytes": 379071,
+      "sha256": "0a37feaea6a6932e09a0ea2d1cae7ab30ea76bcca196e5b0d9703f0d0a1df038"
     },
     "parity/counts/real-sol-earth-orbit.toml": {
       "bytes": 371243,
@@ -730,8 +730,8 @@
       "sha256": "f81074e33b4df5e928337852e6efc32e4b518dd877bb30202a1a63b9b983b4b2"
     },
     "parity/counts/real-sol-planetside-collision-proof.toml": {
-      "bytes": 224984,
-      "sha256": "40f213ccc133f1ded4877594a3019109d82b3ec67354f5c63b4e4f5827c0c8a0"
+      "bytes": 225036,
+      "sha256": "5c0abd16482f913d81d8ce688ac90d9a67ae065b61a3f43f3ac9f545d58243ef"
     },
     "parity/counts/real-sol-pluto-orbit-scan.toml": {
       "bytes": 427714,
@@ -746,32 +746,32 @@
       "sha256": "ca3fb35070db7576e63cf0c43641e7453c354835b6dfc5339709088cc3380f0c"
     },
     "parity/counts/real-sol-probe-to-commander-responses.toml": {
-      "bytes": 372917,
-      "sha256": "3852fc0353f0982557c4c861aeb7b77e472c75f71f64a8cef08ef5825201b6ba"
+      "bytes": 373298,
+      "sha256": "6a4aa806166e87233df74a157b5d3cf0e3b93f8c7e4bba054a82cfaa1c28350a"
     },
     "parity/counts/real-sol-rust-planetside-smoke.toml": {
       "bytes": 167731,
       "sha256": "8d009a75d03756f1bd0a52499ff77dfa81d031feba0a146da78f371e3014cc7c"
     },
     "parity/counts/real-sol-starbase-alliance.toml": {
-      "bytes": 869151,
-      "sha256": "ee7b4f07df63fd85fb789e7d24a9ed5c2e5be3a4018b5d5fd61d9a27a6b58b1c"
+      "bytes": 869114,
+      "sha256": "e1a2806af546abfa91b43db6e1a4d3a065038da84132e30c7709bcc5382fca9c"
     },
     "parity/counts/real-sol-starbase-to-mars.toml": {
       "bytes": 172497,
       "sha256": "e73b0a5da4b9b436a6d4cc5814f4d5afc6a50c2b449d05423d305b45ec0afc5f"
     },
     "parity/counts/repro-comm-menu-initial.toml": {
-      "bytes": 8037,
-      "sha256": "49623d103e5cf3b8deb7479a8a6972e325449324a261a704d3b1010b9e8d0824"
+      "bytes": 8379,
+      "sha256": "b470958ca730990ef862f231c0161db93c1635b0d17a5a741752b3c5d305eece"
     },
     "parity/counts/repro-game-menu-initial.toml": {
       "bytes": 7808,
       "sha256": "db3cdaf11b34ea947e4335ca64f9138fb0953be7ef1115501a6868316311598c"
     },
     "parity/counts/repro-sol-probe-comm-ui.toml": {
-      "bytes": 12626,
-      "sha256": "87a17a1671ae85ec4e2feac29000037bd7a0e39b4935d0b411dcc9872f6ed4ab"
+      "bytes": 13016,
+      "sha256": "268f63bcf66a81c60e023fa3cff0a6ba1283d9a39a437a5ad95e6100935c656c"
     },
     "parity/counts/samatra-dev-fixture-v1.toml": {
       "bytes": 2345471,
@@ -782,8 +782,8 @@
       "sha256": "86cd7b51d931693d9ac83fe304c70353aeaec84b73af8eaa222f93918451bafb"
     },
     "parity/counts/sol-probe-scene-v1.toml": {
-      "bytes": 8770,
-      "sha256": "d09f0e6cc7ec1e700c86a61a75d9ddbce7e4d41a194f02b8c3b147aac9477d81"
+      "bytes": 8850,
+      "sha256": "acd64e15a51e1f8bea636b12f76bdb834abffdacc8d36ab498b966f875441474"
     },
     "parity/counts/starbase-visit-v1.toml": {
       "bytes": 82083,
@@ -806,8 +806,8 @@
       "sha256": "c57ac599696564630df50c12c41d83d53a838e0cb61dbd5b666a81c5edbfc6f9"
     },
     "parity/counts/u14-commander-replay-summary.toml": {
-      "bytes": 559781,
-      "sha256": "7035fe9f3da0d0bd8f94b0eb63c57e36c1c34f0d0521cd0649d53c0306e30b01"
+      "bytes": 560167,
+      "sha256": "9d2228bae345418931367656ee80f5f55dc2ace00184bb441ac7372c1763319d"
     },
     "parity/counts/watchdog-v1.toml": {
       "bytes": 466,
