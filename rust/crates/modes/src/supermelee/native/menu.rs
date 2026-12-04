@@ -362,7 +362,6 @@ pub mod live {
             drop(state.fleet_picker.take());
             drop(state.menu_graphic.take());
             drop(state.build_picker.take());
-            state.netplay.setup_input_delay(0);
         };
         runtime.flush();
     }

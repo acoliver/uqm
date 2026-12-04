@@ -17,7 +17,6 @@ pub mod galaxy;
 pub mod gendef;
 #[cfg(test)]
 mod gravity_tests;
-pub mod netplay;
 pub mod process_native;
 pub mod ship_native;
 pub mod sounds;
@@ -31,7 +30,6 @@ pub mod weapon_native;
 pub use ai::*;
 pub use battle_types::*;
 pub use element::*;
-pub use netplay::*;
 pub use velocity::*;
 
 // Explicit re-exports to resolve ambiguous glob re-exports. These duplicate
@@ -74,8 +72,6 @@ mod integration_tests {
     fn test_full_battle_types_instantiation() {
         // VelocityDesc
         let _vel = VelocityDesc::new();
-        // CrcState
-        let _crc = CrcState::new();
         // Extent
         let _extent = Extent::new(10, 20);
         // ElementFlags

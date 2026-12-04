@@ -224,14 +224,8 @@ mod tests {
         fn all_connected(&self) -> bool {
             unreachable!()
         }
-        fn peer_count(&self) -> usize {
-            unreachable!()
-        }
         fn player_order(&self, rank: u16) -> u16 {
             rank
-        }
-        fn input_delay(&self) -> usize {
-            unreachable!()
         }
         fn local_input(
             &self,
@@ -250,16 +244,16 @@ mod tests {
         ) -> u8 {
             unreachable!()
         }
-        fn set_frame(&self, _: u32) {
+        fn advance_frame(&self) {
             unreachable!()
         }
-        fn frame(&self) -> u32 {
+        fn sample_checksum(&self, _: &crate::battle::Cx<'_>) -> Option<u32> {
             unreachable!()
         }
-        fn record_checksum(&self, _: u32, _: u32, _: &mut dyn ProtocolDriver) {
+        fn send_checksum(&self, _: u32, _: &mut dyn ProtocolDriver) {
             unreachable!()
         }
-        fn verify_checksum(&self, _: u32) -> bool {
+        fn verify_delayed_checksum(&self) -> bool {
             unreachable!()
         }
         fn reset(&self, _: u32, _: &mut dyn ProtocolDriver) {
@@ -268,13 +262,7 @@ mod tests {
         fn negotiate(&self, _: bool, _: NetState, _: &mut dyn ProtocolDriver) -> bool {
             unreachable!()
         }
-        fn set_state(&self, _: NetState) {
-            unreachable!()
-        }
         fn wait_reset(&self, _: NetState, _: &mut dyn ProtocolDriver) {
-            unreachable!()
-        }
-        fn init_end_frames(&self) {
             unreachable!()
         }
         fn ship_selected(&self, _: u16) {
@@ -292,7 +280,7 @@ mod tests {
         fn selected(&self, _: usize) -> Option<u16> {
             unreachable!()
         }
-        fn end_selection(&self) {
+        fn finish_selection(&self, _: bool) {
             unreachable!()
         }
     }

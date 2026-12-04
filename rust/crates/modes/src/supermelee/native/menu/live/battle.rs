@@ -67,10 +67,7 @@ fn prepare_confirmation(
     if count != 2 {
         return Some(1);
     }
-    state.netplay.queue_all(
-        crate::supermelee::netplay::packet::Packet::InputDelay(session.options.input_delay as u32),
-        false,
-    );
+    state.netplay.announce_input_delay();
     for player in [0usize, 1] {
         if controls[player] & NETWORK_CONTROL == 0 {
             continue;
@@ -103,9 +100,6 @@ pub(super) fn confirm(
     if !changes::with_protocol_driver(state, cx, io, |driver| {
         session.negotiate_ready_connections(true, NetState::InterBattle, driver)
     }) {
-        return 0;
-    }
-    if !state.netplay.setup_input_delay(session.options.input_delay) {
         return 0;
     }
     state.phase = crate::supermelee::session::MenuPhase::Menu;

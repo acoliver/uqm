@@ -50,9 +50,7 @@ pub trait BattleNet {
     fn poll(&self, driver: &mut dyn ProtocolDriver);
     fn flush(&self, driver: &mut dyn ProtocolDriver);
     fn all_connected(&self) -> bool;
-    fn peer_count(&self) -> usize;
     fn player_order(&self, index: u16) -> u16;
-    fn input_delay(&self) -> usize;
     fn local_input(
         &self,
         side: usize,
@@ -66,20 +64,20 @@ pub trait BattleNet {
         activity: &crate::world::activity::ActivityControl,
         driver: &mut dyn ProtocolDriver,
     ) -> u8;
-    fn set_frame(&self, frame: u32);
-    fn frame(&self) -> u32;
-    fn record_checksum(&self, frame: u32, checksum: u32, driver: &mut dyn ProtocolDriver);
-    fn verify_checksum(&self, frame: u32) -> bool;
+    /// Sample the world before polling or evaluating this frame's input.
+    fn sample_checksum(&self, cx: &crate::battle::Cx<'_>) -> Option<u32>;
+    fn send_checksum(&self, checksum: u32, driver: &mut dyn ProtocolDriver);
+    /// Verify the frame now due in the negotiated delay window, if any.
+    fn verify_delayed_checksum(&self) -> bool;
+    fn advance_frame(&self);
     fn reset(&self, reason: u32, driver: &mut dyn ProtocolDriver);
     fn negotiate(&self, notify: bool, state: NetState, driver: &mut dyn ProtocolDriver) -> bool;
-    fn set_state(&self, state: NetState);
     fn wait_reset(&self, state: NetState, driver: &mut dyn ProtocolDriver);
-    fn init_end_frames(&self);
     fn end_ready(&self, side: usize, driver: &mut dyn ProtocolDriver) -> bool;
     fn ship_selected(&self, choice: u16);
     fn begin(&self);
     fn finish(&self);
     fn begin_selection(&self, mask: u16, available: [[bool; 14]; 2]);
     fn selected(&self, side: usize) -> Option<u16>;
-    fn end_selection(&self);
+    fn finish_selection(&self, picked: bool);
 }

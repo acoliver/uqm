@@ -1,93 +1,50 @@
-use super::checkbuf::*;
-use super::crc::*;
-use crate::battle::netplay::CrcState;
-use crate::supermelee::netplay::CHECKSUM_INTERVAL;
-use uqm_engine::battle::views::{ElementState, Visual};
+pub use super::crc::CrcState;
+use uqm_engine::battle::views::ElementState;
 use uqm_engine::graphics::{geometry::Extent, geometry::Point};
 use uqm_engine::math::velocity::VelocityDesc;
 
-pub fn crc_process_extent(state: &mut CrcState, value: &Extent) {
-    crc_process_u16(state, value.width as u16);
-    crc_process_u16(state, value.height as u16);
+fn crc_process_extent(state: &mut CrcState, value: &Extent) {
+    state.u16_le(value.width as u16);
+    state.u16_le(value.height as u16);
 }
 
-pub fn crc_process_velocity(state: &mut CrcState, value: &VelocityDesc) {
-    crc_process_u16(state, value.travel_angle);
+fn crc_process_velocity(state: &mut CrcState, value: &VelocityDesc) {
+    state.u16_le(value.travel_angle);
     crc_process_extent(state, &value.vector);
     crc_process_extent(state, &value.fract);
     crc_process_extent(state, &value.error);
     crc_process_extent(state, &value.incr);
 }
 
-pub fn crc_process_point(state: &mut CrcState, value: &Point) {
-    crc_process_u16(state, value.x as u16);
-    crc_process_u16(state, value.y as u16);
-}
-
-pub fn crc_process_element_state(state: &mut CrcState, value: &Visual) {
-    crc_process_point(state, &value.location);
+fn crc_process_point(state: &mut CrcState, value: &Point) {
+    state.u16_le(value.x as u16);
+    state.u16_le(value.y as u16);
 }
 
 pub fn crc_process_element(state: &mut CrcState, value: &ElementState) {
     if value.flags & (1 << 15) != 0 {
         return;
     }
-    crc_process_u16(state, value.flags);
-    crc_process_u16(state, value.life);
-    crc_process_u16(state, value.hits);
-    crc_process_u8(state, value.mass);
-    crc_process_u8(state, value.turn);
-    crc_process_u8(state, value.thrust);
+    state.u16_le(value.flags);
+    state.u16_le(value.life);
+    state.u16_le(value.hits);
+    state.update(value.mass);
+    state.update(value.turn);
+    state.update(value.thrust);
     crc_process_velocity(state, &value.velocity);
-    crc_process_element_state(state, &value.current);
-    crc_process_element_state(state, &value.next);
+    crc_process_point(state, &value.current.location);
+    crc_process_point(state, &value.next.location);
 }
 
-pub fn crc_process_game_state(cx: &uqm_engine::battle::Cx<'_>, state: &mut CrcState) {
-    crc_process_u32(state, cx.world.random.seed());
+pub(super) fn game_checksum(cx: &uqm_engine::battle::Cx<'_>) -> u32 {
+    let mut state = CrcState::new();
+    state.u32_le(cx.world.random.seed());
     let mut link = cx.elements().head();
     while let Some(id) = link {
-        crc_process_element(state, &cx.element(id));
+        crc_process_element(&mut state, &cx.element(id));
         link = cx.elements().succ(id);
     }
-}
-
-impl super::session::SessionCore {
-    pub fn init_checksum_buffers(&self) {
-        for side in 0..2 {
-            if let Some(mut conn) = self.connection_mut(side) {
-                conn.checksums =
-                    ChecksumBuffer::new(self.get_battle_input_delay(), CHECKSUM_INTERVAL);
-            }
-        }
-        *self.checksums.borrow_mut() =
-            ChecksumBuffer::new(self.get_battle_input_delay(), CHECKSUM_INTERVAL);
-    }
-    pub fn uninit_checksum_buffers(&self) {
-        for side in 0..2 {
-            if let Some(mut conn) = self.connection_mut(side) {
-                conn.checksums = ChecksumBuffer::default();
-            }
-        }
-        *self.checksums.borrow_mut() = ChecksumBuffer::default();
-    }
-    pub fn add_local_checksum(&self, frame: u32, checksum: u32) {
-        assert_eq!(frame, self.frame_count.get());
-        self.checksums.borrow_mut().add(frame, checksum);
-    }
-    pub fn verify_checksums(&self, frame: u32) -> bool {
-        let local = self.checksums.borrow().get(frame);
-        for side in 0..2 {
-            if self
-                .connection(side)
-                .is_some_and(|conn| conn.checksums.get(frame) != local)
-            {
-                log::error!("Network connections have gone out of sync.");
-                return false;
-            }
-        }
-        true
-    }
+    state.finish()
 }
 
 #[cfg(test)]
@@ -112,21 +69,20 @@ mod tests {
         let mut battle = uqm_engine::battle::Battle::new();
         let cx = uqm_engine::battle::Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         let mut expected = CrcState::new();
-        crc_process_u32(&mut expected, 1234);
-        let mut actual = CrcState::new();
-        crc_process_game_state(&cx, &mut actual);
+        expected.u32_le(1234);
+        let actual = game_checksum(&cx);
         assert_eq!(
             cx.world.random.seed(),
             1234,
             "a checksum read consumes no draw"
         );
-        assert_eq!(crc_finish(&actual), crc_finish(&expected));
+        assert_eq!(actual, expected.finish());
         assert!(cx.elements().head().is_none());
     }
 
     #[test]
     fn c_element_checksum_vector_excludes_background_objects() {
-        use uqm_engine::battle::views::{FrameSelection, Frames, Image};
+        use uqm_engine::battle::views::{FrameSelection, Frames, Image, Visual};
         let visual = Visual {
             location: Point { x: 0, y: 0 },
             image: Image {
@@ -180,12 +136,11 @@ mod tests {
             y: -30000,
         };
         let mut state = CrcState::new();
-        crc_init(&mut state);
         crc_process_element(&mut state, &element);
         // Captured from the original checksum.c and crc.c integer routines.
-        assert_eq!(crc_finish(&state), 0x6850e519);
+        assert_eq!(state.finish(), 0x6850e519);
         element.flags |= 1 << 15;
         crc_process_element(&mut state, &element);
-        assert_eq!(crc_finish(&state), 0x6850e519);
+        assert_eq!(state.finish(), 0x6850e519);
     }
 }

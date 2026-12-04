@@ -1,5 +1,8 @@
 //! Ordered ready/reset exchanges across the caller's input frames.
-use super::netconnection::{NetConnection, ReadyAction};
+use super::{
+    battle::MatchDriver,
+    netconnection::{NetConnection, ReadyAction},
+};
 use std::rc::Rc;
 use uqm_engine::battle::net::NetState;
 use uqm_engine::battle::net::ProtocolDriver;
@@ -46,7 +49,7 @@ impl super::session::SessionCore {
                 };
                 (conn.identity.clone(), exchange, effects)
             };
-            self.with_notices(driver, |emit| self.apply_events(effects, emit));
+            self.with_notices(driver, |emit| self.apply_effects(side, effects, emit));
             self.with_notices(driver, |emit| self.flush_packet_queues(emit));
             self.wait_exchange(side, &identity, exchange, driver)
         })
@@ -101,73 +104,67 @@ impl super::session::SessionCore {
                 .connection_mut(side)
                 .unwrap_or_else(|| panic!("ready connection"));
             let exchange = Exchange::Ready(conn.ready_generation);
-            let effects = conn.local_ready(
-                ReadyAction::Transition(next),
-                notify,
-                self.frame_count.get(),
-            );
+            let effects = conn.local_ready(ReadyAction::Transition(next), notify);
             (conn.identity.clone(), exchange, effects)
         };
-        self.with_notices(driver, |emit| self.apply_events(effects, emit));
+        self.with_notices(driver, |emit| self.apply_effects(side, effects, emit));
         self.with_notices(driver, |emit| self.flush_packet_queues(emit));
         self.wait_exchange(side, &identity, exchange, driver)
     }
     pub(super) fn ready_for_battle_end_player(
         &self,
+        run: &MatchDriver,
         side: usize,
         driver: &mut dyn ProtocolDriver,
     ) -> bool {
-        let state = self
+        let Some((state, identity)) = self
             .connection(side)
-            .unwrap_or_else(|| panic!("end connection"))
-            .state;
-        if state == NetState::InterBattle || state == NetState::InSetup {
+            .filter(|conn| conn.flags.connected)
+            .map(|conn| (conn.state, conn.identity.clone()))
+        else {
+            return false;
+        };
+        if matches!(state, NetState::InterBattle | NetState::InSetup) {
             return true;
         }
         if state == NetState::InBattle {
-            let effects = {
-                let mut conn = self
-                    .connection_mut(side)
-                    .unwrap_or_else(|| panic!("end connection"));
-                if conn.ready_action().is_some() {
-                    return false;
-                }
-                conn.local_ready(ReadyAction::EndBattle, true, self.frame_count.get())
-            };
-            self.with_notices(driver, |emit| self.apply_events(effects, emit));
-            if self
-                .connection(side)
-                .unwrap_or_else(|| panic!("end connection"))
-                .state
-                == NetState::InBattle
-            {
-                return false;
-            }
+            self.start_end_exchange(side, driver);
         }
-        let conn = self
+        let Some(conn) = self
             .connection(side)
-            .unwrap_or_else(|| panic!("end connection"));
-        assert!(conn.state == NetState::EndingBattle || conn.state == NetState::EndingBattle2);
-        if self.frame_count.get() < conn.end_frame_count {
+            .filter(|conn| conn.flags.connected && conn.is_peer(&identity))
+        else {
+            return false;
+        };
+        let state = conn.state;
+        let exchange = Exchange::Ready(conn.ready_generation);
+        drop(conn);
+        if state == NetState::InBattle || !run.reached_end_frame(side) {
             return false;
         }
-        let identity = conn.identity.clone();
-        let exchange = Exchange::Ready(conn.ready_generation);
-        let state = conn.state;
-        drop(conn);
-        if state == NetState::EndingBattle {
-            if !self.wait_exchange(side, &identity, exchange, driver) {
-                return false;
-            }
-            let conn = self
-                .connection(side)
-                .unwrap_or_else(|| panic!("end connection"));
-            assert_eq!(conn.state, NetState::EndingBattle2);
-            if self.frame_count.get() < conn.end_frame_count {
-                return false;
-            }
+        assert!(matches!(
+            state,
+            NetState::EndingBattle | NetState::EndingBattle2
+        ));
+        if state == NetState::EndingBattle
+            && (!self.wait_exchange(side, &identity, exchange, driver)
+                || !run.reached_end_frame(side))
+        {
+            return false;
         }
-        self.negotiate_ready(side, true, NetState::InterBattle, driver);
-        true
+        self.negotiate_ready(side, true, NetState::InterBattle, driver)
+    }
+
+    fn start_end_exchange(&self, side: usize, driver: &mut dyn ProtocolDriver) {
+        let effects = {
+            let mut conn = self
+                .connection_mut(side)
+                .unwrap_or_else(|| panic!("end connection"));
+            if conn.ready_action().is_some() {
+                return;
+            }
+            conn.local_ready(ReadyAction::EndBattle, true)
+        };
+        self.with_notices(driver, |emit| self.apply_effects(side, effects, emit));
     }
 }

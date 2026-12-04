@@ -1,24 +1,18 @@
 use super::{
-    checkbuf::ChecksumBuffer,
+    battle::MatchDriver,
     netconnection::{NetConnection, Options},
 };
-use std::cell::{Cell, Ref, RefCell, RefMut};
+use std::{
+    cell::{Ref, RefCell, RefMut},
+    rc::{Rc, Weak},
+};
 
-#[derive(Debug, Default)]
-pub(super) struct Selection {
-    pub mask: u16,
-    pub available: [[bool; 14]; 2],
-    pub choices: [Option<u16>; 2],
-}
 pub struct SessionCore {
     pub options: Options,
     pub(super) replay_remote_player: Option<usize>,
     pub(super) transport: RefCell<Box<dyn uqm_engine::host::Net>>,
-    pub(super) frame_count: Cell<u32>,
     pub(super) connections: [RefCell<Option<NetConnection>>; 2],
-    pub(super) input: RefCell<super::netinput::InputBuffers>,
-    pub(super) checksums: RefCell<ChecksumBuffer>,
-    pub(super) selection: RefCell<Selection>,
+    running: RefCell<Weak<MatchDriver>>,
 }
 impl SessionCore {
     fn new(transport: Box<dyn uqm_engine::host::Net>) -> Self {
@@ -26,39 +20,28 @@ impl SessionCore {
             options: Options::default(),
             replay_remote_player: None,
             transport: RefCell::new(transport),
-            frame_count: Cell::new(0),
             connections: std::array::from_fn(|_| RefCell::new(None)),
-            input: RefCell::new(super::netinput::InputBuffers::default()),
-            checksums: RefCell::new(ChecksumBuffer::default()),
-            selection: RefCell::new(Selection::default()),
+            running: RefCell::default(),
         }
     }
     pub fn connection(&self, player: usize) -> Option<Ref<'_, NetConnection>> {
         Ref::filter_map(self.connections[player].borrow(), Option::as_ref).ok()
     }
-    pub fn connection_mut(&self, player: usize) -> Option<RefMut<'_, NetConnection>> {
+    pub(super) fn connection_mut(&self, player: usize) -> Option<RefMut<'_, NetConnection>> {
         RefMut::filter_map(self.connections[player].borrow_mut(), Option::as_mut).ok()
     }
     pub fn local_port(&self, socket: uqm_engine::host::Connection) -> std::io::Result<u16> {
         self.transport.borrow().local_port(socket)
     }
-    pub fn select_remote(&self, side: usize, choice: u16) -> bool {
-        let mut selection = self.selection.borrow_mut();
-        if selection.mask & (1 << side) == 0 || selection.choices[side].is_some() {
-            return false;
+    pub(super) fn running(&self) -> Option<Rc<MatchDriver>> {
+        self.running.borrow().upgrade()
+    }
+    pub(super) fn event(&self, player: usize, effect: super::Effect) -> super::Event {
+        super::Event {
+            player,
+            battle_active: self.running().is_some_and(|run| run.is_active()),
+            effect,
         }
-        let valid = if choice == u16::MAX {
-            selection.available[side].iter().any(|available| *available)
-        } else {
-            selection.available[side]
-                .get(usize::from(choice))
-                .copied()
-                .unwrap_or(false)
-        };
-        if valid {
-            selection.choices[side] = Some(choice);
-        }
-        valid
     }
     pub(crate) fn replay_wait(&self, poll: impl FnMut() -> bool) -> bool {
         poll_replay_wait(self.replay_remote_player.is_some(), poll, || {
@@ -85,7 +68,7 @@ impl Drop for SessionCore {
     }
 }
 #[derive(Debug, Default, Clone)]
-pub struct NetplaySession(std::rc::Rc<SessionCore>);
+pub struct NetplaySession(Rc<SessionCore>);
 impl std::ops::Deref for NetplaySession {
     type Target = SessionCore;
     fn deref(&self) -> &Self::Target {
@@ -94,7 +77,10 @@ impl std::ops::Deref for NetplaySession {
 }
 impl NetplaySession {
     pub fn battle_net(&self) -> std::rc::Rc<dyn uqm_engine::battle::net::BattleNet> {
-        self.0.clone()
+        assert!(self.running().is_none(), "match already admitted");
+        let running = Rc::new(MatchDriver::new(self.0.clone(), self.negotiated_delay()));
+        *self.running.borrow_mut() = Rc::downgrade(&running);
+        running
     }
     pub fn options_mut(&mut self) -> &mut Options {
         &mut std::rc::Rc::get_mut(&mut self.0)
@@ -114,7 +100,6 @@ impl NetplaySession {
         };
         core.replay_remote_player = Some(side);
         core.options.input_delay = 0;
-        core.set_battle_input_delay(0);
     }
 }
 impl std::fmt::Debug for SessionCore {
@@ -152,12 +137,9 @@ mod tests {
         assert_eq!(menu.melee_setup.teams.len(), 2);
         assert_eq!(menu.load.builtins.len(), 15);
         assert!(menu.h_music.is_none());
-        let first = menu.netplay.battle_net();
-        let identity = std::rc::Rc::as_ptr(&first);
-        drop(first);
+        drop(menu.netplay.battle_net());
         menu.melee_setup.teams[0].rename(b"owned fleet");
-        let second = menu.netplay.battle_net();
-        assert!(std::ptr::addr_eq(identity, std::rc::Rc::as_ptr(&second)));
+        drop(menu.netplay.battle_net());
         assert_eq!(menu.melee_setup.teams[0].c_name(), c"owned fleet");
     }
     #[test]
@@ -212,26 +194,12 @@ mod tests {
         ));
     }
     #[test]
-    fn consecutive_battles_borrow_the_same_menu_session() {
-        let mut session = NetplaySession::default();
-        let first = session.battle_net();
-        first.set_frame(19);
-        let identity = std::rc::Rc::as_ptr(&first);
-        drop(first);
-        session.options_mut().input_delay = 3;
-        let second = session.battle_net();
-        assert!(std::ptr::addr_eq(identity, std::rc::Rc::as_ptr(&second)));
-        assert_eq!(second.frame(), 19);
-        assert_eq!(session.options.input_delay, 3);
-    }
-    #[test]
     fn configured_endpoint_text_remains_owned_by_the_session() {
         let mut session =
             NetplaySession::with_net(uqm_engine::network::loopback::LoopbackNet::default());
         session.configure_peer(1, false, 45678);
         assert!(!session.options.peer[1].server);
         assert_eq!(session.options.input_delay, 0);
-        assert_eq!(session.get_battle_input_delay(), 0);
         assert_eq!(session.options.peer[1].port, "45678");
     }
 }

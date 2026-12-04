@@ -9,7 +9,7 @@ use std::{io, rc::Rc};
 use uqm_engine::battle::net::NetState;
 
 impl SessionCore {
-    pub fn dispatch(
+    pub(super) fn dispatch(
         &self,
         player: usize,
         packet: &Packet,
@@ -23,32 +23,24 @@ impl SessionCore {
             conn.packet_types_received[packet.kind()] += 1;
             super::packethandlers::handle(self, &mut conn, packet)
         };
-        self.apply_events(events, emit);
+        self.apply_effects(player, events, emit);
         result
     }
-    pub(super) fn apply_events(&self, events: Vec<Event>, emit: &mut dyn FnMut(Event)) {
-        let Some(first) = events.first() else {
-            return;
-        };
-        let player = first.player;
+    pub(super) fn apply_effects(
+        &self,
+        player: usize,
+        effects: Vec<Effect>,
+        emit: &mut dyn FnMut(Event),
+    ) {
         let Some(identity) = self.connection(player).map(|conn| conn.identity.clone()) else {
             return;
         };
-        for event in events {
-            debug_assert_eq!(event.player, player);
+        for effect in effects {
             if !self.peer_present(player, &identity) {
                 break;
             }
-            match event.effect {
-                Effect::EndBattle => {
-                    // The frame-count send precedes installing the next ready exchange.
-                    let _ = self.flush_player(player);
-                    let effects = self
-                        .connection_mut(player)
-                        .unwrap_or_else(|| panic!("end connection"))
-                        .local_ready(ReadyAction::EndBattle2, false, self.frame_count.get());
-                    self.apply_events(effects, emit);
-                }
+            match effect {
+                Effect::EndBattle => self.announce_end_frame(player, emit),
                 Effect::FinishReset => {
                     // The reset reply may have failed while reporting remote feedback.
                     self.connection_mut(player)
@@ -56,8 +48,8 @@ impl SessionCore {
                         .reset_complete();
                 }
                 _ => {
-                    let seed = matches!(event.effect, Effect::Seed(_));
-                    emit(event);
+                    let seed = matches!(effect, Effect::Seed(_));
+                    emit(self.event(player, effect));
                     if seed && self.peer_present(player, &identity) {
                         self.connection_mut(player)
                             .unwrap_or_else(|| panic!("seed connection"))
@@ -67,6 +59,23 @@ impl SessionCore {
                 }
             }
         }
+    }
+
+    fn announce_end_frame(&self, player: usize, emit: &mut dyn FnMut(Event)) {
+        let run = self
+            .running()
+            .unwrap_or_else(|| panic!("end outside a match"));
+        let target = run.announce_end_frame(player);
+        self.connection_mut(player)
+            .unwrap_or_else(|| panic!("end connection"))
+            .queue(Packet::FrameCount(target));
+        // The frame-count send precedes installing the next ready exchange.
+        let _ = self.flush_player(player);
+        let effects = self
+            .connection_mut(player)
+            .unwrap_or_else(|| panic!("end connection"))
+            .local_ready(ReadyAction::EndBattle2, false);
+        self.apply_effects(player, effects, emit);
     }
 
     fn peer_present(&self, side: usize, identity: &Rc<()>) -> bool {
@@ -120,11 +129,7 @@ impl SessionCore {
         })
     }
     fn error(&self, side: usize, identity: &Rc<()>, emit: &mut dyn FnMut(Event)) {
-        let event = self
-            .connection(side)
-            .unwrap_or_else(|| panic!("error connection"))
-            .event(Effect::Error);
-        emit(event);
+        emit(self.event(side, Effect::Error));
         if self.peer_present(side, identity) {
             self.disconnect(side, emit);
         }
@@ -149,16 +154,15 @@ impl SessionCore {
                 }
                 Ok(true) => {}
             }
-            let event = {
+            {
                 let mut conn = self
                     .connection_mut(side)
                     .unwrap_or_else(|| panic!("connected connection"));
                 conn.flags.discriminant = conn.options.server;
                 conn.flags.connected = true;
                 conn.state = NetState::Init;
-                conn.event(Effect::ResetSentTeams)
-            };
-            emit(event);
+            }
+            emit(self.event(side, Effect::ResetSentTeams));
             if !self.peer_present(side, &identity) {
                 return;
             }
@@ -170,9 +174,9 @@ impl SessionCore {
                     protocol: super::PROTOCOL_VERSION,
                     version: super::UQM_VERSION,
                 });
-                conn.local_ready(ReadyAction::EnterSetup, false, self.frame_count.get())
+                conn.local_ready(ReadyAction::EnterSetup, false)
             };
-            self.apply_events(effects, emit);
+            self.apply_effects(side, effects, emit);
         }
         if self.peer_present(side, &identity)
             && self

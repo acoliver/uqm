@@ -652,16 +652,15 @@ pub mod live {
                     }
                 }
             };
-            if ok {
+            let picked = ok;
+            if picked {
                 ok = net.negotiate(true, NetState::InterBattle, &mut driver);
-            } else {
-                net.set_state(NetState::InterBattle);
             }
+            net.finish_selection(picked);
             if !ok {
                 let world = &mut *driver.context().world;
                 world.set_activity(world.activity() & !IN_BATTLE);
             }
-            net.end_selection();
             ok.then_some(ships)
         }
     }

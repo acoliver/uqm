@@ -367,9 +367,6 @@ pub mod engine {
             uqm_engine::graphics::context::ContextLease::retain(&cx.kernel.renderer, context)
                 .pause_batch()
         });
-        if let Some(net) = &net {
-            net.init_end_frames();
-        }
         if net
             .as_ref()
             .is_some_and(|net| !net.negotiate(true, NetState::InterBattle, &mut driver))

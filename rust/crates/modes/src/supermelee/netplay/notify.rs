@@ -9,12 +9,11 @@ fn side(conn: &NetConnection, player: usize) -> u8 {
 }
 impl SessionCore {
     fn notify_setup(&self, mut packet: impl FnMut(&NetConnection) -> Packet) {
-        self.each(|conn| {
+        self.for_connected_peer(|conn| {
             if conn.state == NetState::InSetup {
                 assert!(!conn.local_confirmed());
                 conn.queue(packet(conn));
             }
-            true
         });
     }
     pub fn notify_ship(&self, player: usize, slot: FleetSlot, ship: MeleeShip) {
