@@ -806,8 +806,8 @@
       "sha256": "c57ac599696564630df50c12c41d83d53a838e0cb61dbd5b666a81c5edbfc6f9"
     },
     "parity/counts/u14-commander-replay-summary.toml": {
-      "bytes": 560167,
-      "sha256": "9d2228bae345418931367656ee80f5f55dc2ace00184bb441ac7372c1763319d"
+      "bytes": 559781,
+      "sha256": "7035fe9f3da0d0bd8f94b0eb63c57e36c1c34f0d0521cd0649d53c0306e30b01"
     },
     "parity/counts/watchdog-v1.toml": {
       "bytes": 466,
