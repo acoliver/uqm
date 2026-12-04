@@ -61,8 +61,8 @@ fn descriptor_matches_druuge_c_data() {
                 (4, 1, 10, 30, 5)
             );
             assert_eq!(d.stats.intelligence.weapon_range, 2400);
-            assert!(d.callbacks()[1] != "" && d.callbacks()[2] != "");
-            assert!(d.callbacks()[3] != "" && d.callbacks()[4] != "");
+            assert!(!d.callbacks()[1].is_empty() && !d.callbacks()[2].is_empty());
+            assert!(!d.callbacks()[3].is_empty() && !d.callbacks()[4].is_empty());
             for (i, size) in ["large", "medium", "small"].iter().enumerate() {
                 assert_eq!(
                     d.resources.ship[i].unwrap().to_str().unwrap(),

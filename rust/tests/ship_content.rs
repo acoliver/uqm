@@ -118,7 +118,7 @@ fn variant(descriptor: &RaceDescriptor) -> String {
         r.ship[0],
         r.special[0],
         r.captain,
-        descriptor.callbacks().map(|callback| callback != ""),
+        descriptor.callbacks().map(|callback| !callback.is_empty()),
     )
 }
 

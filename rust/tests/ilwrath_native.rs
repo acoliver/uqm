@@ -146,11 +146,11 @@ fn avenger_descriptor_matches_the_c_template() {
             // CLOSE_RANGE_WEAPON: DISPLAY_TO_WORLD (50).
             assert_eq!(desc.stats.intelligence.maneuverability, 0);
             assert_eq!(desc.stats.intelligence.weapon_range, 200);
-            assert!(desc.callbacks()[4] != "");
-            assert!(desc.callbacks()[1] != "");
-            assert!(desc.callbacks()[3] != "");
-            assert!(desc.callbacks()[2] == "");
-            assert!(desc.callbacks()[0] == "");
+            assert!(!desc.callbacks()[4].is_empty());
+            assert!(!desc.callbacks()[1].is_empty());
+            assert!(!desc.callbacks()[3].is_empty());
+            assert!(desc.callbacks()[2].is_empty());
+            assert!(desc.callbacks()[0].is_empty());
         }
     })
 }
@@ -253,10 +253,7 @@ fn flame_advances_its_animation_every_next_turn_frames() {
             battle::get_mut(flame).state.current.image.frame = flame_frames.selection(3);
             battle::get_mut(flame).state.turn = 0;
             hooks::invoke_element(step, flame);
-            assert_eq!(
-                index_of(battle::get(flame).state.next.image.frame.raw()),
-                0
-            );
+            assert_eq!(index_of(battle::get(flame).state.next.image.frame.raw()), 0);
         }
     })
 }

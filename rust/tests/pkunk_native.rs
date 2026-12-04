@@ -461,11 +461,11 @@ fn descriptor_matches_every_c_initializer_field() {
             assert_eq!(d.stats.intelligence.maneuverability, 0);
             // CLOSE_RANGE_WEAPON + 1
             assert_eq!(d.stats.intelligence.weapon_range, 201);
-            assert!(d.callbacks()[4] != "");
-            assert!(d.callbacks()[1] != "");
-            assert!(d.callbacks()[2] != "");
-            assert!(d.callbacks()[3] != "");
-            assert!(d.callbacks()[0] != "");
+            assert!(!d.callbacks()[4].is_empty());
+            assert!(!d.callbacks()[1].is_empty());
+            assert!(!d.callbacks()[2].is_empty());
+            assert!(!d.callbacks()[3].is_empty());
+            assert!(!d.callbacks()[0].is_empty());
 
             assert!(block_is_zero(d.stats.state));
         }
@@ -540,8 +540,8 @@ fn ships_keep_independent_phoenix_state() {
             assert!(!a.data().phoenix.is_none());
             assert!(b.data().phoenix.is_none());
             // Only A's descriptor stopped asking for the one-time preprocess.
-            assert!(a.inner.descriptor_mut().callbacks()[1] == "");
-            assert!(b.inner.descriptor_mut().callbacks()[1] != "");
+            assert!(a.inner.descriptor_mut().callbacks()[1].is_empty());
+            assert!(!b.inner.descriptor_mut().callbacks()[1].is_empty());
         }
     })
 }
@@ -714,7 +714,7 @@ fn first_preprocess_with_an_even_draw_spawns_no_phoenix() {
             assert_eq!(queued(), vec![ship.id]);
             assert!(ship.data().phoenix.is_none());
             // A brand-new ship is preprocessed only once.
-            assert!(ship.inner.descriptor_mut().callbacks()[1] == "");
+            assert!(ship.inner.descriptor_mut().callbacks()[1].is_empty());
             assert_eq!(ship.inner.ship_mut().state.status, start_status);
             assert_ne!(battle::get(ship.id).state.flags & APPEARING as u16, 0);
         }
@@ -749,7 +749,7 @@ fn first_preprocess_with_an_odd_draw_queues_a_phoenix_at_the_head() {
                 battle::get(phoenix).parent,
                 uqm_engine::battle::Parent::Ship(ship.inner.ship_id)
             );
-            assert!(ship.inner.descriptor_mut().callbacks()[1] == "");
+            assert!(ship.inner.descriptor_mut().callbacks()[1].is_empty());
             assert_eq!(ship.inner.ship_mut().state.status, start_status);
             // hTarget stays clear: this is not a reincarnation.
             assert!(battle::get(ship.id).target.is_none());
@@ -780,7 +780,7 @@ fn phoenix_allocation_failure_still_consumes_the_draw_and_records_no_phoenix() {
             with_rng(odd_seed(), 1, || ship.preprocess());
             assert_eq!(queued(), vec![ship.id]);
             assert!(ship.data().phoenix.is_none());
-            assert!(ship.inner.descriptor_mut().callbacks()[1] == "");
+            assert!(ship.inner.descriptor_mut().callbacks()[1].is_empty());
         }
     })
 }
@@ -828,7 +828,7 @@ fn reincarnation_preprocess_queues_four_trails_around_the_ship() {
                 );
                 // Still reincarnating: the one-time callback stays and only the
                 // input bits are cleared.
-                assert!(ship.inner.descriptor_mut().callbacks()[1] != "");
+                assert!(!ship.inner.descriptor_mut().callbacks()[1].is_empty());
                 assert_eq!(
                     ship.inner.ship_mut().state.status,
                     0x3ff & !((LEFT | RIGHT | THRUST | WEAPON | SPECIAL) as u16)
@@ -892,7 +892,7 @@ fn reincarnation_ends_when_life_span_returns_to_normal() {
             ship.inner.ship_mut().state.status = 0x3ff;
             ship.preprocess();
             assert_eq!(ship.inner.ship_mut().state.status, 0x3e0);
-            assert!(ship.inner.descriptor_mut().callbacks()[1] != "");
+            assert!(!ship.inner.descriptor_mut().callbacks()[1].is_empty());
             assert_eq!(battle::prim(el).kind, EMPTY_PRIMITIVE);
 
             // At NORMAL_LIFE the ship becomes solid again.
@@ -931,7 +931,7 @@ fn reincarnation_ends_when_life_span_returns_to_normal() {
                 "solid and no longer finite"
             );
             assert_ne!(battle::get(el).state.flags & CHANGING as u16, 0);
-            assert!(ship.inner.descriptor_mut().callbacks()[1] == "");
+            assert!(ship.inner.descriptor_mut().callbacks()[1].is_empty());
             assert_eq!(ship.inner.ship_mut().state.status, 0x3e0);
         }
     })

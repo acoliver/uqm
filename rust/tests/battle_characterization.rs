@@ -285,10 +285,7 @@ fn callback_names(species: Species) -> String {
 #[test]
 fn every_species_callback_resolves_to_the_name_its_trace_records() {
     battle_context::run(|_| {
-        let table: Vec<String> = Species::ALL
-            .into_iter()
-            .map(|species| callback_names(species))
-            .collect();
+        let table: Vec<String> = Species::ALL.into_iter().map(callback_names).collect();
         for line in &table {
             println!("U12 callbacks {line}");
         }

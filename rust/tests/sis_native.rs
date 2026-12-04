@@ -185,7 +185,7 @@ fn hyperspace_fuel_brakes_and_quasispace_allows_thrust_without_fuel() {
             crate::battle_context::with(|cx| cx.world.data.game.autopilot = Point { x: -1, y: -1 });
             let mut ship =
                 Ship::with_frames(&_battle, SPECIES_ID_SIS_SHIP_ID, 0, [16, 32, 16], [4, 4]);
-            assert!(ship.descriptor_mut().callbacks()[3] == "");
+            assert!(ship.descriptor_mut().callbacks()[3].is_empty());
             assert_eq!(ship.descriptor_mut().stats.characteristics.max_thrust, 8);
             assert!(ship.descriptor_mut().resources.icons.is_none());
             (battle::get_mut(ship.id).state.velocity).set_components(256, 0);

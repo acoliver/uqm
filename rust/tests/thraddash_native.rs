@@ -201,8 +201,12 @@ fn descriptor_matches_all_c_initializer_fields_and_resources() {
                 ),
                 (0, 900)
             );
-            assert!(d.callbacks()[1] != "" && d.callbacks()[3] != "" && d.callbacks()[4] != "");
-            assert!(d.callbacks()[2] == "" && d.callbacks()[0] == "");
+            assert!(
+                !d.callbacks()[1].is_empty()
+                    && !d.callbacks()[3].is_empty()
+                    && !d.callbacks()[4].is_empty()
+            );
+            assert!(d.callbacks()[2].is_empty() && d.callbacks()[0].is_empty());
             let mut owned = battle::descriptor(SPECIES_ID_THRADDASH_ID);
             owned.stats.ship_info.energy_level = 17;
             owned.race_callbacks.pre = uqm_engine::battle::Selection::Disabled;

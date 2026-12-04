@@ -127,11 +127,11 @@ fn descriptor_matches_the_c_race_data() {
             // LONG_RANGE_WEAPON >> 2
             assert_eq!(desc.stats.intelligence.weapon_range, 1000);
             assert_eq!(desc.stats.intelligence.maneuverability, 0);
-            assert!(desc.callbacks()[4] != "");
-            assert!(desc.callbacks()[0] != "");
-            assert!(desc.callbacks()[1] != "");
-            assert!(desc.callbacks()[2] != "");
-            assert!(desc.callbacks()[3] != "");
+            assert!(!desc.callbacks()[4].is_empty());
+            assert!(!desc.callbacks()[0].is_empty());
+            assert!(!desc.callbacks()[1].is_empty());
+            assert!(!desc.callbacks()[2].is_empty());
+            assert!(!desc.callbacks()[3].is_empty());
         }
     })
 }

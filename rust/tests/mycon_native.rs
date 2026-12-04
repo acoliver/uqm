@@ -69,10 +69,10 @@ fn descriptor_and_plasmoid_callbacks_match_mycon_c_data() {
         );
         assert!(d.resources.special.iter().all(|r| r.is_none()));
         assert_eq!(d.stats.intelligence.weapon_range, 3200);
-        assert!(d.callbacks()[4] != "");
-        assert!(d.callbacks()[2] != "");
-        assert!(d.callbacks()[3] != "");
-        assert!(d.callbacks()[1] == "");
+        assert!(!d.callbacks()[4].is_empty());
+        assert!(!d.callbacks()[2].is_empty());
+        assert!(!d.callbacks()[3].is_empty());
+        assert!(d.callbacks()[1].is_empty());
     })
 }
 

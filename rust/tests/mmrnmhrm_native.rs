@@ -70,11 +70,11 @@ fn descriptor_exposes_xwing_defaults_and_both_form_resources() {
                 c"ship.mmrnmhrm.graphics.ywing.large"
             );
             assert_eq!(desc.stats.intelligence.weapon_range, 200);
-            assert!(desc.callbacks()[1] != "");
-            assert!(desc.callbacks()[2] != "");
-            assert!(desc.callbacks()[3] != "");
-            assert!(desc.callbacks()[4] != "");
-            assert!(desc.callbacks()[0] != "");
+            assert!(!desc.callbacks()[1].is_empty());
+            assert!(!desc.callbacks()[2].is_empty());
+            assert!(!desc.callbacks()[3].is_empty());
+            assert!(!desc.callbacks()[4].is_empty());
+            assert!(!desc.callbacks()[0].is_empty());
             drop(desc);
             fixture.uninit();
         }

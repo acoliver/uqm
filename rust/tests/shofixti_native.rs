@@ -305,8 +305,12 @@ fn complete_descriptor_and_damaged_tanaka_katana_variant_are_fresh_each_call() {
                 ),
                 (0, 960)
             );
-            assert!(d.callbacks()[4] != "" && d.callbacks()[2] != "" && d.callbacks()[3] != "");
-            assert!(d.callbacks()[1] == "" && d.callbacks()[0] == "");
+            assert!(
+                !d.callbacks()[4].is_empty()
+                    && !d.callbacks()[2].is_empty()
+                    && !d.callbacks()[3].is_empty()
+            );
+            assert!(d.callbacks()[1].is_empty() && d.callbacks()[0].is_empty());
             original.stats.characteristics.max_thrust = 999;
             original.stats.ship_info.crew_level = 0;
             original.race_callbacks.post = uqm_engine::battle::Selection::Disabled;
