@@ -1,6 +1,7 @@
 //! Strict native-window acceptance state shared by runtime collection and detached replay.
 
 mod provenance;
+mod retained;
 
 use std::{
     collections::BTreeSet,
@@ -2342,47 +2343,6 @@ fn validate_retained_input_identity(
     Ok(())
 }
 
-fn verify_retained_input(
-    root: &Path,
-    input: &NativeRetainedInput,
-    maximum_byte_length: u64,
-) -> Result<(), NativeWindowProofError> {
-    validate_retained_input_identity(input, maximum_byte_length)?;
-    let relative = Path::new(&input.relative_path);
-    #[cfg(unix)]
-    if relative.starts_with("inputs") {
-        if let Some(shared) = super::native_artifacts::SharedInputs::open(root, 1024 * 1024)
-            .map_err(|_| NativeWindowProofError::Receipt)?
-        {
-            if let Some(member) = shared.members.get(&input.relative_path) {
-                if member.byte_length != input.byte_length || member.sha256 != input.sha256 {
-                    return Err(NativeWindowProofError::Receipt);
-                }
-                return shared
-                    .verify_member(root, &input.relative_path, maximum_byte_length)
-                    .map_err(|_| NativeWindowProofError::Receipt);
-            }
-        }
-    }
-    #[cfg(unix)]
-    let file = super::artifact::ArtifactDirectory::open(root)
-        .and_then(|directory| directory.open_member(relative));
-    #[cfg(not(unix))]
-    let file =
-        open_physical_relative_nofollow(root, relative, input.byte_length).map(|(file, _)| file);
-    let mut file = file.map_err(|_| NativeWindowProofError::Receipt)?;
-    let metadata = file
-        .metadata()
-        .map_err(|_| NativeWindowProofError::Receipt)?;
-    if !metadata.is_file()
-        || metadata.len() != input.byte_length
-        || digest_exact_bounded(&mut file, input.byte_length, maximum_byte_length)? != input.sha256
-    {
-        return Err(NativeWindowProofError::Receipt);
-    }
-    Ok(())
-}
-
 fn validate_retained_input(
     root: &Path,
     input: &NativeRetainedInput,
@@ -2510,7 +2470,7 @@ fn retained_content_root(
     {
         return Err(NativeWindowProofError::Receipt);
     }
-    verify_retained_input(root, content_package, maximum_byte_length)?;
+    retained::verify_retained_input(root, content_package, maximum_byte_length)?;
     Ok(content_root.to_path_buf())
 }
 
@@ -2551,7 +2511,7 @@ fn validate_native_acceptance_failure_provenance(
     }
     let script_bytes = validate_retained_input(root, &manifest.script, maximum_byte_length)?;
     require_indexed_input(&manifest.retained_files, &manifest.executable)?;
-    verify_retained_input(root, &manifest.executable, maximum_byte_length)?;
+    retained::verify_retained_input(root, &manifest.executable, maximum_byte_length)?;
     require_indexed_input(&manifest.retained_files, &manifest.content_package)?;
     validate_retained_addons(
         root,
@@ -3414,8 +3374,8 @@ fn validate_linked_build_receipt_bundle(
         }
     }
     // Matching receipt and manifest entries does not verify the retained bytes.
-    verify_retained_input(root, &receipt.executable, limit)?;
-    verify_retained_input(root, &receipt.rust_archive, limit)?;
+    retained::verify_retained_input(root, &receipt.executable, limit)?;
+    retained::verify_retained_input(root, &receipt.rust_archive, limit)?;
     let cargo_messages = validate_retained_input(root, &receipt.cargo_messages, limit)?;
     validate_linked_cargo_messages(&receipt, &cargo_messages)?;
     validate_retained_input(root, &receipt.cargo_manifest, limit)?;
