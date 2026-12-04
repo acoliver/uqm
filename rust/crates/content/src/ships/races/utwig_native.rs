@@ -67,14 +67,24 @@ pub mod engine {
     }
     use uqm_engine::battle::views::Missile;
     use uqm_engine::battle::{
-        Concerns, Cx, ElementId, Race, RaceTemplate, ShipId, WeaponOrigin, WeaponSpawn,
+        Concerns, Cx, ElementId, IntelligenceHook, Race, RaceTemplate, ShipHook, ShipId,
+        WeaponHook, WeaponOrigin, WeaponSpawn,
     };
     pub static UTWIG: Race = Race {
         descriptor,
-        preprocess: Some(utwig_preprocess),
+        preprocess: Some(ShipHook::new(
+            "ships::races::utwig_native::utwig_preprocess",
+            utwig_preprocess,
+        )),
         postprocess: None,
-        init_weapon: Some(initialize_lance),
-        intelligence: Some(utwig_intelligence),
+        init_weapon: Some(WeaponHook::new(
+            "ships::races::utwig_native::initialize_lance",
+            initialize_lance,
+        )),
+        intelligence: Some(IntelligenceHook::new(
+            "ships::races::utwig_native::utwig_intelligence",
+            utwig_intelligence,
+        )),
         uninit: None,
     };
     pub fn initialize_lance(cx: &mut Cx<'_>, ss: ShipId, origin: WeaponOrigin) -> WeaponSpawn {
@@ -213,12 +223,13 @@ pub mod engine {
     }
 
     /// Names the shield in the parity trace; observed inline, never called.
-    pub fn special_hook(_cx: &mut Cx<'_>, _ss: ShipId) {}
-
     pub fn utwig_preprocess(cx: &mut Cx<'_>, ss: ShipId) {
         let e = cx.ship_element(ss);
         if cx.element(e).flags & APPEARING as u16 != 0 {
-            cx.element_mut(e).collide = Some(CollisionHook::Native(utwig_collision));
+            cx.element_mut(e).collide = Some(CollisionHook::new(
+                "ships::races::utwig_native::utwig_collision",
+                utwig_collision,
+            ));
         }
         if u32::from(cx.element(e).life) > NORMAL_LIFE + 1 {
             cx.delta_energy(
@@ -234,7 +245,7 @@ pub mod engine {
                 cx.race_stats_mut(ss).ship_info.ship_flags &=
                     !((POINT_DEFENSE | SHIELD_DEFENSE) as u16);
             } else if cx.ship_state(ss).special_counter == 0 {
-                cx.observe_special(ss, special_hook);
+                cx.observe_special(ss, "ships::races::utwig_native::special");
                 cx.ship_state_mut(ss).special_counter =
                     cx.race_stats(ss).characteristics.special_wait;
                 cx.process_ship_sound(ss, 2, e);

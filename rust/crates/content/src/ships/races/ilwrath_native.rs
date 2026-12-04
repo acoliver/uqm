@@ -58,8 +58,8 @@ pub mod engine {
     use super::*;
     use uqm_engine::battle::views::Missile;
     use uqm_engine::battle::{
-        Concerns, Cx, ElementId, Race, RaceDesc, RaceTemplate, ShipId, StoryKey, WeaponOrigin,
-        WeaponSpawn, World,
+        Concerns, Cx, ElementHook, ElementId, IntelligenceHook, Race, RaceDesc, RaceTemplate,
+        ShipHook, ShipId, StoryKey, WeaponHook, WeaponOrigin, WeaponSpawn, World,
     };
 
     use uqm_engine::battle::ai_constants::{
@@ -113,10 +113,19 @@ pub mod engine {
 
     pub static ILWRATH: Race = Race {
         descriptor,
-        preprocess: Some(ilwrath_preprocess),
+        preprocess: Some(ShipHook::new(
+            "ships::races::ilwrath_native::ilwrath_preprocess",
+            ilwrath_preprocess,
+        )),
         postprocess: None,
-        init_weapon: Some(initialize_flame),
-        intelligence: Some(ilwrath_intelligence),
+        init_weapon: Some(WeaponHook::new(
+            "ships::races::ilwrath_native::initialize_flame",
+            initialize_flame,
+        )),
+        intelligence: Some(IntelligenceHook::new(
+            "ships::races::ilwrath_native::ilwrath_intelligence",
+            ilwrath_intelligence,
+        )),
         uninit: None,
     };
 
@@ -247,7 +256,10 @@ pub mod engine {
             index: 0,
             life: MISSILE_LIFE,
             frames: cx.ship_frame_set(ss, 1),
-            preprocess: Some(flame_preprocess),
+            preprocess: Some(ElementHook::new(
+                "ships::races::ilwrath_native::flame_preprocess",
+                flame_preprocess,
+            )),
             blast_offs: MISSILE_OFFSET,
         };
         let missile = cx.missile(&mut block);
@@ -266,7 +278,10 @@ pub mod engine {
                 (i32::from(cx.element(flame).current.location.y)
                     - (i32::from(dy) >> VELOCITY_SHIFT)) as i16;
 
-            cx.element_mut(flame).collide = Some(CollisionHook::Native(flame_collision));
+            cx.element_mut(flame).collide = Some(CollisionHook::new(
+                "ships::races::ilwrath_native::flame_collision",
+                flame_collision,
+            ));
             cx.element_mut(flame).turn = 0;
         }
 
@@ -315,8 +330,6 @@ pub mod engine {
     }
 
     /// Names the cloak in the parity trace; observed inline, never called.
-    pub fn special_hook(_cx: &mut Cx<'_>, _ss: ShipId) {}
-
     pub fn ilwrath_preprocess(cx: &mut Cx<'_>, ss: ShipId) {
         let ship = cx.ship_element(ss);
         // Local copy: clearing SPECIAL below must not touch cur_status_flags.
@@ -368,7 +381,7 @@ pub mod engine {
             && cx.ship_state(ss).special_counter == 0
             && cx.delta_energy(ship, -(SPECIAL_ENERGY_COST as i16))
         {
-            cx.observe_special(ss, special_hook);
+            cx.observe_special(ss, "ships::races::ilwrath_native::special");
             cx.primitive_style_mut(ship).color = WHITE_COLOR;
             cx.primitive_style_mut(ship).kind = STAMPFILL_PRIMITIVE;
 

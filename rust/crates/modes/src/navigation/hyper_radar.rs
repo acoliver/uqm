@@ -1,6 +1,6 @@
 //! Hyperspace radar, nearby star and portal elements.
 use super::hyper_encounters::{allocate, ambient, process_all, XOFFS, YOFFS};
-use super::hyper_transition::{portal_collision, portal_death, star_collision, star_death};
+use super::hyper_transition::{portal_collision, portal_death, star_death, STAR_COLLISION};
 use super::hyper_units::{Geometry, ARILOU_HOME_X, ARILOU_HOME_Y};
 use super::{color, get};
 use crate::planets::generate::consts::{NUM_STAR_COLORS, SUPER_GIANT_STAR};
@@ -126,10 +126,16 @@ pub fn seed_universe(
                 );
                 cx.element_mut(element).pre = None;
                 cx.element_mut(element).post = None;
-                cx.element_mut(element).collide = Some(CollisionHook::Native(portal_collision));
+                cx.element_mut(element).collide = Some(CollisionHook::new(
+                    "navigation::hyper_transition::portal_collision",
+                    portal_collision,
+                ));
                 cx.setup_element(element);
                 if side == 1 || side == 2 {
-                    cx.element_mut(element).death = Some(ElementHook::Native(portal_death));
+                    cx.element_mut(element).death = Some(ElementHook::new(
+                        "navigation::hyper_transition::portal_death",
+                        portal_death,
+                    ));
                 } else {
                     cx.element_mut(element).death = None;
                     cx.set_intersect_frame(element, cx.retreat_frame(stars.view()));
@@ -166,10 +172,13 @@ pub fn seed_universe(
             );
             cx.element_mut(element).pre = None;
             cx.element_mut(element).post = None;
-            cx.element_mut(element).collide = Some(CollisionHook::Native(star_collision));
+            cx.element_mut(element).collide = Some(STAR_COLLISION);
             cx.setup_element(element);
             if Some(star) == cx.world.current_star && get(cx.world, StoryKey::PORTAL_COUNTER) == 0 {
-                cx.element_mut(element).death = Some(ElementHook::Native(star_death));
+                cx.element_mut(element).death = Some(ElementHook::new(
+                    "navigation::hyper_transition::star_death",
+                    star_death,
+                ));
             } else {
                 cx.element_mut(element).death = None;
                 cx.set_intersect_frame(element, cx.retreat_frame(stars.view()));
@@ -179,31 +188,7 @@ pub fn seed_universe(
         }
         process_all(cx, universe, ox, oy);
         draw(&context, blip, Point { x: 28, y: 26 });
-        let mut rect = Rect {
-            corner: Point { x: 0, y: 0 },
-            extent: Extent {
-                width: 55,
-                height: 1,
-            },
-        };
-        context.fill_rectangle(color(14, 14, 14), rect);
-        rect.extent = Extent {
-            width: 1,
-            height: 52,
-        };
-        context.fill_rectangle(color(14, 14, 14), rect);
-        rect.corner = Point { x: 55, y: 1 };
-        context.fill_rectangle(color(6, 6, 6), rect);
-        rect.corner = Point { x: 1, y: 52 };
-        rect.extent = Extent {
-            width: 54,
-            height: 1,
-        };
-        context.fill_rectangle(color(6, 6, 6), rect);
-        rect.corner.x = 0;
-        context.draw_point(color(8, 8, 8), rect.corner);
-        rect.corner = Point { x: 55, y: 0 };
-        context.draw_point(color(8, 8, 8), rect.corner);
+        draw_border(&context);
     });
     if cx.random() as u16 & 7 == 0 {
         ambient(cx);
@@ -216,6 +201,34 @@ pub fn seed_universe(
     } else {
         None
     }
+}
+
+fn draw_border(context: &ContextLease) {
+    let mut rect = Rect {
+        corner: Point { x: 0, y: 0 },
+        extent: Extent {
+            width: 55,
+            height: 1,
+        },
+    };
+    context.fill_rectangle(color(14, 14, 14), rect);
+    rect.extent = Extent {
+        width: 1,
+        height: 52,
+    };
+    context.fill_rectangle(color(14, 14, 14), rect);
+    rect.corner = Point { x: 55, y: 1 };
+    context.fill_rectangle(color(6, 6, 6), rect);
+    rect.corner = Point { x: 1, y: 52 };
+    rect.extent = Extent {
+        width: 54,
+        height: 1,
+    };
+    context.fill_rectangle(color(6, 6, 6), rect);
+    rect.corner.x = 0;
+    context.draw_point(color(8, 8, 8), rect.corner);
+    rect.corner = Point { x: 55, y: 0 };
+    context.draw_point(color(8, 8, 8), rect.corner);
 }
 
 fn draw(context: &ContextLease, frame: Frame, origin: Point) {

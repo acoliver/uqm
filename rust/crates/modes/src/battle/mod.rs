@@ -17,9 +17,6 @@ pub mod galaxy;
 pub mod gendef;
 #[cfg(test)]
 mod gravity_tests;
-pub mod hook_registry;
-mod integration_tests_p14;
-pub mod lifecycle;
 pub mod netplay;
 pub mod process_native;
 pub mod ship_native;
@@ -34,7 +31,6 @@ pub mod weapon_native;
 pub use ai::*;
 pub use battle_types::*;
 pub use element::*;
-pub use lifecycle::*;
 pub use netplay::*;
 pub use velocity::*;
 
@@ -44,7 +40,6 @@ pub use velocity::*;
 // re-exports above remain unambiguous.
 pub use battle_types::{BATTLE_FRAME_RATE, MAX_REDUCTION, MAX_VIS_REDUCTION};
 pub use element::{MAX_CREW_SIZE, MAX_ENERGY_SIZE};
-pub use lifecycle::BattleInputState;
 
 // ---------------------------------------------------------------------------
 // E2E Integration Tests — Phase 1 Battle Engine

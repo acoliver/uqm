@@ -284,20 +284,20 @@ fn descriptor_matches_all_c_stats_resources_and_callbacks() {
         assert!(d.race.unwrap().uninit.is_none());
         let fresh = battle::descriptor(SPECIES_ID_SLYLANDRO_ID);
         assert_eq!(
-            fresh.race.unwrap().preprocess.map(|f| f as usize),
-            d.race.unwrap().preprocess.map(|f| f as usize)
+            fresh.race.unwrap().preprocess.map(|f| f.id),
+            d.race.unwrap().preprocess.map(|f| f.id)
         );
         assert_eq!(
-            fresh.race.unwrap().postprocess.map(|f| f as usize),
-            d.race.unwrap().postprocess.map(|f| f as usize)
+            fresh.race.unwrap().postprocess.map(|f| f.id),
+            d.race.unwrap().postprocess.map(|f| f.id)
         );
         assert_eq!(
-            fresh.race.unwrap().init_weapon.map(|f| f as usize),
-            d.race.unwrap().init_weapon.map(|f| f as usize)
+            fresh.race.unwrap().init_weapon.map(|f| f.id),
+            d.race.unwrap().init_weapon.map(|f| f.id)
         );
         assert_eq!(
-            fresh.race.unwrap().intelligence.map(|f| f as usize),
-            d.race.unwrap().intelligence.map(|f| f as usize)
+            fresh.race.unwrap().intelligence.map(|f| f.id),
+            d.race.unwrap().intelligence.map(|f| f.id)
         );
     })
 }

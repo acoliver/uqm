@@ -50,7 +50,7 @@ fn battle_ship_lifecycle_uses_the_unpublished_owner_even_when_resources_fail() {
         .is_err());
 
         // The mounted fixture has no graphics.stars entry, exercising real load failure.
-        assert_eq!((ships.init)(&mut first), 0);
+        assert_eq!((ships.init)(&mut first), None);
         assert_eq!(first.kernel.space_init_count, 1);
         assert!(!first.kernel.ships_initialized);
         assert_eq!(first.elements().head(), Some(element));

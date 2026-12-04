@@ -146,11 +146,11 @@ fn avenger_descriptor_matches_the_c_template() {
             // CLOSE_RANGE_WEAPON: DISPLAY_TO_WORLD (50).
             assert_eq!(desc.stats.intelligence.maneuverability, 0);
             assert_eq!(desc.stats.intelligence.weapon_range, 200);
-            assert!(desc.callbacks()[4] != 0);
-            assert!(desc.callbacks()[1] != 0);
-            assert!(desc.callbacks()[3] != 0);
-            assert!(desc.callbacks()[2] == 0);
-            assert!(desc.callbacks()[0] == 0);
+            assert!(!desc.callbacks()[4].is_empty());
+            assert!(!desc.callbacks()[1].is_empty());
+            assert!(!desc.callbacks()[3].is_empty());
+            assert!(desc.callbacks()[2].is_empty());
+            assert!(desc.callbacks()[0].is_empty());
         }
     })
 }

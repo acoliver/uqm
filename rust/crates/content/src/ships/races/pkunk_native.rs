@@ -19,7 +19,8 @@ pub mod engine {
     use uqm_engine::battle::record::CharacteristicRecord;
     use uqm_engine::battle::ElementHook;
     use uqm_engine::battle::{
-        Concerns, Cx, ElementId, RaceState, Selection, ShipId, WeaponOrigin, WeaponSpawn,
+        Concerns, Cx, ElementId, IntelligenceHook, RaceState, Selection, ShipHook, ShipId,
+        UninitHook, WeaponHook, WeaponOrigin, WeaponSpawn,
     };
     use uqm_engine::battle::{EMPTY_PRIMITIVE, STAMP_PRIMITIVE};
     use uqm_engine::graphics::geometry::Color;
@@ -160,11 +161,26 @@ pub mod engine {
 
     pub static PKUNK: uqm_engine::battle::Race = uqm_engine::battle::Race {
         descriptor,
-        preprocess: Some(pkunk_preprocess),
-        postprocess: Some(pkunk_postprocess),
-        init_weapon: Some(initialize_bug_missile),
-        intelligence: Some(pkunk_intelligence),
-        uninit: Some(uninit_pkunk),
+        preprocess: Some(ShipHook::new(
+            "ships::races::pkunk_native::pkunk_preprocess",
+            pkunk_preprocess,
+        )),
+        postprocess: Some(ShipHook::new(
+            "ships::races::pkunk_native::pkunk_postprocess",
+            pkunk_postprocess,
+        )),
+        init_weapon: Some(WeaponHook::new(
+            "ships::races::pkunk_native::initialize_bug_missile",
+            initialize_bug_missile,
+        )),
+        intelligence: Some(IntelligenceHook::new(
+            "ships::races::pkunk_native::pkunk_intelligence",
+            pkunk_intelligence,
+        )),
+        uninit: Some(UninitHook::new(
+            "ships::races::pkunk_native::uninit_pkunk",
+            uninit_pkunk,
+        )),
     };
 
     fn display_align(random: u32, log_extent: i32) -> i32 {
@@ -256,7 +272,10 @@ pub mod engine {
                 cx.element_mut(missile).current.location.y =
                     (i32::from(cx.element(missile).current.location.y)
                         - (i32::from(dy) >> VELOCITY_SHIFT)) as i16;
-                cx.element_mut(missile).pre = Some(ElementHook::Native(animate));
+                cx.element_mut(missile).pre = Some(ElementHook::new(
+                    "ships::races::pkunk_native::animate",
+                    animate,
+                ));
             }
         }
         missiles
@@ -360,7 +379,10 @@ pub mod engine {
     pub fn pkunk_reincarnation_death(cx: &mut Cx<'_>, ship: ElementId) {
         cx.stop_battle_music();
         cx.start_ship_explosion(ship, true);
-        cx.element_mut(ship).death = Some(ElementHook::Native(new_pkunk));
+        cx.element_mut(ship).death = Some(ElementHook::new(
+            "ships::races::pkunk_native::new_pkunk",
+            new_pkunk,
+        ));
     }
 
     pub fn intercept_pkunk_death(cx: &mut Cx<'_>, e: ElementId) {
@@ -383,7 +405,10 @@ pub mod engine {
                 saved_post: state.post,
                 saved_death: state.death,
             };
-            cx.element_mut(ship).death = Some(ElementHook::Native(pkunk_reincarnation_death));
+            cx.element_mut(ship).death = Some(ElementHook::new(
+                "ships::races::pkunk_native::pkunk_reincarnation_death",
+                pkunk_reincarnation_death,
+            ));
         }
     }
 
@@ -443,8 +468,14 @@ pub mod engine {
                     wrap_val(i32::from(cx.element(image).current.location.y), height) as i16;
             }
             cx.element_mut(image).mass = angle as u8;
-            cx.element_mut(image).pre = Some(ElementHook::Native(phoenix_transition));
-            cx.element_mut(image).death = Some(ElementHook::Native(spawn_phoenix_trail));
+            cx.element_mut(image).pre = Some(ElementHook::new(
+                "ships::races::pkunk_native::phoenix_transition",
+                phoenix_transition,
+            ));
+            cx.element_mut(image).death = Some(ElementHook::new(
+                "ships::races::pkunk_native::spawn_phoenix_trail",
+                spawn_phoenix_trail,
+            ));
             cx.set_parent(image, Some(ss));
         }
     }
@@ -461,7 +492,10 @@ pub mod engine {
                 cx.element_mut(phoenix).player = cx.element(e).player;
                 cx.element_mut(phoenix).flags = (FINITE_LIFE | NONSOLID | IGNORE_SIMILAR) as u16;
                 cx.element_mut(phoenix).life = 1;
-                cx.element_mut(phoenix).death = Some(ElementHook::Native(intercept_pkunk_death));
+                cx.element_mut(phoenix).death = Some(ElementHook::new(
+                    "ships::races::pkunk_native::intercept_pkunk_death",
+                    intercept_pkunk_death,
+                ));
                 cx.set_parent(phoenix, Some(ss));
                 cx.insert_before(phoenix, cx.elements().head());
             }
@@ -523,8 +557,6 @@ pub mod engine {
     }
 
     /// Names the energy burst in the parity trace; observed inline, never called.
-    pub fn special_hook(_cx: &mut Cx<'_>, _ss: ShipId) {}
-
     pub fn pkunk_postprocess(cx: &mut Cx<'_>, ss: ShipId) {
         let e = cx.ship_element(ss);
         if cx.race_stats(ss).characteristics.special_wait != 0 {
@@ -532,7 +564,7 @@ pub mod engine {
         } else if cx.ship_state(ss).status & SPECIAL as u16 != 0
             && cx.race_stats(ss).ship_info.energy_level < cx.race_stats(ss).ship_info.max_energy
         {
-            cx.observe_special(ss, special_hook);
+            cx.observe_special(ss, "ships::races::pkunk_native::special");
             let mut sound;
             loop {
                 let count = i32::from(cx.ship_sound_count(ss));

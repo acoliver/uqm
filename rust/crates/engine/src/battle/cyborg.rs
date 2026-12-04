@@ -26,9 +26,9 @@ fn subject_owner(subject: &Subject) -> ShipId {
     }
 }
 fn is_crew_preprocess(subject: &Subject) -> bool {
-    subject.pre.is_some_and(|f| {
-        f.address() == crate::battle::world_elements::crew_preprocess as *const () as usize
-    })
+    subject
+        .pre
+        .is_some_and(|f| f.id == "battle::world_elements::crew_preprocess")
 }
 fn ai_arctan(x: i16, y: i16) -> u16 {
     crate::math::arctan(x, y)

@@ -38,11 +38,11 @@ fn cruiser_descriptor_and_registered_weapon_and_defense_callbacks() {
             assert_eq!(desc.stats.characteristics.special_wait, 9);
             assert_eq!(desc.stats.intelligence.weapon_range, 4000);
             assert!(desc.race.is_some());
-            assert_eq!(desc.callbacks()[0], 0);
-            assert_eq!(desc.callbacks()[1], 0);
-            assert_ne!(desc.callbacks()[2], 0);
-            assert_ne!(desc.callbacks()[3], 0);
-            assert_ne!(desc.callbacks()[4], 0);
+            assert_eq!(desc.callbacks()[0], "");
+            assert_eq!(desc.callbacks()[1], "");
+            assert_ne!(desc.callbacks()[2], "");
+            assert_ne!(desc.callbacks()[3], "");
+            assert_ne!(desc.callbacks()[4], "");
 
             ship.element_mut().state.next.location = Point { x: 1000, y: 2000 };
             let weapons = ship.weapon(1);

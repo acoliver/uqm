@@ -50,11 +50,22 @@ fn install_ship_hooks(
     element: uqm_engine::battle::ElementId,
     ship: uqm_engine::battle::ShipId,
 ) {
-    cx.element_mut(element).pre = Some(ElementHook::Native(engine::ship_preprocess));
-    cx.element_mut(element).post = Some(ElementHook::Native(engine::ship_postprocess));
-    cx.element_mut(element).death = Some(ElementHook::Native(ship_death));
-    cx.element_mut(element).collide =
-        Some(CollisionHook::Native(uqm_engine::battle::motion::collision));
+    cx.element_mut(element).pre = Some(ElementHook::new(
+        "battle::ship_native::ship_preprocess",
+        engine::ship_preprocess,
+    ));
+    cx.element_mut(element).post = Some(ElementHook::new(
+        "battle::ship_native::ship_postprocess",
+        engine::ship_postprocess,
+    ));
+    cx.element_mut(element).death = Some(ElementHook::new(
+        "battle::tactrans_native::ship_death",
+        ship_death,
+    ));
+    cx.element_mut(element).collide = Some(CollisionHook::new(
+        "battle::ship_native::collision",
+        uqm_engine::battle::motion::collision,
+    ));
     cx.element_mut(element).velocity.zero();
     cx.set_parent(element, Some(ship));
     crate::battle::process_native::dispatch::record_spawn(
@@ -222,9 +233,9 @@ pub(crate) mod engine {
         )
     }
 
-    pub fn spawn_ship(cx: &mut Cx<'_>, ship: ShipId) -> u32 {
+    pub fn spawn_ship(cx: &mut Cx<'_>, ship: ShipId) -> bool {
         let Some(descriptor) = load_battle_descriptor(cx, ship) else {
-            return 0;
+            return false;
         };
         cx.attach_descriptor(ship, descriptor);
         cx.ship_state_mut(ship).input = 0;
@@ -249,7 +260,7 @@ pub(crate) mod engine {
         }
         cx.set_ship_element(ship, element);
         let Some(id) = element else {
-            return 0;
+            return false;
         };
         cx.element_mut(id).player = cx.ship_state(ship).player;
         cx.element_mut(id).hits = 0;
@@ -292,10 +303,10 @@ pub(crate) mod engine {
             }
         }
         install_ship_hooks(cx, id, ship);
-        1
+        true
     }
 
-    pub fn next_star_ship(cx: &mut Cx<'_>, mut last: Option<ShipId>, side: u16) -> u32 {
+    pub fn next_star_ship(cx: &mut Cx<'_>, mut last: Option<ShipId>, side: u16) -> bool {
         let activity = cx.world.activity_control();
         let runtime = cx.kernel.input_runtime();
         let selected = crate::battle::context_access::reader_legacy::get_encounter_star_ship(
@@ -313,38 +324,38 @@ pub(crate) mod engine {
                     cx.set_ship_element(ship, cx.optional_ship_element(previous));
                 }
             }
-            if spawn_ship(cx, ship) == 0 {
-                return 0;
+            if !spawn_ship(cx, ship) {
+                return false;
             }
         }
         if let Some(last) = last {
             cx.set_ship_element(last, None);
         }
-        selected.is_some() as u32
+        selected.is_some()
     }
 
-    pub fn initial_star_ships(cx: &mut Cx<'_>) -> u32 {
+    pub fn initial_star_ships(cx: &mut Cx<'_>) -> bool {
         if cx.world.activity() as u8 == SUPER_MELEE as u8 {
             let runtime = cx.kernel.input_runtime();
             let Some(ships) = get_initial_melee_star_ships(cx, runtime.input()) else {
-                return 0;
+                return false;
             };
             for rank in 0..NUM_PLAYERS as u16 {
                 let player = cx.kernel.player_order(rank);
                 let ship = ships[player as usize]
                     .unwrap_or_else(|| panic!("successful picker returned no initial ship"));
-                if spawn_ship(cx, ship) == 0 {
-                    return 0;
+                if !spawn_ship(cx, ship) {
+                    return false;
                 }
             }
         } else {
             for player in (0..NUM_PLAYERS as u16).rev() {
-                if next_star_ship(cx, None, player) == 0 {
-                    return 0;
+                if !next_star_ship(cx, None, player) {
+                    return false;
                 }
             }
         }
-        1
+        true
     }
 }
 

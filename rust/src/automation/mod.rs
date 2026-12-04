@@ -83,7 +83,6 @@ pub(crate) mod observer;
 mod observer_tests;
 pub mod outcome;
 pub mod parity;
-mod parity_hooks;
 mod parity_mode;
 mod parity_state;
 mod pkunk_rebirth;

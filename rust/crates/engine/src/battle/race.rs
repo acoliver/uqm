@@ -6,16 +6,85 @@ pub use super::record::RaceDesc;
 pub type ShipFn = fn(&mut Cx<'_>, ShipId);
 pub type WeaponFn = fn(&mut Cx<'_>, ShipId, WeaponOrigin) -> WeaponSpawn;
 pub type IntelligenceFn = fn(&mut Cx<'_>, ShipId, &mut Concerns);
+pub type UninitFn = fn(&mut super::World, &mut super::views::RaceStats);
+
+#[derive(Clone, Copy, Debug)]
+pub struct ShipHook {
+    pub id: &'static str,
+    pub call: ShipFn,
+}
+impl ShipHook {
+    pub const fn new(id: &'static str, call: ShipFn) -> Self {
+        Self { id, call }
+    }
+}
+impl PartialEq for ShipHook {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+impl Eq for ShipHook {}
+
+#[derive(Clone, Copy, Debug)]
+pub struct WeaponHook {
+    pub id: &'static str,
+    pub call: WeaponFn,
+}
+impl WeaponHook {
+    pub const fn new(id: &'static str, call: WeaponFn) -> Self {
+        Self { id, call }
+    }
+}
+impl PartialEq for WeaponHook {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+impl Eq for WeaponHook {}
+
+#[derive(Clone, Copy, Debug)]
+pub struct IntelligenceHook {
+    pub id: &'static str,
+    pub call: IntelligenceFn,
+}
+impl IntelligenceHook {
+    pub const fn new(id: &'static str, call: IntelligenceFn) -> Self {
+        Self { id, call }
+    }
+}
+impl PartialEq for IntelligenceHook {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+impl Eq for IntelligenceHook {}
+
+#[derive(Clone, Copy, Debug)]
+pub struct UninitHook {
+    pub id: &'static str,
+    pub call: UninitFn,
+}
+impl UninitHook {
+    pub const fn new(id: &'static str, call: UninitFn) -> Self {
+        Self { id, call }
+    }
+}
+impl PartialEq for UninitHook {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+impl Eq for UninitHook {}
 
 /// Immutable behavior shared by all ships of one converted species.
 #[derive(Debug)]
 pub struct Race {
     pub descriptor: fn(&mut super::World) -> RaceDesc,
-    pub preprocess: Option<ShipFn>,
-    pub postprocess: Option<ShipFn>,
-    pub init_weapon: Option<WeaponFn>,
-    pub intelligence: Option<IntelligenceFn>,
-    pub uninit: Option<fn(&mut super::World, &mut super::views::RaceStats)>,
+    pub preprocess: Option<ShipHook>,
+    pub postprocess: Option<ShipHook>,
+    pub init_weapon: Option<WeaponHook>,
+    pub intelligence: Option<IntelligenceHook>,
+    pub uninit: Option<UninitHook>,
 }
 
 pub use crate::world::StoryKey;
@@ -57,7 +126,7 @@ pub struct FlagshipWeapon {
     pub flags: u16,
     pub blast_offset: i16,
     pub speed: i16,
-    pub preprocess: Option<super::ElementFn>,
+    pub preprocess: Option<ElementHook>,
     pub hit_points: i16,
     pub damage: i16,
     pub life: u16,
@@ -114,7 +183,7 @@ impl<T: Copy> Selection<T> {
 }
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Callbacks {
-    pub pre: Selection<ShipFn>,
-    pub post: Selection<ShipFn>,
-    pub weapon: Selection<WeaponFn>,
+    pub pre: Selection<ShipHook>,
+    pub post: Selection<ShipHook>,
+    pub weapon: Selection<WeaponHook>,
 }

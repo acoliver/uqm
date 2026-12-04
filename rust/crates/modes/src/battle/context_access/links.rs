@@ -14,15 +14,15 @@ pub(crate) fn ship_value(kernel: &Kernel, id: ShipId) -> PickShip {
     queue.get(queue.link(id))
 }
 
-pub(crate) fn all_links(kernel: &Kernel) -> Vec<ShipId> {
+/// The campaign side's ships in link order; the flagship is the tail.
+pub(crate) fn roster(kernel: &Kernel) -> impl Iterator<Item = ShipId> + '_ {
     let queue = kernel.ships_ref(0);
-    let mut found = Vec::new();
-    let mut link = queue.head();
-    while let Some(id) = link {
-        found.push(queue.ship_id(id));
-        link = queue.succ(id);
-    }
-    found
+    let mut next = queue.head();
+    std::iter::from_fn(move || {
+        let id = next?;
+        next = queue.succ(id);
+        Some(queue.ship_id(id))
+    })
 }
 
 pub(crate) fn with_ship_resources<R>(

@@ -12,7 +12,10 @@ use uqm_engine::world::queues::IpGroup;
 use uqm_modes::navigation::interplanetary;
 
 fn transition_hook() -> ElementHook {
-    ElementHook::Native(uqm_modes::navigation::hyper_encounters::transition)
+    ElementHook::new(
+        "navigation::hyper_encounters::transition",
+        uqm_modes::navigation::hyper_encounters::transition,
+    )
 }
 
 fn call_transition(id: ElementId) {
@@ -111,17 +114,12 @@ fn interplanetary_flagship_keeps_motion_and_native_hooks() {
                 interplanetary::do_missions(cx);
                 let flagship = cx.elements().head().expect("spawned flagship");
                 let state = cx.element(flagship);
-                let Some(ElementHook::Native(pre)) = state.pre else {
-                    panic!("flagship preprocess must be Native");
+                let Some(pre) = state.pre else {
+                    panic!("flagship preprocess must be set");
                 };
-                assert!(matches!(
-                    state.collide,
-                    Some(uqm_engine::battle::CollisionHook::Native(_))
-                ));
+                assert!(state.collide.is_some());
                 uqm_modes::battle::process_native::invoke_element::invoke_element(
-                    cx,
-                    ElementHook::Native(pre),
-                    flagship,
+                    cx, pre, flagship,
                 );
                 assert_eq!(cx.element(flagship).thrust, 41);
             });
@@ -188,7 +186,7 @@ fn interplanetary_group_preserves_parent_and_updates_its_own_record() {
                 let state = cx.element(id);
                 assert_eq!(cx.frame_number(state.current.image.frame.view()), 1);
                 let hook = state.death.expect("group movement hook");
-                assert!(matches!(hook, ElementHook::Native(_)));
+                assert_eq!(hook.id, "navigation::interplanetary::group_preprocess");
                 uqm_modes::battle::process_native::invoke_element::invoke_element(cx, hook, id);
                 assert_eq!(cx.element(id).flags & CHANGING as u16, CHANGING as u16);
                 assert_eq!(cx.element(id).flags & NONSOLID as u16, NONSOLID as u16);

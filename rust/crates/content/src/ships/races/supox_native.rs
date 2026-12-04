@@ -93,14 +93,24 @@ pub mod engine {
         desc.intelligence.weapon_range = ((MISSILE_SPEED as i32 * MISSILE_LIFE as i32) >> 1) as u16;
         desc.descriptor(&SUPOX)
     }
+    use uqm_engine::battle::race::{IntelligenceHook, ShipHook, WeaponHook};
     use uqm_engine::battle::views::Missile;
     use uqm_engine::battle::{Concerns, Cx, Race, RaceTemplate, ShipId, WeaponOrigin, WeaponSpawn};
     pub static SUPOX: Race = Race {
         descriptor,
-        preprocess: Some(supox_preprocess),
+        preprocess: Some(ShipHook::new(
+            "ships::races::supox_native::supox_preprocess",
+            supox_preprocess,
+        )),
         postprocess: None,
-        init_weapon: Some(initialize_horn),
-        intelligence: Some(supox_intelligence),
+        init_weapon: Some(WeaponHook::new(
+            "ships::races::supox_native::initialize_horn",
+            initialize_horn,
+        )),
+        intelligence: Some(IntelligenceHook::new(
+            "ships::races::supox_native::supox_intelligence",
+            supox_intelligence,
+        )),
         uninit: None,
     };
     pub fn supox_intelligence(cx: &mut Cx<'_>, ss: ShipId, concerns: &mut Concerns) {
@@ -185,14 +195,12 @@ pub mod engine {
     }
 
     /// Names the sideways maneuver in the parity trace; observed inline, never called.
-    pub fn special_hook(_cx: &mut Cx<'_>, _ss: ShipId) {}
-
     pub fn supox_preprocess(cx: &mut Cx<'_>, ss: ShipId) {
         let ship = cx.ship_element(ss);
         if cx.ship_state(ss).status & SPECIAL as u16 == 0 {
             return;
         }
-        cx.observe_special(ss, special_hook);
+        cx.observe_special(ss, "ships::races::supox_native::special");
 
         let mut add_facing: i32 = 0;
         if cx.ship_state(ss).status & THRUST as u16 != 0 {

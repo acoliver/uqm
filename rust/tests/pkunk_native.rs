@@ -86,8 +86,8 @@ fn engine_death(_: &mut uqm_engine::battle::Cx<'_>, _: uqm_engine::battle::Eleme
     MARK.store(3, Ordering::SeqCst);
 }
 
-fn addr(f: Option<uqm_engine::battle::ElementHook>) -> Option<usize> {
-    f.map(|f| (f).address())
+fn addr(f: Option<uqm_engine::battle::ElementHook>) -> Option<&'static str> {
+    f.map(|f| f.id)
 }
 
 struct Ship<'a> {
@@ -461,11 +461,11 @@ fn descriptor_matches_every_c_initializer_field() {
             assert_eq!(d.stats.intelligence.maneuverability, 0);
             // CLOSE_RANGE_WEAPON + 1
             assert_eq!(d.stats.intelligence.weapon_range, 201);
-            assert!(d.callbacks()[4] != 0);
-            assert!(d.callbacks()[1] != 0);
-            assert!(d.callbacks()[2] != 0);
-            assert!(d.callbacks()[3] != 0);
-            assert!(d.callbacks()[0] != 0);
+            assert!(!d.callbacks()[4].is_empty());
+            assert!(!d.callbacks()[1].is_empty());
+            assert!(!d.callbacks()[2].is_empty());
+            assert!(!d.callbacks()[3].is_empty());
+            assert!(!d.callbacks()[0].is_empty());
 
             assert!(block_is_zero(d.stats.state));
         }
@@ -491,7 +491,10 @@ fn every_init_copies_the_template_and_gives_the_copy_its_own_zeroed_state() {
             phoenix: None,
             saved_pre: None,
             saved_post: None,
-            saved_death: Some(uqm_engine::battle::ElementHook::Native(engine_death)),
+            saved_death: Some(uqm_engine::battle::ElementHook::new(
+                "test::engine_death",
+                engine_death,
+            )),
         };
         assert!(second.data().phoenix.is_none());
         assert!(first.data().saved_death.is_none());
@@ -507,7 +510,10 @@ fn every_init_copies_the_template_and_gives_the_copy_its_own_zeroed_state() {
         ));
         assert_eq!(
             addr(second.data().saved_death),
-            addr(Some(uqm_engine::battle::ElementHook::Native(engine_death)))
+            addr(Some(uqm_engine::battle::ElementHook::new(
+                "test::engine_death",
+                engine_death
+            )))
         );
         second.inner.uninit();
         assert!(matches!(
@@ -534,8 +540,8 @@ fn ships_keep_independent_phoenix_state() {
             assert!(!a.data().phoenix.is_none());
             assert!(b.data().phoenix.is_none());
             // Only A's descriptor stopped asking for the one-time preprocess.
-            assert!(a.inner.descriptor_mut().callbacks()[1] == 0);
-            assert!(b.inner.descriptor_mut().callbacks()[1] != 0);
+            assert!(a.inner.descriptor_mut().callbacks()[1].is_empty());
+            assert!(!b.inner.descriptor_mut().callbacks()[1].is_empty());
         }
     })
 }
@@ -708,7 +714,7 @@ fn first_preprocess_with_an_even_draw_spawns_no_phoenix() {
             assert_eq!(queued(), vec![ship.id]);
             assert!(ship.data().phoenix.is_none());
             // A brand-new ship is preprocessed only once.
-            assert!(ship.inner.descriptor_mut().callbacks()[1] == 0);
+            assert!(ship.inner.descriptor_mut().callbacks()[1].is_empty());
             assert_eq!(ship.inner.ship_mut().state.status, start_status);
             assert_ne!(battle::get(ship.id).state.flags & APPEARING as u16, 0);
         }
@@ -743,7 +749,7 @@ fn first_preprocess_with_an_odd_draw_queues_a_phoenix_at_the_head() {
                 battle::get(phoenix).parent,
                 uqm_engine::battle::Parent::Ship(ship.inner.ship_id)
             );
-            assert!(ship.inner.descriptor_mut().callbacks()[1] == 0);
+            assert!(ship.inner.descriptor_mut().callbacks()[1].is_empty());
             assert_eq!(ship.inner.ship_mut().state.status, start_status);
             // hTarget stays clear: this is not a reincarnation.
             assert!(battle::get(ship.id).target.is_none());
@@ -774,7 +780,7 @@ fn phoenix_allocation_failure_still_consumes_the_draw_and_records_no_phoenix() {
             with_rng(odd_seed(), 1, || ship.preprocess());
             assert_eq!(queued(), vec![ship.id]);
             assert!(ship.data().phoenix.is_none());
-            assert!(ship.inner.descriptor_mut().callbacks()[1] == 0);
+            assert!(ship.inner.descriptor_mut().callbacks()[1].is_empty());
         }
     })
 }
@@ -822,7 +828,7 @@ fn reincarnation_preprocess_queues_four_trails_around_the_ship() {
                 );
                 // Still reincarnating: the one-time callback stays and only the
                 // input bits are cleared.
-                assert!(ship.inner.descriptor_mut().callbacks()[1] != 0);
+                assert!(!ship.inner.descriptor_mut().callbacks()[1].is_empty());
                 assert_eq!(
                     ship.inner.ship_mut().state.status,
                     0x3ff & !((LEFT | RIGHT | THRUST | WEAPON | SPECIAL) as u16)
@@ -886,7 +892,7 @@ fn reincarnation_ends_when_life_span_returns_to_normal() {
             ship.inner.ship_mut().state.status = 0x3ff;
             ship.preprocess();
             assert_eq!(ship.inner.ship_mut().state.status, 0x3e0);
-            assert!(ship.inner.descriptor_mut().callbacks()[1] != 0);
+            assert!(!ship.inner.descriptor_mut().callbacks()[1].is_empty());
             assert_eq!(battle::prim(el).kind, EMPTY_PRIMITIVE);
 
             // At NORMAL_LIFE the ship becomes solid again.
@@ -925,7 +931,7 @@ fn reincarnation_ends_when_life_span_returns_to_normal() {
                 "solid and no longer finite"
             );
             assert_ne!(battle::get(el).state.flags & CHANGING as u16, 0);
-            assert!(ship.inner.descriptor_mut().callbacks()[1] == 0);
+            assert!(ship.inner.descriptor_mut().callbacks()[1].is_empty());
             assert_eq!(ship.inner.ship_mut().state.status, 0x3e0);
         }
     })
@@ -1032,12 +1038,18 @@ fn phoenix_death_hook_keeps_a_living_ship_and_arms_reincarnation_for_a_dead_one(
         {
             let mut ship = Ship::new(&_battle, 0);
             let el = ship.id;
-            battle::get_mut(el).state.pre =
-                Some(uqm_engine::battle::ElementHook::Native(engine_preprocess));
-            battle::get_mut(el).state.post =
-                Some(uqm_engine::battle::ElementHook::Native(engine_postprocess));
-            battle::get_mut(el).state.death =
-                Some(uqm_engine::battle::ElementHook::Native(engine_death));
+            battle::get_mut(el).state.pre = Some(uqm_engine::battle::ElementHook::new(
+                "test::engine_preprocess",
+                engine_preprocess,
+            ));
+            battle::get_mut(el).state.post = Some(uqm_engine::battle::ElementHook::new(
+                "test::engine_postprocess",
+                engine_postprocess,
+            ));
+            battle::get_mut(el).state.death = Some(uqm_engine::battle::ElementHook::new(
+                "test::engine_death",
+                engine_death,
+            ));
             ship.appearing();
             with_rng(odd_seed(), 1, || ship.preprocess());
             let phoenix = ship.data().phoenix.unwrap();
@@ -1052,7 +1064,10 @@ fn phoenix_death_hook_keeps_a_living_ship_and_arms_reincarnation_for_a_dead_one(
             assert_eq!(battle::get(el).state.mass, 1);
             assert_eq!(
                 addr(battle::get(el).state.death),
-                addr(Some(uqm_engine::battle::ElementHook::Native(engine_death)))
+                addr(Some(uqm_engine::battle::ElementHook::new(
+                    "test::engine_death",
+                    engine_death
+                )))
             );
             assert!(nothing_saved(&mut ship));
 
@@ -1064,7 +1079,10 @@ fn phoenix_death_hook_keeps_a_living_ship_and_arms_reincarnation_for_a_dead_one(
                 assert_eq!(battle::get(el).state.mass, warping);
                 assert_eq!(
                     addr(battle::get(el).state.death),
-                    addr(Some(uqm_engine::battle::ElementHook::Native(engine_death)))
+                    addr(Some(uqm_engine::battle::ElementHook::new(
+                        "test::engine_death",
+                        engine_death
+                    )))
                 );
                 assert!(nothing_saved(&mut ship));
             }
@@ -1072,10 +1090,14 @@ fn phoenix_death_hook_keeps_a_living_ship_and_arms_reincarnation_for_a_dead_one(
             // Anything else is a death Pkunk walks away from.
             for mass in [0u8, 1, 10, 99] {
                 battle::get_mut(el).state.mass = mass;
-                battle::get_mut(el).state.pre =
-                    Some(uqm_engine::battle::ElementHook::Native(engine_preprocess));
-                battle::get_mut(el).state.death =
-                    Some(uqm_engine::battle::ElementHook::Native(engine_death));
+                battle::get_mut(el).state.pre = Some(uqm_engine::battle::ElementHook::new(
+                    "test::engine_preprocess",
+                    engine_preprocess,
+                ));
+                battle::get_mut(el).state.death = Some(uqm_engine::battle::ElementHook::new(
+                    "test::engine_death",
+                    engine_death,
+                ));
                 if let uqm_engine::battle::RaceState::Pkunk { saved_death, .. } =
                     &mut ship.inner.descriptor_mut().stats.state
                 {
@@ -1088,24 +1110,32 @@ fn phoenix_death_hook_keeps_a_living_ship_and_arms_reincarnation_for_a_dead_one(
                 let data = ship.data();
                 assert_eq!(
                     addr(data.saved_preprocess),
-                    addr(Some(uqm_engine::battle::ElementHook::Native(
+                    addr(Some(uqm_engine::battle::ElementHook::new(
+                        "test::engine_preprocess",
                         engine_preprocess
                     )))
                 );
                 assert_eq!(
                     addr(data.saved_postprocess),
-                    addr(Some(uqm_engine::battle::ElementHook::Native(
+                    addr(Some(uqm_engine::battle::ElementHook::new(
+                        "test::engine_postprocess",
                         engine_postprocess
                     )))
                 );
                 assert_eq!(
                     addr(data.saved_death),
-                    addr(Some(uqm_engine::battle::ElementHook::Native(engine_death)))
+                    addr(Some(uqm_engine::battle::ElementHook::new(
+                        "test::engine_death",
+                        engine_death
+                    )))
                 );
                 assert!(battle::get(el).state.death.is_some());
                 assert_ne!(
                     addr(battle::get(el).state.death),
-                    addr(Some(uqm_engine::battle::ElementHook::Native(engine_death)))
+                    addr(Some(uqm_engine::battle::ElementHook::new(
+                        "test::engine_death",
+                        engine_death
+                    )))
                 );
             }
         }
@@ -1126,12 +1156,18 @@ fn reincarnation_death_explodes_then_new_pkunk_restores_a_fresh_ship() {
                 .unwrap()
                 .preprocess
                 .unwrap();
-            battle::get_mut(el).state.pre =
-                Some(uqm_engine::battle::ElementHook::Native(engine_preprocess));
-            battle::get_mut(el).state.post =
-                Some(uqm_engine::battle::ElementHook::Native(engine_postprocess));
-            battle::get_mut(el).state.death =
-                Some(uqm_engine::battle::ElementHook::Native(engine_death));
+            battle::get_mut(el).state.pre = Some(uqm_engine::battle::ElementHook::new(
+                "test::engine_preprocess",
+                engine_preprocess,
+            ));
+            battle::get_mut(el).state.post = Some(uqm_engine::battle::ElementHook::new(
+                "test::engine_postprocess",
+                engine_postprocess,
+            ));
+            battle::get_mut(el).state.death = Some(uqm_engine::battle::ElementHook::new(
+                "test::engine_death",
+                engine_death,
+            ));
             ship.at(2000, 3000);
 
             // The brand-new ship spawns its phoenix, which later sees the death.
@@ -1164,19 +1200,24 @@ fn reincarnation_death_explodes_then_new_pkunk_restores_a_fresh_ship() {
             assert_eq!(ship.inner.descriptor_mut().stats.ship_info.energy_level, 0);
             assert_ne!(
                 addr(battle::get(el).state.pre),
-                addr(Some(uqm_engine::battle::ElementHook::Native(
+                addr(Some(uqm_engine::battle::ElementHook::new(
+                    "test::engine_preprocess",
                     engine_preprocess
                 )))
             );
             assert_ne!(
                 addr(battle::get(el).state.post),
-                addr(Some(uqm_engine::battle::ElementHook::Native(
+                addr(Some(uqm_engine::battle::ElementHook::new(
+                    "test::engine_postprocess",
                     engine_postprocess
                 )))
             );
             assert_ne!(
                 addr(battle::get(el).state.death),
-                addr(Some(uqm_engine::battle::ElementHook::Native(engine_death)))
+                addr(Some(uqm_engine::battle::ElementHook::new(
+                    "test::engine_death",
+                    engine_death
+                )))
             );
             assert_ne!(addr(battle::get(el).state.death), addr(Some(reincarnation)));
 
@@ -1228,23 +1269,28 @@ fn reincarnation_death_explodes_then_new_pkunk_restores_a_fresh_ship() {
             assert_eq!(battle::get(el).state.mass, 1);
             assert_eq!(
                 addr(battle::get(el).state.pre),
-                addr(Some(uqm_engine::battle::ElementHook::Native(
+                addr(Some(uqm_engine::battle::ElementHook::new(
+                    "test::engine_preprocess",
                     engine_preprocess
                 )))
             );
             assert_eq!(
                 addr(battle::get(el).state.post),
-                addr(Some(uqm_engine::battle::ElementHook::Native(
+                addr(Some(uqm_engine::battle::ElementHook::new(
+                    "test::engine_postprocess",
                     engine_postprocess
                 )))
             );
             assert_eq!(
                 addr(battle::get(el).state.death),
-                addr(Some(uqm_engine::battle::ElementHook::Native(engine_death)))
+                addr(Some(uqm_engine::battle::ElementHook::new(
+                    "test::engine_death",
+                    engine_death
+                )))
             );
             assert_eq!(
-                Some(ship.inner.descriptor_mut().callbacks()[1]),
-                Some(pkunk_preprocess as usize),
+                ship.inner.descriptor_mut().callbacks()[1],
+                pkunk_preprocess.id,
                 "the one-time callback is armed again"
             );
             {

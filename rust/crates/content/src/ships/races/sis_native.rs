@@ -3,8 +3,9 @@ pub mod engine {
     use uqm_engine::battle::race::{FlagshipWeapon, SisState};
     use uqm_engine::battle::views::{Laser, Missile};
     use uqm_engine::battle::{
-        Concerns, Cx, ElementId, Race, RaceDesc, RaceState, RaceTemplate, ShipId, StoryKey,
-        WeaponOrigin, WeaponSpawn, World,
+        Concerns, Cx, ElementHook, ElementId, IntelligenceHook, Race, RaceDesc, RaceState,
+        RaceTemplate, ShipHook, ShipId, StoryKey, UninitHook, WeaponHook, WeaponOrigin,
+        WeaponSpawn, World,
     };
 
     use crate::ships::native::{angle_to_facing, normalize_facing};
@@ -18,8 +19,8 @@ pub mod engine {
         APPEARING, CHANGING, CREW_OBJECT, DISAPPEARING, FINITE_LIFE, NONSOLID, PLAYER_SHIP,
         SHIP_AT_MAX_SPEED, STAMPFILL_PRIMITIVE,
     };
+    use uqm_engine::battle::CollisionHook;
     use uqm_engine::battle::EMPTY_PRIMITIVE;
-    use uqm_engine::battle::{CollisionHook, ElementHook};
     use uqm_engine::graphics::geometry::Color;
     use uqm_engine::graphics::geometry::Point;
     use uqm_engine::math::battle_types::{HALF_CIRCLE, OCTANT, ONE_SHIFT, QUADRANT};
@@ -217,7 +218,10 @@ pub mod engine {
             if let Some(d) = cx.alloc_element() {
                 cx.element_mut(d).player = cx.element(e).player;
                 cx.element_mut(d).flags = (APPEARING | NONSOLID | FINITE_LIFE) as u16;
-                cx.element_mut(d).death = Some(ElementHook::Native(spawn_point_defense));
+                cx.element_mut(d).death = Some(ElementHook::new(
+                    "ships::races::sis_native::spawn_point_defense",
+                    spawn_point_defense,
+                ));
                 cx.set_parent(d, Some(ss));
                 cx.put(d);
             }
@@ -259,22 +263,14 @@ pub mod engine {
                                 cx.race_stats(ss).characteristics.special_wait;
                             paid = true;
                         }
+                        let origin = cx.element(ship).next.location;
+                        let target = cx.element(o).next.location;
                         let b = Laser {
-                            origin: cx.element(ship).next.location,
+                            origin,
                             face: 0,
                             end: Point {
-                                x: cx
-                                    .element(o)
-                                    .next
-                                    .location
-                                    .x
-                                    .wrapping_sub(cx.element(ship).next.location.x),
-                                y: cx
-                                    .element(o)
-                                    .next
-                                    .location
-                                    .y
-                                    .wrapping_sub(cx.element(ship).next.location.y),
+                                x: target.x.wrapping_sub(origin.x),
+                                y: target.y.wrapping_sub(origin.y),
                             },
                             sender: cx.element(ship).player,
                             flags: IGNORE_SIMILAR as u16,
@@ -422,7 +418,10 @@ pub mod engine {
             let missile = cx.missile(&mut b);
             out.push(missile);
             if let Some(m) = missile {
-                cx.element_mut(m).collide = Some(CollisionHook::Native(blaster_collision));
+                cx.element_mut(m).collide = Some(CollisionHook::new(
+                    "ships::races::sis_native::blaster_collision",
+                    blaster_collision,
+                ));
                 cx.element_mut(m).turn = (nt << 4) | nt;
             }
         }
@@ -512,7 +511,10 @@ pub mod engine {
                 flags: IGNORE_SIMILAR as u16,
                 blast_offset: 8,
                 speed: 24 << ONE_SHIFT,
-                preprocess: Some(blaster_preprocess),
+                preprocess: Some(ElementHook::new(
+                    "ships::races::sis_native::blaster_preprocess",
+                    blaster_preprocess,
+                )),
                 hit_points: i16::from(2 * gun),
                 damage: i16::from(2 * gun),
                 life: 12 + 3 * (u16::from(gun) - 1),
@@ -580,19 +582,43 @@ pub mod engine {
 
     pub static SIS: Race = Race {
         descriptor,
-        preprocess: Some(sis_battle_preprocess),
-        postprocess: Some(sis_battle_postprocess),
-        init_weapon: Some(initialize_blasters),
-        intelligence: Some(sis_intelligence),
-        uninit: Some(uninit_sis),
+        preprocess: Some(ShipHook::new(
+            "ships::races::sis_native::sis_battle_preprocess",
+            sis_battle_preprocess,
+        )),
+        postprocess: Some(ShipHook::new(
+            "ships::races::sis_native::sis_battle_postprocess",
+            sis_battle_postprocess,
+        )),
+        init_weapon: Some(WeaponHook::new(
+            "ships::races::sis_native::initialize_blasters",
+            initialize_blasters,
+        )),
+        intelligence: Some(IntelligenceHook::new(
+            "ships::races::sis_native::sis_intelligence",
+            sis_intelligence,
+        )),
+        uninit: Some(UninitHook::new(
+            "ships::races::sis_native::uninit_sis",
+            uninit_sis,
+        )),
     };
     static SIS_HYPER: Race = Race {
         descriptor,
-        preprocess: Some(sis_hyper_preprocess),
-        postprocess: Some(sis_hyper_postprocess),
+        preprocess: Some(ShipHook::new(
+            "ships::races::sis_native::sis_hyper_preprocess",
+            sis_hyper_preprocess,
+        )),
+        postprocess: Some(ShipHook::new(
+            "ships::races::sis_native::sis_hyper_postprocess",
+            sis_hyper_postprocess,
+        )),
         init_weapon: None,
         intelligence: None,
-        uninit: Some(uninit_sis),
+        uninit: Some(UninitHook::new(
+            "ships::races::sis_native::uninit_sis",
+            uninit_sis,
+        )),
     };
     fn descriptor(world: &mut World) -> RaceDesc {
         let config = world.flagship_config();

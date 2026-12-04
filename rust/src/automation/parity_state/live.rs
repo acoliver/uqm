@@ -11,8 +11,6 @@ pub fn checkpoint(
     journal: &mut Journal,
     boundary: &str,
 ) -> std::io::Result<()> {
-    let mut hooks = uqm_modes::battle::hook_registry::hooks();
-    hooks.extend(crate::automation::parity_hooks::hooks());
     let mut fields = Fields::new();
     value(&mut fields, "mode", "boundary", boundary);
     let (queues, elements) = (
@@ -35,7 +33,7 @@ pub fn checkpoint(
             journal.owner(ship.identity(), ship.side(), ship.species());
         }
     }
-    journal.drain_events(&hooks);
+    journal.drain_events();
     let space_active = journal.space_active;
     value(&mut fields, "mode", "space_active", space_active);
     for side in &ships {
@@ -43,7 +41,7 @@ pub fn checkpoint(
             ship.write(&mut fields, prefix, journal);
             let resources = ship.resources();
             resources.register(journal, &journal.parent(Some(ship.identity())));
-            resources.write(&mut fields, prefix, journal, &hooks);
+            resources.write(&mut fields, prefix, journal);
         }
     }
     custom::pkunk_sound(&mut fields, cx.world);
@@ -53,7 +51,7 @@ pub fn checkpoint(
     crc.process_u32(seed);
     for (index, element) in elements.iter().enumerate() {
         let prefix = format!("elements.{index}");
-        elements::element(&mut fields, &prefix, element, journal, &hooks);
+        elements::element(&mut fields, &prefix, element, journal);
         visuals(&mut fields, &prefix, element, journal);
         uqm_modes::supermelee::netplay::checksum::crc_process_element(&mut crc, &element.state);
     }
@@ -294,7 +292,7 @@ mod tests {
                     });
                     elements.fixture_record_mut(id).state.current.image.frames = set;
                 }
-                journal.drain_events(&[]);
+                journal.drain_events();
                 assert_eq!(journal.identity(Some(key)), generation);
                 let mut fields = Fields::new();
                 visuals(&mut fields, "element", &elements, id, &mut journal);
@@ -311,7 +309,7 @@ mod tests {
                 }
                 views.fill(uqm_engine::graphics::drawable::FrameId::NULL);
                 trace.observe_views(&views, "engine-global:test-animation", |frame| frame.bits());
-                journal.drain_events(&[]);
+                journal.drain_events();
                 visuals(&mut fields, "element", &elements, id, &mut journal);
                 assert_eq!(fields["element.current.frame.retired"], "true");
                 for view in 0..3 {

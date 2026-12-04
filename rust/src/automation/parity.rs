@@ -199,7 +199,7 @@ impl Journal {
         self.owners.entry(parent).or_insert((side, species));
     }
 
-    pub fn drain_events(&mut self, registry: &[(usize, &'static str)]) {
+    pub fn drain_events(&mut self) {
         use uqm_engine::collections::observation::Event;
         for event in self.sink.drain() {
             match event {
@@ -257,11 +257,7 @@ impl Journal {
                     self.event(format!("spawn {side} {species}"));
                 }
                 Event::Hook { parent, callback } => {
-                    let name = uqm_modes::battle::hook_registry::name_for_species(
-                        registry,
-                        callback,
-                        self.owner_species(parent).1,
-                    );
+                    let name = callback;
                     self.events
                         .push(format!("hook {} {name}", self.owner_species(parent).1));
                     if name.ends_with("::ship_death") {
@@ -271,12 +267,6 @@ impl Journal {
                 }
             }
         }
-    }
-
-    pub fn species(&self, parent: Option<SlotKey>) -> u32 {
-        parent
-            .and_then(|parent| self.owners.get(&parent))
-            .map_or(0, |owner| owner.1)
     }
 
     fn owner_species(&self, parent: Option<SlotKey>) -> (i16, u32) {

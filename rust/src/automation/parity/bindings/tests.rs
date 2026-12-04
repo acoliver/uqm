@@ -119,10 +119,10 @@ fn hyperspace_swaps_refresh_the_live_global_view_and_restore_its_owner() {
         observed_set(std::slice::from_ref(&stars)),
         observed_frame(stars),
     );
-    journal.drain_events(&[]);
+    journal.drain_events();
     let before = fields(&mut journal, cx.elements(), id);
     trace.swap_image_view(&mut ambient, &mut stars);
-    journal.drain_events(&[]);
+    journal.drain_events();
     let inside = fields(&mut journal, cx.elements(), id);
     assert_eq!(ambient.bits(), 200 << 16);
     assert_eq!(stars.bits(), 400 << 16);
@@ -132,7 +132,7 @@ fn hyperspace_swaps_refresh_the_live_global_view_and_restore_its_owner() {
         before["current.farray.0.owner"]
     );
     trace.swap_image_view(&mut ambient, &mut stars);
-    journal.drain_events(&[]);
+    journal.drain_events();
     assert_eq!(ambient.bits(), 400 << 16);
     assert_eq!(stars.bits(), 200 << 16);
     assert_eq!(fields(&mut journal, cx.elements(), id), before);
@@ -157,7 +157,7 @@ fn rebind_history(reuse: bool) -> Fields {
     frame_set(&trace, &views, "old-set");
     cx.set_frame(id, false, observed_frame(pointer));
     cx.set_frames(id, false, observed_set(&views));
-    journal.drain_events(&[]);
+    journal.drain_events();
     let old = fields(&mut journal, cx.elements(), id);
     let identity = journal.identity(Some(id.slot_key()));
     trace.record(|| Event::DrawableFree(100));
@@ -169,7 +169,7 @@ fn rebind_history(reuse: bool) -> Fields {
     drawable(&trace, 100, replacement.bits(), 99);
     views.fill(replacement);
     frame_set(&trace, &views, "new-set");
-    journal.drain_events(&[]);
+    journal.drain_events();
     let stale = fields(&mut journal, cx.elements(), id);
     assert_eq!(stale["current.frame.owner"], old["current.frame.owner"]);
     assert_eq!(stale["current.frame.retired"], "true");
@@ -180,7 +180,7 @@ fn rebind_history(reuse: bool) -> Fields {
     cx.copy_current_to_next(id);
     cx.set_frame(id, false, observed_frame(replacement));
     cx.set_frames(id, false, observed_set(&views));
-    journal.drain_events(&[]);
+    journal.drain_events();
     let rebound = fields(&mut journal, cx.elements(), id);
     assert_eq!(identity, journal.identity(Some(id.slot_key())));
     assert_ne!(rebound["current.frame.owner"], old["current.frame.owner"]);
@@ -222,7 +222,7 @@ fn unsampled_assignments_and_image_copies_survive_reuse() {
     cx.copy_current_image_to_next(id);
     cx.set_frame(id, false, observed_frame(pointer));
     cx.set_frames(id, false, observed_set(&views));
-    journal.drain_events(&[]);
+    journal.drain_events();
     let observed = fields(&mut journal, cx.elements(), id);
     assert_eq!(observed["next.frame.index"], "7");
     assert_eq!(observed["next.frame.retired"], "true");
@@ -260,7 +260,7 @@ fn array_edits_update_only_references_to_the_written_resource_generation() {
     });
     edit_view(&trace, &mut views, FrameId::fixture(201 << 16));
     cx.copy_current_to_next(id);
-    journal.drain_events(&[]);
+    journal.drain_events();
     let before = fields(&mut journal, cx.elements(), id);
     assert_eq!(before["current.farray.0.index"], "8");
     assert_eq!(before["next.farray.0.index"], "8");
@@ -275,7 +275,7 @@ fn array_edits_update_only_references_to_the_written_resource_generation() {
         index: 100,
     });
     edit_view(&trace, &mut views, FrameId::fixture(201 << 16));
-    journal.drain_events(&[]);
+    journal.drain_events();
     let after = fields(&mut journal, cx.elements(), id);
     assert_eq!(after["current.farray.0.index"], "100");
     assert_eq!(after["next.farray.0.index"], "8");
@@ -307,7 +307,7 @@ fn image_copies_between_poses_keep_the_source_identity() {
     drawable(&trace, 100, pointer.bits(), 99);
     cx.copy_current_image_to_next(id);
     cx.set_frame(id, false, observed_frame(pointer));
-    journal.drain_events(&[]);
+    journal.drain_events();
     let frame = |journal: &Journal, image| {
         journal.bindings.frames[&ImageSlot::Element(key, image)]
             .frame
@@ -319,7 +319,7 @@ fn image_copies_between_poses_keep_the_source_identity() {
     assert_eq!(new.1, 99);
     assert_ne!(old.0, new.0);
     cx.copy_next_to_current(id);
-    journal.drain_events(&[]);
+    journal.drain_events();
     assert_eq!(frame(&journal, ElementImage::CurrentFrame).1, 7);
     assert_eq!(
         journal.bindings.sets[&ImageSlot::Element(key, ElementImage::CurrentFrames)].frames[2].1,
@@ -343,7 +343,7 @@ fn element_field_assignment_is_not_an_array_edit() {
     let id = cx.alloc_element().unwrap();
     drawable(&trace, 100, pointer.bits(), 99);
     cx.set_frame(id, false, observed_frame(pointer));
-    journal.drain_events(&[]);
+    journal.drain_events();
     let observed = fields(&mut journal, cx.elements(), id);
     assert_eq!(observed["current.frame.index"], "99");
     assert_eq!(observed["current.frame.retired"], "false");
@@ -375,7 +375,7 @@ fn whole_element_copy(reuse: bool) -> Fields {
     cx.set_intersect_frame(source, observed_frame(pointer));
     let copy = cx.alloc_element().unwrap_or_else(|| panic!("element"));
     cx.copy_allocated_element(copy, source);
-    journal.drain_events(&[]);
+    journal.drain_events();
     let generation = journal.identity(Some(copy.slot_key()));
     trace.record(|| Event::DrawableFree(100));
     let replacement = if reuse {
@@ -386,7 +386,7 @@ fn whole_element_copy(reuse: bool) -> Fields {
     drawable(&trace, 100, replacement.bits(), 99);
     views.fill(replacement);
     trace.observe_views(&views, "replacement-clone-set", |p| p.bits());
-    journal.drain_events(&[]);
+    journal.drain_events();
     let mut observed = fields(&mut journal, cx.elements(), copy);
     journal.write_element_frame(
         copy.slot_key(),

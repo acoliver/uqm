@@ -1,10 +1,18 @@
 //! Explicit presentation services for engine-owned battle primitives.
+use super::record::ShipInfoRecord;
 use super::views::FrameSelection;
 use super::{Cx, ElementId, ShipId};
 use crate::graphics::geometry::{Point, Rect};
 
 pub trait PrimitiveServices {
-    fn draw_statistics(&self, cx: &mut Cx<'_>, ship: ShipId, crew: i16, energy: i16);
+    /// Draw a committed crew/energy change from the levels it replaced.
+    fn draw_statistics(
+        &self,
+        cx: &Cx<'_>,
+        ship: ShipId,
+        before: ShipInfoRecord,
+        deltas: (i16, i16),
+    );
     fn init_ship_status(&self, cx: &mut Cx<'_>, ship: ShipId, clip: Option<Rect>);
     fn silhouette_at(
         &self,
@@ -16,10 +24,20 @@ pub trait PrimitiveServices {
     );
 }
 
-/// Application-supplied arena setup and teardown, borrowing the active battle owner.
+/// The arena an admitted battle runs in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Arena {
+    /// Hyperspace: the flagship alone, against encounters.
+    Hyperspace,
+    /// Both fleets in space.
+    Fleets,
+}
+
+/// Application-supplied arena setup and teardown, borrowing the active battle
+/// owner. Setup returns `None` when the arena's resources cannot be admitted.
 #[derive(Clone, Copy)]
 pub struct ShipLifecycle {
-    pub init: fn(&mut Cx<'_>) -> i16,
+    pub init: fn(&mut Cx<'_>) -> Option<Arena>,
     pub uninit: fn(&mut Cx<'_>),
 }
 /// Application-supplied game options menu, entered from battle and hyperspace
@@ -59,10 +77,10 @@ impl Cx<'_> {
             .unwrap_or_else(|| panic!("game options menu was not installed"));
         menu(self, io)
     }
-    pub fn draw_statistics(&mut self, ship: ShipId, crew: i16, energy: i16) {
+    pub fn draw_statistics(&self, ship: ShipId, before: ShipInfoRecord, deltas: (i16, i16)) {
         self.kernel
             .primitive_services()
-            .draw_statistics(self, ship, crew, energy);
+            .draw_statistics(self, ship, before, deltas);
     }
     pub fn init_ship_status(&mut self, ship: ShipId, clip: Option<Rect>) {
         self.kernel

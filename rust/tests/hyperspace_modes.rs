@@ -231,8 +231,8 @@ fn flagship_entry(loading: bool) {
         FrameSelection::retain(&renderer, base),
     );
     cx.set_frame(element, false, FrameSelection::retain(&renderer, base));
-    let pre = ElementHook::Native(ship_preprocess);
-    let post = ElementHook::Native(ship_postprocess);
+    let pre = ElementHook::new("battle::ship_native::ship_preprocess", ship_preprocess);
+    let post = ElementHook::new("battle::ship_native::ship_postprocess", ship_postprocess);
     cx.element_mut(element).pre = Some(pre);
     cx.element_mut(element).post = Some(post);
     cx.element_mut(element).flags = APPEARING | PLAYER_SHIP;
@@ -254,14 +254,8 @@ fn flagship_entry(loading: bool) {
             assert!(hyper_transition(&mut cx, element));
         }
     }
-    assert_eq!(
-        cx.element(element).pre.map(ElementHook::address),
-        Some(pre.address())
-    );
-    assert_eq!(
-        cx.element(element).post.map(ElementHook::address),
-        Some(post.address())
-    );
+    assert_eq!(cx.element(element).pre.map(|hook| hook.id), Some(pre.id));
+    assert_eq!(cx.element(element).post.map(|hook| hook.id), Some(post.id));
     assert_eq!(cx.element(element).flags & NONSOLID, 0);
     save_sis_hyper_state(&mut cx);
     assert_eq!(cx.world.data.game.ship_facing, 1);

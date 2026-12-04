@@ -362,7 +362,8 @@ fn install_ship(ship: &mut battle::PoolShip) {
 fn race_custom_fields(observer: &AutomationObserver, directory: &Path) {
     // match the races' repr(C) saved-data records and outlive the snapshots.
     {
-        let human = Some(uqm_engine::battle::ElementHook::Native(
+        let human = Some(uqm_engine::battle::ElementHook::new(
+            "ships::races::human_native::nuke_preprocess",
             uqm_content::ships::races::human_native::engine::nuke_preprocess,
         ));
         let descriptor: RaceDescriptor = RaceDescriptor::EMPTY;
@@ -454,7 +455,10 @@ fn race_custom_fields(observer: &AutomationObserver, directory: &Path) {
         assert_eq!(fields["ships.0.0.custom.prev_facing"], "27");
         ship.record().species_id = SPECIES_ID_ANDROSYNTH_ID;
         descriptor_mut(&mut ship).stats.state = uqm_engine::battle::RaceState::Androsynth {
-            collision: Some(uqm_engine::battle::CollisionHook::Native(known_collision())),
+            collision: Some(uqm_engine::battle::CollisionHook::new(
+                "battle::motion::collision",
+                known_collision(),
+            )),
         };
         let (fields, _) = snapshot(observer, directory);
         assert!(fields["ships.0.0.custom.collision"].ends_with("::collision"));
@@ -550,7 +554,7 @@ fn sis_fields(observer: &AutomationObserver, directory: &Path, ship: &mut battle
         (race, stats)
     };
     crate::battle_context::with(|cx| {
-        race.uninit.unwrap_or_else(|| panic!("SIS teardown"))(cx.world, &mut stats);
+        (race.uninit.unwrap_or_else(|| panic!("SIS teardown")).call)(cx.world, &mut stats);
     });
     release_descriptor(ship);
 }
@@ -691,7 +695,7 @@ fn reused_owner_and_group_identities(observer: &AutomationObserver, directory: &
         install_ship(&mut ship);
     }
     let _ = snapshot(observer, directory);
-    let callback = known_collision() as usize;
+    let callback = "battle::ship_native::collision";
     record(|| Event::Hook {
         parent: Some(ship_key(&ship)),
         callback,

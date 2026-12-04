@@ -201,7 +201,12 @@ pub(super) fn draw_outer_system(cx: &mut Cx<'_>, solar: &mut SolarSystem) {
     crate::ui::sis::draw_hyper_coords(cx.kernel, cx.screen_dimensions().0, point);
 }
 
-pub(super) fn draw_system_transition(cx: &mut Cx<'_>, solar: &mut SolarSystem, inner: bool) {
+pub(super) fn draw_system_transition(
+    cx: &mut Cx<'_>,
+    solar: &mut SolarSystem,
+    battle: &mut super::flight::FlightBattle,
+    inner: bool,
+) {
     let space = ContextLease::require(&cx.kernel.renderer, cx.kernel.space_context);
     space.transition_source(None);
     let batch = space.batch();
@@ -211,7 +216,7 @@ pub(super) fn draw_system_transition(cx: &mut Cx<'_>, solar: &mut SolarSystem, i
         draw_outer_system(cx, solar);
     }
     solar.refresh_frame(cx);
-    crate::battle::process_native::engine::redraw_queue(cx, false);
+    battle.advance(cx);
     space.transition(cx.kernel.input_runtime().input(), None);
     drop(batch);
 }

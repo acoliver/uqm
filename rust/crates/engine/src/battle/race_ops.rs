@@ -20,8 +20,8 @@ impl Cx<'_> {
         let Some(callback) = race.intelligence else {
             return false;
         };
-        super::access::invoke(self, callback as usize, Some(ship.slot_key()), |cx| {
-            callback(cx, ship, concerns);
+        super::access::invoke(self, callback.id, Some(ship.slot_key()), |cx| {
+            (callback.call)(cx, ship, concerns);
         });
         true
     }

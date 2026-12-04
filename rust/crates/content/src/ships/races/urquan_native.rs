@@ -13,8 +13,8 @@ pub mod engine {
         APPEARING, CHANGING, COLLISION, CREW_OBJECT, DISAPPEARING, FINITE_LIFE, NONSOLID,
         PLAYER_SHIP, PRE_PROCESS, SHIP_BEYOND_MAX_SPEED,
     };
+    use uqm_engine::battle::CollisionHook;
     use uqm_engine::battle::STAMP_PRIMITIVE;
-    use uqm_engine::battle::{CollisionHook, ElementHook};
     use uqm_engine::graphics::geometry::Color;
     use uqm_engine::graphics::geometry::Point;
     use uqm_engine::math;
@@ -76,14 +76,24 @@ pub mod engine {
     }
     use uqm_engine::battle::views::Missile;
     use uqm_engine::battle::{
-        Concerns, Cx, ElementId, Race, RaceTemplate, ShipId, WeaponOrigin, WeaponSpawn,
+        Concerns, Cx, ElementHook, ElementId, IntelligenceHook, Race, RaceTemplate, ShipHook,
+        ShipId, WeaponHook, WeaponOrigin, WeaponSpawn,
     };
     pub static URQUAN: Race = Race {
         descriptor,
         preprocess: None,
-        postprocess: Some(urquan_postprocess),
-        init_weapon: Some(initialize_fusion),
-        intelligence: Some(urquan_intelligence),
+        postprocess: Some(ShipHook::new(
+            "ships::races::urquan_native::urquan_postprocess",
+            urquan_postprocess,
+        )),
+        init_weapon: Some(WeaponHook::new(
+            "ships::races::urquan_native::initialize_fusion",
+            initialize_fusion,
+        )),
+        intelligence: Some(IntelligenceHook::new(
+            "ships::races::urquan_native::urquan_intelligence",
+            urquan_intelligence,
+        )),
         uninit: None,
     };
     pub fn initialize_fusion(cx: &mut Cx<'_>, ss: ShipId, origin: WeaponOrigin) -> WeaponSpawn {
@@ -130,6 +140,22 @@ pub mod engine {
         cx.element_mut(e).post = None;
         cx.element_mut(e).thrust = 8;
     }
+    fn fighter_delta(cx: &Cx<'_>, fighter: ElementId, target: ElementId) -> (i16, i16) {
+        let destination = cx.element(target).current.location;
+        let position = cx.element(fighter).current.location;
+        let (width, height) = cx.screen_dimensions();
+        (
+            wrap_delta(
+                destination.x.wrapping_sub(position.x),
+                (width - 64) << (ONE_SHIFT + 3),
+            ),
+            wrap_delta(
+                destination.y.wrapping_sub(position.y),
+                height << (ONE_SHIFT + 3),
+            ),
+        )
+    }
+
     pub fn fighter_preprocess(cx: &mut Cx<'_>, e: ElementId) {
         let ss = cx.owner(e);
         cx.race_stats_mut(ss).characteristics.special_wait = cx
@@ -139,27 +165,17 @@ pub mod engine {
             .wrapping_add(1);
         if 400 - i32::from(cx.element(e).life) > 6 && cx.element(e).flags & CHANGING as u16 == 0 {
             let mut enroute = true;
-            let mut dx = cx.race_stats(ss).ship_info.crew_level as i16;
-            let mut dy = cx.element(e).life as i16;
+            let crew = cx.race_stats(ss).ship_info.crew_level as i16;
+            let life = cx.element(e).life as i16;
             let orig = cx.frame_number(cx.element(e).current.image.frame.view());
             let mut face = orig;
-            if (dy & 1 != 0 || cx.target(e).is_some() || cx.track_ship(e, &mut face) >= 0)
-                && (dx == 0 || dy >= 125)
+            if (life & 1 != 0 || cx.target(e).is_some() || cx.track_ship(e, &mut face) >= 0)
+                && (crew == 0 || life >= 125)
             {
                 cx.element_mut(e).flags |= IGNORE_SIMILAR as u16;
-            } else if dx != 0 {
+            } else if crew != 0 {
                 let ship = cx.ship_element(ss);
-                let destination = cx.element(ship).current.location;
-                let position = cx.element(e).current.location;
-                let (width, height) = cx.screen_dimensions();
-                dx = wrap_delta(
-                    destination.x.wrapping_sub(position.x),
-                    (width - 64) << (ONE_SHIFT + 3),
-                );
-                dy = wrap_delta(
-                    destination.y.wrapping_sub(position.y),
-                    height << (ONE_SHIFT + 3),
-                );
+                let (dx, dy) = fighter_delta(cx, e, ship);
                 face = normalize_facing(angle_to_facing(i32::from(math::arctan(dx, dy))));
                 cx.element_mut(e).flags &= !(IGNORE_SIMILAR as u16);
                 enroute = false;
@@ -169,17 +185,7 @@ pub mod engine {
             }
             if cx.target(e).is_some() {
                 let target = cx.target(e).unwrap_or_else(|| panic!("tracked target"));
-                let destination = cx.element(target).current.location;
-                let position = cx.element(e).current.location;
-                let (width, height) = cx.screen_dimensions();
-                dx = wrap_delta(
-                    destination.x.wrapping_sub(position.x),
-                    (width - 64) << (ONE_SHIFT + 3),
-                );
-                dy = wrap_delta(
-                    destination.y.wrapping_sub(position.y),
-                    height << (ONE_SHIFT + 3),
-                );
+                let (mut dx, mut dy) = fighter_delta(cx, e, target);
                 const RANGE: i32 = (44 << ONE_SHIFT) * 3 / 4;
                 if cx.element(e).thrust == 0
                     && i32::from(dx).abs() < RANGE
@@ -188,7 +194,10 @@ pub mod engine {
                 {
                     cx.element_mut(e).thrust =
                         normalize_facing(angle_to_facing(i32::from(math::arctan(dx, dy)))) as u8;
-                    cx.element_mut(e).post = Some(ElementHook::Native(fighter_postprocess));
+                    cx.element_mut(e).post = Some(ElementHook::new(
+                        "ships::races::urquan_native::fighter_postprocess",
+                        fighter_postprocess,
+                    ));
                 }
                 if enroute {
                     face = cx.frame_number(cx.element(target).current.image.frame.view());
@@ -298,9 +307,15 @@ pub mod engine {
                 (APPEARING | FINITE_LIFE | CREW_OBJECT | IGNORE_SIMILAR) as u16;
             cx.element_mut(fighter).life = 400;
             cx.primitive_style_mut(fighter).kind = STAMP_PRIMITIVE;
-            cx.element_mut(fighter).pre = Some(ElementHook::Native(fighter_preprocess));
+            cx.element_mut(fighter).pre = Some(ElementHook::new(
+                "ships::races::urquan_native::fighter_preprocess",
+                fighter_preprocess,
+            ));
             cx.element_mut(fighter).post = None;
-            cx.element_mut(fighter).collide = Some(CollisionHook::Native(fighter_collision));
+            cx.element_mut(fighter).collide = Some(CollisionHook::new(
+                "ships::races::urquan_native::fighter_collision",
+                fighter_collision,
+            ));
             cx.element_mut(fighter).death = None;
             cx.element_mut(fighter).current.location = cx.element(e).next.location;
             let fighter_face;

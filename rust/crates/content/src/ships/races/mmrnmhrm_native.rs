@@ -107,15 +107,31 @@ pub mod engine {
     }
     use uqm_engine::battle::views::Missile;
     use uqm_engine::battle::{
-        Concerns, Cx, ElementId, Race, RaceState, RaceTemplate, ShipId, WeaponOrigin, WeaponSpawn,
+        Concerns, Cx, ElementHook, ElementId, IntelligenceHook, Race, RaceState, RaceTemplate,
+        ShipHook, ShipId, UninitHook, WeaponHook, WeaponOrigin, WeaponSpawn,
     };
     pub static MMRNMHRM: Race = Race {
         descriptor,
-        preprocess: Some(mmrnmhrm_preprocess),
-        postprocess: Some(mmrnmhrm_postprocess),
-        init_weapon: Some(initialize_dual_weapons),
-        intelligence: Some(mmrnmhrm_intelligence),
-        uninit: Some(uninit_mmrnmhrm),
+        preprocess: Some(ShipHook::new(
+            "ships::races::mmrnmhrm_native::mmrnmhrm_preprocess",
+            mmrnmhrm_preprocess,
+        )),
+        postprocess: Some(ShipHook::new(
+            "ships::races::mmrnmhrm_native::mmrnmhrm_postprocess",
+            mmrnmhrm_postprocess,
+        )),
+        init_weapon: Some(WeaponHook::new(
+            "ships::races::mmrnmhrm_native::initialize_dual_weapons",
+            initialize_dual_weapons,
+        )),
+        intelligence: Some(IntelligenceHook::new(
+            "ships::races::mmrnmhrm_native::mmrnmhrm_intelligence",
+            mmrnmhrm_intelligence,
+        )),
+        uninit: Some(UninitHook::new(
+            "ships::races::mmrnmhrm_native::uninit_mmrnmhrm",
+            uninit_mmrnmhrm,
+        )),
     };
     pub fn missile_preprocess(cx: &mut Cx<'_>, element: ElementId) {
         if cx.element(element).turn > 0 {
@@ -261,8 +277,10 @@ pub mod engine {
                     },
                 });
                 if let Some(laser) = laser {
-                    cx.element_mut(laser).collide =
-                        Some(CollisionHook::Native(twin_laser_collision));
+                    cx.element_mut(laser).collide = Some(CollisionHook::new(
+                        "ships::races::mmrnmhrm_native::twin_laser_collision",
+                        twin_laser_collision,
+                    ));
                 }
                 out.push(laser);
             }
@@ -278,7 +296,10 @@ pub mod engine {
                 hit_points: MISSILE_HITS,
                 damage: MISSILE_DAMAGE,
                 life: MISSILE_LIFE,
-                preprocess: Some(missile_preprocess),
+                preprocess: Some(ElementHook::new(
+                    "ships::races::mmrnmhrm_native::missile_preprocess",
+                    missile_preprocess,
+                )),
                 blast_offs: 0,
                 face: normalize_facing(i32::from(facing) - 1),
                 index: normalize_facing(i32::from(facing) - 1),
@@ -336,8 +357,6 @@ pub mod engine {
     }
 
     /// Names the form change in the parity trace; observed inline, never called.
-    pub fn special_hook(_cx: &mut Cx<'_>, _ss: ShipId) {}
-
     pub fn mmrnmhrm_preprocess(cx: &mut Cx<'_>, ss: ShipId) {
         let ship = cx.ship_element(ss);
         if cx.element(ship).flags & APPEARING as u16 == 0
@@ -348,7 +367,7 @@ pub mod engine {
                 -i16::from(cx.race_stats(ss).characteristics.special_energy_cost),
             )
         {
-            cx.observe_special(ss, special_hook);
+            cx.observe_special(ss, "ships::races::mmrnmhrm_native::special");
             if cx.element(ship).next.image.frames == cx.ship_frame_set(ss, 0) {
                 cx.set_frames(ship, true, cx.ship_frame_set(ss, 2));
             } else {

@@ -6,7 +6,7 @@ pub mod engine {
         MOVEMENT_STATE_PURSUE, SPECIAL, WEAPON,
     };
     use uqm_engine::battle::flags::{CHANGING, NONSOLID, PLAYER_SHIP};
-    use uqm_engine::battle::{CollisionHook, ElementHook};
+    use uqm_engine::battle::CollisionHook;
     use uqm_engine::graphics::geometry::Point;
     use uqm_engine::math::battle_types::{FULL_CIRCLE, HALF_CIRCLE, ONE_SHIFT, QUADRANT};
     use uqm_engine::math::velocity::VELOCITY_SHIFT;
@@ -58,14 +58,24 @@ pub mod engine {
     }
     use uqm_engine::battle::views::Missile;
     use uqm_engine::battle::{
-        Concerns, Cx, ElementId, Race, RaceTemplate, ShipId, WeaponOrigin, WeaponSpawn,
+        Concerns, Cx, ElementHook, ElementId, IntelligenceHook, Race, RaceTemplate, ShipHook,
+        ShipId, WeaponHook, WeaponOrigin, WeaponSpawn,
     };
     pub static ZOQFOT: Race = Race {
         descriptor,
         preprocess: None,
-        postprocess: Some(zoqfotpik_postprocess),
-        init_weapon: Some(initialize_spit),
-        intelligence: Some(zoqfotpik_intelligence),
+        postprocess: Some(ShipHook::new(
+            "ships::races::zoqfot_native::zoqfotpik_postprocess",
+            zoqfotpik_postprocess,
+        )),
+        init_weapon: Some(WeaponHook::new(
+            "ships::races::zoqfot_native::initialize_spit",
+            initialize_spit,
+        )),
+        intelligence: Some(IntelligenceHook::new(
+            "ships::races::zoqfot_native::zoqfotpik_intelligence",
+            zoqfotpik_intelligence,
+        )),
         uninit: None,
     };
     pub fn spit_preprocess(cx: &mut Cx<'_>, e: ElementId) {
@@ -111,7 +121,10 @@ pub mod engine {
             hit_points: 1,
             damage: 1,
             life: 10,
-            preprocess: Some(spit_preprocess),
+            preprocess: Some(ElementHook::new(
+                "ships::races::zoqfot_native::spit_preprocess",
+                spit_preprocess,
+            )),
             blast_offs: 0,
         };
         out.push(cx.missile(&mut block));
@@ -160,8 +173,14 @@ pub mod engine {
         };
         let h = cx.missile(&mut block);
         if let Some(tongue) = h {
-            cx.element_mut(tongue).post = Some(ElementHook::Native(tongue_postprocess));
-            cx.element_mut(tongue).collide = Some(CollisionHook::Native(tongue_collision));
+            cx.element_mut(tongue).post = Some(ElementHook::new(
+                "ships::races::zoqfot_native::tongue_postprocess",
+                tongue_postprocess,
+            ));
+            cx.element_mut(tongue).collide = Some(CollisionHook::new(
+                "ships::races::zoqfot_native::tongue_collision",
+                tongue_collision,
+            ));
             if cx.element(e).flags & PLAYER_SHIP as u16 != 0 {
                 cx.element_mut(tongue).turn = cx.ship_state(ss).special_counter;
             } else {

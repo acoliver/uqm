@@ -232,8 +232,12 @@ fn descriptor_matches_all_c_resources_values_and_empty_runtime_fields() {
                 ),
                 (0, 1800)
             );
-            assert!(d.callbacks()[2] != 0 && d.callbacks()[3] != 0 && d.callbacks()[4] != 0);
-            assert!(d.callbacks()[1] == 0 && d.callbacks()[0] == 0);
+            assert!(
+                !d.callbacks()[2].is_empty()
+                    && !d.callbacks()[3].is_empty()
+                    && !d.callbacks()[4].is_empty()
+            );
+            assert!(d.callbacks()[1].is_empty() && d.callbacks()[0].is_empty());
 
             let mut owned = battle::descriptor(SPECIES_ID_MELNORME_ID);
             let loaded = FrameSet::with_bounds(26, [22, 18]);
@@ -251,7 +255,7 @@ fn descriptor_matches_all_c_resources_values_and_empty_runtime_fields() {
                 ),
                 (37, frame)
             );
-            assert_eq!(owned.callbacks()[2], 0);
+            assert_eq!(owned.callbacks()[2], "");
         }
     })
 }
@@ -947,10 +951,7 @@ fn controller_follows_target_overrides_controls_wraps_animation_and_emits_one_fr
                     battle::get(controller).state.next.image.frame.raw()
                 );
                 assert_eq!(battle::prim(trail).kind, STAMP_PRIMITIVE);
-                assert_eq!(
-                    battle::get(trail).state.pre.unwrap().address(),
-                    (pre).address()
-                );
+                assert_eq!(battle::get(trail).state.pre.unwrap().id, (pre).id);
                 // The visible one-frame copy follows, but does not override inputs
                 // or emit another copy because its turn_wait is zero.
                 victim.ship_mut().state.input = SPECIAL as u8;

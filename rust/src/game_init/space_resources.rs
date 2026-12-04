@@ -7,6 +7,7 @@ fn ship_teardown_needed(kernel: &uqm_engine::Kernel, activity: u16) -> bool {
 
 pub(crate) mod live {
     use uqm_engine::battle::flags::{IN_LAST_BATTLE, RPG_PLAYER_NUM};
+    use uqm_engine::battle::services::Arena;
     use uqm_engine::graphics::{context::ContextLease, drawable::ContextFrame};
     use uqm_engine::species::species_id::SPECIES_ID_SIS_SHIP_ID;
 
@@ -33,7 +34,7 @@ pub(crate) mod live {
         if element.flags & uqm_engine::battle::flags::PLAYER_SHIP as u16 == 0
             && !element
                 .death
-                .is_some_and(|callback| callback.address() == replacement.address())
+                .is_some_and(|callback| callback.id == replacement.id)
         {
             return None;
         }
@@ -55,8 +56,10 @@ pub(crate) mod live {
         cx.kernel.uninit_space();
         let mut ships = [None; 2];
         let crew = remaining_battle_crew(cx);
-        let replacement =
-            uqm_engine::battle::ElementHook::Native(uqm_modes::battle::tactrans_native::new_ship);
+        let replacement = uqm_engine::battle::ElementHook::new(
+            "battle::tactrans_native::new_ship",
+            uqm_modes::battle::tactrans_native::new_ship,
+        );
         let mut next = cx.elements().head();
         while let Some(id) = next {
             next = cx.elements().succ(id);
@@ -176,10 +179,8 @@ pub(crate) mod live {
         width: i16,
         height: i16,
         step_zoom: bool,
-    ) -> i16 {
-        let Some((mut graphics, activity, hyperspace)) = prepare_arena(cx) else {
-            return 0;
-        };
+    ) -> Option<Arena> {
+        let (mut graphics, activity, hyperspace) = prepare_arena(cx)?;
         uqm_modes::battle::process_native::init_display_list(cx, step_zoom);
         uqm_modes::battle::galaxy::init_galaxy(cx);
         let planet = activity as u8 != IN_LAST_BATTLE as u8;
@@ -189,11 +190,11 @@ pub(crate) mod live {
         }
         create_arena_ships(cx, hyperspace, planet);
         cx.kernel.ships_initialized = true;
-        if hyperspace {
-            1
+        Some(if hyperspace {
+            Arena::Hyperspace
         } else {
-            2
-        }
+            Arena::Fleets
+        })
     }
 
     fn write_back_surviving_ship_crew(
@@ -212,15 +213,15 @@ pub(crate) mod live {
         }
     }
 
-    pub fn init_battle_ships(cx: &mut uqm_engine::battle::Cx<'_>) -> i16 {
+    pub fn init_battle_ships(cx: &mut uqm_engine::battle::Cx<'_>) -> Option<Arena> {
         let (width, height) = cx.screen_dimensions();
-        let players = init_ships(
+        let arena = init_ships(
             cx,
             (width - 64) as i16,
             height as i16,
             cx.kernel.configuration.preferences().melee_scale == 0,
         );
-        if players == 1 {
+        if arena == Some(Arena::Hyperspace) {
             uqm_modes::navigation::hyper_data::load_hyperspace(cx, |cx, operation| {
                 use uqm_modes::navigation::hyper_data::EntryDisplay;
                 if let EntryDisplay::Palette(quasispace) = operation {
@@ -258,7 +259,7 @@ pub(crate) mod live {
                 };
             });
         }
-        players
+        arena
     }
 }
 

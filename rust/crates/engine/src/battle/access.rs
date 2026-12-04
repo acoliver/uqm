@@ -262,18 +262,22 @@ impl Cx<'_> {
     pub fn set_preprocess(
         &mut self,
         ship: ShipId,
-        selection: super::Selection<super::race::ShipFn>,
+        selection: super::Selection<super::race::ShipHook>,
     ) {
         self.desc_mut(ship).race_callbacks.pre = selection;
     }
     pub fn set_postprocess(
         &mut self,
         ship: ShipId,
-        selection: super::Selection<super::race::ShipFn>,
+        selection: super::Selection<super::race::ShipHook>,
     ) {
         self.desc_mut(ship).race_callbacks.post = selection;
     }
-    pub fn set_weapon(&mut self, ship: ShipId, selection: super::Selection<super::race::WeaponFn>) {
+    pub fn set_weapon(
+        &mut self,
+        ship: ShipId,
+        selection: super::Selection<super::race::WeaponHook>,
+    ) {
         self.desc_mut(ship).race_callbacks.weapon = selection;
     }
 }
@@ -293,17 +297,15 @@ impl Cx<'_> {
     }
     /// Records a SPECIAL activation that runs inline in a race callback under
     /// that race's `special` hook. `marker` only names the hook; it is not called.
-    pub fn observe_special(&self, ship: ShipId, marker: fn(&mut Cx<'_>, ShipId)) {
-        self.kernel
-            .trace
-            .observe(marker as usize, Some(ship.slot_key()));
+    pub fn observe_special(&self, ship: ShipId, marker: &'static str) {
+        self.kernel.trace.observe(marker, Some(ship.slot_key()));
     }
 }
 
 /// Observe a hook call, then make it; `parent` is the journal key of its owner.
 pub fn invoke<R>(
     cx: &mut Cx<'_>,
-    callback: usize,
+    callback: &'static str,
     parent: Option<SlotKey>,
     call: impl FnOnce(&mut Cx<'_>) -> R,
 ) -> R {
@@ -688,7 +690,7 @@ impl Cx<'_> {
 }
 
 impl Cx<'_> {
-    pub fn status_offset(&mut self, ship: ShipId) -> i16 {
+    pub fn status_offset(&self, ship: ShipId) -> i16 {
         self.kernel.status_offsets[self.ship_state(ship).player as usize]
     }
     pub fn winner(&mut self) -> Option<ShipId> {

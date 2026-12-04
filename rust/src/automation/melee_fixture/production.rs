@@ -1,8 +1,12 @@
 //! The synchronous fixture driver commits plans before callbacks and resource retirement.
 
 use super::*;
+use uqm_modes::battle::battle_native::RunningBattle;
 use uqm_modes::battle::context_access::fixture::FixtureOps;
-use uqm_modes::battle::process_native::dispatch::invoke;
+use uqm_modes::battle::process_native::{
+    dispatch::invoke, invoke_collision::invoke_collision, invoke_element::invoke_element,
+};
+use uqm_modes::navigation::hyper_transition::{STAR_COLLISION, UNHYPER};
 
 fn zoom_matches(
     view: usize,
@@ -18,31 +22,35 @@ fn zoom_matches(
 }
 
 fn hooks() -> Hooks {
-    use uqm_content::ships::races::{
-        androsynth_native, chmmr_native, pkunk_native, urquan_native, vux_native,
-    };
+    use uqm_content::ships::races::{chmmr_native, pkunk_native, urquan_native, vux_native};
     Hooks {
-        blazer_collision: androsynth_native::engine::blazer_collision as *const () as usize,
-        satellite: Some(uqm_engine::battle::ElementHook::Native(
+        blazer_collision: "ships::races::androsynth_native::blazer_collision",
+        satellite: Some(uqm_engine::battle::ElementHook::new(
+            "ships::races::chmmr_native::satellite_postprocess",
             chmmr_native::engine::satellite_postprocess,
         )),
-        defense: chmmr_native::engine::spawn_point_defense as *const () as usize,
-        limpets: Some(uqm_engine::battle::ElementHook::Native(
+        defense: "ships::races::chmmr_native::spawn_point_defense",
+        limpets: Some(uqm_engine::battle::ElementHook::new(
+            "ships::races::vux_native::spawn_limpets",
             vux_native::engine::spawn_limpets,
         )),
-        fighters: Some(uqm_engine::battle::ElementHook::Native(
+        fighters: Some(uqm_engine::battle::ElementHook::new(
+            "ships::races::urquan_native::spawn_fighters",
             urquan_native::engine::spawn_fighters,
         )),
-        fighter_preprocess: urquan_native::engine::fighter_preprocess as *const () as usize,
-        pkunk: Some(pkunk_native::engine::pkunk_preprocess),
-        intercept: pkunk_native::engine::intercept_pkunk_death as *const () as usize,
-        rebirth: pkunk_native::engine::new_pkunk as *const () as usize,
-        ship_death: Some(uqm_engine::battle::ElementHook::Native(
+        fighter_preprocess: "ships::races::urquan_native::fighter_preprocess",
+        pkunk: Some(uqm_engine::battle::race::ShipHook::new(
+            "ships::races::pkunk_native::pkunk_preprocess",
+            pkunk_native::engine::pkunk_preprocess,
+        )),
+        intercept: "ships::races::pkunk_native::intercept_pkunk_death",
+        rebirth: "ships::races::pkunk_native::new_pkunk",
+        ship_death: Some(uqm_engine::battle::ElementHook::new(
+            "battle::tactrans_native::ship_death",
             uqm_modes::battle::tactrans_native::ship_death,
         )),
-        star_collision: uqm_modes::navigation::hyper_transition::star_collision as *const ()
-            as usize,
-        unhyper: uqm_modes::navigation::hyper_transition::unhyper as *const () as usize,
+        star_collision: STAR_COLLISION.id,
+        unhyper: UNHYPER.id,
     }
 }
 
@@ -52,8 +60,6 @@ pub(in crate::automation::melee_fixture) fn execute(
     report: &dyn Report,
 ) -> Result<Option<FixtureRun>, String> {
     let hooks = hooks();
-    let mut registry = uqm_modes::battle::hook_registry::hooks();
-    registry.extend(crate::automation::parity_hooks::hooks());
     let run = |cx: &mut Cx<'_>| {
         let (activity, position) = (
             cx.world.activity(),
@@ -64,7 +70,7 @@ pub(in crate::automation::melee_fixture) fn execute(
                 star: cx.world.selected_star().map(|s| (s.star_pt.x, s.star_pt.y)),
             },
         );
-        let task = match admit(operation, activity, position, registry)? {
+        let task = match admit(operation, activity, position)? {
             Admission::Complete(proof) => return Ok(proof),
             Admission::Task(task) => task,
         };
@@ -95,6 +101,7 @@ fn drive(
     let mut retained: Option<uqm_modes::battle::context_access::fixture::Descriptor> = None;
     let mut retained_owner = None;
     let mut old_scale = 0;
+    let mut battle = RunningBattle::fixture_queue();
     loop {
         let mut world = borrow_world(cx);
         // Planning owns only copied values; its checkpoint reads the committed context.
@@ -118,7 +125,7 @@ fn drive(
                             retained = Some(cx.detach_descriptor(owner));
                             retained_owner = None;
                         }
-                        apply(cx, Effect::Spawn(owner), report)?
+                        apply(cx, Effect::Spawn(owner))?
                     }
                     Effect::FreeRetained => {
                         cx.kernel.renderer.drain();
@@ -132,7 +139,7 @@ fn drive(
                         cx.kernel.renderer.drain();
                         uqm_modes::battle::tactrans_native::reset_winner(cx.kernel);
                         cx.b.counters = [7, 7];
-                        apply(cx, Effect::Remove(elements.clone()), report)?;
+                        apply(cx, Effect::Remove(elements.clone()))?;
                         for &owner in &ships {
                             cx.detach_descriptor(owner)
                                 .free(cx.world, cx.kernel.trace());
@@ -152,7 +159,12 @@ fn drive(
                             .update_preferences(|options| options.melee_scale = old_scale);
                         Reply::None
                     }
-                    other => apply(cx, other, report)?,
+                    Effect::Redraw(check) => {
+                        battle.advance(cx);
+                        redrawn(cx, check, report);
+                        Reply::None
+                    }
+                    other => apply(cx, other)?,
                 }
             };
             task.reply(reply)?;
@@ -194,14 +206,9 @@ pub(super) enum Reply {
 
 /// Apply one committed plan effect. Handles and callback addresses come from
 /// the just-dropped live graph; no borrowed record crosses this call.
-fn apply(cx: &mut Cx<'_>, effect: Effect, report: &dyn Report) -> Result<Reply, String> {
+fn apply(cx: &mut Cx<'_>, effect: Effect) -> Result<Reply, String> {
     {
         match effect {
-            Effect::Redraw(check) => {
-                uqm_modes::battle::process_native::engine::redraw_queue(cx, false);
-                redrawn(cx, check, report);
-                return Ok(Reply::None);
-            }
             Effect::ClearStar => {
                 cx.world.select_star(None);
                 return Ok(Reply::None);
@@ -210,9 +217,6 @@ fn apply(cx: &mut Cx<'_>, effect: Effect, report: &dyn Report) -> Result<Reply, 
             _ => {}
         }
         {
-            use uqm_modes::battle::process_native::{
-                invoke_collision::invoke_collision, invoke_element::invoke_element,
-            };
             match effect {
                 Effect::Intersect(id) => cx.init_intersect(id),
                 Effect::Charge(id, delta) => {
@@ -265,8 +269,8 @@ fn apply(cx: &mut Cx<'_>, effect: Effect, report: &dyn Report) -> Result<Reply, 
                 }
                 Effect::NativeShip(callback, id) => {
                     let ship = cx.owner(id);
-                    invoke(cx, callback as usize, Some(ship.slot_key()), |cx| {
-                        callback(cx, ship)
+                    invoke(cx, callback.id, Some(ship.slot_key()), |cx| {
+                        (callback.call)(cx, ship)
                     });
                 }
                 Effect::Weapon(id) => uqm_modes::battle::ship_native::ship_postprocess(cx, id),

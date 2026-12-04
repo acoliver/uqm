@@ -57,7 +57,7 @@ pub struct ShipFrames {
 #[derive(Clone, Copy)]
 pub struct Phoenix {
     pub handle: Option<ElementId>,
-    pub hooks: [usize; 3],
+    pub hooks: [&'static str; 3],
 }
 pub struct Ship {
     pub state: ShipState,
@@ -196,7 +196,7 @@ impl FixtureOps for Cx<'_> {
                 saved_death,
             } => Some(Phoenix {
                 handle: phoenix,
-                hooks: [saved_pre, saved_post, saved_death].map(|f| f.map_or(0, |f| f.address())),
+                hooks: [saved_pre, saved_post, saved_death].map(|f| f.map_or("", |f| f.id)),
             }),
             _ => None,
         };
@@ -219,7 +219,7 @@ impl FixtureOps for Cx<'_> {
         Descriptor(self.take_descriptor(id))
     }
     fn fixture_spawn(&mut self, id: ShipId) -> bool {
-        crate::battle::ship_native::spawn_ship(self, id) != 0
+        crate::battle::ship_native::spawn_ship(self, id)
     }
     fn fixture_damage(&mut self, id: ElementId, damage: i16) {
         self.damage(id, damage);

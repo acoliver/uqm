@@ -3,7 +3,10 @@
 use uqm_engine::world::activity::activity_flags::{CHECK_ABORT, CHECK_LOAD};
 use uqm_engine::StoryKey;
 
-fn on_battle_frame(cx: &mut uqm_engine::battle::Cx<'_>, _io: &mut uqm_engine::observe::Io<'_>) {
+pub(crate) fn on_battle_frame(
+    cx: &mut uqm_engine::battle::Cx<'_>,
+    _io: &mut uqm_engine::observe::Io<'_>,
+) {
     uqm_modes::navigation::events::game_clock_tick(cx);
     let opening = uqm_modes::navigation::get(cx.world, StoryKey::ARILOU_SPACE) == 1;
     let counter = uqm_modes::navigation::get(cx.world, StoryKey::ARILOU_SPACE_COUNTER);
@@ -73,11 +76,4 @@ pub fn uqm_splash_with_bg_init_kernel(
     uqm_modes::front_end::fmv::splash_screen(cx, io, |cx, timeout| {
         background_init_kernel(cx, timeout);
     });
-}
-
-pub fn battle_with_frame_callback(
-    cx: &mut uqm_engine::battle::Cx<'_>,
-    io: &mut uqm_engine::observe::Io<'_>,
-) {
-    uqm_modes::battle::battle_native::battle(cx, io, Some(on_battle_frame));
 }

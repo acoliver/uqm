@@ -11,7 +11,7 @@ pub mod engine {
         NONSOLID, PLAYER_SHIP, SHIP_AT_MAX_SPEED, SHIP_IN_GRAVITY_WELL,
     };
     use uqm_engine::battle::record::CharacteristicRecord;
-    use uqm_engine::battle::{CollisionHook, ElementHook};
+    use uqm_engine::battle::CollisionHook;
     use uqm_engine::graphics::geometry::Color;
     use uqm_engine::graphics::geometry::Point;
     use uqm_engine::math::battle_types::{HALF_CIRCLE, ONE_SHIFT, QUADRANT};
@@ -20,14 +20,27 @@ pub mod engine {
 
     use uqm_engine::battle::views::Laser;
     use uqm_engine::battle::{
-        Concerns, Cx, ElementId, Race, RaceTemplate, ShipId, WeaponOrigin, WeaponSpawn,
+        Concerns, Cx, ElementHook, ElementId, IntelligenceHook, Race, RaceTemplate, ShipHook,
+        ShipId, WeaponHook, WeaponOrigin, WeaponSpawn,
     };
     pub static SLYLANDRO: Race = Race {
         descriptor,
-        preprocess: Some(slylandro_preprocess),
-        postprocess: Some(slylandro_postprocess),
-        init_weapon: Some(initialize_lightning),
-        intelligence: Some(slylandro_intelligence),
+        preprocess: Some(ShipHook::new(
+            "ships::races::slylandro_native::slylandro_preprocess",
+            slylandro_preprocess,
+        )),
+        postprocess: Some(ShipHook::new(
+            "ships::races::slylandro_native::slylandro_postprocess",
+            slylandro_postprocess,
+        )),
+        init_weapon: Some(WeaponHook::new(
+            "ships::races::slylandro_native::initialize_lightning",
+            initialize_lightning,
+        )),
+        intelligence: Some(IntelligenceHook::new(
+            "ships::races::slylandro_native::slylandro_intelligence",
+            slylandro_intelligence,
+        )),
         uninit: None,
     };
     const MAX_CREW: u16 = 12;
@@ -143,8 +156,14 @@ pub mod engine {
         };
         let out = cx.spawn_laser(block);
         if let Some(laser) = out {
-            cx.element_mut(laser).post = Some(ElementHook::Native(lightning_postprocess));
-            cx.element_mut(laser).collide = Some(CollisionHook::Native(lightning_collision));
+            cx.element_mut(laser).post = Some(ElementHook::new(
+                "ships::races::slylandro_native::lightning_postprocess",
+                lightning_postprocess,
+            ));
+            cx.element_mut(laser).collide = Some(CollisionHook::new(
+                "ships::races::slylandro_native::lightning_collision",
+                lightning_collision,
+            ));
             // This draw precedes TrackShip's optional opposite-facing draw.
             let random = cx.random();
             let mut angle: u16;
@@ -291,9 +310,6 @@ pub mod engine {
         found
     }
 
-    /// Names the junk harvest in the parity trace; observed inline, never called.
-    pub fn special_hook(_cx: &mut Cx<'_>, _ss: ShipId) {}
-
     pub fn slylandro_postprocess(cx: &mut Cx<'_>, ss: ShipId) {
         let ship = cx.ship_element(ss);
         if cx.ship_state(ss).weapon_counter != 0 && cx.ship_state(ss).weapon_counter < WEAPON_WAIT {
@@ -305,7 +321,7 @@ pub mod engine {
             && cx.ship_state(ss).status & SPECIAL as u16 != 0
             && harvest_space_junk(cx, ship)
         {
-            cx.observe_special(ss, special_hook);
+            cx.observe_special(ss, "ships::races::slylandro_native::special");
             cx.ship_state_mut(ss).special_counter = cx.race_stats(ss).characteristics.special_wait;
         }
     }

@@ -35,7 +35,7 @@ fn teardown_receives_final_crew_and_owned_state() {
         postprocess: None,
         init_weapon: None,
         intelligence: None,
-        uninit: Some(uninit),
+        uninit: Some(uqm_engine::battle::UninitHook::new("test::uninit", uninit)),
     };
     battle_context::run(|_| {
         let owner = Battle::new(2);
@@ -323,7 +323,10 @@ fn absent_callbacks_remain_absent_in_metadata_and_dispatch() {
         let ship = Ship::native(&owner, &EMPTY_RACE, 0);
         {
             crate::battle_context::with(|cx| {
-                assert_eq!(empty_descriptor(cx.world).into_legacy().callbacks(), [0; 5]);
+                assert_eq!(
+                    empty_descriptor(cx.world).into_legacy().callbacks(),
+                    [""; 5]
+                );
                 assert!(cx
                     .spawn_weapons(ship.ship_id, cx.weapon_origin(ship.id))
                     .is_empty());

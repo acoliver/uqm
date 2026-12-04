@@ -224,7 +224,8 @@ mod helpers {
 pub mod engine {
     use super::invoke_element::invoke_element;
     use super::*;
-    use uqm_engine::battle::{Cx, ElementId};
+    use uqm_engine::battle::{Cx, ElementId, QueueContext};
+    use uqm_engine::graphics::context::ContextLease;
 
     fn damage(cx: &mut Cx<'_>, id: ElementId) {
         let amount = cx.element(id).hits as i16;
@@ -357,13 +358,30 @@ pub mod engine {
         }
     }
 
+    /// Whether contact search left an element in a collision this frame.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Contact {
+        Clear,
+        Collided,
+    }
+
+    impl Contact {
+        fn of(flags: u16) -> Self {
+            if flags & COLLISION_BIT != 0 {
+                Self::Collided
+            } else {
+                Self::Clear
+            }
+        }
+    }
+
     pub fn process_collisions(
         cx: &mut Cx<'_>,
         mut next_test: Option<ElementId>,
         el: ElementId,
         min_time: u16,
         process_flags: u16,
-    ) -> u16 {
+    ) -> Contact {
         while let Some(test) = next_test {
             if cx.elements()[test].state.flags & process_flags == 0 {
                 preprocess(cx, test);
@@ -372,7 +390,7 @@ pub mod engine {
             // including the active projectile, and clear their callbacks.
             if !colliding(cx.element(el).flags) {
                 cx.element_mut(el).flags |= COLLISION as u16;
-                return COLLISION as u16;
+                return Contact::Collided;
             }
             next_test = cx.elements().succ(test);
             if test == el {
@@ -438,7 +456,7 @@ pub mod engine {
                                     if let Some(death) = cx.elements()[el].state.death {
                                         invoke_element(cx, death, el);
                                     }
-                                    return COLLISION_BIT;
+                                    return Contact::Collided;
                                 }
                                 time_value = 0;
                             } else {
@@ -482,7 +500,7 @@ pub mod engine {
                                 el,
                                 time_value - 1,
                                 process_flags,
-                            ) == 0)
+                            ) == Contact::Clear)
                             && (test_state_flags & COLLISION_BIT != 0
                                 || process_collisions(
                                     cx,
@@ -494,7 +512,7 @@ pub mod engine {
                                     test,
                                     time_value - 1,
                                     process_flags,
-                                ) == 0));
+                                ) == Contact::Clear));
                     if collided {
                         state_flags = cx.elements()[el].state.flags;
                         test_state_flags = cx.elements()[test].state.flags;
@@ -540,17 +558,17 @@ pub mod engine {
                                     );
                                 }
                             }
-                            return COLLISION_BIT;
+                            return Contact::Collided;
                         }
                         if !colliding(cx.element(el).flags) {
                             cx.element_mut(el).flags |= COLLISION_BIT;
-                            return COLLISION_BIT;
+                            return Contact::Collided;
                         }
                     }
                 }
             }
         }
-        cx.elements()[el].state.flags & COLLISION_BIT
+        Contact::of(cx.elements()[el].state.flags)
     }
 
     fn view_dimensions(cx: &Cx<'_>) -> (i32, i32) {
@@ -782,9 +800,9 @@ pub mod engine {
         }
     }
 
-    pub fn redraw_queue(cx: &mut Cx<'_>, clear: bool) {
-        use uqm_engine::battle::QueueContext;
-        use uqm_engine::graphics::context::ContextLease;
+    /// Simulation phase: status queue preprocess/collisions, view advance and
+    /// postprocess. RunningBattle follows this with the space pass.
+    pub(in crate::battle) fn update_queue(cx: &mut Cx<'_>) {
         cx.b.queue_context = QueueContext::Status;
         let scale = cx.kernel.configuration.preferences().melee_scale;
         let (bounds, minimum) = preprocess_queue(cx, scale);
@@ -798,6 +816,9 @@ pub mod engine {
         if cx.kernel.configuration.preferences().stereo_sfx != 0 {
             crate::battle::sounds::engine::update_positions(cx);
         }
+    }
+
+    pub(in crate::battle) fn draw_queue(cx: &mut Cx<'_>, clear: bool) {
         cx.b.queue_context = QueueContext::Space;
         let space = ContextLease::require(&cx.kernel.renderer, cx.kernel.space_context);
         let activity = cx.world.activity();
@@ -816,9 +837,12 @@ pub mod engine {
         crate::battle::sounds::engine::flush_sounds(cx);
         cx.clear_display_order();
     }
+
+    #[cfg(test)]
+    mod tick_tests;
 }
 
-pub use engine::{init_display_list, process_collisions};
+pub use engine::{init_display_list, process_collisions, Contact};
 
 #[cfg(test)]
 mod tests {

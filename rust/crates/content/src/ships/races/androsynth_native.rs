@@ -13,7 +13,8 @@ pub mod engine {
 
     use uqm_engine::battle::CollisionHook;
     use uqm_engine::battle::{
-        Concerns, Cx, ElementId, Race, RaceState, ShipId, WeaponOrigin, WeaponSpawn,
+        Concerns, Cx, ElementHook, ElementId, IntelligenceHook, Race, RaceState, ShipHook, ShipId,
+        UninitHook, WeaponHook, WeaponOrigin, WeaponSpawn,
     };
     use uqm_engine::graphics::geometry::Point;
     use uqm_engine::math::battle_types::{FACING_SHIFT, HALF_CIRCLE, OCTANT, ONE_SHIFT, QUADRANT};
@@ -136,11 +137,26 @@ pub mod engine {
 
     pub static ANDROSYNTH: Race = Race {
         descriptor: build_descriptor,
-        preprocess: Some(androsynth_preprocess),
-        postprocess: Some(androsynth_postprocess),
-        init_weapon: Some(initialize_bubble),
-        intelligence: Some(androsynth_intelligence),
-        uninit: Some(uninit_androsynth),
+        preprocess: Some(ShipHook::new(
+            "ships::races::androsynth_native::androsynth_preprocess",
+            androsynth_preprocess,
+        )),
+        postprocess: Some(ShipHook::new(
+            "ships::races::androsynth_native::androsynth_postprocess",
+            androsynth_postprocess,
+        )),
+        init_weapon: Some(WeaponHook::new(
+            "ships::races::androsynth_native::initialize_bubble",
+            initialize_bubble,
+        )),
+        intelligence: Some(IntelligenceHook::new(
+            "ships::races::androsynth_native::androsynth_intelligence",
+            androsynth_intelligence,
+        )),
+        uninit: Some(UninitHook::new(
+            "ships::races::androsynth_native::uninit_androsynth",
+            uninit_androsynth,
+        )),
     };
 
     pub fn blazer_collision(
@@ -216,7 +232,10 @@ pub mod engine {
             hit_points: MISSILE_HITS,
             damage: MISSILE_DAMAGE,
             life: MISSILE_LIFE,
-            preprocess: Some(bubble_preprocess),
+            preprocess: Some(ElementHook::new(
+                "ships::races::androsynth_native::bubble_preprocess",
+                bubble_preprocess,
+            )),
             blast_offs: MISSILE_OFFSET,
         };
         let bubble = cx.missile(&mut block);
@@ -339,7 +358,10 @@ pub mod engine {
                     cx.race_stats_mut(ss).state = RaceState::Androsynth {
                         collision: cx.element(ship).collide,
                     };
-                    cx.element_mut(ship).collide = Some(CollisionHook::Native(blazer_collision));
+                    cx.element_mut(ship).collide = Some(CollisionHook::new(
+                        "ships::races::androsynth_native::blazer_collision",
+                        blazer_collision,
+                    ));
                 }
             }
             if cx.race_stats(ss).ship_info.energy_level == 0 {

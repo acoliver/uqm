@@ -72,6 +72,7 @@ pub mod engine {
         APPEARING, CHANGING, CREW_OBJECT, FINITE_LIFE, NONSOLID, NORMAL_LIFE, PLAYER_SHIP,
         SHIP_AT_MAX_SPEED,
     };
+    use uqm_engine::battle::race::{IntelligenceHook, ShipHook, WeaponHook};
     use uqm_engine::battle::record::CharacteristicRecord;
     use uqm_engine::battle::{Concerns, Cx, ShipId, WeaponOrigin, WeaponSpawn};
     use uqm_engine::graphics::geometry::Color;
@@ -157,10 +158,19 @@ pub mod engine {
 
     pub static ARILOU: uqm_engine::battle::Race = uqm_engine::battle::Race {
         descriptor,
-        preprocess: Some(arilou_preprocess),
+        preprocess: Some(ShipHook::new(
+            "ships::races::arilou_native::arilou_preprocess",
+            arilou_preprocess,
+        )),
         postprocess: None,
-        init_weapon: Some(initialize_autoaim_laser),
-        intelligence: Some(arilou_intelligence),
+        init_weapon: Some(WeaponHook::new(
+            "ships::races::arilou_native::initialize_autoaim_laser",
+            initialize_autoaim_laser,
+        )),
+        intelligence: Some(IntelligenceHook::new(
+            "ships::races::arilou_native::arilou_intelligence",
+            arilou_intelligence,
+        )),
         uninit: None,
     };
 
@@ -230,8 +240,6 @@ pub mod engine {
     }
 
     /// Names the teleport in the parity trace; observed inline, never called.
-    pub fn special_hook(_cx: &mut Cx<'_>, _ss: ShipId) {}
-
     pub fn arilou_preprocess(cx: &mut Cx<'_>, ss: ShipId) {
         let ship = cx.ship_element(ss);
         let special = cx.ship_frame_set(ss, 2);
@@ -244,7 +252,7 @@ pub mod engine {
                 && cx.ship_state(ss).special_counter == 0
                 && cx.delta_energy(ship, -(SPECIAL_ENERGY_COST as i16))
             {
-                cx.observe_special(ss, special_hook);
+                cx.observe_special(ss, "ships::races::arilou_native::special");
                 cx.element_mut(ship).velocity = VelocityDesc::default();
                 cx.ship_state_mut(ss).status &=
                     !((SHIP_AT_MAX_SPEED | LEFT | RIGHT | THRUST | WEAPON) as u16);

@@ -633,7 +633,12 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                         let gauge_pixel = Point { x: 8, y: 52 };
                         let status_before = GetFramePixel(&renderer, frame, gauge_pixel);
                         cx.kernel.status_context = previous;
-                        cx.draw_statistics(id, 1, -1);
+                        // Commit the fixture's levels before asking the HUD to draw the change.
+                        let info = &mut cx.race_stats_mut(id).ship_info;
+                        let before = *info;
+                        info.crew_level += 1;
+                        info.energy_level -= 1;
+                        cx.draw_statistics(id, before, (1, -1));
                         cx.kernel.status_context = context;
                         cx.kernel.renderer.flush();
                         let active_pixel = GetFramePixel(&renderer, active_frame, gauge_pixel);
@@ -653,7 +658,7 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                             (info.icons, info.max_crew, info.max_energy, info.ship_cost),
                             (icon, 3, 4, 7)
                         );
-                        cx.draw_statistics(id, 0, 0);
+                        cx.draw_statistics(id, *info, (0, 0));
                         assert_eq!(
                             (
                                 cx.desc(id).stats.ship_info.crew_level,
@@ -662,7 +667,11 @@ fn save_failure_restores_the_drawable_after_text_and_empty_resource_messages() {
                             (3, 2)
                         );
                         cx.kernel.status_context = None;
-                        cx.draw_statistics(id, -1, 1);
+                        let info = &mut cx.race_stats_mut(id).ship_info;
+                        let before = *info;
+                        info.crew_level -= 1;
+                        info.energy_level += 1;
+                        cx.draw_statistics(id, before, (-1, 1));
                         assert_eq!(
                             (
                                 cx.desc(id).stats.ship_info.crew_level,

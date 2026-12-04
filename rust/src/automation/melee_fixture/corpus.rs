@@ -18,7 +18,6 @@ pub(super) struct Run {
 struct Observations {
     coverage: CorpusCoverage,
     parents: BTreeMap<uqm_engine::collections::observation::SlotKey, usize>,
-    registry: Vec<(usize, &'static str)>,
     seen_pending: usize,
     trace: Sink,
 }
@@ -38,10 +37,7 @@ impl Observations {
                     }
                     Event::Hook { parent, callback } => {
                         if let Some(side) = parent.and_then(|parent| self.parents.get(&parent)) {
-                            self.coverage.hook(
-                                *side,
-                                uqm_modes::battle::hook_registry::name(&self.registry, *callback),
-                            );
+                            self.coverage.hook(*side, callback);
                         }
                     }
                     Event::Allocate(_)
@@ -68,11 +64,7 @@ impl Observations {
 }
 
 impl Run {
-    pub(super) fn new(
-        request: CorpusRequest,
-        registry: Vec<(usize, &'static str)>,
-        trace: Sink,
-    ) -> Result<Self, String> {
+    pub(super) fn new(request: CorpusRequest, trace: Sink) -> Result<Self, String> {
         Ok(Self {
             request,
             pairs: request.bouts()?,
@@ -84,7 +76,6 @@ impl Run {
             observations: Observations {
                 coverage: CorpusCoverage::default(),
                 parents: BTreeMap::new(),
-                registry,
                 seen_pending: 0,
                 trace,
             },

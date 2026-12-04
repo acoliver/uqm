@@ -305,14 +305,18 @@ fn complete_descriptor_and_damaged_tanaka_katana_variant_are_fresh_each_call() {
                 ),
                 (0, 960)
             );
-            assert!(d.callbacks()[4] != 0 && d.callbacks()[2] != 0 && d.callbacks()[3] != 0);
-            assert!(d.callbacks()[1] == 0 && d.callbacks()[0] == 0);
+            assert!(
+                !d.callbacks()[4].is_empty()
+                    && !d.callbacks()[2].is_empty()
+                    && !d.callbacks()[3].is_empty()
+            );
+            assert!(d.callbacks()[1].is_empty() && d.callbacks()[0].is_empty());
             original.stats.characteristics.max_thrust = 999;
             original.stats.ship_info.crew_level = 0;
             original.race_callbacks.post = uqm_engine::battle::Selection::Disabled;
             let fresh = battle::descriptor(SPECIES_ID_SHOFIXTI_ID);
             assert_eq!(fresh.stats.ship_info.crew_level, 6);
-            assert_ne!(fresh.callbacks()[2], 0);
+            assert_ne!(fresh.callbacks()[2], "");
         }
     })
 }
@@ -570,18 +574,27 @@ fn deferred_glory_damage_obeys_solidity_marine_identity_radius_and_gravity() {
         }
         let marine_owner = object(&_battle, (NONSOLID | DISAPPEARING) as u16, 1, 1, 0, 0);
         let marine = marine_owner.id;
-        battle::get_mut(marine).state.pre =
-            Some(uqm_engine::battle::ElementHook::Native(intruder_preprocess));
-        battle::get_mut(marine).state.collide =
-            Some(uqm_engine::battle::CollisionHook::Native(marine_collision));
+        battle::get_mut(marine).state.pre = Some(uqm_engine::battle::ElementHook::new(
+            "ships::races::orz_native::intruder_preprocess",
+            intruder_preprocess,
+        ));
+        battle::get_mut(marine).state.collide = Some(uqm_engine::battle::CollisionHook::new(
+            "ships::races::orz_native::marine_collision",
+            marine_collision,
+        ));
         let preprocess_only_owner = object(&_battle, NONSOLID as u16, 1, 1, 0, 0);
         let preprocess_only = preprocess_only_owner.id;
-        battle::get_mut(preprocess_only).state.pre =
-            Some(uqm_engine::battle::ElementHook::Native(intruder_preprocess));
+        battle::get_mut(preprocess_only).state.pre = Some(uqm_engine::battle::ElementHook::new(
+            "ships::races::orz_native::intruder_preprocess",
+            intruder_preprocess,
+        ));
         let collision_only_owner = object(&_battle, NONSOLID as u16, 1, 1, 0, 0);
         let collision_only = collision_only_owner.id;
         battle::get_mut(collision_only).state.collide =
-            Some(uqm_engine::battle::CollisionHook::Native(marine_collision));
+            Some(uqm_engine::battle::CollisionHook::new(
+                "ships::races::orz_native::marine_collision",
+                marine_collision,
+            ));
         let fragile_owner = object(&_battle, 0, 1, 19, 0, 0);
         let fragile = fragile_owner.id;
         let kill = ship.arm().unwrap();
@@ -953,13 +966,12 @@ fn glory_mutual_loss_applies_both_rosters_and_selects_both_replacements() {
                                                     .set_player_control(side, side as u32);
                                                 sample_weapon(runtime.input(), side, true);
                                             }
-                                            let result = {
-                                                let mut observer = uqm_engine::observe::Unobserved;
-                                                let mut io = uqm_engine::observe::Io {
-                                                    observer: &mut observer,
-                                                };
-                                                uqm_modes::supermelee::native::battle_picker::live::select_ship(cx, &mut io, runtime.input(), &inputs[side], &mut state)
-                                            };
+                                            let result = uqm_modes::supermelee::native::battle_picker::live::select_local_ship(
+                                                cx,
+                                                runtime.input(),
+                                                &inputs[side],
+                                                &mut state,
+                                            );
                                             sample_weapon(runtime.input(), side, false);
                                             assert_eq!(result, 1);
                                             assert!(state.player[side].done);
@@ -971,7 +983,7 @@ fn glory_mutual_loss_applies_both_rosters_and_selects_both_replacements() {
                                         },
                                     );
                                     assert_eq!(chosen.is_some(), expected_selection);
-                                    chosen.is_some() as u32
+                                    chosen.is_some()
                                 }
                             })
                         });

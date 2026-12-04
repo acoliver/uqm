@@ -11,7 +11,7 @@ pub mod engine {
         SHIP_IN_GRAVITY_WELL,
     };
     use uqm_engine::battle::record::CharacteristicRecord;
-    use uqm_engine::battle::{CollisionHook, ElementHook};
+    use uqm_engine::battle::CollisionHook;
     use uqm_engine::graphics::geometry::Point;
     use uqm_engine::math::battle_types::{HALF_CIRCLE, OCTANT, ONE_SHIFT, QUADRANT};
     use uqm_engine::world::fleet::SPHERE_RADIUS_INCREMENT;
@@ -83,14 +83,24 @@ pub mod engine {
     }
     use uqm_engine::battle::views::Missile;
     use uqm_engine::battle::{
-        Concerns, Cx, ElementId, Race, RaceTemplate, ShipId, WeaponOrigin, WeaponSpawn,
+        Concerns, Cx, ElementHook, ElementId, IntelligenceHook, Race, RaceTemplate, ShipHook,
+        ShipId, WeaponHook, WeaponOrigin, WeaponSpawn,
     };
     pub static MYCON: Race = Race {
         descriptor,
         preprocess: None,
-        postprocess: Some(mycon_postprocess),
-        init_weapon: Some(initialize_plasma),
-        intelligence: Some(mycon_intelligence),
+        postprocess: Some(ShipHook::new(
+            "ships::races::mycon_native::mycon_postprocess",
+            mycon_postprocess,
+        )),
+        init_weapon: Some(WeaponHook::new(
+            "ships::races::mycon_native::initialize_plasma",
+            initialize_plasma,
+        )),
+        intelligence: Some(IntelligenceHook::new(
+            "ships::races::mycon_native::mycon_intelligence",
+            mycon_intelligence,
+        )),
         uninit: None,
     };
     pub fn plasma_preprocess(cx: &mut Cx<'_>, e: ElementId) {
@@ -181,7 +191,10 @@ pub mod engine {
         }
         cx.element_mut(blast).thrust = animations as u8;
         cx.element_mut(blast).life = (animations << 1) - 1;
-        cx.element_mut(blast).pre = Some(ElementHook::Native(plasma_blast_preprocess));
+        cx.element_mut(blast).pre = Some(ElementHook::new(
+            "ships::races::mycon_native::plasma_blast_preprocess",
+            plasma_blast_preprocess,
+        ));
         cx.set_frames(blast, false, cx.element(e0).next.image.frames);
         cx.set_frame(
             blast,
@@ -285,12 +298,18 @@ pub mod engine {
             hit_points: MISSILE_DAMAGE as i16,
             damage: MISSILE_DAMAGE as i16,
             life: MISSILE_LIFE as u16,
-            preprocess: Some(plasma_preprocess),
+            preprocess: Some(ElementHook::new(
+                "ships::races::mycon_native::plasma_preprocess",
+                plasma_preprocess,
+            )),
             blast_offs: MISSILE_OFFSET,
         };
         out.push(cx.missile(&mut block));
         if let Some(p) = out[0] {
-            cx.element_mut(p).collide = Some(CollisionHook::Native(plasma_collision));
+            cx.element_mut(p).collide = Some(CollisionHook::new(
+                "ships::races::mycon_native::plasma_collision",
+                plasma_collision,
+            ));
             cx.element_mut(p).turn = TRACK_WAIT + 2;
         }
         out

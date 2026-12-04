@@ -185,14 +185,17 @@ fn phoenix_install_invokes_the_native_preprocess_on_its_live_ship() {
     let mut world = world(&mut elements, &mut states, &mut races);
     let mut run = run(&world, FixtureName::PkunkRebirth);
     let mut hooks = super::tests::test_hooks();
-    hooks.intercept = 1;
-    hooks.pkunk = Some(preprocess);
+    hooks.intercept = "ships::races::pkunk_native::intercept_pkunk_death";
+    hooks.pkunk = Some(uqm_engine::battle::race::ShipHook::new(
+        "test::preprocess",
+        preprocess,
+    ));
     let effects = rebirth::advance(&mut run, &mut world, &hooks)
         .unwrap()
         .unwrap();
     assert!(
         matches!(effects.as_slice(), [Effect::NativeShip(callback, ship)]
-        if std::ptr::fn_addr_eq(*callback, preprocess as uqm_engine::battle::race::ShipFn) && *ship == run.a())
+        if callback.id == "test::preprocess" && *ship == run.a())
     );
     assert!(world.elements[&run.a()].flags & ElementFlags::APPEARING.bits() != 0);
     assert_eq!(
@@ -212,7 +215,7 @@ fn phoenix_handoff_carries_the_actual_handle_and_saved_death_callback() {
     let phoenix = run.b();
     world.ship_mut(run.a()).phoenix = Some(Phoenix {
         handle: Some(phoenix),
-        hooks: [0; 3],
+        hooks: ["", "", ""],
     });
     let effects = rebirth::advance(&mut run, &mut world, &hooks)
         .unwrap()
@@ -237,7 +240,6 @@ fn cyborg_effect_uses_both_live_spawned_elements_and_descriptor_crew() {
     let catalog = BTreeMap::from([(0, 1), (1, 2)]);
     let mut run = corpus::Run::new(
         CorpusRequest { fleet: 0 },
-        vec![],
         uqm_engine::collections::observation::Sink::default(),
     )
     .unwrap();

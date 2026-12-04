@@ -50,7 +50,7 @@ pub(super) fn advance(
                                 == 0
                     });
                     let source = world.order.iter().copied().find(|h| {
-                        world.elements[h].collide.map_or(0, |f| f.address()) == hooks.star_collision
+                        world.elements[h].collide.map_or("", |f| f.id) == hooks.star_collision
                     });
                     if let (Some(ship), Some(source)) = (ship, source) {
                         run.a = Some(ship);
@@ -68,7 +68,7 @@ pub(super) fn advance(
         }
         1 => {
             run.proof.require(
-                world.elements[&run.a()].pre.map_or(0, |f| f.address()) == hooks.unhyper,
+                world.elements[&run.a()].pre.map_or("", |f| f.id) == hooks.unhyper,
                 "star-contact",
             )?;
             run.star = world.star;

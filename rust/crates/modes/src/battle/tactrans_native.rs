@@ -130,6 +130,7 @@ pub mod engine {
     use crate::battle::battle_native::engine::battle_song;
     use crate::battle::battle_native::engine::rgb15;
     use crate::battle::encount_native::fleet_is_infinite;
+    use crate::supermelee::native::protocol::Driver;
     use uqm_engine::battle::ai_constants::{
         LEFT, MAX_SHIP_MASS, PLAY_VICTORY_DITTY, RIGHT, SPECIAL, THRUST, WEAPON,
     };
@@ -144,7 +145,7 @@ pub mod engine {
     use uqm_content::ships::native::{cosine, facing_to_angle, sine};
     use uqm_engine::battle::views::SharedFrames;
     use uqm_engine::battle::ElementHook;
-    use uqm_engine::battle::{Cx, ElementFn, ElementId, Parent};
+    use uqm_engine::battle::{Cx, ElementId, Parent};
     use uqm_engine::battle::{EMPTY_PRIMITIVE, STAMP_PRIMITIVE};
     use uqm_engine::math::battle_types::{MAX_REDUCTION, ONE_SHIFT};
     use uqm_engine::species::species_id::SPECIES_ID_NO_ID;
@@ -161,8 +162,11 @@ pub mod engine {
 
     use crate::battle::ship_native::engine::ship_postprocess;
 
-    fn same_callback(a: Option<uqm_engine::battle::ElementHook>, b: ElementFn) -> bool {
-        a.map(|f| f.address()) == Some(b as usize)
+    fn same_callback(
+        a: Option<uqm_engine::battle::ElementHook>,
+        b: Option<uqm_engine::battle::ElementHook>,
+    ) -> bool {
+        a.map(|f| f.id) == b.map(|f| f.id)
     }
 
     pub(crate) fn opponent_alive(cx: &Cx<'_>, test: uqm_engine::battle::ShipId) -> bool {
@@ -194,27 +198,23 @@ pub mod engine {
         kernel.winner = None;
     }
 
-    fn ready_for_battle_end(cx: &mut Cx<'_>) -> bool {
-        let inputs = cx.kernel.player_input.clone();
-        let runtime = cx.kernel.input_runtime();
-        let mut observer = runtime.observer();
-        let mut io = uqm_engine::observe::Io {
-            observer: observer.as_mut(),
-        };
+    fn ready_for_battle_end(
+        driver: &mut Driver<'_, '_, '_>,
+        inputs: &[Option<uqm_engine::battle::input::InputContext>; 2],
+    ) -> bool {
+        let (cx, io) = driver.parts();
         if uqm_engine::observe::battle::replacement_gate(
             &mut cx.kernel.ditty_playing,
             uqm_engine::sound::music::plr_playing_current,
-            &mut io,
+            io,
         ) {
             return false;
         }
-        crate::supermelee::native::protocol::with_battle_driver(cx, &mut io, |driver| {
-            inputs.iter().all(|input| {
-                input
-                    .as_ref()
-                    .unwrap_or_else(|| panic!("missing player input"))
-                    .battle_end_ready(driver)
-            })
+        inputs.iter().all(|input| {
+            input
+                .as_ref()
+                .unwrap_or_else(|| panic!("missing player input"))
+                .battle_end_ready(driver)
         })
     }
 
@@ -236,7 +236,13 @@ pub mod engine {
             if parent == Parent::Ship(dead_ship) {
                 cx.set_parent(e, None);
                 if cx.element(e).flags & CREW_OBJECT as u16 == 0
-                    || !same_callback(cx.element(e).pre, crew_preprocess)
+                    || !same_callback(
+                        cx.element(e).pre,
+                        Some(uqm_engine::battle::ElementHook::new(
+                            "battle::world_elements::crew_preprocess",
+                            crew_preprocess,
+                        )),
+                    )
                 {
                     cx.primitive_style_mut(e).kind = EMPTY_PRIMITIVE;
                     cx.element_mut(e).set_life_span(0);
@@ -261,15 +267,27 @@ pub mod engine {
             Some(dead_ship) == cx.winner(),
         );
         cx.element_mut(dead).set_life_span(life);
-        cx.element_mut(dead).death = Some(ElementHook::Native(new_ship));
-        cx.element_mut(dead).pre = Some(ElementHook::Native(preprocess_dead_ship));
+        cx.element_mut(dead).death = Some(ElementHook::new(
+            "battle::tactrans_native::new_ship",
+            new_ship,
+        ));
+        cx.element_mut(dead).pre = Some(ElementHook::new(
+            "battle::tactrans_native::preprocess_dead_ship",
+            preprocess_dead_ship,
+        ));
         cx.element_mut(dead).flags &= !(DISAPPEARING as u16);
         cx.set_parent(dead, Some(dead_ship));
     }
 
     fn set_min_ship_life_span(cx: &mut Cx<'_>, ship: ElementId, life: u16) {
         let state = cx.element(ship);
-        if same_callback(state.death, new_ship) {
+        if same_callback(
+            state.death,
+            Some(uqm_engine::battle::ElementHook::new(
+                "battle::tactrans_native::new_ship",
+                new_ship,
+            )),
+        ) {
             assert_ne!(state.flags & FINITE_LIFE as u16, 0);
             assert_eq!(state.flags & DISAPPEARING as u16, 0);
             if state.life < life {
@@ -314,16 +332,26 @@ pub mod engine {
     pub fn new_ship_with_picker(
         cx: &mut Cx<'_>,
         dead: ElementId,
-        pick: impl FnOnce(&mut Cx<'_>, uqm_engine::battle::ShipId, u16) -> u32,
+        pick: impl FnOnce(&mut Cx<'_>, uqm_engine::battle::ShipId, u16) -> bool,
     ) {
-        let net = cx.b.net.clone();
+        let net = cx.b.active_network();
         let ship = cx.owner(dead);
-        if !ready_for_battle_end(cx) {
+        let inputs = cx.kernel.player_input.clone();
+        // Element hooks enter without the frame's Io. Keep their runtime observer
+        // and protocol borrow for the whole synchronous replacement.
+        let mut observer = cx.kernel.input_runtime().observer();
+        let mut io = uqm_engine::observe::Io {
+            observer: observer.as_mut(),
+        };
+        let mut driver = Driver::battle(cx, &mut io);
+        if !ready_for_battle_end(&mut driver, &inputs) {
+            let cx = driver.context();
             cx.element_mut(dead).flags &= !(DISAPPEARING as u16);
             cx.element_mut(dead).life = cx.element(dead).life.wrapping_add(1);
             check_other_ship_life_span(cx, dead);
             return;
         }
+        let cx = driver.context();
         cx.set_winner_slot(None);
         stop_ditty(cx.kernel);
         crate::ui::settings::stop_battle_music();
@@ -344,31 +372,37 @@ pub mod engine {
         }
         if net
             .as_ref()
-            .is_some_and(|net| !cx.negotiate_battle(net.as_ref(), NetState::InterBattle))
+            .is_some_and(|net| !net.negotiate(true, NetState::InterBattle, &mut driver))
         {
-            cx.world.set_activity(cx.world.activity() & !IN_BATTLE);
+            clear_in_battle(driver.context());
             return;
         }
+        let cx = driver.context();
         if fleet_is_infinite(cx.world, cx.ship_state(ship).player as u16) == 0 {
             crate::battle::encount_native::engine::update_ship_frag_crew(cx, ship);
             cx.set_ship_species(ship, SPECIES_ID_NO_ID);
         }
-        if pick(cx, ship, cx.ship_state(ship).player as u16) != 0 {
+        if pick(cx, ship, cx.ship_state(ship).player as u16) {
             if net
                 .as_ref()
-                .is_some_and(|net| !cx.negotiate_battle(net.as_ref(), NetState::InBattle))
+                .is_some_and(|net| !net.negotiate(true, NetState::InBattle, &mut driver))
             {
-                cx.world.set_activity(cx.world.activity() & !IN_BATTLE);
+                clear_in_battle(driver.context());
                 return;
             }
             if restart {
+                let cx = driver.context();
                 battle_song(cx.kernel, cx.world, true);
             }
         } else if cx.b.counters.contains(&0) {
-            cx.world.set_activity(cx.world.activity() & !IN_BATTLE);
+            clear_in_battle(cx);
         } else {
             cx.world.set_activity(cx.world.activity() | CHECK_ABORT);
         }
+    }
+
+    fn clear_in_battle(cx: &mut Cx<'_>) {
+        cx.world.set_activity(cx.world.activity() & !IN_BATTLE);
     }
 
     pub fn explosion_preprocess(cx: &mut Cx<'_>, ship: ElementId) {
@@ -401,7 +435,10 @@ pub mod engine {
                 location.x.wrapping_add(cosine(angle as i32, dist as i32));
             cx.element_mut(e).current.location.y =
                 location.y.wrapping_add(sine(angle as i32, dist as i32));
-            cx.element_mut(e).pre = Some(ElementHook::Native(animation_preprocess));
+            cx.element_mut(e).pre = Some(ElementHook::new(
+                "battle::ship_native::animation_preprocess",
+                animation_preprocess,
+            ));
             let (angle, dist) = explosion_velocity_random(cx.random());
             cx.element_mut(e).velocity.set_components(
                 i32::from(cosine(angle as i32, dist as i32)),
@@ -453,9 +490,18 @@ pub mod engine {
         cx.element_mut(ship).life = (NUM_EXPLOSION_FRAMES * 3) as u16;
         cx.element_mut(ship).flags &= !(DISAPPEARING as u16);
         cx.element_mut(ship).flags |= (FINITE_LIFE | NONSOLID) as u16;
-        cx.element_mut(ship).pre = Some(ElementHook::Native(explosion_preprocess));
-        cx.element_mut(ship).post = Some(ElementHook::Native(post_process_status));
-        cx.element_mut(ship).death = Some(ElementHook::Native(cleanup_dead_ship));
+        cx.element_mut(ship).pre = Some(ElementHook::new(
+            "battle::tactrans_native::explosion_preprocess",
+            explosion_preprocess,
+        ));
+        cx.element_mut(ship).post = Some(ElementHook::new(
+            "battle::status_native::PostProcessStatus",
+            post_process_status,
+        ));
+        cx.element_mut(ship).death = Some(ElementHook::new(
+            "battle::tactrans_native::cleanup_dead_ship",
+            cleanup_dead_ship,
+        ));
         cx.set_target(ship, None);
         if play_sound {
             cx.play_battle_sound(
@@ -489,11 +535,41 @@ pub mod engine {
         }
     }
 
+    fn restore_transition_ship(cx: &mut Cx<'_>, e: ElementId) {
+        let frame = cx.equivalent_frame(
+            cx.element_frame_set_first(e, false),
+            cx.element(e).current.image.frame.view(),
+        );
+        cx.set_frame(e, false, frame.clone());
+        cx.set_frame(e, true, frame);
+        cx.primitive_style_mut(e).kind = STAMP_PRIMITIVE;
+        cx.init_intersect(e);
+        let frame = cx.equivalent_frame(
+            cx.element_frame_set_first(e, true),
+            cx.element(e).next.image.frame.view(),
+        );
+        cx.set_intersect_frame(e, frame);
+        cx.element_mut(e).velocity.zero();
+        cx.element_mut(e).flags &= !((NONSOLID | FINITE_LIFE) as u16);
+        cx.element_mut(e).flags |= CHANGING as u16;
+        cx.element_mut(e).pre = Some(ElementHook::new(
+            "battle::ship_native::ship_preprocess",
+            ship_preprocess,
+        ));
+        cx.element_mut(e).post = Some(ElementHook::new(
+            "battle::ship_native::ship_postprocess",
+            ship_postprocess,
+        ));
+    }
+
     pub fn ship_transition(cx: &mut Cx<'_>, e: ElementId) {
         if cx.element(e).flags & PLAYER_SHIP as u16 != 0 {
             if cx.element(e).flags & APPEARING as u16 != 0 {
                 cx.element_mut(e).set_life_span(HYPERJUMP_LIFE as u16);
-                cx.element_mut(e).pre = Some(ElementHook::Native(ship_transition));
+                cx.element_mut(e).pre = Some(ElementHook::new(
+                    "battle::tactrans_native::ship_transition",
+                    ship_transition,
+                ));
                 cx.element_mut(e).post = None;
                 cx.primitive_style_mut(e).kind = EMPTY_PRIMITIVE;
                 cx.element_mut(e).flags |= (NONSOLID | FINITE_LIFE | CHANGING) as u16;
@@ -501,24 +577,7 @@ pub mod engine {
                 if cx.element(e).life_span() == NORMAL_LIFE as u16
                     && cx.element(e).hit_points() != 0
                 {
-                    let frame = cx.equivalent_frame(
-                        cx.element_frame_set_first(e, false),
-                        cx.element(e).current.image.frame.view(),
-                    );
-                    cx.set_frame(e, false, frame.clone());
-                    cx.set_frame(e, true, frame);
-                    cx.primitive_style_mut(e).kind = STAMP_PRIMITIVE;
-                    cx.init_intersect(e);
-                    let frame = cx.equivalent_frame(
-                        cx.element_frame_set_first(e, true),
-                        cx.element(e).next.image.frame.view(),
-                    );
-                    cx.set_intersect_frame(e, frame);
-                    cx.element_mut(e).velocity.zero();
-                    cx.element_mut(e).flags &= !((NONSOLID | FINITE_LIFE) as u16);
-                    cx.element_mut(e).flags |= CHANGING as u16;
-                    cx.element_mut(e).pre = Some(ElementHook::Native(ship_preprocess));
-                    cx.element_mut(e).post = Some(ElementHook::Native(ship_postprocess));
+                    restore_transition_ship(cx, e);
                 }
                 return;
             }
@@ -564,8 +623,14 @@ pub mod engine {
                     h << (ONE_SHIFT + MAX_REDUCTION),
                 );
             }
-            cx.element_mut(image).pre = Some(ElementHook::Native(ship_transition));
-            cx.element_mut(image).death = Some(ElementHook::Native(cycle_ion_trail));
+            cx.element_mut(image).pre = Some(ElementHook::new(
+                "battle::tactrans_native::ship_transition",
+                ship_transition,
+            ));
+            cx.element_mut(image).death = Some(ElementHook::new(
+                "battle::tactrans_native::cycle_ion_trail",
+                cycle_ion_trail,
+            ));
             cx.set_parent(image, Some(owner));
         }
     }
@@ -582,10 +647,16 @@ pub mod engine {
             cx.element_mut(e).set_thrust_wait(thrust);
             cx.element_mut(e).set_turn_wait(wait);
             if wait == 0 {
-                cx.element_mut(e).death = Some(ElementHook::Native(cleanup_dead_ship));
+                cx.element_mut(e).death = Some(ElementHook::new(
+                    "battle::tactrans_native::cleanup_dead_ship",
+                    cleanup_dead_ship,
+                ));
                 cx.element_mut(e).set_hit_points(0);
                 cx.element_mut(e).set_life_span((HYPERJUMP_LIFE + 1) as u16);
-                cx.element_mut(e).pre = Some(ElementHook::Native(ship_transition));
+                cx.element_mut(e).pre = Some(ElementHook::new(
+                    "battle::tactrans_native::ship_transition",
+                    ship_transition,
+                ));
                 cx.element_mut(e).post = None;
                 cx.primitive_style_mut(e).kind = EMPTY_PRIMITIVE;
                 cx.element_mut(e).flags |= (NONSOLID | FINITE_LIFE | CHANGING) as u16;

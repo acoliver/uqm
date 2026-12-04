@@ -64,7 +64,6 @@ impl<'a> Ship<'a> {
         let race = state.race.as_ref().map(|race| {
             let assets = assets::Assets::borrow(race.info, race.resources, race.data);
             Race {
-                species: state.pick.species,
                 address: race.address,
                 info: race.info,
                 fleet: race.fleet,
@@ -103,26 +102,19 @@ impl ShipResources<'_> {
             );
         }
     }
-    pub(super) fn write(
-        &self,
-        fields: &mut Fields,
-        prefix: &str,
-        journal: &Journal,
-        hooks: &[(usize, &'static str)],
-    ) {
+    pub(super) fn write(&self, fields: &mut Fields, prefix: &str, journal: &Journal) {
         self.icons
             .write(fields, &format!("{prefix}.icons"), journal);
         self.strings
             .write(fields, &format!("{prefix}.strings"), journal);
         value(fields, prefix, "race.present", self.race.is_some());
         if let Some(race) = &self.race {
-            race.write(fields, prefix, journal, hooks);
+            race.write(fields, prefix, journal);
         }
     }
 }
 
 struct Race<'a> {
-    species: u32,
     address: usize,
     info: &'a ShipInfoRecord,
     fleet: &'a FleetRecord,
@@ -130,18 +122,12 @@ struct Race<'a> {
     intel: &'a Intelligence,
     assets: assets::Assets<'a>,
     custom: &'a RaceData<'a>,
-    callbacks: [usize; 5],
+    callbacks: [&'static str; 5],
     code_loaded: bool,
 }
 
 impl<'a> Race<'a> {
-    fn write(
-        &self,
-        fields: &mut Fields,
-        prefix: &str,
-        journal: &Journal,
-        hooks: &[(usize, &'static str)],
-    ) {
+    fn write(&self, fields: &mut Fields, prefix: &str, journal: &Journal) {
         value(
             fields,
             prefix,
@@ -172,7 +158,7 @@ impl<'a> Race<'a> {
             &format!("{prefix}.characteristics"),
             self.characteristics,
         );
-        for (name, address) in [
+        for (name, id) in [
             "race.uninit",
             "race.preprocess",
             "race.postprocess",
@@ -186,12 +172,12 @@ impl<'a> Race<'a> {
                 fields,
                 prefix,
                 name,
-                uqm_modes::battle::hook_registry::name_for_species(hooks, address, self.species),
+                if id.is_empty() { "none" } else { id },
             );
         }
         value(fields, prefix, "race.code.loaded", self.code_loaded);
         self.assets.write(fields, prefix, journal);
-        super::custom::write_custom(self.custom, fields, prefix, journal, hooks);
+        super::custom::write_custom(self.custom, fields, prefix, journal);
     }
 }
 
@@ -260,7 +246,6 @@ mod tests {
             icons: Frame(uqm_engine::graphics::drawable::FrameId::NULL),
             strings: StringEntry(None),
             race: Some(Race {
-                species: SPECIES_ID_EARTHLING_ID,
                 address: std::ptr::from_ref(&descriptor) as usize,
                 info: &descriptor.stats.ship_info,
                 fleet: &descriptor.fleet,
@@ -268,7 +253,7 @@ mod tests {
                 intel: &descriptor.stats.intelligence,
                 assets,
                 custom: &RaceData::None,
-                callbacks: [0; 5],
+                callbacks: descriptor.callbacks(),
                 code_loaded: false,
             }),
         };
@@ -277,7 +262,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("create descriptor test journal: {error}"));
         resources.register(&mut journal, "ship:test");
         let mut fields = Fields::new();
-        resources.write(&mut fields, "ship", &journal, &[]);
+        resources.write(&mut fields, "ship", &journal);
         assert_eq!(fields["ship.race.max_energy"], "23");
         assert_eq!(fields["ship.race.icons.resource"], "test.icons");
         assert_eq!(fields["ship.characteristics.max_thrust"], "513");

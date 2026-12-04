@@ -7,10 +7,17 @@ use crate::battle::element::{
 use crate::comm::dispatch::RPG_PLAYER_NUM;
 use uqm_engine::battle::ai_constants::{LEFT, RIGHT, SPECIAL, THRUST, WEAPON};
 use uqm_engine::battle::EMPTY_PRIMITIVE;
-use uqm_engine::battle::{Cx, ElementHook, ElementId};
+use uqm_engine::battle::{CollisionHook, Cx, ElementHook, ElementId};
 use uqm_engine::graphics::geometry::Point;
 use uqm_engine::world::activity::activity_flags::{CHECK_LOAD, IN_BATTLE, START_ENCOUNTER};
 use uqm_engine::StoryKey;
+
+pub const STAR_COLLISION: CollisionHook = CollisionHook::new(
+    "navigation::hyper_transition::star_collision",
+    star_collision,
+);
+pub const UNHYPER: ElementHook = ElementHook::new("navigation::hyper_transition::unhyper", unhyper);
+
 pub(crate) fn element_universe(cx: &Cx<'_>, element: ElementId) -> Point {
     let point = cx.element(element).next.location;
     let (width, height) = cx.screen_dimensions();
@@ -79,7 +86,7 @@ pub(crate) fn init_transition(cx: &mut Cx<'_>, source: ElementId, ship: ElementI
     let dx = ((i32::from(from.x) - i32::from(to.x)) << 5) as i16;
     let dy = ((i32::from(from.y) - i32::from(to.y)) << 5) as i16;
     cx.element_mut(ship).flags |= NONSOLID;
-    cx.element_mut(ship).pre = Some(ElementHook::Native(unhyper));
+    cx.element_mut(ship).pre = Some(UNHYPER);
     cx.element_mut(ship).post = None;
     cx.element_mut(ship).turn = kind;
     let mut turns = (i32::from(cx.frame_count(cx.element(ship).next.image.frame.view())) - 16
@@ -112,7 +119,10 @@ pub fn hyper_transition(
             return false;
         } else {
             cx.kernel.hyperspace_ship_hooks = (cx.element(element).pre, cx.element(element).post);
-            cx.element_mut(element).pre = Some(ElementHook::Native(hyper_preprocess));
+            cx.element_mut(element).pre = Some(ElementHook::new(
+                "navigation::hyper_transition::hyper_preprocess",
+                hyper_preprocess,
+            ));
             cx.element_mut(element).post = None;
             cx.element_mut(element).flags |= NONSOLID;
             let current = cx.element(element).current.image.frame;

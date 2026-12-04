@@ -116,7 +116,10 @@ impl RaceServices for super::services::ModeServices {
             .location
             .y
             .wrapping_add(sine(angle, rect.extent.height as i32));
-        cx.element_mut(e).death = Some(ElementHook::Native(cycle_ion_trail));
+        cx.element_mut(e).death = Some(ElementHook::new(
+            "battle::tactrans_native::cycle_ion_trail",
+            cycle_ion_trail,
+        ));
         cx.set_parent(e, Some(owner));
         cx.copy_visual_to_next(e, cx.element(e).current);
         let life = cx.element(e).life_span().wrapping_sub(1);

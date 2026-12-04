@@ -137,7 +137,7 @@ pub struct Missile {
     pub index: u16,
     pub life: u16,
     pub frames: Frames,
-    pub preprocess: Option<crate::battle::ElementFn>,
+    pub preprocess: Option<crate::battle::ElementHook>,
     pub blast_offs: i16,
 }
 

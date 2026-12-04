@@ -126,10 +126,8 @@ pub(crate) mod engine {
     mod display;
     mod salvage;
     use super::*;
-    use crate::battle::battle_native::battle;
-    use crate::battle::battle_native::engine::{
-        AWESOME_RATING, CYBORG_CONTROL, HUMAN_CONTROL, STANDARD_RATING,
-    };
+    use crate::battle::ai::{AWESOME_RATING, CYBORG_CONTROL, HUMAN_CONTROL, STANDARD_RATING};
+    use crate::battle::battle_native::{MatchAdmission, RunningBattle};
     use crate::pickship::ffi::draw_armada_pick_ship_in as draw_armada;
     use crate::planets::generate::orbit_tables::NUMBER_OF_PLANET_TYPES;
     use crate::starbase::ids::ENCOUNTER_STRING_BASE;
@@ -587,7 +585,7 @@ pub(crate) mod engine {
             c"sounds.battle",
         )
         .ok();
-        battle(cx, io, None);
+        RunningBattle::run_match(cx, io, MatchAdmission::Campaign(None));
         cx.kernel.game_sounds = None;
         if cx.world.activity() & CHECK_ABORT != 0 {
             cx.world.data.flagship.crew_enlisted = u16::MAX;

@@ -167,11 +167,11 @@ fn skiff_descriptor_matches_the_c_template() {
             // LASER_RANGE >> 1, with LASER_RANGE = DISPLAY_TO_WORLD (109).
             assert_eq!(desc.stats.intelligence.maneuverability, 0);
             assert_eq!(desc.stats.intelligence.weapon_range, 218);
-            assert_ne!(desc.callbacks()[1], 0);
-            assert_ne!(desc.callbacks()[3], 0);
-            assert_ne!(desc.callbacks()[4], 0);
-            assert_eq!(desc.callbacks()[0], 0);
-            assert_eq!(desc.callbacks()[2], 0);
+            assert_ne!(desc.callbacks()[1], "");
+            assert_ne!(desc.callbacks()[3], "");
+            assert_ne!(desc.callbacks()[4], "");
+            assert_eq!(desc.callbacks()[0], "");
+            assert_eq!(desc.callbacks()[2], "");
         }
     })
 }

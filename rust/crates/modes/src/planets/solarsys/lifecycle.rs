@@ -23,7 +23,6 @@ const CHECK_RESTART: u16 = 1 << 13;
 const CHECK_ABORT: u16 = 1 << 14;
 const MAX_ZOOM_RADIUS: i16 = 128 << 6;
 const ONE_SECOND: u32 = 840;
-const IP_FRAME_RATE: u32 = ONE_SECOND / 30;
 const FUSION_THRUSTER: u8 = 1;
 const TURNING_JETS: u8 = 2;
 use crate::starbase::ids::{IP_SHIP_THRUST_INCREMENT, IP_SHIP_TURN_DECREMENT, IP_SHIP_TURN_WAIT};
@@ -218,8 +217,15 @@ pub(super) fn save_non_orbital_location(world: &mut World, kernel: &Kernel, sola
     }
 }
 
-pub(super) fn free_solar_sys(cx: &mut Cx<'_>, solar: &mut SolarSystem) {
-    if solar.in_ip_flight {
+fn active_flight(battle: &mut Option<FlightBattle>) -> &mut FlightBattle {
+    battle
+        .as_mut()
+        .unwrap_or_else(|| panic!("flight not admitted"))
+}
+
+fn free_solar_sys(cx: &mut Cx<'_>, solar: &mut SolarSystem, battle: &mut Option<FlightBattle>) {
+    if let Some(battle) = battle.take() {
+        battle.finish_flight(cx);
         solar.in_ip_flight = false;
         if cx.world.activity() & (CHECK_ABORT | CHECK_LOAD) == 0 {
             save_non_orbital_location(cx.world, cx.kernel, solar);
@@ -229,8 +235,13 @@ pub(super) fn free_solar_sys(cx: &mut Cx<'_>, solar: &mut SolarSystem) {
     stop_music();
 }
 
-pub(super) fn reset_solar_sys(cx: &mut Cx<'_>, solar: &mut SolarSystem, next_activity: u16) {
-    assert!(!solar.in_ip_flight);
+fn reset_solar_sys(
+    cx: &mut Cx<'_>,
+    solar: &mut SolarSystem,
+    battle: &mut Option<FlightBattle>,
+    next_activity: u16,
+) {
+    assert!(!solar.in_ip_flight && battle.is_none());
     solar.refresh_frame(cx);
     let dimensions = cx.screen_dimensions();
     crate::ui::menu::draw_menu_state(
@@ -241,10 +252,7 @@ pub(super) fn reset_solar_sys(cx: &mut Cx<'_>, solar: &mut SolarSystem, next_act
         -(PM_NAVIGATE - PM_SCAN),
     );
     let music_enabled = cx.world.data.game.glob_flags & 8 == 0;
-    crate::battle::process_native::init_display_list(
-        cx,
-        cx.kernel.configuration.preferences().melee_scale == 0,
-    );
+    *battle = Some(FlightBattle::start_flight(cx));
     do_missions(cx);
     check_intersect(cx.world, cx.kernel, solar);
     solar.in_ip_flight = true;
@@ -265,8 +273,13 @@ enum OrbitAdmission {
     Ready(Option<Box<crate::planets::orbit::presentation::OrbitPresentation>>),
 }
 
-fn run_planet_orbit(cx: &mut Cx<'_>, io: &mut Io<'_>, solar: &mut SolarSystem) {
-    let OrbitAdmission::Ready(presentation) = prepare_planet_orbit(cx, io, solar) else {
+fn run_planet_orbit(
+    cx: &mut Cx<'_>,
+    io: &mut Io<'_>,
+    solar: &mut SolarSystem,
+    battle: &mut Option<FlightBattle>,
+) {
+    let OrbitAdmission::Ready(presentation) = prepare_planet_orbit(cx, io, solar, battle) else {
         return;
     };
     if let Some(presentation) = presentation {
@@ -292,17 +305,18 @@ fn run_planet_orbit(cx: &mut Cx<'_>, io: &mut Io<'_>, solar: &mut SolarSystem) {
         planet_orbit_menu(cx, io, solar, &presentation, &services);
         free_planet(solar);
     }
-    finish_planet_orbit(cx, io, solar);
+    finish_planet_orbit(cx, io, solar, battle);
 }
 
 fn prepare_planet_orbit(
     cx: &mut Cx<'_>,
     io: &mut Io<'_>,
     solar: &mut SolarSystem,
+    battle: &mut Option<FlightBattle>,
 ) -> OrbitAdmission {
     let target = solar.require_body();
-    if solar.in_ip_flight {
-        free_solar_sys(cx, solar);
+    if battle.is_some() {
+        free_solar_sys(cx, solar, battle);
         if matches!(target, Body::Moon { .. }) {
             cx.world.data.game.ship_stamp.origin =
                 saved_point(solar.sys.descriptor(target).image.origin);
@@ -329,7 +343,12 @@ fn prepare_planet_orbit(
     }
 }
 
-fn finish_planet_orbit(cx: &mut Cx<'_>, io: &mut Io<'_>, solar: &mut SolarSystem) {
+fn finish_planet_orbit(
+    cx: &mut Cx<'_>,
+    io: &mut Io<'_>,
+    solar: &mut SolarSystem,
+    battle: &mut Option<FlightBattle>,
+) {
     if cx.world.activity() & (START_ENCOUNTER | CHECK_ABORT | CHECK_LOAD) == 0
         && cx.world.data.flagship.crew_enlisted != u16::MAX
     {
@@ -339,11 +358,11 @@ fn finish_planet_orbit(cx: &mut Cx<'_>, io: &mut Io<'_>, solar: &mut SolarSystem
         check_zoom_level(&mut cx.world.data.game, solar);
         validate_orbits(resources::retained(cx.kernel), solar);
         validate_inner_orbits(resources::retained(cx.kernel), solar);
-        reset_solar_sys(cx, solar, next_activity);
+        reset_solar_sys(cx, solar, battle, next_activity);
         let dimensions = cx.screen_dimensions();
         crate::ui::sis::repair_sis_border(cx.kernel, dimensions);
         let inner = matches!(solar.location(), SystemLocation::Inner(_));
-        draw_system_transition(cx, solar, inner);
+        draw_system_transition(cx, solar, active_flight(battle), inner);
     }
 }
 
@@ -354,22 +373,27 @@ enum SolarSystemStart {
     Transition(BatchGuard),
 }
 
-fn start_solar_sys(cx: &mut Cx<'_>, io: &mut Io<'_>, solar: &mut SolarSystem) {
+fn start_solar_sys(
+    cx: &mut Cx<'_>,
+    io: &mut Io<'_>,
+    solar: &mut SolarSystem,
+    battle: &mut Option<FlightBattle>,
+) {
     let next_activity = cx.world.next_activity;
-    let start = prepare_solar_sys(cx, io, solar, next_activity);
+    let start = prepare_solar_sys(cx, io, solar, battle, next_activity);
     solar.refresh_frame(cx);
     let context = ContextLease::require(&cx.kernel.renderer, cx.kernel.space_context);
     match start {
         SolarSystemStart::Orbit => {}
         SolarSystemStart::ResumeLoad(batch) => drop(batch),
         SolarSystemStart::Fade(batch) => {
-            crate::battle::process_native::engine::redraw_queue(cx, false);
+            active_flight(battle).advance(cx);
             drop(batch);
             context.fade_screen(FADE_ALL_TO_COLOR, (ONE_SECOND / 2) as i16);
             cx.world.last_activity = 0;
         }
         SolarSystemStart::Transition(batch) => {
-            crate::battle::process_native::engine::redraw_queue(cx, false);
+            active_flight(battle).advance(cx);
             context.transition(cx.kernel.input_runtime().input(), None);
             drop(batch);
             cx.world.last_activity &= !CHECK_LOAD;
@@ -381,6 +405,7 @@ fn prepare_solar_sys(
     cx: &mut Cx<'_>,
     io: &mut Io<'_>,
     solar: &mut SolarSystem,
+    battle: &mut Option<FlightBattle>,
     next_activity: u16,
 ) -> SolarSystemStart {
     uqm_engine::kernel::solar_resources::SolarResources::retain(
@@ -446,7 +471,7 @@ fn prepare_solar_sys(
         let dimensions = cx.screen_dimensions();
         crate::ui::border::draw_sis_frame(cx.kernel, cx.world, dimensions);
         crate::ui::sis::draw_campaign_message(cx.kernel, cx.world, dimensions.0, None);
-        reset_solar_sys(cx, solar, next_activity);
+        reset_solar_sys(cx, solar, battle, next_activity);
         if cx.world.last_activity == CHECK_LOAD | CHECK_RESTART {
             draw_outer_system(cx, solar);
             SolarSystemStart::Fade(batch)
@@ -499,8 +524,13 @@ pub(super) fn closest_planet_interplanetary(
     }
 }
 
-pub(super) fn uninit_solar_sys(cx: &mut Cx<'_>, io: &mut Io<'_>, solar: &mut SolarSystem) {
-    free_solar_sys(cx, solar);
+fn uninit_solar_sys(
+    cx: &mut Cx<'_>,
+    io: &mut Io<'_>,
+    solar: &mut SolarSystem,
+    battle: &mut Option<FlightBattle>,
+) {
+    free_solar_sys(cx, solar, battle);
     solar.stars = None;
     if cx.world.activity() & END_INTERPLANETARY != 0 {
         end_interplanetary(cx, io, solar);
@@ -538,14 +568,15 @@ pub fn run_explore_solar_sys(cx: &mut Cx<'_>, io: &mut Io<'_>) {
     solar.coordinates = Some(crate::planets::solar_coords::SolarCoordinates::new(
         cx.screen_dimensions(),
     ));
-    start_solar_sys(cx, io, &mut solar);
+    let mut battle = None;
+    start_solar_sys(cx, io, &mut solar, &mut battle);
     input
         .controls()
         .set_menu_sounds(MENU_SOUND_NONE, MENU_SOUND_NONE);
     solar.run_input(cx, io, false, |cx, io, solar| {
-        do_ip_flight(cx, io, solar) != 0
+        do_ip_flight(cx, io, solar, &mut battle) != 0
     });
-    uninit_solar_sys(cx, io, &mut solar);
+    uninit_solar_sys(cx, io, &mut solar, &mut battle);
     cx.solar_frame = None;
     io.observer
         .checkpoint(&uqm_engine::observe::CheckpointView::Solar(None));
@@ -597,6 +628,7 @@ fn do_solar_sys_menu(
     cx: &mut Cx<'_>,
     io: &mut Io<'_>,
     solar: &mut SolarSystem,
+    battle: &mut Option<FlightBattle>,
     menu: &mut SolarMenu,
 ) -> u32 {
     let runtime = cx.kernel.input_runtime();
@@ -637,7 +669,7 @@ fn do_solar_sys_menu(
                 return 0;
             }
             let inner = matches!(solar.location(), SystemLocation::Inner(_));
-            draw_system_transition(cx, solar, inner);
+            draw_system_transition(cx, solar, active_flight(battle), inner);
             return 0;
         }
         NAVIGATION => return 0,
@@ -665,7 +697,12 @@ fn do_solar_sys_menu(
     1
 }
 
-fn solar_sys_menu(cx: &mut Cx<'_>, io: &mut Io<'_>, solar: &mut SolarSystem) {
+fn solar_sys_menu(
+    cx: &mut Cx<'_>,
+    io: &mut Io<'_>,
+    solar: &mut SolarSystem,
+    battle: &mut Option<FlightBattle>,
+) {
     let runtime = cx.kernel.input_runtime();
     let input = runtime.input();
     let mut menu = SolarMenu { current: 0 };
@@ -688,7 +725,7 @@ fn solar_sys_menu(cx: &mut Cx<'_>, io: &mut Io<'_>, solar: &mut SolarSystem) {
         .controls()
         .set_menu_sounds(MENU_SOUND_ARROWS, MENU_SOUND_SELECT);
     solar.run_input(cx, io, true, |cx, io, solar| {
-        do_solar_sys_menu(cx, io, solar, &mut menu) != 0
+        do_solar_sys_menu(cx, io, solar, battle, &mut menu) != 0
     });
     crate::ui::menu::draw_menu_state(
         cx.kernel,
@@ -699,27 +736,30 @@ fn solar_sys_menu(cx: &mut Cx<'_>, io: &mut Io<'_>, solar: &mut SolarSystem) {
     );
 }
 
-fn do_ip_flight(cx: &mut Cx<'_>, io: &mut Io<'_>, solar: &mut SolarSystem) -> u32 {
+fn do_ip_flight(
+    cx: &mut Cx<'_>,
+    io: &mut Io<'_>,
+    solar: &mut SolarSystem,
+    battle: &mut Option<FlightBattle>,
+) -> u32 {
     let runtime = cx.kernel.input_runtime();
     let input = runtime.input();
     let cancel = input.pulsed().menu[KEY_MENU_CANCEL];
     if solar.in_orbit() {
-        run_planet_orbit(cx, io, solar);
+        run_planet_orbit(cx, io, solar, battle);
         input
             .controls()
             .set_menu_sounds(MENU_SOUND_NONE, MENU_SOUND_NONE);
         solar.finish_orbit();
     } else if cancel != 0 || cx.world.last_activity == CHECK_LOAD {
-        solar_sys_menu(cx, io, solar);
+        solar_sys_menu(cx, io, solar, battle);
         input
             .controls()
             .set_menu_sounds(MENU_SOUND_NONE, MENU_SOUND_NONE);
     } else {
-        assert!(solar.in_ip_flight);
-        ip_frame(cx, io, solar);
-        let deadline = cx.kernel.solar_presentation.frame_deadline;
-        runtime.sleep_until(cx, deadline);
-        cx.kernel.solar_presentation.frame_deadline = input.now().0.wrapping_add(IP_FRAME_RATE);
+        let battle = active_flight(battle);
+        ip_frame(cx, io, solar, battle);
+        battle.pace_flight(cx);
     }
     (cx.world.activity() & (START_ENCOUNTER | END_INTERPLANETARY | CHECK_ABORT | CHECK_LOAD) == 0
         && cx.world.data.flagship.crew_enlisted != u16::MAX) as u32

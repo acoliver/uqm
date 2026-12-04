@@ -63,7 +63,7 @@ pub enum Event {
     },
     Hook {
         parent: Option<SlotKey>,
-        callback: usize,
+        callback: &'static str,
     },
 }
 
@@ -134,7 +134,7 @@ impl Sink {
     }
 
     /// A hook call; `parent` is the journal key of its owner.
-    pub fn observe(&self, callback: usize, parent: Option<SlotKey>) {
+    pub fn observe(&self, callback: &'static str, parent: Option<SlotKey>) {
         self.record(|| Event::Hook { parent, callback });
     }
 
@@ -248,7 +248,7 @@ mod tests {
         run.record(|| Event::ResetPool);
         lent.record(|| Event::SpaceActive(true));
         other.record(|| Event::SpaceActive(false));
-        lent.observe(7, None);
+        lent.observe("test_hook", None);
         lent.observe_views(&[1_usize, 2], "role", |value| *value * 16);
         lent.record_save(4, false);
         run.record_save(5, true);
@@ -259,7 +259,7 @@ mod tests {
             [
                 Event::ResetPool,
                 Event::SpaceActive(true),
-                Event::Hook { parent: None, callback: 7 },
+                Event::Hook { parent: None, callback: "test_hook" },
                 Event::FrameSet { frames, role, .. },
             ] if frames == &[16, 32] && role == "role"
         ));

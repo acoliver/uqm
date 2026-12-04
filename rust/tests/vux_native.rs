@@ -180,7 +180,7 @@ fn warp_in_is_disabled_in_encounters_and_one_shot_in_melee() {
             crate::battle_context::with(|cx| cx.world.set_activity(IN_ENCOUNTER as _));
             with_rng(42, 0, || ship.preprocess());
             assert_eq!(battle::get(ship.id).state.current.location.x, 4000);
-            assert_eq!(ship.descriptor_mut().callbacks()[1], 0);
+            assert_eq!(ship.descriptor_mut().callbacks()[1], "");
             ship.descriptor_mut().race_callbacks.pre = uqm_engine::battle::Selection::Default;
             crate::battle_context::with(|cx| cx.world.set_activity(0));
             seed_random(42);
@@ -206,7 +206,7 @@ fn warp_in_is_disabled_in_encounters_and_one_shot_in_melee() {
                 face
             );
             assert!(battle::get(ship.id).target.is_none());
-            assert_eq!(ship.descriptor_mut().callbacks()[1], 0);
+            assert_eq!(ship.descriptor_mut().callbacks()[1], "");
             assert_eq!(
                 battle::get(ship.id).intersect_control.end_point.x,
                 (x >> ONE_SHIFT) as i16
