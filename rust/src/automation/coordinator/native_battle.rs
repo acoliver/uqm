@@ -62,7 +62,7 @@ impl AutomationObserver {
             picker_generation: generation,
             delta_ms,
         };
-        self.append_trace(Event::NativeBattle(proof).project(
+        self.append_trace(Event::NativeBattle(Box::new(proof)).project(
             inner.input_seen,
             inner.present_seen,
             now,

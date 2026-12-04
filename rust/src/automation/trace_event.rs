@@ -22,7 +22,7 @@ pub(super) enum Event<'a> {
         frame: Option<PresentationEvidence>,
     },
     Activity(ActivityEvidence),
-    NativeBattle(NativeBattleEvidence),
+    NativeBattle(Box<NativeBattleEvidence>),
     NativeGraphics {
         count: u64,
         samples: &'a [PresentationSample],
@@ -124,7 +124,7 @@ impl Event<'_> {
                 );
                 record.activity = Some(evidence);
             }
-            Self::NativeBattle(proof) => record.native_battle = Some(proof),
+            Self::NativeBattle(proof) => record.native_battle = Some(*proof),
             Self::NativeGraphics { count, samples } => {
                 record.label = Some(
                     serde_json::json!({"readback_count": count, "samples": samples}).to_string(),

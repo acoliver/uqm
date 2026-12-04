@@ -1438,18 +1438,19 @@ fn migrate_document(mut doc: RootDocument, path: &str) -> Result<RootDocument, A
     // A version 2 document must state its own identity; defaulting it here
     // would make an omission indistinguishable from a deliberate zero.
     if doc.seed.is_none() {
-        return Err(AutomationError::MissingField {
-            path: path.to_string(),
-            field: "seed",
-        });
+        return Err(missing_field(path, "seed"));
     }
     if doc.fixture.as_ref().is_none_or(|f| f.trim().is_empty()) {
-        return Err(AutomationError::MissingField {
-            path: path.to_string(),
-            field: "fixture",
-        });
+        return Err(missing_field(path, "fixture"));
     }
     Ok(doc)
+}
+
+fn missing_field(path: &str, field: &'static str) -> AutomationError {
+    AutomationError::MissingField {
+        path: path.into(),
+        field,
+    }
 }
 
 fn validate_document(doc: RootDocument, path: &str) -> Result<ValidatedScript, AutomationError> {
@@ -1552,19 +1553,13 @@ fn validate_document(doc: RootDocument, path: &str) -> Result<ValidatedScript, A
         path,
     )?;
 
-    let seed = doc.seed.ok_or_else(|| AutomationError::MissingField {
-        path: path.into(),
-        field: "seed",
-    })?;
+    let seed = doc.seed.ok_or_else(|| missing_field(path, "seed"))?;
     let seed = u32::try_from(seed).map_err(|_| AutomationError::InvalidValue {
         path: path.into(),
         field: "seed",
         reason: "RNG seed must fit u32".into(),
     })?;
-    let fixture = doc.fixture.ok_or_else(|| AutomationError::MissingField {
-        path: path.into(),
-        field: "fixture",
-    })?;
+    let fixture = doc.fixture.ok_or_else(|| missing_field(path, "fixture"))?;
     if let Some(start_save) = &doc.start_save {
         start_save.validate(path)?;
     }
