@@ -43,6 +43,14 @@ pub mod engine {
         "ships::races::orz_native::marine_preprocess",
         marine_preprocess,
     );
+    pub(in crate::ships::races) const INTRUDER_PREPROCESS: ElementHook = ElementHook::new(
+        "ships::races::orz_native::intruder_preprocess",
+        intruder_preprocess,
+    );
+    pub(in crate::ships::races) const MARINE_COLLISION: CollisionHook = CollisionHook::new(
+        "ships::races::orz_native::marine_collision",
+        marine_collision,
+    );
     const MARINE_WAIT: u8 = 12;
     const MARINE_MAX_THRUST: u16 = 32;
     const MARINE_THRUST_INCREMENT: u16 = 8;
@@ -615,10 +623,7 @@ pub mod engine {
                     cx.element_mut(a).flags |= NONSOLID as u16;
                     cx.element_mut(a).flags &= !(CREW_OBJECT as u16);
                     cx.primitive_style_mut(a).kind = EMPTY_PRIMITIVE;
-                    cx.element_mut(a).pre = Some(ElementHook::new(
-                        "ships::races::orz_native::intruder_preprocess",
-                        intruder_preprocess,
-                    ));
+                    cx.element_mut(a).pre = Some(INTRUDER_PREPROCESS);
                     silhouette(cx, b, a, cx.element(a).next.image.frame, 0);
                 }
                 cx.process_ship_sound(ss, 2, b);
@@ -773,10 +778,7 @@ pub mod engine {
                     i32::from(facing) + HALF_CIRCLE as i32,
                 )) << 4) as u8;
                 cx.element_mut(marine).pre = Some(MARINE_PREPROCESS);
-                cx.element_mut(marine).collide = Some(CollisionHook::new(
-                    "ships::races::orz_native::marine_collision",
-                    marine_collision,
-                ));
+                cx.element_mut(marine).collide = Some(MARINE_COLLISION);
                 cx.set_parent(marine, Some(ss));
                 cx.primitive_style_mut(marine).kind = STAMP_PRIMITIVE;
                 cx.put(marine);
