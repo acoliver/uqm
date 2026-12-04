@@ -159,8 +159,7 @@ fn html_escape(value: &str) -> String {
         .replace('\'', "&#39;")
 }
 
-fn validate_journal(events: &[SuiteManifest]) -> Result<(), String> {
-    let first = events.first().ok_or("native suite journal is empty")?;
+fn validate_initial_event(first: &SuiteManifest) -> Result<(), String> {
     if first.sequence != 0
         || first.finalized
         || first.passed
@@ -171,9 +170,6 @@ fn validate_journal(events: &[SuiteManifest]) -> Result<(), String> {
             .any(|row| row.state != ScenarioState::NotRun || row.elapsed_ms != 0)
     {
         return Err("native suite journal must begin with the whole unattempted selection".into());
-    }
-    for pair in events.windows(2) {
-        validate_transition(&pair[0], &pair[1])?;
     }
     Ok(())
 }
@@ -430,58 +426,6 @@ mod journal_regressions {
             manifest.first_failure.unwrap().detail,
             "exhausted before launch"
         );
-    }
-
-    #[test]
-    fn materialized_scenario_resolves_shared_objects_without_original_tree() {
-        use uqm_rust::automation::native_artifacts::{SharedInputs, SharedSnapshot};
-        let temporary = tempfile::tempdir().unwrap();
-        let root = temporary.path().join("suite");
-        let selected = vec![Scenario {
-            path: "rust/scripts/a.json".into(),
-            expected_input_ticks: None,
-            outer_child_timeout_ms: None,
-            addons: Vec::new(),
-        }];
-        let mut suite = SuiteAccounting::create(&root, &selected).unwrap();
-        suite.begin(0).unwrap();
-        let mut shared =
-            SharedSnapshot::create(&root.join("shared"), suite.shared_budget()).unwrap();
-        shared.insert("inputs/uqm", b"retained executable").unwrap();
-        shared.seal().unwrap();
-        let references = shared.references(&["inputs/uqm".into()]).unwrap();
-        suite
-            .publisher
-            .create(
-                "scenarios/0000/shared-inputs.json",
-                &serde_json::to_vec(&references).unwrap(),
-            )
-            .unwrap();
-        suite
-            .publisher
-            .create("scenarios/0000/stdout.log", b"retained log")
-            .unwrap();
-        suite
-            .publisher
-            .create("scenarios/0001/foreign.log", b"not selected")
-            .unwrap();
-        let snapshot = crate::evidence::EvidenceSnapshot::open_native(&root).unwrap();
-        std::fs::remove_dir_all(&root).unwrap();
-        let retained = materialize_member(&snapshot, "scenarios/0000").unwrap();
-        let scenario = retained.path().join("scenarios/0000");
-        let references = SharedInputs::open(&scenario, 1024 * 1024).unwrap().unwrap();
-        assert_eq!(
-            references.read(&scenario, "inputs/uqm", 1024).unwrap(),
-            b"retained executable"
-        );
-        assert_eq!(
-            std::fs::read(scenario.join("stdout.log")).unwrap(),
-            b"retained log"
-        );
-        assert!(!retained.path().join("scenarios/0001").exists());
-        let object = references.path(&scenario, "inputs/uqm", 1024).unwrap();
-        std::fs::write(object, b"substituted").unwrap();
-        assert!(references.read(&scenario, "inputs/uqm", 1024).is_err());
     }
 
     #[test]
@@ -1374,8 +1318,8 @@ struct SharedDescriptorDocument {
 /// bytes are what says which obligations the suite still owed, and a replay
 /// needs every input regardless of which scenario consumed it.
 pub fn shared_members(
-    snapshot: &crate::evidence::EvidenceSnapshot,
-) -> Result<std::collections::BTreeMap<String, Vec<u8>>, String> {
+    snapshot: &crate::evidence::EvidenceReader,
+) -> Result<std::collections::BTreeMap<String, String>, String> {
     let bytes = match snapshot.read("shared/descriptor.json") {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -1386,7 +1330,7 @@ pub fn shared_members(
     if bytes.len() as u64 > SHARED_DESCRIPTOR_LIMIT {
         return Err("shared descriptor exceeds its retained bound".into());
     }
-    let descriptor: SharedDescriptorDocument = serde_json::from_slice(bytes)
+    let descriptor: SharedDescriptorDocument = serde_json::from_slice(&bytes)
         .map_err(|error| format!("parse shared/descriptor.json: {error}"))?;
     if descriptor.schema != "uqm-native-shared-descriptor-v1" {
         return Err(format!(
@@ -1398,14 +1342,17 @@ pub fn shared_members(
     for (logical, member) in &descriptor.members {
         let object = format!("shared/{}", member.relative_path);
         let bytes = snapshot
-            .read(&object)
+            .identity(&object)
             .map_err(|error| format!("read shared object {object}: {error}"))?;
-        if bytes.len() as u64 != member.byte_length || crate::hex_sha256(bytes) != member.sha256 {
+        if member.relative_path != format!("objects/{}", member.sha256)
+            || bytes.byte_length != member.byte_length
+            || bytes.sha256 != member.sha256
+        {
             return Err(format!(
                 "shared object {object} differs from its descriptor"
             ));
         }
-        members.insert(logical.clone(), bytes.to_vec());
+        members.insert(logical.clone(), object);
     }
     Ok(members)
 }
@@ -1736,13 +1683,13 @@ fn derive_process_state_clear(manifest: &SuiteManifest, rows: &[TeardownRow]) ->
 /// claims a supervised child, when a retained log is absent or altered, or
 /// when the clean-teardown claim is not the one the rows actually derive.
 fn validate_teardown(
-    snapshot: &crate::evidence::EvidenceSnapshot,
+    snapshot: &crate::evidence::EvidenceReader,
     manifest: &SuiteManifest,
 ) -> Result<SuiteTeardown, String> {
     let bytes = snapshot
         .read(TEARDOWN_RELATIVE)
         .map_err(|error| format!("read {TEARDOWN_RELATIVE}: {error}"))?;
-    let teardown: SuiteTeardown = serde_json::from_slice(bytes)
+    let teardown: SuiteTeardown = serde_json::from_slice(&bytes)
         .map_err(|error| format!("parse {TEARDOWN_RELATIVE}: {error}"))?;
     if teardown.schema != TEARDOWN_SCHEMA
         || teardown.scope != SuiteTeardown::SCOPE
@@ -1806,9 +1753,9 @@ fn validate_teardown(
             .flatten()
         {
             let retained = snapshot
-                .read(&log.relative_path)
+                .identity(&log.relative_path)
                 .map_err(|error| format!("read {}: {error}", log.relative_path))?;
-            if crate::retained_identity(&log.relative_path, retained) != *log {
+            if retained != log {
                 return Err(format!(
                     "native suite teardown log {} differs from the retained bytes",
                     log.relative_path
@@ -1829,7 +1776,7 @@ fn validate_teardown(
 
 /// The checked teardown receipt of a finalized bundle, for reporting.
 pub fn read_teardown(bundle: &Path, manifest: &SuiteManifest) -> Result<SuiteTeardown, String> {
-    let snapshot = crate::evidence::EvidenceSnapshot::open_native(bundle)
+    let snapshot = crate::evidence::EvidenceReader::open_native(bundle)
         .map_err(|error| format!("open native suite {}: {error}", bundle.display()))?;
     validate_teardown(&snapshot, manifest)
 }
@@ -1893,7 +1840,7 @@ impl SuiteAccounting {
         }
         let publisher =
             crate::evidence::EvidencePublisher::open(root).map_err(|error| error.to_string())?;
-        if !crate::evidence::native_regular_file_inventory(root)
+        if !crate::evidence::inventory(root)
             .map_err(|error| error.to_string())?
             .is_empty()
             || std::fs::read_dir(root)
@@ -2331,11 +2278,11 @@ fn millis(duration: std::time::Duration) -> Result<u64, String> {
 }
 
 fn inventory(root: &Path) -> Result<Vec<uqm_rust::automation::NativeRetainedInput>, String> {
-    Ok(crate::evidence::native_regular_file_inventory(root)
+    Ok(crate::evidence::inventory(root)
         .map_err(|error| error.to_string())?
         .iter()
         .filter(|file| file.relative_path != "suite-index.json")
-        .map(|file| crate::retained_identity(&file.relative_path, &file.bytes))
+        .cloned()
         .collect())
 }
 
@@ -2353,11 +2300,9 @@ pub fn validate_accounting(root: &Path, selected: &[Scenario]) -> Result<SuiteMa
         return Err("native suite expected selection must be nonempty and unique".into());
     }
     let snapshot =
-        crate::evidence::EvidenceSnapshot::open_native(root).map_err(|error| error.to_string())?;
+        crate::evidence::EvidenceReader::open_native(root).map_err(|error| error.to_string())?;
     {
-        let read = |path: &str| {
-            crate::evidence::read_regular_relative(root, path).map_err(|error| error.to_string())
-        };
+        let read = |path: &str| snapshot.read(path).map_err(|error| error.to_string());
         let manifest: SuiteManifest = serde_json::from_slice(&read("suite-manifest.json")?)
             .map_err(|error| error.to_string())?;
         let index: SuiteIndex = serde_json::from_slice(&read("suite-index.json")?)
@@ -2377,7 +2322,10 @@ pub fn validate_accounting(root: &Path, selected: &[Scenario]) -> Result<SuiteMa
                 .collect::<Vec<_>>()
                 != selected
             || index.passed != manifest.passed
-            || index.files != inventory(root)?
+            || index.files.iter().ne(snapshot
+                .files()
+                .iter()
+                .filter(|file| file.relative_path != "suite-index.json"))
         {
             return Err("native suite selection, schema or complete inventory mismatch".into());
         }
@@ -2393,31 +2341,13 @@ pub fn validate_accounting(root: &Path, selected: &[Scenario]) -> Result<SuiteMa
         }
         validate_teardown(&snapshot, &manifest)?;
         validate_retained_journal(&snapshot, &manifest, &index)?;
-        validate_retained_scenarios(&snapshot, &manifest)?;
+        validate_retained_scenarios(root, &snapshot, &manifest)?;
         Ok(manifest)
     }
 }
 
-fn materialize_member(
-    snapshot: &crate::evidence::EvidenceSnapshot,
-    directory: &str,
-) -> Result<tempfile::TempDir, String> {
-    let temporary = tempfile::tempdir().map_err(|error| error.to_string())?;
-    let publisher = crate::evidence::EvidencePublisher::open(temporary.path())
-        .map_err(|error| error.to_string())?;
-    let prefix = format!("{directory}/");
-    for file in snapshot.files() {
-        if file.relative_path.starts_with(&prefix) || file.relative_path.starts_with("shared/") {
-            publisher
-                .create(&file.relative_path, &file.bytes)
-                .map_err(|error| error.to_string())?;
-        }
-    }
-    Ok(temporary)
-}
-
 fn validate_retained_journal(
-    snapshot: &crate::evidence::EvidenceSnapshot,
+    snapshot: &crate::evidence::EvidenceReader,
     manifest: &SuiteManifest,
     index: &SuiteIndex,
 ) -> Result<(), String> {
@@ -2442,10 +2372,10 @@ fn validate_retained_journal(
     {
         return Err("native suite journal member set differs from its sequence".into());
     }
-    let mut events = Vec::new();
+    let mut previous = None;
     for sequence in 0..=manifest.sequence {
         let event: SuiteManifest =
-            serde_json::from_slice(read(&format!("suite-events/{sequence:06}.json"))?)
+            serde_json::from_slice(&read(&format!("suite-events/{sequence:06}.json"))?)
                 .map_err(|error| error.to_string())?;
         if event.sequence != sequence
             || event.request != manifest.request
@@ -2457,13 +2387,18 @@ fn validate_retained_journal(
         {
             return Err("native suite journal selection or sequence drift".into());
         }
-        events.push(event);
+        match &previous {
+            Some(prior) => validate_transition(prior, &event)?,
+            None => validate_initial_event(&event)?,
+        }
+        previous = Some(event);
     }
-    validate_journal(&events)
+    Ok(())
 }
 
 fn validate_retained_scenarios(
-    snapshot: &crate::evidence::EvidenceSnapshot,
+    root: &Path,
+    snapshot: &crate::evidence::EvidenceReader,
     manifest: &SuiteManifest,
 ) -> Result<(), String> {
     for file in snapshot
@@ -2492,34 +2427,26 @@ fn validate_retained_scenarios(
             let bytes = snapshot
                 .read(&relative)
                 .map_err(|error| error.to_string())?;
-            if *proof != crate::retained_identity(&relative, bytes) {
+            if *proof != crate::retained_identity(&relative, &bytes) {
                 return Err("completed native scenario manifest identity mismatch".into());
             }
             let native: uqm_rust::automation::NativeAcceptanceManifest =
-                serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
+                serde_json::from_slice(&bytes).map_err(|error| error.to_string())?;
             row.script.validate_proof(&native.script, &native.command)?;
-            validate_completed_snapshot(snapshot, &row.directory)?;
+            let scenario = root.join(&row.directory);
+            uqm_rust::automation::validate_native_acceptance_bundle(&scenario, &native)
+                .map_err(|error| format!("offline native scenario proof: {error:?}"))?;
+            crate::native_frames::validate_retained_scenario(
+                snapshot,
+                &format!("{}/", row.directory),
+                &native,
+            )
+            .map_err(|error| {
+                format!("native scenario screen check ({}): {error}", row.directory)
+            })?;
         }
     }
     Ok(())
-}
-
-fn validate_completed_snapshot(
-    snapshot: &crate::evidence::EvidenceSnapshot,
-    directory: &str,
-) -> Result<(), String> {
-    let temporary = materialize_member(snapshot, directory)?;
-    let proof = serde_json::from_slice(
-        snapshot
-            .read(&format!("{directory}/native-acceptance.json"))
-            .map_err(|error| error.to_string())?,
-    )
-    .map_err(|error| error.to_string())?;
-    let scenario = temporary.path().join(directory);
-    uqm_rust::automation::validate_native_acceptance_bundle(&scenario, &proof)
-        .map_err(|error| format!("offline native scenario proof: {error:?}"))?;
-    crate::native_frames::validate_scenario(&scenario, &proof)
-        .map_err(|error| format!("native scenario screen check ({directory}): {error}"))
 }
 
 fn validate_outcome(manifest: &SuiteManifest) -> Result<(), String> {
@@ -2895,7 +2822,7 @@ mod finalization_regressions {
                     &serde_json::to_vec_pretty(&receipt).unwrap(),
                 )
                 .unwrap();
-            let snapshot = crate::evidence::EvidenceSnapshot::open_native(&root).unwrap();
+            let snapshot = crate::evidence::EvidenceReader::open_native(&root).unwrap();
             assert_eq!(
                 validate_teardown(&snapshot, &manifest).is_ok(),
                 mutation == 4,

@@ -36,25 +36,23 @@ impl NativeWindowRuntimeContract {
     }
 
     /// Admission of a scenario's contract before any child launches: ordered
-    /// deadlines, and a trace that fits for the script's combat reach.
+    /// deadlines and a trace estimate within the configured byte allowance.
     pub fn admit(self, script: &ValidatedScript) -> Result<(), String> {
         self.validate()?;
         self.check_trace_fits(NativeTraceProfile::of_script(script))
     }
 
-    /// The trace of a scenario with a recorded length must fit one inventory
-    /// member, since the journal, the live reader and retention all stop there.
-    /// Rejecting it before launch beats a run that dies partway through.
+    /// Use the estimate for admission; it is not a guarantee that a run fits.
     fn check_trace_fits(self, profile: NativeTraceProfile) -> Result<(), String> {
         let Some(ticks) = self.expected_input_ticks else {
             return Ok(());
         };
-        let bound = profile
-            .max_trace_bytes(ticks)
-            .ok_or("native trace bound overflows")?;
-        if bound > self.inventory_limits.member_bytes {
+        let estimate = profile
+            .estimated_trace_bytes(ticks)
+            .ok_or("native trace estimate overflows")?;
+        if estimate > self.inventory_limits.member_bytes {
             return Err(format!(
-                "native trace for {ticks} input ticks needs up to {bound} bytes, over the {} byte member limit",
+                "native trace estimate for {ticks} input ticks is {estimate} bytes, over the {} byte member limit",
                 self.inventory_limits.member_bytes
             ));
         }

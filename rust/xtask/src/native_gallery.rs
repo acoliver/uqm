@@ -31,7 +31,7 @@ use std::path::{Component, Path};
 
 use serde::{Deserialize, Serialize};
 
-use crate::evidence::{EvidencePublisher, EvidenceSnapshot};
+use crate::evidence::{EvidencePublisher, EvidenceReader};
 use crate::native_config::Scenario;
 use crate::native_smoke::RECEIPT_JSON;
 use crate::native_suite::{ScenarioAccounting, ScenarioState, SuiteManifest};
@@ -207,10 +207,10 @@ pub(crate) fn build(bundle: &Path) -> Result<Gallery, String> {
 
 /// One native suite, read from its own directory.
 pub(crate) fn build_suite(bundle: &Path) -> Result<Gallery, String> {
-    let snapshot = EvidenceSnapshot::open_native(bundle)
+    let snapshot = EvidenceReader::open_native(bundle)
         .map_err(|error| format!("open native suite {}: {error}", bundle.display()))?;
     let manifest: SuiteManifest = serde_json::from_slice(
-        snapshot
+        &snapshot
             .read("suite-manifest.json")
             .map_err(|error| format!("read suite-manifest.json: {error}"))?,
     )
@@ -246,16 +246,11 @@ pub(crate) fn assemble(
     })
 }
 
-fn retained_inventory(snapshot: &EvidenceSnapshot) -> BTreeMap<String, NativeRetainedInput> {
+fn retained_inventory(snapshot: &EvidenceReader) -> BTreeMap<String, NativeRetainedInput> {
     snapshot
         .files()
-        .into_iter()
-        .map(|file| {
-            (
-                file.relative_path.clone(),
-                crate::retained_identity(&file.relative_path, &file.bytes),
-            )
-        })
+        .iter()
+        .map(|file| (file.relative_path.clone(), file.clone()))
         .collect()
 }
 
@@ -281,7 +276,7 @@ fn totals(scenarios: &[GalleryScenario]) -> GalleryTotals {
 /// A suite that failed before the shared store existed has no scripts here.
 /// That is reported per scenario as an unavailable plan, not as zero
 /// obligations, which would understate what the run owed.
-fn shared_scripts(snapshot: &EvidenceSnapshot) -> Result<BTreeMap<String, Vec<u8>>, String> {
+fn shared_scripts(snapshot: &EvidenceReader) -> Result<BTreeMap<String, String>, String> {
     Ok(crate::native_suite::shared_members(snapshot)?
         .into_iter()
         .filter(|(logical, _)| {
@@ -293,13 +288,13 @@ fn shared_scripts(snapshot: &EvidenceSnapshot) -> Result<BTreeMap<String, Vec<u8
 }
 
 fn scenario_rows(
-    snapshot: &EvidenceSnapshot,
+    snapshot: &EvidenceReader,
     retained: &BTreeMap<String, NativeRetainedInput>,
-    scripts: &BTreeMap<String, Vec<u8>>,
+    scripts: &BTreeMap<String, String>,
     index: usize,
     row: &ScenarioAccounting,
 ) -> Result<GalleryScenario, String> {
-    let plan = scenario_plan(scripts, &row.script)?;
+    let plan = scenario_plan(snapshot, scripts, &row.script)?;
     let proof = scenario_proof(snapshot, row)?;
     let default_outcome = match &row.state {
         ScenarioState::NotRun => CheckpointOutcome::NotRun,
@@ -338,32 +333,36 @@ struct ScenarioPlan {
 }
 
 fn scenario_plan(
-    scripts: &BTreeMap<String, Vec<u8>>,
+    snapshot: &EvidenceReader,
+    scripts: &BTreeMap<String, String>,
     pinned: &Scenario,
 ) -> Result<Option<ScenarioPlan>, String> {
     let filename = Path::new(&pinned.path)
         .file_name()
         .and_then(|name| name.to_str())
         .ok_or_else(|| format!("pinned script {} has no filename", pinned.path))?;
-    let Some(bytes) = scripts.get(&format!("inputs/{filename}")) else {
+    let Some(object) = scripts.get(&format!("inputs/{filename}")) else {
         return Ok(None);
     };
+    let bytes = snapshot
+        .read(object)
+        .map_err(|error| format!("read {object}: {error}"))?;
     let path = Path::new(&pinned.path);
-    let document = parse_script(bytes, path).map_err(|error| error.to_string())?;
+    let document = parse_script(&bytes, path).map_err(|error| error.to_string())?;
     let script = validate_script(document, path).map_err(|error| error.to_string())?;
     Ok(Some(ScenarioPlan {
-        plan: NativeCheckpointPlan::derive(bytes, &script)?,
+        plan: NativeCheckpointPlan::derive(&bytes, &script)?,
         seed: script.seed(),
     }))
 }
 
 fn scenario_proof(
-    snapshot: &EvidenceSnapshot,
+    snapshot: &EvidenceReader,
     row: &ScenarioAccounting,
 ) -> Result<Option<NativeAcceptanceManifest>, String> {
     let path = format!("{}/native-acceptance.json", row.directory);
     match snapshot.read(&path) {
-        Ok(bytes) => serde_json::from_slice(bytes)
+        Ok(bytes) => serde_json::from_slice(&bytes)
             .map(Some)
             .map_err(|error| format!("parse {path}: {error}")),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -510,7 +509,7 @@ struct FailureInventory {
 }
 
 fn bind_failure_diagnostics(
-    snapshot: &EvidenceSnapshot,
+    snapshot: &EvidenceReader,
     retained: &BTreeMap<String, NativeRetainedInput>,
     directory: &str,
     checkpoints: &mut [GalleryCheckpoint],
@@ -522,7 +521,7 @@ fn bind_failure_diagnostics(
         Err(error) => return Err(format!("read {path}: {error}")),
     };
     let failure: FailureInventory =
-        serde_json::from_slice(bytes).map_err(|error| format!("parse {path}: {error}"))?;
+        serde_json::from_slice(&bytes).map_err(|error| format!("parse {path}: {error}"))?;
     if failure.schema != "uqm-native-window-acceptance-failure-v1" {
         return Ok(());
     }
@@ -1317,13 +1316,15 @@ mod tests {
         }]))
         .unwrap();
 
-        let snapshot = EvidenceSnapshot::open_native(fixture.root()).unwrap();
+        let snapshot = EvidenceReader::open_native(fixture.root()).unwrap();
         let retained = retained_inventory(&snapshot);
         let scripts = shared_scripts(&snapshot).unwrap();
         let row = row(ScenarioState::Completed {
             manifest: crate::retained_identity("native-acceptance.json", b"{}"),
         });
-        let plan = scenario_plan(&scripts, &row.script).unwrap().unwrap();
+        let plan = scenario_plan(&snapshot, &scripts, &row.script)
+            .unwrap()
+            .unwrap();
         let borrowed: Vec<&NativeScreenshot> = shots.iter().collect();
         let checkpoints = checkpoint_rows(
             &plan,

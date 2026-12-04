@@ -1,6 +1,10 @@
 //! Descriptor-owned, bounded live trace publication before native acknowledgements.
 
+#[cfg(feature = "debug-process")]
+use super::native_window::{NativeTracePrefix, NativeWindowProofError, NativeWindowPublication};
 use super::trace::OrderedCommit;
+#[cfg(feature = "debug-process")]
+use sha2::{Digest, Sha256};
 use std::{
     fs::{File, OpenOptions},
     io::{self, Write},
@@ -12,6 +16,10 @@ pub(super) struct NativeTraceJournal {
     file: File,
     pending: Vec<u8>,
     remaining: u64,
+    #[cfg(feature = "debug-process")]
+    staged_bytes: u64,
+    #[cfg(feature = "debug-process")]
+    digest: Sha256,
     last_graphics: Vec<PresentationSample>,
 }
 
@@ -25,6 +33,10 @@ impl NativeTraceJournal {
             file,
             pending: Vec::new(),
             remaining: limit,
+            #[cfg(feature = "debug-process")]
+            staged_bytes: 0,
+            #[cfg(feature = "debug-process")]
+            digest: Sha256::new(),
             last_graphics: Vec::new(),
         })
     }
@@ -43,6 +55,16 @@ impl NativeTraceJournal {
     /// Drain ordered records into bounded memory without touching the file.
     pub(super) fn stage(&mut self, commit: &OrderedCommit) -> io::Result<()> {
         commit.publish_all(self)
+    }
+
+    /// Bind a presentation to its staged bytes, even if the final suffix is
+    /// flushed before that presentation is published during teardown.
+    #[cfg(feature = "debug-process")]
+    pub(super) fn prefix(&self) -> NativeTracePrefix {
+        NativeTracePrefix {
+            byte_length: self.staged_bytes,
+            sha256: format!("{:x}", self.digest.clone().finalize()),
+        }
     }
 
     /// Publish one batch before a proof boundary is acknowledged. The
@@ -67,6 +89,11 @@ impl Write for NativeTraceJournal {
         }
         self.pending.extend_from_slice(bytes);
         self.remaining -= bytes.len() as u64;
+        #[cfg(feature = "debug-process")]
+        {
+            self.staged_bytes += bytes.len() as u64;
+            self.digest.update(bytes);
+        }
         Ok(bytes.len())
     }
 
@@ -74,6 +101,59 @@ impl Write for NativeTraceJournal {
         // OrderedCommit flushes after each record; publication owns file I/O.
         Ok(())
     }
+}
+
+#[cfg(feature = "debug-process")]
+pub(super) fn parse_committed_trace(
+    bytes: &[u8],
+    publications: &[NativeWindowPublication],
+) -> Result<Vec<super::trace::TraceRecord>, NativeWindowProofError> {
+    let mut records = Vec::new();
+    let mut digest = Sha256::new();
+    let mut start = 0;
+    for publication in publications {
+        let state = &publication.state;
+        let Some(prefix) = &state.trace_prefix else {
+            continue; // historical v1 receipts used semantic counts alone
+        };
+        let end =
+            usize::try_from(prefix.byte_length).map_err(|_| NativeWindowProofError::Receipt)?;
+        let delta = bytes
+            .get(start..end)
+            .ok_or(NativeWindowProofError::Receipt)?;
+        if !delta.is_empty() && !delta.ends_with(b"\n") {
+            return Err(NativeWindowProofError::Receipt);
+        }
+        digest.update(delta);
+        append_trace_records(delta, &mut records)?;
+        if format!("{:x}", digest.clone().finalize()) != prefix.sha256
+            || records.len() as u64 != state.semantic.trace_record_count
+        {
+            return Err(NativeWindowProofError::Receipt);
+        }
+        start = end;
+    }
+    append_trace_records(&bytes[start..], &mut records)?;
+    Ok(records)
+}
+
+#[cfg(feature = "debug-process")]
+fn append_trace_records(
+    bytes: &[u8],
+    records: &mut Vec<super::trace::TraceRecord>,
+) -> Result<(), NativeWindowProofError> {
+    for line in bytes
+        .split(|byte| *byte == b'\n')
+        .filter(|line| !line.is_empty())
+    {
+        let record: super::trace::TraceRecord =
+            serde_json::from_slice(line).map_err(|_| NativeWindowProofError::Receipt)?;
+        if !record.has_valid_schema() || record.sequence != records.len() as u64 {
+            return Err(NativeWindowProofError::Receipt);
+        }
+        records.push(record);
+    }
+    Ok(())
 }
 
 #[cfg(test)]

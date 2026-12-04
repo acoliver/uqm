@@ -2123,18 +2123,23 @@ impl AutomationObserver {
     //  Present callback processing (called from present observation hook)
     // -----------------------------------------------------------------------
 
-    fn flush_native_trace(&self) -> std::io::Result<()> {
-        if let Some(journal) = &self.native_trace {
-            journal.lock().publish(&self.run.commit)?;
+    fn write_native_trace(&self, publish: bool) -> std::io::Result<()> {
+        let Some(journal) = &self.native_trace else {
+            return Ok(());
+        };
+        let mut journal = journal.lock();
+        if publish {
+            journal.publish(&self.run.commit)
+        } else {
+            journal.stage(&self.run.commit)
         }
-        Ok(())
     }
 
-    fn stage_native_trace(&self) -> std::io::Result<()> {
-        if let Some(journal) = &self.native_trace {
-            journal.lock().stage(&self.run.commit)?;
-        }
-        Ok(())
+    #[cfg(feature = "debug-process")]
+    pub(super) fn native_trace_prefix(&self) -> Option<super::native_window::NativeTracePrefix> {
+        self.native_trace
+            .as_ref()
+            .map(|journal| journal.lock().prefix())
     }
 
     fn native_publication_boundary(&self, presentation: u64, stopping: bool) -> bool {
@@ -2175,12 +2180,7 @@ impl AutomationObserver {
         let stop = self.process_present_inner(presented.frame.take());
         let boundary = committed_presentation
             .is_some_and(|presentation| self.native_publication_boundary(presentation, stop));
-        let publication = if boundary || stop {
-            self.flush_native_trace()
-        } else {
-            self.stage_native_trace()
-        };
-        if let Err(error) = publication {
+        if let Err(error) = self.write_native_trace(boundary || stop) {
             self.external_trace_failure(format!("native trace prefix publication failed: {error}"));
             return true;
         }
@@ -2438,7 +2438,7 @@ impl AutomationObserver {
 
     fn publish_final_trace(&self) -> Result<(), String> {
         if self.native_trace.is_some() {
-            self.flush_native_trace()
+            self.write_native_trace(true)
                 .map_err(|error| format!("cannot finalize native trace: {error}"))?;
             #[cfg(feature = "debug-process")]
             super::native_window::publish_final_native_window_presentation(self)?;

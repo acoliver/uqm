@@ -735,11 +735,19 @@ impl NativeObservationSession {
         }
         let bytes = read_regular_file_nofollow_bounded(&self.trace_path, self.trace_limit)
             .map_err(io::Error::other)?;
+        // The candidate still owns the writable journal. Verify the bytes as
+        // observed now; a previous digest alone cannot rule out an in-place rewrite.
+        let prefix = match &state.trace_prefix {
+            Some(claim) => claim
+                .verify(&bytes)
+                .ok_or_else(|| io::Error::other("native trace prefix commitment mismatch"))?,
+            None => &bytes,
+        };
         let count = usize::try_from(state.semantic.trace_record_count).map_err(io::Error::other)?;
         let verified = self
             .trace_cursor
             .verify_prefix(
-                &bytes,
+                prefix,
                 &PrefixClaim {
                     count,
                     plan,
@@ -3385,55 +3393,8 @@ fn prefix_error(error: PrefixError) -> io::Error {
 }
 
 fn read_regular_file_nofollow_bounded(path: &Path, limit: u64) -> Result<Vec<u8>, String> {
-    #[cfg(unix)]
-    use std::os::unix::fs::OpenOptionsExt as _;
-
-    let mut options = fs::OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    options.custom_flags(sys::O_CLOEXEC | sys::O_NOFOLLOW);
-    let file = options
-        .open(path)
-        .map_err(|error| format!("open regular file {}: {error}", path.display()))?;
-    let metadata = file
-        .metadata()
-        .map_err(|error| format!("inspect opened file {}: {error}", path.display()))?;
-    if !metadata.is_file() || metadata.len() > limit {
-        return Err(format!(
-            "path is not a bounded regular file: {}",
-            path.display()
-        ));
-    }
-    read_bounded_reader(file, metadata.len(), limit, path)
-}
-
-fn read_bounded_reader<R: io::Read>(
-    input: R,
-    expected_length: u64,
-    limit: u64,
-    path: &Path,
-) -> Result<Vec<u8>, String> {
-    if expected_length > limit {
-        return Err(format!(
-            "regular file exceeds its limit: {}",
-            path.display()
-        ));
-    }
-    let read_limit = limit
-        .checked_add(1)
-        .ok_or_else(|| format!("regular-file limit overflow for {}", path.display()))?;
-    let mut bytes = Vec::new();
-    input
-        .take(read_limit)
-        .read_to_end(&mut bytes)
-        .map_err(|error| format!("read regular file {}: {error}", path.display()))?;
-    if (bytes.len() as u64) != expected_length || (bytes.len() as u64) > limit {
-        return Err(format!(
-            "regular file changed length or exceeded its limit: {}",
-            path.display()
-        ));
-    }
-    Ok(bytes)
+    super::native_window::read_regular_nofollow_bounded(path, limit)
+        .map_err(|error| format!("read regular file {}: {error}", path.display()))
 }
 
 fn validate_expected_executable(
@@ -4026,6 +3987,7 @@ mod tests {
         battle_frames: u64,
     ) -> NativeWindowChildState {
         NativeWindowChildState {
+            trace_prefix: None,
             schema: crate::automation::NATIVE_WINDOW_STATE_SCHEMA.to_string(),
             nonce: nonce.to_string(),
             pid,
@@ -5006,17 +4968,6 @@ mod tests {
         assert_eq!(fs::read(&destination).unwrap(), b"retained");
     }
 
-    #[test]
-    fn bounded_regular_read_rejects_oversize_growth_and_truncation() {
-        let path = Path::new("fixture");
-        assert!(read_bounded_reader(&b"abcd"[..], 4, 3, path).is_err());
-        assert!(read_bounded_reader(&b"abcd"[..], 3, 3, path).is_err());
-        assert!(read_bounded_reader(&b"abc"[..], 4, 4, path).is_err());
-        assert_eq!(
-            read_bounded_reader(&b"abc"[..], 3, 3, path).unwrap(),
-            b"abc"
-        );
-    }
     #[test]
     fn bounded_linked_copy_rejects_growth_and_truncation_without_retaining_partials() {
         let root = tempfile::tempdir().unwrap();

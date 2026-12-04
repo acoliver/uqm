@@ -245,6 +245,7 @@ fn decode_run(run: Run, output: &mut Vec<NativeWindowPublication>) -> Result<(),
         }
         output.push(NativeWindowPublication {
             state: NativeWindowChildState {
+                trace_prefix: None,
                 schema: run.state_schema.clone(),
                 nonce: run.nonce.clone(),
                 pid: run.pid,
@@ -320,6 +321,7 @@ mod tests {
     fn publication(count: u64, trace: u64, inputs: u64, battle: u64) -> NativeWindowPublication {
         NativeWindowPublication {
             state: NativeWindowChildState {
+                trace_prefix: None,
                 schema: "uqm-native-window-state-v1".to_string(),
                 nonce: "a".repeat(64),
                 pid: 4242,

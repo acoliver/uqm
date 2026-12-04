@@ -23,9 +23,23 @@ class PackagingTests(unittest.TestCase):
             asset = root / "payload"
             asset.write_bytes(b"UQM")
             checksum = root / "SHA256SUMS"
-            package.write_checksums([asset], checksum)
+            package.write_checksums({asset: hashlib.sha256(b"UQM").hexdigest()}, checksum)
             expected = hashlib.sha256(b"UQM").hexdigest() + "  payload\n"
             self.assertEqual(checksum.read_bytes(), expected.encode("ascii"))
+
+    def test_mutated_payload_is_not_qualified(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            asset = root / "uqm"
+            asset.write_bytes(b"verified")
+            identity = package.digest_file(asset)
+            asset.write_bytes(b"replaced")
+            with self.assertRaisesRegex(RuntimeError, "differs from staged"):
+                package.check_payload(asset, root / "content", (identity, {}))
+            checksum = root / "SHA256SUMS"
+            with self.assertRaisesRegex(RuntimeError, "changed after smoke"):
+                package.write_checksums({asset: identity}, checksum)
+            self.assertFalse(checksum.exists())
 
     def test_build_tool_output_is_decoded_as_utf8_on_every_platform(self):
         result = package.run(
@@ -149,7 +163,7 @@ class PackagingTests(unittest.TestCase):
                 else:
                     self.assertEqual(binary, app / "Contents/MacOS/uqm")
                     events.append("smoke-app-stub")
-                self.assertNotEqual(cwd, root)
+                self.assertFalse(cwd.is_relative_to(root))
                 self.assertFalse((cwd / "sc2").exists())
                 self.assertFalse((cwd / "unused-user-state").exists())
                 inspect_payload(app)

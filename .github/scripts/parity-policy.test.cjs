@@ -4,7 +4,7 @@ const { execFileSync } = require('node:child_process');
 const { needsRecording, files, prefixes } = require('./parity-policy.cjs');
 
 test('ordinary refactors keep the single full golden check', () => {
-  assert.equal(needsRecording('pull_request', ['rust/src/battle/velocity.rs']), false);
+  assert.equal(needsRecording('pull_request', ['rust/crates/engine/src/battle/velocity.rs']), false);
   assert.equal(needsRecording('pull_request', []), false);
 });
 
@@ -21,6 +21,7 @@ test('goldens, tooling, manifests, scenarios, saves and replay/trace owners requ
     'rust/tests/fixtures/savegame/legacy-save.00',
     'rust/tests/save_runtime_capture.rs',
     'rust/src/automation/coordinator/native_ops.rs',
+    'rust/crates/process-support/src/child_session/output.rs',
     'rust/crates/engine/src/host/clock.rs',
     'rust/crates/platform/src/host.rs',
     'rust/crates/engine/src/sound/replay_audio.rs',

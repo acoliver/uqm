@@ -64,11 +64,20 @@ impl Captured {
         if let Some(error) = &self.launch_error {
             return format!("{label} did not launch: {error}");
         }
-        let primary = self.process_failure_detail(label);
-        match &self.supervision_error {
-            Some(error) => format!("{primary}; supervision: {error}"),
-            None => primary,
+        if let Some(error) = &self.supervision_error {
+            if !self.timed_out
+                && self.descendant_survivors.is_none()
+                && self.signal.is_none()
+                && self.exit_code.is_none_or(|code| code == 0)
+            {
+                return format!("{label} supervision failed: {error}");
+            }
+            return format!(
+                "{}; supervision: {error}",
+                self.process_failure_detail(label)
+            );
         }
+        self.process_failure_detail(label)
     }
 
     fn process_failure_detail(&self, label: &str) -> String {
@@ -220,6 +229,20 @@ mod tests {
                 assert_eq!(captured.stderr, b"stderr");
             }
         }
+    }
+
+    #[test]
+    fn watchdog_timeout_never_reports_success() {
+        let captured = run(
+            Command::new("/bin/sh").args(["-c", "exec /bin/sleep 30"]),
+            Some(Duration::from_millis(100)),
+        );
+        assert!(captured.timed_out, "{captured:?}");
+        assert!(!captured.succeeded());
+        assert!(captured
+            .failure_detail("child")
+            .starts_with("child timed out"));
+        assert_eq!(captured.termination_reason, "timeout");
     }
 
     #[test]

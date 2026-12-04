@@ -9,15 +9,16 @@ fn recorded_gpu_errors_fail_even_when_the_screen_check_passes() {
     let output = format!("Timestamp               Ty Process[PID:TID]\n{HANG}\n{IGNORED}\n");
     let report = Report::from_output(output.as_bytes(), Ok("query passed".into()));
     assert_eq!(report.errors, format!("{HANG}\n{IGNORED}\n"));
-    for outcome in [
-        Ok(()),
-        Err("window does not show what the game drew".into()),
-    ] {
-        assert_eq!(
-            report.decide(outcome).unwrap_err(),
-            format!("GPU command buffer error: {HANG}")
-        );
-    }
+    assert_eq!(
+        report.decide(Ok(())).unwrap_err(),
+        format!("GPU command buffer error: {HANG}")
+    );
+    assert_eq!(
+        report
+            .decide(Err("window does not show what the game drew".into()))
+            .unwrap_err(),
+        format!("window does not show what the game drew; GPU command buffer error: {HANG}")
+    );
 }
 
 #[test]
@@ -193,14 +194,15 @@ fn supervised_child_outcomes_and_gpu_diagnoses_are_retained_together() {
         );
         match (exit, gpu.is_empty()) {
             (0, true) => assert!(outcome.is_ok(), "{outcome:?}"),
-            (_, false) => assert_eq!(
+            (0, false) => assert_eq!(
                 outcome.as_ref().unwrap_err(),
                 &format!("GPU command buffer error: {HANG}")
             ),
-            _ => assert!(outcome
-                .as_ref()
-                .unwrap_err()
-                .contains("exited with Some(7)")),
+            (_, no_gpu) => {
+                let first = outcome.as_ref().unwrap_err();
+                assert!(first.starts_with("fixture child exited with Some(7)"));
+                assert_eq!(first.contains(HANG), !no_gpu);
+            }
         }
         let expected_log = if gpu.is_empty() {
             String::new()

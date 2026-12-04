@@ -1,31 +1,22 @@
-//! Upper bound on the native trace a scenario can write, by record kind.
+//! Native trace sizing estimate for preflight policy.
 //!
-//! A native run reserves one inventory member for its trace, so a scenario
-//! whose trace cannot fit must be rejected before launch. The kinds that cost
-//! bytes per input tick are `input_tick`, `presentation`, `native_graphics`
-//! (written only when the sampled graphics state changes) and `native_battle`
-//! (written only while a battle is sampled). Each kind is charged its widest
-//! serialized record times the rate it can be written at. Battle samples are
-//! charged only to scenarios whose script can reach combat.
-//!
-//! Rates are bounded by the code where it can be and by measurement where it
-//! cannot. Measurements come from `campaign-s06c-utwig-bomb` (39,771 ticks,
-//! the most combat of any scenario) and `campaign-s07c-war-cleared` (101,050
-//! ticks, the longest scenario) in run 1011-s07c-s06c-03eb14915.
+//! Rates and record widths come from campaign-s06c and campaign-s07c in
+//! run 1011-s07c-s06c-03eb14915. They do not constrain the runtime, which
+//! independently enforces script input/presentation budgets and journal bytes.
 
 use super::script::{Action, ValidatedScript};
 
 /// `input_tick` records are written once per admitted input tick.
 const INPUT_TICK_RECORD_BYTES: u64 = 136;
 
-/// Measured 1.998 presentations per input tick, so two is the bound.
+/// Estimate rounded up from 1.998 measured presentations per input tick.
 const PRESENTATIONS_PER_TICK: u64 = 2;
 const PRESENTATION_RECORD_BYTES: u64 = 208;
 
 /// A graphics record lists the display events and readbacks of one frame, so
 /// its width varies; the widest of 2,491 measured records was 838 bytes.
 const GRAPHICS_RECORD_BYTES: u64 = 1024;
-/// One graphics record per this many ticks at most. Measured 1 per 15.7 in
+/// Estimate one graphics record per this many ticks. Measured 1 per 15.7 in
 /// s06c and 1 per 665 in s07c.
 const GRAPHICS_CHANGE_INTERVAL_TICKS: u64 = 12;
 
@@ -33,11 +24,10 @@ const GRAPHICS_CHANGE_INTERVAL_TICKS: u64 = 12;
 /// replacement gate adds a third. 5,656 combat ticks in s06c wrote 5,601 with
 /// two records, 34 with one and 21 with three.
 const BATTLE_RECORDS_PER_COMBAT_TICK: u64 = 3;
-/// The widest of 11,299 measured battle records was 784 bytes; the bound is
+/// The widest of 11,299 measured battle records was 784 bytes; the estimate uses
 /// the width of a sample with both ships, a gate and eight-digit counters.
 const BATTLE_RECORD_BYTES: u64 = 928;
-/// Combat ticks are at most this share of a scenario that can reach combat
-/// (measured 5,656 of 39,771, or 14%, in s06c).
+/// Assumed combat share for sizing (measured 5,656 of 39,771 in s06c).
 const COMBAT_TICK_SHARE_DENOMINATOR: u64 = 4;
 
 /// What a scenario's script can make the native trace contain.
@@ -64,10 +54,9 @@ impl NativeTraceProfile {
         }
     }
 
-    /// The most bytes the trace of `input_ticks` ticks can occupy, or `None`
-    /// when that overflows.
+    /// Estimated trace bytes for the recorded input length, or `None` on overflow.
     #[must_use]
-    pub fn max_trace_bytes(self, input_ticks: u64) -> Option<u64> {
+    pub fn estimated_trace_bytes(self, input_ticks: u64) -> Option<u64> {
         let per_tick = INPUT_TICK_RECORD_BYTES + PRESENTATIONS_PER_TICK * PRESENTATION_RECORD_BYTES;
         let graphics_records = input_ticks.div_ceil(GRAPHICS_CHANGE_INTERVAL_TICKS);
         let battle_bytes = if self.may_enter_combat {
@@ -253,11 +242,11 @@ mod tests {
 
     #[test]
     fn the_measured_scenarios_fit_one_member() {
-        let combat = NativeTraceProfile::WITH_COMBAT.max_trace_bytes(S06C_INPUT_TICKS);
+        let combat = NativeTraceProfile::WITH_COMBAT.estimated_trace_bytes(S06C_INPUT_TICKS);
         assert!(combat.unwrap() < MEMBER_BYTES);
         // s06c wrote 29.6 MB and s07c 51.4 MB, so each bound covers its run.
         assert!(combat.unwrap() > 29_561_415);
-        let long = NativeTraceProfile::WITHOUT_COMBAT.max_trace_bytes(S07C_INPUT_TICKS);
+        let long = NativeTraceProfile::WITHOUT_COMBAT.estimated_trace_bytes(S07C_INPUT_TICKS);
         assert!(long.unwrap() < MEMBER_BYTES);
         assert!(long.unwrap() > 51_355_354);
     }
@@ -270,12 +259,12 @@ mod tests {
         assert!(ticks * 600 < MEMBER_BYTES);
         assert!(ticks * 755 > MEMBER_BYTES);
         let with_combat = NativeTraceProfile::WITH_COMBAT
-            .max_trace_bytes(ticks)
+            .estimated_trace_bytes(ticks)
             .unwrap();
         assert!(with_combat > MEMBER_BYTES, "{with_combat}");
         // The same ticks with no way to reach combat still fit.
         let without_combat = NativeTraceProfile::WITHOUT_COMBAT
-            .max_trace_bytes(ticks)
+            .estimated_trace_bytes(ticks)
             .unwrap();
         assert!(without_combat < MEMBER_BYTES, "{without_combat}");
     }
@@ -283,7 +272,7 @@ mod tests {
     #[test]
     fn the_bound_reports_overflow() {
         assert_eq!(
-            NativeTraceProfile::WITH_COMBAT.max_trace_bytes(u64::MAX),
+            NativeTraceProfile::WITH_COMBAT.estimated_trace_bytes(u64::MAX),
             None
         );
     }

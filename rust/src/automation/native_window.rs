@@ -16,6 +16,7 @@ use sha2::{Digest, Sha256};
 use uqm_platform::os as sys;
 pub const NATIVE_WINDOW_CONFIG_SCHEMA: &str = "uqm-native-window-config-v1";
 pub const NATIVE_WINDOW_STATE_SCHEMA: &str = "uqm-native-window-state-v1";
+pub(super) const COMMITTED_WINDOW_STATE_SCHEMA: &str = "uqm-native-window-state-v2";
 pub const NATIVE_WINDOW_ACK_SCHEMA: &str = "uqm-native-window-ack-v1";
 const NATIVE_CONTROL_FILE_MAX_BYTES: u64 = 65_536;
 
@@ -80,6 +81,23 @@ pub struct NativeWindowSemanticSnapshot {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct NativeTracePrefix {
+    pub byte_length: u64,
+    pub sha256: String,
+}
+
+impl NativeTracePrefix {
+    #[cfg(unix)]
+    pub(super) fn verify<'a>(&self, trace: &'a [u8]) -> Option<&'a [u8]> {
+        let end = usize::try_from(self.byte_length).ok()?;
+        let prefix = trace.get(..end)?;
+        (prefix.ends_with(b"\n") && format!("{:x}", Sha256::digest(prefix)) == self.sha256)
+            .then_some(prefix)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct NativeWindowChildState {
     pub schema: String,
     pub nonce: String,
@@ -90,6 +108,21 @@ pub struct NativeWindowChildState {
     pub requested_client_bounds: NativeWindowBounds,
     pub client_bounds: NativeWindowBounds,
     pub semantic: NativeWindowSemanticSnapshot,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trace_prefix: Option<NativeTracePrefix>,
+}
+
+impl NativeWindowChildState {
+    fn has_valid_schema(&self) -> bool {
+        match self.schema.as_str() {
+            NATIVE_WINDOW_STATE_SCHEMA => self.trace_prefix.is_none(),
+            COMMITTED_WINDOW_STATE_SCHEMA => self
+                .trace_prefix
+                .as_ref()
+                .is_some_and(|prefix| prefix.byte_length > 0 && is_lower_hex(&prefix.sha256, 64)),
+            _ => false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1264,112 +1297,55 @@ fn read_relative_regular_nofollow_bounded(
     read_physical_relative_regular_nofollow_bounded(root, relative, limit)
 }
 
+/// Read one physical member, without consulting the shared-input descriptor.
+/// Unix traverses components through directory descriptors.
 #[cfg(unix)]
-fn read_physical_relative_regular_nofollow_bounded(
+pub fn read_physical_relative_regular_nofollow_bounded(
     root: &Path,
     relative: &Path,
     limit: u64,
 ) -> std::io::Result<Vec<u8>> {
-    use std::{
-        ffi::CString,
-        io::Read as _,
-        os::fd::AsFd as _,
-        os::unix::{ffi::OsStrExt as _, fs::OpenOptionsExt as _},
-    };
-
-    fn open_at(
-        directory: &fs::File,
-        name: &std::ffi::OsStr,
-        flags: i32,
-    ) -> std::io::Result<fs::File> {
-        let name = CString::new(name.as_bytes()).map_err(|_| {
-            std::io::Error::new(std::io::ErrorKind::InvalidInput, "path contains NUL")
-        })?;
-        sys::fd::open_at(
-            directory.as_fd(),
-            &name,
-            flags | sys::O_CLOEXEC | sys::O_NOFOLLOW,
-            0,
-        )
-        .map(fs::File::from)
-    }
-
-    let root_file = fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(sys::O_CLOEXEC | sys::O_NOFOLLOW | sys::O_DIRECTORY)
-        .open(root)?;
-    if !root_file.metadata()?.is_dir() {
-        return Err(std::io::Error::other("root is not a directory"));
-    }
-    let components = relative
-        .components()
-        .map(|component| match component {
-            Component::Normal(name) => Ok(name),
-            _ => Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                "path is not normalized relative",
-            )),
-        })
-        .collect::<std::io::Result<Vec<_>>>()?;
-    let (filename, directories) = components
-        .split_last()
-        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "path is empty"))?;
-    let mut directory = root_file;
-    for name in directories {
-        directory = open_at(&directory, name, sys::O_RDONLY | sys::O_DIRECTORY)?;
-        if !directory.metadata()?.is_dir() {
-            return Err(std::io::Error::other("path component is not a directory"));
-        }
-    }
-    let file = open_at(&directory, filename, sys::O_RDONLY)?;
-    let metadata = file.metadata()?;
-    if !metadata.is_file() {
-        return Err(std::io::Error::other("path is not a regular file"));
-    }
-    if metadata.len() > limit {
-        return Err(std::io::Error::other("regular file exceeds byte limit"));
-    }
-    let read_limit = limit
-        .checked_add(1)
-        .ok_or_else(|| std::io::Error::other("regular file byte limit overflowed"))?;
-    let mut bytes = Vec::with_capacity(metadata.len().min(1024 * 1024) as usize);
-    file.take(read_limit).read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > limit {
-        return Err(std::io::Error::other("regular file grew beyond byte limit"));
-    }
-    Ok(bytes)
+    super::artifact::read_regular_relative_nofollow(root, relative, limit)
 }
 
+/// Read one physical member on targets without Unix directory descriptors.
 #[cfg(not(unix))]
-fn read_physical_relative_regular_nofollow_bounded(
+pub fn read_physical_relative_regular_nofollow_bounded(
     root: &Path,
     relative: &Path,
     limit: u64,
 ) -> std::io::Result<Vec<u8>> {
     use std::io::Read as _;
-
-    let path = root.join(relative);
-    let metadata = fs::symlink_metadata(&path)?;
-    if metadata.file_type().is_symlink() || !metadata.is_file() {
-        return Err(std::io::Error::other("path is not a regular file"));
+    let mut current = root.to_path_buf();
+    let mut parts = relative.components().peekable();
+    while let Some(Component::Normal(name)) = parts.next() {
+        current.push(name);
+        let metadata = fs::symlink_metadata(&current)?;
+        if parts.peek().is_some() && metadata.is_dir() {
+            continue;
+        }
+        if parts.peek().is_some() || !metadata.is_file() || metadata.len() > limit {
+            break;
+        }
+        let mut bytes = Vec::new();
+        fs::File::open(&current)?
+            .take(metadata.len().saturating_add(1))
+            .read_to_end(&mut bytes)?;
+        if bytes.len() as u64 == metadata.len() {
+            return Ok(bytes);
+        }
+        break;
     }
-    if metadata.len() > limit {
-        return Err(std::io::Error::other("regular file exceeds byte limit"));
-    }
-    let read_limit = limit
-        .checked_add(1)
-        .ok_or_else(|| std::io::Error::other("regular file byte limit overflowed"))?;
-    let mut file = fs::File::open(path)?;
-    let mut bytes = Vec::with_capacity(metadata.len().min(1024 * 1024) as usize);
-    file.take(read_limit).read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > limit {
-        return Err(std::io::Error::other("regular file grew beyond byte limit"));
-    }
-    Ok(bytes)
+    Err(std::io::Error::other(
+        "regular file type, path or byte limit is invalid",
+    ))
 }
 
-fn read_regular_nofollow_bounded(path: &Path, limit: u64) -> std::io::Result<Vec<u8>> {
-    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+pub(super) fn read_regular_nofollow_bounded(path: &Path, limit: u64) -> std::io::Result<Vec<u8>> {
+    let parent = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
     let filename = path.file_name().ok_or_else(|| {
         std::io::Error::new(std::io::ErrorKind::InvalidInput, "path has no file name")
     })?;
@@ -1635,7 +1611,7 @@ pub(crate) fn record_native_window_presentation(
     let (trace_record_count, accepted_player_inputs, verified_battle_frames) =
         observer.native_window_semantic_snapshot();
     let state = NativeWindowChildState {
-        schema: NATIVE_WINDOW_STATE_SCHEMA.to_string(),
+        schema: COMMITTED_WINDOW_STATE_SCHEMA.to_string(),
         nonce: config.nonce.clone(),
         pid: std::process::id(),
         sdl_window_id,
@@ -1653,6 +1629,11 @@ pub(crate) fn record_native_window_presentation(
             accepted_player_inputs,
             verified_battle_frames,
         },
+        trace_prefix: Some(
+            observer
+                .native_trace_prefix()
+                .ok_or("native trace journal is missing")?,
+        ),
     };
     if boundary {
         publish_native_window_state(&state)?;
@@ -1679,7 +1660,7 @@ pub fn publish_native_window_state(state: &NativeWindowChildState) -> Result<(),
     let config = ACTIVE_NATIVE_WINDOW_CONFIG
         .get()
         .ok_or_else(|| "native-window proof is inactive".to_string())?;
-    if state.schema != NATIVE_WINDOW_STATE_SCHEMA
+    if !state.has_valid_schema()
         || state.nonce != config.nonce
         || state.pid != std::process::id()
         || state.sdl_window_id == 0
@@ -1797,7 +1778,7 @@ fn validate_native_window_state_bytes(
 ) -> Result<NativeWindowChildState, String> {
     let state: NativeWindowChildState = serde_json::from_slice(bytes)
         .map_err(|error| format!("parse native-window state: {error}"))?;
-    if state.schema != NATIVE_WINDOW_STATE_SCHEMA
+    if !state.has_valid_schema()
         || state.nonce != expected_nonce
         || state.pid != expected_pid
         || state.sdl_window_id == 0
@@ -2077,7 +2058,7 @@ pub(super) fn digest_exact_bounded<R: std::io::Read>(
 }
 
 /// Inventory every physical member, including names used by acceptance envelopes.
-pub(super) fn native_artifact_inventory(
+pub fn native_artifact_inventory(
     root: &Path,
     limits: NativeInventoryLimits,
 ) -> Result<Vec<NativeRetainedInput>, NativeWindowProofError> {
@@ -2491,8 +2472,6 @@ fn validate_native_acceptance_failure_provenance(
     {
         return Err(NativeWindowProofError::Receipt);
     }
-    let executable_bytes =
-        validate_retained_input(root, &manifest.executable, maximum_byte_length)?;
     let actual_retained_files =
         native_acceptance_failure_inventory(root, manifest.runtime_contract.inventory_limits)?;
     if actual_retained_files.is_empty() || manifest.retained_files != actual_retained_files {
@@ -2506,13 +2485,12 @@ fn validate_native_acceptance_failure_provenance(
         manifest.runtime_contract,
         manifest.acceptance_policy,
     )?;
-    if format!("{:x}", Sha256::digest(&executable_bytes))
-        != manifest.child.process.executable_sha256
-    {
+    if manifest.executable.sha256 != manifest.child.process.executable_sha256 {
         return Err(NativeWindowProofError::Receipt);
     }
     let script_bytes = validate_retained_input(root, &manifest.script, maximum_byte_length)?;
-    validate_retained_input(root, &manifest.content_package, maximum_byte_length)?;
+    require_indexed_input(&manifest.retained_files, &manifest.executable)?;
+    require_indexed_input(&manifest.retained_files, &manifest.content_package)?;
     validate_retained_addons(
         root,
         &manifest.command,
@@ -2903,10 +2881,9 @@ fn validate_config_lifecycle(
 fn recording_inventory_consistency(
     root: &Path,
     manifest: &NativeAcceptanceManifest,
-) -> Result<Vec<u8>, NativeWindowProofError> {
+) -> Result<(), NativeWindowProofError> {
     validate_config_lifecycle(root, manifest.runtime_contract.inventory_limits)?;
     let maximum_byte_length = manifest.runtime_contract.inventory_limits.member_bytes;
-    let executable = validate_retained_input(root, &manifest.executable, maximum_byte_length)?;
     let retained_files =
         native_acceptance_inventory(root, manifest.runtime_contract.inventory_limits)?;
     if retained_files.is_empty() || manifest.retained_files != retained_files {
@@ -2920,31 +2897,39 @@ fn recording_inventory_consistency(
         manifest.runtime_contract,
         manifest.acceptance_policy,
     )?;
-    if format!("{:x}", Sha256::digest(&executable)) != manifest.child.process.executable_sha256 {
+    if manifest.executable.sha256 != manifest.child.process.executable_sha256 {
         return Err(NativeWindowProofError::Receipt);
     }
-    let script = validate_retained_input(root, &manifest.script, maximum_byte_length)?;
-    validate_retained_input(root, &manifest.content_package, maximum_byte_length)?;
+    require_indexed_input(&retained_files, &manifest.executable)?;
+    require_indexed_input(&retained_files, &manifest.content_package)?;
+    let source = validate_retained_input(root, &manifest.script, maximum_byte_length)?;
     validate_retained_addons(
         root,
         &manifest.command,
         &manifest.retained_files,
         maximum_byte_length,
     )?;
-    let document = crate::automation::script::parse_script(&script, &manifest.script.relative_path)
+    let document = crate::automation::script::parse_script(&source, &manifest.script.relative_path)
         .map_err(|_| NativeWindowProofError::Receipt)?;
     let script =
         crate::automation::script::validate_script(document, &manifest.script.relative_path)
             .map_err(|_| NativeWindowProofError::Receipt)?;
-    let plan = super::native_checkpoint::NativeCheckpointPlan::derive(
-        &validate_retained_input(root, &manifest.script, maximum_byte_length)?,
-        &script,
-    )
-    .map_err(|_| NativeWindowProofError::Receipt)?;
+    let plan = super::native_checkpoint::NativeCheckpointPlan::derive(&source, &script)
+        .map_err(|_| NativeWindowProofError::Receipt)?;
     if manifest.window.checkpoint_plan.as_ref() != Some(&plan) {
         return Err(NativeWindowProofError::Receipt);
     }
-    Ok(executable)
+    Ok(())
+}
+
+fn require_indexed_input(
+    inventory: &[NativeRetainedInput],
+    input: &NativeRetainedInput,
+) -> Result<(), NativeWindowProofError> {
+    if input.byte_length == 0 || !inventory.contains(input) {
+        return Err(NativeWindowProofError::Receipt);
+    }
+    Ok(())
 }
 
 fn recorded_provenance_consistency(
@@ -2975,7 +2960,7 @@ fn child_terminal_publications(
     for publication in &manifest.publications {
         let state = &publication.state;
         let acknowledgement = &publication.acknowledgement;
-        if state.schema != NATIVE_WINDOW_STATE_SCHEMA
+        if !state.has_valid_schema()
             || state.nonce != manifest.child.process.nonce
             || state.pid != manifest.child.process.pid
             || !state.shown
@@ -3112,18 +3097,7 @@ fn trace_recording_consistency(
     {
         return Err(NativeWindowProofError::Receipt);
     }
-    let mut records = Vec::new();
-    for line in bytes
-        .split(|byte| *byte == b'\n')
-        .filter(|line| !line.is_empty())
-    {
-        let record: crate::automation::trace::TraceRecord =
-            serde_json::from_slice(line).map_err(|_| NativeWindowProofError::Receipt)?;
-        if !record.has_valid_schema() || record.sequence != records.len() as u64 {
-            return Err(NativeWindowProofError::Receipt);
-        }
-        records.push(record);
-    }
+    let records = super::native_trace::parse_committed_trace(&bytes, &manifest.publications)?;
     if records.first().map(|record| &record.kind)
         != Some(&crate::automation::trace::RecordKind::RunStart)
         || records.last().map(|record| &record.kind)
@@ -3366,7 +3340,8 @@ fn validate_linked_build_receipt_bundle(
         ("inputs/linked-build/Cargo.lock", &receipt.cargo_lock),
     ];
     for (path, expected) in members {
-        if expected.relative_path != path
+        if expected.byte_length == 0
+            || expected.relative_path != path
             || manifest
                 .retained_files
                 .iter()
@@ -3377,9 +3352,6 @@ fn validate_linked_build_receipt_bundle(
         }
     }
     let cargo_messages = validate_retained_input(root, &receipt.cargo_messages, limit)?;
-    for input in [&receipt.executable, &receipt.rust_archive] {
-        validate_retained_input(root, input, limit)?;
-    }
     validate_linked_cargo_messages(&receipt, &cargo_messages)?;
     validate_retained_input(root, &receipt.cargo_manifest, limit)?;
     validate_retained_input(root, &receipt.cargo_lock, limit)?;
@@ -3506,6 +3478,29 @@ pub fn validate_native_acceptance_bundle(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn prefix_commitment_rejects_rewrite_truncation_and_partial_publication() {
+        let good = b"first\nsecond\n";
+        let claim = NativeTracePrefix {
+            byte_length: good.len() as u64,
+            sha256: format!("{:x}", Sha256::digest(good)),
+        };
+        assert_eq!(
+            claim.verify(b"first\nsecond\nterminal\n"),
+            Some(good.as_slice())
+        );
+        for mutation in [b"First\nsecond\n".as_slice(), b"first\n", b"first\nsecond"] {
+            assert!(claim.verify(mutation).is_none());
+        }
+        let partial = b"first\nsecond";
+        let claim = NativeTracePrefix {
+            byte_length: partial.len() as u64,
+            sha256: format!("{:x}", Sha256::digest(partial)),
+        };
+        assert!(claim.verify(partial).is_none());
+    }
 
     #[test]
     fn linked_build_commands_preserve_target_features_and_retained_receipts() {
@@ -4172,6 +4167,7 @@ mod tests {
         fs::write(
             root.path().join("automation/native-window-state.json"),
             serde_json::to_vec(&NativeWindowChildState {
+                trace_prefix: None,
                 schema: NATIVE_WINDOW_STATE_SCHEMA.to_string(),
                 nonce: receipt.binding.process.nonce.clone(),
                 pid: receipt.binding.process.pid,
@@ -4255,6 +4251,7 @@ mod tests {
                 .iter()
                 .map(|observation| NativeWindowPublication {
                     state: NativeWindowChildState {
+                        trace_prefix: None,
                         schema: NATIVE_WINDOW_STATE_SCHEMA.to_string(),
                         nonce: receipt.binding.process.nonce.clone(),
                         pid: receipt.binding.process.pid,
@@ -4472,6 +4469,14 @@ mod tests {
             native_acceptance_failure_inventory,
         ] {
             assert_eq!(inventory(&scenario, limits).unwrap(), expected);
+            let physical = scenario.join("inputs/uqm");
+            fs::create_dir_all(scenario.join("inputs")).unwrap();
+            fs::write(&physical, b"mutant").unwrap();
+            assert_eq!(
+                inventory(&scenario, limits),
+                Err(NativeWindowProofError::Receipt)
+            );
+            fs::remove_file(physical).unwrap();
             for bytes in [b"mutant".as_slice(), b"binary!", b"bin"] {
                 fs::remove_file(&object).unwrap();
                 fs::write(&object, bytes).unwrap();
@@ -5764,6 +5769,7 @@ mod tests {
             height: 960,
         };
         let retained_state = NativeWindowChildState {
+            trace_prefix: None,
             schema: NATIVE_WINDOW_STATE_SCHEMA.to_string(),
             nonce: nonce.clone(),
             pid: std::process::id(),
@@ -6008,6 +6014,7 @@ mod tests {
         fs::write(
             &target,
             serde_json::to_vec(&NativeWindowChildState {
+                trace_prefix: None,
                 schema: NATIVE_WINDOW_STATE_SCHEMA.to_string(),
                 nonce: "a".repeat(64),
                 pid: 42,
