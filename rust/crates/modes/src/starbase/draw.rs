@@ -10,10 +10,6 @@ use super::starbase_menu::StarbaseState;
 use uqm_engine::time::counter_abi::ONE_SECOND;
 
 const HIGHLIGHT_YELLOW: Rgba = Rgba::rgb15(0x1F, 0x1F, 0x0A);
-const MENU_BACKDROP: Rgba = Rgba::rgb15(0x0A, 0x0A, 0x0A);
-
-/// `BATTLE_FRAME_RATE` (`battle.h`): `ONE_SECOND / 24`.
-const BATTLE_FRAME_RATE: u32 = ONE_SECOND / 24;
 
 const fn text_at(x: i32, y: i32, align: Align, text: String) -> TextDraw {
     TextDraw {

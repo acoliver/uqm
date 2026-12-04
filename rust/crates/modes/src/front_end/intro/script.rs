@@ -86,7 +86,6 @@ pub(super) fn parse(table: &LoadedTextTable) -> (Vec<Command>, Vec<ParseIssue>) 
 
 fn parse_command(opcode: &[u8], source: &[u8]) -> Option<Command> {
     let mut args = Arguments::new(source);
-    let first = || source.first().copied().unwrap_or(0).to_ascii_uppercase();
     Some(match opcode {
         b"WAIT" => Command::Wait(Wait::Relative, args.integer()),
         b"SYNC" => Command::Wait(Wait::FromStart, args.integer()),
@@ -94,13 +93,34 @@ fn parse_command(opcode: &[u8], source: &[u8]) -> Option<Command> {
         b"FTC" => Command::Fade(253, args.integer()),
         b"FTB" => Command::Fade(252, args.integer()),
         b"FTW" => Command::Fade(250, args.integer()),
-        b"MOVIE" => {
-            let fps = args.integer().filter(|&fps| fps > 0)?;
-            let first = args.integer().filter(|&first| first >= 0)?;
-            let last = args.integer().filter(|&last| last >= first)?;
-            Command::Movie { fps, first, last }
-        }
+        b"MOVIE" => return parse_movie(&mut args),
         b"RESYNC" => Command::Resync,
+        b"DIMS" => Command::Dimensions(args.integer()?, args.integer()?),
+        b"ANI" => Command::Animation(bounded(source, 511)),
+        b"LINE" => Command::Line(point(&mut args)?, point(&mut args)?),
+        b"MUSIC" => Command::Music(bounded(source, 511)),
+        b"DRAW" => return parse_stamp(source).map(Command::Draw),
+        b"BATCH" => Command::Batch,
+        b"UNBATCH" => Command::Unbatch,
+        b"CLS" => Command::Clear,
+        b"CALL" => Command::Call(bounded(source, 511)),
+        b"SAVEBG" => Command::SaveBackground,
+        b"RESTBG" => Command::RestoreBackground,
+        _ => return parse_text_command(opcode, source),
+    })
+}
+
+fn parse_movie(args: &mut Arguments<'_>) -> Option<Command> {
+    let fps = args.integer().filter(|&fps| fps > 0)?;
+    let first = args.integer().filter(|&first| first >= 0)?;
+    let last = args.integer().filter(|&last| last >= first)?;
+    Some(Command::Movie { fps, first, last })
+}
+
+fn parse_text_command(opcode: &[u8], source: &[u8]) -> Option<Command> {
+    let mut args = Arguments::new(source);
+    let first = || source.first().copied().unwrap_or(0).to_ascii_uppercase();
+    Some(match opcode {
         b"FONT" => Command::Font(
             args.integer().filter(|index| (0..5).contains(index))? as usize,
             args.line(255).map(|path| bounded(path, 255)),
@@ -117,17 +137,6 @@ fn parse_command(opcode: &[u8], source: &[u8]) -> Option<Command> {
         b"TFC" => Command::Color(Ink::Fade, parse_rgb(source)?),
         b"TVA" => Command::TextPosition(first()),
         b"TE" => Command::TextEffect(first()),
-        b"DIMS" => Command::Dimensions(args.integer()?, args.integer()?),
-        b"ANI" => Command::Animation(bounded(source, 511)),
-        b"LINE" => Command::Line(point(&mut args)?, point(&mut args)?),
-        b"MUSIC" => Command::Music(bounded(source, 511)),
-        b"DRAW" => Command::Draw(parse_stamp(source)?),
-        b"BATCH" => Command::Batch,
-        b"UNBATCH" => Command::Unbatch,
-        b"CLS" => Command::Clear,
-        b"CALL" => Command::Call(bounded(source, 511)),
-        b"SAVEBG" => Command::SaveBackground,
-        b"RESTBG" => Command::RestoreBackground,
         _ => return None,
     })
 }
