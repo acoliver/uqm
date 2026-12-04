@@ -46,6 +46,10 @@ impl SmokeSet {
         let set: Self = serde_json::from_slice(&bytes)
             .map_err(|error| format!("parse {SMOKE_SET}: {error}"))?;
         set.check()?;
+        uqm_rust::automation::suite::validate_scenario_view(
+            &root.join(crate::native_config::SCRIPTS_DIR),
+            set.scenarios.iter().map(String::as_str),
+        )?;
         Ok(set)
     }
 

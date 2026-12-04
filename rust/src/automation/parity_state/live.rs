@@ -29,7 +29,7 @@ pub fn checkpoint(
     });
     for side in &ships {
         for (prefix, ship) in side {
-            journal.register_parent(ship.identity(), prefix.clone());
+            journal.seed_parent(ship.identity(), prefix.clone());
             journal.owner(ship.identity(), ship.side(), ship.species());
         }
     }

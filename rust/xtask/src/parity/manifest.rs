@@ -56,10 +56,20 @@ pub(super) struct Manifest {
 }
 
 pub(super) fn read(root: &Path) -> Result<Manifest> {
-    parse(
+    let manifest = parse(
         &String::from_utf8(super::read(&root.join("rust/xtask/parity-corpus.toml"))?)
             .map_err(|e| e.to_string())?,
-    )
+    )?;
+    #[cfg(feature = "native")]
+    uqm_rust::automation::suite::validate_scenario_view(
+        &root.join("rust/scripts"),
+        manifest
+            .entries
+            .iter()
+            .map(|entry| entry.scenario.as_str())
+            .chain(manifest.expectations.keys().map(String::as_str)),
+    )?;
+    Ok(manifest)
 }
 
 pub(super) fn parse(text: &str) -> Result<Manifest> {

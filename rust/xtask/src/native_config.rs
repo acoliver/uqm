@@ -2,8 +2,7 @@
 //! inventory, the runtime limits every scenario runs under, and the content
 //! package it plays against.
 //!
-//! Scenarios are whatever `rust/scripts/*.json` holds, so adding or editing
-//! one needs no registration step.
+//! Scenario identities come from the validated gameplay inventory.
 
 use std::path::Path;
 
@@ -224,18 +223,11 @@ fn recorded_input_ticks(root: &Path, script_path: &str) -> Result<Option<u64>, S
 
 /// Every scenario under `rust/scripts`, in name order.
 pub fn scenarios(root: &Path) -> Result<Vec<Scenario>, String> {
-    let directory = root.join(SCRIPTS_DIR);
-    let mut paths = Vec::new();
-    for entry in std::fs::read_dir(&directory)
-        .map_err(|error| format!("read {}: {error}", directory.display()))?
-    {
-        let entry = entry.map_err(|error| error.to_string())?;
-        let name = entry.file_name();
-        let Some(name) = name.to_str().filter(|name| name.ends_with(".json")) else {
-            continue;
-        };
-        paths.push(format!("{SCRIPTS_DIR}/{name}"));
-    }
+    uqm_rust::automation::suite::validate_inventory(&root.join(SCRIPTS_DIR))?;
+    let mut paths: Vec<_> = uqm_rust::automation::suite::MATRIX
+        .iter()
+        .map(|row| format!("{SCRIPTS_DIR}/{}.json", row.scenario))
+        .collect();
     paths.sort();
     paths
         .into_iter()

@@ -223,7 +223,7 @@ mod tests {
         let directory = super::super::test_directory();
         let mut journal = Journal::create(directory.path())
             .unwrap_or_else(|error| panic!("create ship test journal: {error}"));
-        journal.register_parent(ship.identity(), "ship:test".into());
+        journal.seed_parent(ship.identity(), "ship:test".into());
         let mut fields = Fields::new();
         ship.write(&mut fields, "ship", &journal);
         assert_eq!(fields["ship.identity"], "ship:test");

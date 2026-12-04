@@ -16,7 +16,11 @@ impl AutomationObserver {
     }
 
     pub(crate) fn reset_pkunk_observation(&self) {
-        self.inner.lock().pkunk_rebirth.finish();
+        if let Some(mut inner) = self.inner.try_lock() {
+            inner.pkunk_rebirth.finish();
+        } else {
+            self.reject_reentry();
+        }
     }
 
     pub(crate) fn trace_battle_tick(&self, tick: &BattleTick) {
@@ -38,7 +42,7 @@ impl AutomationObserver {
             return;
         }
         let mut inner = self.inner.lock();
-        if inner.terminal_class.is_some() {
+        if self.terminal_class().is_some() {
             return;
         }
         let now = self.elapsed_ms();
@@ -50,35 +54,19 @@ impl AutomationObserver {
         let delta_ms = inner.native_battle_previous_ms[phase].map(|previous| now - previous);
         inner.native_battle_previous_ms[phase] = Some(now);
         let (generation, active) = self.ui.ship_picker_observation();
-        let record = TraceRecord {
-            schema: TraceRecord::NATIVE_SCHEMA,
-            run: 1,
-            sequence: 0,
-            input_seen: inner.input_seen,
-            present_seen: inner.present_seen,
-            elapsed_ms: now,
-            kind: RecordKind::NativeBattle,
-            label: None,
-            from: None,
-            to: None,
-            terminal_reason: None,
-            seed_application: None,
-            presentation: None,
-            activity: None,
-            readiness: None,
-            command_acknowledgement: None,
-            checkpoint: None,
-            failure: None,
-            native_battle: Some(NativeBattleEvidence {
-                frame: self.battle.frames.current(),
-                tick,
-                gate,
-                picker_active: active,
-                picker_generation: generation,
-                delta_ms,
-            }),
+        let proof = NativeBattleEvidence {
+            frame: self.battle.frames.current(),
+            tick,
+            gate,
+            picker_active: active,
+            picker_generation: generation,
+            delta_ms,
         };
-        self.append_trace(&mut inner, record);
+        self.append_trace(Event::NativeBattle(proof).project(
+            inner.input_seen,
+            inner.present_seen,
+            now,
+        ));
     }
 }
 
@@ -97,7 +85,7 @@ impl AutomationObserver {
                 self.service_pkunk_wait(inner, *wait, scheduler_event)
             }
             Action::WaitForBattleShipLoss(wait) => {
-                match inner.battle_loss.observe(
+                match inner.current.battle_loss().observe(
                     mode::require_live(world, &self.ui, self.scene.lock().active_scene()),
                     self.battle.frames.current(),
                     battle_outcome::live_fleets(world),
@@ -105,20 +93,12 @@ impl AutomationObserver {
                 ) {
                     Ok(Some(proof)) => {
                         scheduler_event = SchedulerEvent::ConditionReached;
-                        self.write_trace_labeled(
-                            inner,
-                            RecordKind::SemanticAssertion,
-                            proof.trace_label(),
-                        );
+                        self.write_trace_labeled(inner, proof.trace_label());
                     }
                     Ok(None) => {}
                     Err(error) => {
-                        self.write_trace_labeled(
-                            inner,
-                            RecordKind::SemanticAssertion,
-                            error.trace_label(),
-                        );
-                        self.set_terminal(inner, TerminalClass::SemanticMismatch);
+                        self.write_trace_labeled(inner, error.trace_label());
+                        self.set_terminal(TerminalClass::SemanticMismatch);
                     }
                 }
                 Some(scheduler_event)
@@ -133,17 +113,10 @@ impl AutomationObserver {
         mut scheduler_event: SchedulerEvent,
     ) -> Option<SchedulerEvent> {
         let actual = self.battle.frames.current();
-        if battle_frame_floor_reached(actual, wait.minimum) {
+        if let Some(event) = Semantic::battle_frames(actual, wait.minimum) {
             inner.verified_battle_frames = inner.verified_battle_frames.max(actual);
             scheduler_event = SchedulerEvent::ConditionReached;
-            self.write_trace_labeled(
-                inner,
-                RecordKind::SemanticAssertion,
-                format!(
-                    "battle_frames_reached:count={actual}:minimum={}",
-                    wait.minimum
-                ),
-            );
+            self.write_semantic(inner, event);
         }
         Some(scheduler_event)
     }
@@ -156,7 +129,7 @@ impl AutomationObserver {
         inner.pkunk_rebirth.begin(wait.side);
         if let Some(proof) = inner.pkunk_rebirth.proof(wait) {
             scheduler_event = SchedulerEvent::ConditionReached;
-            self.write_trace_labeled(inner, RecordKind::SemanticAssertion, proof.trace_label());
+            self.write_trace_labeled(inner, proof.trace_label());
             if wait.phase == crate::automation::pkunk_rebirth::Phase::Restored {
                 inner.pkunk_rebirth.finish();
             }
@@ -250,7 +223,7 @@ mod tests {
 
         let plain = tempfile::tempdir().unwrap();
         let observer = make_observer(plain.path(), false);
-        let before = observer.runtime.commit.next_sequence();
+        let before = observer.run.commit.next_sequence();
         observer.trace_battle_tick(&sampled);
         observer.trace_replacement_gate(&ReplacementGate {
             ditty_before: 0,
@@ -258,6 +231,6 @@ mod tests {
             ditty_after: 0,
             blocked: false,
         });
-        assert_eq!(observer.runtime.commit.next_sequence(), before);
+        assert_eq!(observer.run.commit.next_sequence(), before);
     }
 }

@@ -6,6 +6,16 @@ use uqm_engine::graphics::presentation_diagnostics::PresentationSample;
 pub(crate) const MAIN_MENU_COMMITTED_OBSERVATION: &str = "committed_non_uniform_menu_frame";
 
 impl AutomationObserver {
+    pub(crate) fn capture_generation(&self) -> Option<u64> {
+        let _callback = self.enter_callback()?;
+        if self.terminal_class().is_some() {
+            return None;
+        }
+        self.inner
+            .try_lock()
+            .map(|inner| inner.sched_state.requested_capture().0)
+    }
+
     pub(super) fn native_checkpoint_pending(&self, inner: &CoordInner) -> bool {
         self.native_checkpoint_plan.as_ref().is_some_and(|plan| {
             plan.checkpoints_between(inner.checkpoint_step..inner.sched_state.step_index)
@@ -44,20 +54,11 @@ impl AutomationObserver {
                     return true;
                 }
             }
-            let id = checkpoint.id.clone();
-            let mut record = crate::automation::capture::capture_trace_record(
-                0,
-                self.elapsed_ms(),
-                CaptureGeneration(frame.generation),
-                &id,
-            );
-            record.run = 1;
-            record.kind = RecordKind::Checkpoint;
-            record.input_seen = inner.input_seen;
-            record.present_seen = inner.present_seen;
-            record.presentation = Some(crate::automation::capture::presentation_evidence(frame));
-            record.checkpoint = Some(crate::automation::trace::CheckpointEvidence { id });
-            if self.append_trace(inner, record) {
+            let event = Event::Checkpoint {
+                id: checkpoint.id.clone(),
+                frame: crate::automation::capture::presentation_evidence(frame),
+            };
+            if self.write_event(inner, event) {
                 return true;
             }
             inner.native_publication_pending = true;
@@ -67,52 +68,34 @@ impl AutomationObserver {
     }
 
     fn write_committed_menu_ready(&self, inner: &mut CoordInner, frame: &PresentedFrame) -> bool {
-        let mut record = crate::automation::capture::capture_trace_record(
-            0,
-            self.elapsed_ms(),
-            CaptureGeneration(frame.generation),
-            "",
-        );
-        record.kind = RecordKind::Readiness;
-        record.run = 1;
-        record.input_seen = inner.input_seen;
-        record.present_seen = inner.present_seen;
-        record.label = None;
-        record.presentation = Some(crate::automation::capture::presentation_evidence(frame));
-        record.readiness = Some(ReadinessEvidence {
-            subject: MAIN_MENU_READINESS_SUBJECT.into(),
-            observation: MAIN_MENU_COMMITTED_OBSERVATION.into(),
-        });
-        self.append_trace(inner, record)
+        self.write_event(
+            inner,
+            Event::Readiness {
+                proof: ReadinessEvidence {
+                    subject: MAIN_MENU_READINESS_SUBJECT.into(),
+                    observation: MAIN_MENU_COMMITTED_OBSERVATION.into(),
+                },
+                frame: Some(crate::automation::capture::presentation_evidence(frame)),
+            },
+        )
     }
 
     pub(crate) fn trace_native_graphics(&self, count: u64, samples: &[PresentationSample]) {
-        if !self.native_diagnostics() {
+        let Some(_callback) = self.enter_callback() else {
+            return;
+        };
+        if self.in_transaction() || !self.native_diagnostics() {
             return;
         }
-        let mut inner = self.inner.lock();
+        let inner = self.inner.lock();
         let unchanged = self
             .native_trace
             .as_ref()
             .is_some_and(|journal| !journal.lock().graphics_changed(samples));
-        if inner.terminal_class.is_some() || unchanged {
+        if self.terminal_class().is_some() || unchanged {
             return;
         }
-        let mut record = crate::automation::capture::capture_trace_record(
-            0,
-            self.elapsed_ms(),
-            CaptureGeneration(self.runtime.mirror.capture_generation()),
-            "",
-        );
-        record.schema = TraceRecord::NATIVE_SCHEMA;
-        record.kind = RecordKind::NativeGraphics;
-        record.run = 1;
-        record.input_seen = inner.input_seen;
-        record.present_seen = inner.present_seen;
-        record.presentation = None;
-        record.label =
-            Some(serde_json::json!({"readback_count": count, "samples": samples}).to_string());
-        self.append_trace(&mut inner, record);
+        self.write_event(&inner, Event::NativeGraphics { count, samples });
     }
 }
 
@@ -146,10 +129,10 @@ mod tests {
                 transition_amount: 255,
                 fade_amount: 0,
             }];
-            let before = observer.runtime.commit.next_sequence();
+            let before = observer.run.commit.next_sequence();
             observer.trace_native_graphics(10, &samples);
             if !native {
-                assert_eq!(observer.runtime.commit.next_sequence(), before);
+                assert_eq!(observer.run.commit.next_sequence(), before);
                 continue;
             }
             observer.flush_native_trace().unwrap();

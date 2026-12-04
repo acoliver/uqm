@@ -12,6 +12,9 @@ impl AutomationObserver {
         sink: &mut dyn uqm_engine::observe::Observer,
     ) -> bool {
         let result = self.execute_parity_fixture(inner, event, setup, sink);
+        if self.terminal_class().is_some() {
+            return true;
+        }
         match result {
             Ok(Some(label)) => {
                 let label = successful_label(
@@ -19,17 +22,13 @@ impl AutomationObserver {
                     inner.sched_state.step_index,
                     label,
                 );
-                self.write_trace_labeled(inner, RecordKind::SemanticAssertion, label);
+                self.write_trace_labeled(inner, label);
                 false
             }
             Ok(None) => false,
             Err(error) => {
-                self.write_trace_labeled(
-                    inner,
-                    RecordKind::SemanticAssertion,
-                    format!("parity_fixture_failed:{error}"),
-                );
-                self.set_terminal(inner, TerminalClass::SemanticMismatch);
+                self.write_trace_labeled(inner, format!("parity_fixture_failed:{error}"));
+                self.set_terminal(TerminalClass::SemanticMismatch);
                 true
             }
         }
@@ -104,7 +103,9 @@ impl melee_fixture::Report for AutomationObserver {
     }
 
     fn battle_frame(&self) {
-        self.battle.frames.advance();
+        if let Some(_callback) = self.enter_callback() {
+            self.battle.frames.advance();
+        }
     }
 }
 

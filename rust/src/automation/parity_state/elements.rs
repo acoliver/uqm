@@ -98,7 +98,7 @@ mod tests {
         journal.allocate(Some(first.slot_key()));
         journal.allocate(Some(second.slot_key()));
         let owner = uqm_engine::collections::observation::SlotKey::fixture(u64::MAX, 3);
-        journal.register_parent(owner, "ship:0:3:5".into());
+        journal.seed_parent(owner, "ship:0:3:5".into());
         elements.fixture_record_mut(first).target = Some(second);
         elements
             .fixture_record_mut(first)

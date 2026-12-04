@@ -9,7 +9,6 @@ impl AutomationObserver {
             match self.scene.lock().verify(assertion.scene) {
                 Ok(plan) => self.write_trace_labeled(
                     inner,
-                    RecordKind::SemanticAssertion,
                     format!(
                         "scene_verified:{}:encounter={}:dialogue={}",
                         plan.scene.name(),
@@ -18,12 +17,8 @@ impl AutomationObserver {
                     ),
                 ),
                 Err(error) => {
-                    self.write_trace_labeled(
-                        inner,
-                        RecordKind::SemanticAssertion,
-                        error.to_string(),
-                    );
-                    self.set_terminal(inner, TerminalClass::SemanticMismatch);
+                    self.write_trace_labeled(inner, error.to_string());
+                    self.set_terminal(TerminalClass::SemanticMismatch);
                     return true;
                 }
             }
@@ -60,7 +55,11 @@ mod tests {
 
     fn labels(owner: &AutomationObserver) -> Vec<String> {
         let mut bytes = Vec::new();
-        owner.runtime.commit.publish_all(&mut bytes).unwrap();
+        owner
+            .run
+            .commit
+            .publish_all(&mut bytes)
+            .unwrap_or_else(|error| panic!("publish scene trace: {error}"));
         String::from_utf8(bytes)
             .unwrap()
             .lines()
@@ -83,7 +82,7 @@ mod tests {
         handle.checkpoint(&CheckpointView::DialogueDispatch(18));
         let mut inner = handle.0.inner.lock();
         assert!(!handle.0.verify_scene_assertion(&mut inner));
-        assert_eq!(inner.terminal_class, None);
+        assert_eq!(handle.0.terminal_class(), None);
         assert_eq!(
             labels(&handle.0),
             ["scene_verified:sol_probe_encounter:encounter=24:dialogue=18"]
@@ -150,7 +149,10 @@ mod tests {
             }
             let mut inner = handle.0.inner.lock();
             assert!(handle.0.verify_scene_assertion(&mut inner), "{expected}");
-            assert_eq!(inner.terminal_class, Some(TerminalClass::SemanticMismatch));
+            assert_eq!(
+                handle.0.terminal_class(),
+                Some(TerminalClass::SemanticMismatch)
+            );
             assert_eq!(labels(&handle.0), [expected.to_string()]);
         }
     }

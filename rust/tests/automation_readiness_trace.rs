@@ -68,15 +68,9 @@ fn main_menu_ready_emits_readiness_record() {
         "readiness advances to the non-terminal finish step"
     );
 
-    let mut sink = Vec::new();
-    _application
-        .observer()
-        .expect("the coordinator is initialized")
-        .runtime()
-        .commit
-        .publish_all(&mut sink)
-        .expect("the ordered commit publishes every submitted record");
-    let text = String::from_utf8(sink).expect("the trace is UTF-8 JSONL");
+    assert_eq!(_application.observer().unwrap().finalize(0), Ok(1));
+    let text = std::fs::read_to_string(evidence.path().join("trace.jsonl"))
+        .expect("the finalized trace is UTF-8 JSONL");
     let records: Vec<TraceRecord> = text
         .lines()
         .map(TraceRecord::from_jsonl)
@@ -88,7 +82,11 @@ fn main_menu_ready_emits_readiness_record() {
             .iter()
             .map(|record| &record.kind)
             .collect::<Vec<_>>(),
-        vec![&RecordKind::RunStart, &RecordKind::Readiness],
+        vec![
+            &RecordKind::RunStart,
+            &RecordKind::Readiness,
+            &RecordKind::RunEnd
+        ],
         "launch is followed by readiness evidence"
     );
     for record in &records {
