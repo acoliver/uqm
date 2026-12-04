@@ -148,13 +148,7 @@ fn change_selection(cx: &mut Cx<'_>, state: &mut PickerState, io: &mut Io<'_>) {
             );
             (
                 cx.world.data.flagship.crew_enlisted,
-                cx.world
-                    .data
-                    .flagship
-                    .module_slots
-                    .iter()
-                    .map(|&m| crate::ui::sis_capacity_math::module_crew_capacity(m))
-                    .sum(),
+                crate::ui::sis::capacity::crew_capacity(&cx.world.data.flagship),
             )
         } else {
             links::with_ship_resources(kernel, chosen, |resources| {

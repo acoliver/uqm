@@ -35,7 +35,7 @@ fn execute(cx: &mut Cx<'_>, state: &mut PresentationState, command: Command) -> 
             if let Some(msecs) = msecs {
                 state.time_out = state
                     .context
-                    .fade_screen(kind, ticks(msecs) as i16)
+                    .fade_screen(u32::from(kind), ticks(msecs) as i16)
                     .wrapping_add(ONE_SECOND / 10);
                 state.time_out_on_skip = false;
             }

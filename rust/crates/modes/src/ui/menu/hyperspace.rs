@@ -30,36 +30,16 @@ pub fn hyperspace_menu(
                 Display::Open => {
                     space.renderer().unbatch();
                     previous = Some(space.background(crate::navigation::color(0, 0, 0)));
-                    crate::ui::menu::draw_menu_state(
-                        cx.kernel,
-                        cx.world,
-                        (cx.screen_dimensions().0, cx.screen_dimensions().1),
-                        PM_STARMAP,
-                        1,
-                    );
-                    crate::ui::sis::set_menu_flash(
-                        cx.kernel,
-                        (cx.screen_dimensions().0, cx.screen_dimensions().1),
-                        false,
-                    );
+                    draw_campaign_menu(cx, PM_STARMAP, 1);
+                    crate::ui::sis::set_menu_flash(cx.kernel, cx.screen_dimensions(), false);
                     input.set_menu_sounds(15, 16);
                 }
                 Display::HideFlash => {
                     crate::ui::sis::clear_flash(cx.kernel);
                 }
-                Display::Selection(state) => crate::ui::menu::draw_menu_state(
-                    cx.kernel,
-                    cx.world,
-                    (cx.screen_dimensions().0, cx.screen_dimensions().1),
-                    PM_STARMAP,
-                    state as i16,
-                ),
+                Display::Selection(state) => draw_campaign_menu(cx, PM_STARMAP, i16::from(state)),
                 Display::ShowFlash => {
-                    crate::ui::sis::set_menu_flash(
-                        cx.kernel,
-                        (cx.screen_dimensions().0, cx.screen_dimensions().1),
-                        false,
-                    );
+                    crate::ui::sis::set_menu_flash(cx.kernel, cx.screen_dimensions(), false);
                 }
                 Display::Close => {
                     crate::ui::sis::clear_flash(cx.kernel);
@@ -67,7 +47,7 @@ pub fn hyperspace_menu(
                 Display::ClearRadar => crate::ui::sis::clear_sis_rect(
                     cx.kernel,
                     cx.world,
-                    (cx.screen_dimensions().0, cx.screen_dimensions().1),
+                    cx.screen_dimensions(),
                     crate::ui::sis::CLEAR_RADAR,
                 ),
                 Display::Restore => {

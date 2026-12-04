@@ -16,6 +16,8 @@ use uqm_engine::{
     Game,
 };
 
+use uqm_modes::front_end::gameopt::{game_options, OptionsOutcome};
+
 struct ScriptedInput {
     input: InputSession,
     keys: RefCell<VecDeque<usize>>,
@@ -60,16 +62,43 @@ impl InputRuntime for ScriptedInput {
     }
 }
 
-fn options(keys: &[u32]) -> (bool, u8, [u8; 16], [u8; 16]) {
+fn options(keys: &[u32]) -> (OptionsOutcome, u8, [u8; 16], [u8; 16]) {
     options_entry(keys, false, 2)
 }
 
-fn options_entry(keys: &[u32], from_main: bool, menu: i32) -> (bool, u8, [u8; 16], [u8; 16]) {
-    use campaign_display::CampaignDisplay;
-    use uqm_engine::graphics::{context::ContextLease, drawable::ContextFrame};
+fn install_options_data(game: &mut Game, menu: i32) {
     use uqm_modes::starbase::ids::{
         MAINMENU_STRING_BASE, MONTHS_STRING_BASE, NAMING_STRING_BASE, OPTION_STRING_BASE,
     };
+    game.kernel
+        .install_game_text(uqm_engine::strings::owned_table::LoadedTextTable::fixture(
+            vec![
+                b"A\0".to_vec();
+                (OPTION_STRING_BASE
+                    .max(NAMING_STRING_BASE)
+                    .max(MONTHS_STRING_BASE)
+                    .max(MAINMENU_STRING_BASE)
+                    + 100) as usize
+            ],
+        ));
+    game.kernel.configuration.update_preferences(|preferences| {
+        preferences.menu = menu;
+        preferences.fonts = 1;
+    });
+    game.world.clock.phase.month_index = 1;
+    game.world.clock.phase.day_index = 7;
+    game.world.clock.phase.year_index = 2155;
+    game.world.data.flagship.commander_name[..2].copy_from_slice(b"A\0");
+    game.world.data.flagship.ship_name[..2].copy_from_slice(b"A\0");
+}
+
+fn options_entry(
+    keys: &[u32],
+    from_main: bool,
+    menu: i32,
+) -> (OptionsOutcome, u8, [u8; 16], [u8; 16]) {
+    use campaign_display::CampaignDisplay;
+    use uqm_engine::graphics::{context::ContextLease, drawable::ContextFrame};
     let mut game = Game::new();
     let display = CampaignDisplay::install(&mut game)
         .unwrap_or_else(|error| panic!("options display: {error}"));
@@ -87,26 +116,7 @@ fn options_entry(keys: &[u32], from_main: bool, menu: i32) -> (bool, u8, [u8; 16
     game.kernel.screen_context = game.kernel.status_context;
     game.kernel.space_context = game.kernel.status_context;
     game.kernel.star_con_font = game.kernel.tiny_font;
-    game.kernel.configuration.update_preferences(|preferences| {
-        preferences.menu = menu;
-        preferences.fonts = 1;
-    });
-    game.kernel
-        .install_game_text(uqm_engine::strings::owned_table::LoadedTextTable::fixture(
-            vec![
-                b"A\0".to_vec();
-                (OPTION_STRING_BASE
-                    .max(NAMING_STRING_BASE)
-                    .max(MONTHS_STRING_BASE)
-                    .max(MAINMENU_STRING_BASE)
-                    + 100) as usize
-            ],
-        ));
-    game.world.clock.phase.month_index = 1;
-    game.world.clock.phase.day_index = 7;
-    game.world.clock.phase.year_index = 2155;
-    game.world.data.flagship.commander_name[..2].copy_from_slice(b"A\0");
-    game.world.data.flagship.ship_name[..2].copy_from_slice(b"A\0");
+    install_options_data(&mut game, menu);
     let context = ContextLease::require(&game.kernel.renderer, game.kernel.status_context);
     context.set_frame(ContextFrame::retain(
         &game.kernel.renderer,
@@ -127,7 +137,7 @@ fn options_entry(keys: &[u32], from_main: bool, menu: i32) -> (bool, u8, [u8; 16
         observer: &mut observer,
     };
     let mut battle = uqm_engine::battle::Battle::new();
-    let result = uqm_modes::front_end::gameopt::game_options(
+    let result = game_options(
         &mut Cx::new(&mut battle, &mut game.world, &mut game.kernel),
         &mut io,
         None,
@@ -147,7 +157,7 @@ fn options_entry(keys: &[u32], from_main: bool, menu: i32) -> (bool, u8, [u8; 16
         "settings must not consume RNG"
     );
     let state = (
-        result.resumes(),
+        result,
         game.world.data.game.glob_flags,
         game.world.data.flagship.commander_name,
         game.world.data.flagship.ship_name,
@@ -167,7 +177,7 @@ fn options_cancel_returns_without_changing_campaign_settings() {
         return;
     }
     let (result, flags, captain, ship) = options(&[KEY_MENU_CANCEL]);
-    assert_eq!((result, flags), (true, 0));
+    assert_eq!((result, flags), (OptionsOutcome::Resume, 0));
     assert_eq!(&captain[..2], b"A\0");
     assert_eq!(&ship[..2], b"A\0");
 }
@@ -182,7 +192,7 @@ fn first_open_empty_picker_rejects_empty_selection_and_cancels_with_supplied_con
     }
     let (result, flags, captain, ship) =
         options_entry(&[KEY_MENU_SELECT, KEY_MENU_RIGHT, KEY_MENU_CANCEL], true, 2);
-    assert_eq!((result, flags), (false, 0));
+    assert_eq!((result, flags), (OptionsOutcome::Leave, 0));
     assert_eq!(&captain[..2], b"A\0");
     assert_eq!(&ship[..2], b"A\0");
 }
@@ -207,7 +217,7 @@ fn nested_settings_toggle_audio_and_cycle_every_cyborg_speed() {
             false,
             menu,
         );
-        assert_eq!((result, flags), (true, 0));
+        assert_eq!((result, flags), (OptionsOutcome::Resume, 0));
     }
 }
 
@@ -239,7 +249,7 @@ fn captain_and_ship_editors_keep_cancelled_names_and_accept_empty_names() {
             KEY_MENU_CANCEL,
             KEY_MENU_CANCEL,
         ]);
-        assert_eq!((result, flags), (true, 0));
+        assert_eq!((result, flags), (OptionsOutcome::Resume, 0));
         assert_eq!(captain[0], if accept { 0 } else { b'A' });
         assert_eq!(ship[0], if accept { 0 } else { b'A' });
     }
