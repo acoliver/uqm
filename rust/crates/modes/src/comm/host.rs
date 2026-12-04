@@ -36,10 +36,13 @@ fn response_text(
     fragments: &[TextFragment],
 ) -> Result<CString, &'static str> {
     let phrase_text = |id: PhraseId| {
+        let index = id.table_index();
         comm.display
             .phrases
             .as_ref()
-            .and_then(|table| table.phrase(id.table_index()))
+            // Authored response IDs name exact entries; the legacy table lookup wraps.
+            .filter(|table| usize::from(index) < table.len())
+            .and_then(|table| table.phrase(index))
             .and_then(|entry| entry.text)
             .ok_or("response phrase has no text")
     };

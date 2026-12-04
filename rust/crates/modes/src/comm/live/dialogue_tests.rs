@@ -60,7 +60,9 @@ impl InputRuntime for Pacing {
                     hook.call(&mut |view| io.observer.checkpoint(&view), self.0.controls());
                 }
             }
-            if !frame.frame(cx, io) {
+            let keep = frame.frame(cx, io);
+            io.observer.simulation(cx, "input-loop");
+            if !keep {
                 return;
             }
         }
@@ -1565,7 +1567,7 @@ fn victory_credits_keep_presenting_across_outtakes_and_stop_on_live_abort() {
     struct OuttakeObserver {
         dispatched: Vec<u32>,
         framing: bool,
-        sampled: bool,
+        marked: bool,
         presented: Vec<u32>,
         ended: usize,
         started_credits: bool,
@@ -1576,48 +1578,49 @@ fn victory_credits_keep_presenting_across_outtakes_and_stop_on_live_abort() {
             if !self.framing {
                 return Injected::default();
             }
-            let origin = Point { x: 0, y: 0 };
-            let screen = ContextLease::require(&cx.kernel.renderer, cx.kernel.screen_context);
-            match view {
-                InputView::AfterUpdate(_) if !self.sampled => {
-                    assert_eq!(cx.kernel.configuration.preferences().subtitles, 1);
-                    assert!(cx.kernel.input_runtime().input().callback().is_none());
-                    // The fixture credits background paints the origin white.
-                    // Set a marker just before the admitted background frame.
-                    screen.fill_rectangle(
-                        crate::ui::rgb15(31, 0, 0),
-                        uqm_engine::graphics::geometry::Rect {
-                            corner: origin,
-                            extent: uqm_engine::graphics::geometry::Extent {
-                                width: 1,
-                                height: 1,
-                            },
+            if matches!(view, InputView::AfterUpdate(_)) && !self.marked {
+                assert_eq!(cx.kernel.configuration.preferences().subtitles, 1);
+                assert!(cx.kernel.input_runtime().input().callback().is_none());
+                // The fixture credits background paints the origin white.
+                let screen = ContextLease::require(&cx.kernel.renderer, cx.kernel.screen_context);
+                screen.fill_rectangle(
+                    crate::ui::rgb15(31, 0, 0),
+                    uqm_engine::graphics::geometry::Rect {
+                        corner: Point { x: 0, y: 0 },
+                        extent: uqm_engine::graphics::geometry::Extent {
+                            width: 1,
+                            height: 1,
                         },
-                    );
-                    self.sampled = true;
-                }
-                InputView::BeforeUpdate
-                    if self.sampled && self.presented.len() < self.dispatched.len() =>
-                {
-                    screen.flush();
-                    let pixel =
-                        ContextFrame::retain(&cx.kernel.renderer, cx.kernel.screen).pixel(origin);
-                    assert_eq!((pixel.r, pixel.g, pixel.b), (255, 255, 255));
-                    self.presented.push(*self.dispatched.last().unwrap());
-                    if self.dispatched.len() == 2 {
-                        cx.world.set_activity(cx.world.activity() | CHECK_ABORT);
-                    }
-                }
-                _ => {}
+                    },
+                );
+                self.marked = true;
+            } else if matches!(view, InputView::BeforeUpdate) && self.presented.len() == 2 {
+                cx.world.set_activity(cx.world.activity() | CHECK_ABORT);
             }
             Injected::default()
         }
+
+        fn simulation(&mut self, cx: &Cx<'_>, boundary: &str) {
+            if boundary == "input-loop"
+                && self.framing
+                && self.marked
+                && self.presented.len() < self.dispatched.len()
+            {
+                let screen = ContextLease::require(&cx.kernel.renderer, cx.kernel.screen_context);
+                screen.flush();
+                let pixel = ContextFrame::retain(&cx.kernel.renderer, cx.kernel.screen)
+                    .pixel(Point { x: 0, y: 0 });
+                assert_eq!((pixel.r, pixel.g, pixel.b), (255, 255, 255));
+                self.presented.push(*self.dispatched.last().unwrap());
+            }
+        }
+
         fn checkpoint(&mut self, view: &CheckpointView<'_>) {
             match *view {
                 CheckpointView::DialogueDispatch(id) => self.dispatched.push(id),
                 CheckpointView::CommunicationStarted => {
                     self.framing = true;
-                    self.sampled = false;
+                    self.marked = false;
                 }
                 CheckpointView::CommunicationEnded => {
                     self.framing = false;
@@ -1633,7 +1636,8 @@ fn victory_credits_keep_presenting_across_outtakes_and_stop_on_live_abort() {
 
     // The live last-replay loop waits on the host clock, not the fixture's sale clock.
     uqm_engine::host::install_test(true);
-    with_frame_ticks(120, |game, art| {
+    // Advance by the longest credits frame delay so a redraw is due even as the scroll slows.
+    with_frame_ticks(uqm_engine::time::counter_abi::ONE_SECOND, |game, art| {
         campaign(&game.kernel.renderer, &mut game.world, art, &[]);
         game.kernel.screen_context = game.kernel.status_context;
         game.world.set_activity(WON_LAST_BATTLE);
