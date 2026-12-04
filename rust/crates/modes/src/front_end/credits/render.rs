@@ -3,17 +3,11 @@ use crate::comm::locdata::CRect;
 use crate::front_end::intro::args::Arguments;
 use crate::front_end::intro::text::lines;
 use crate::front_end::intro::BLACK_COLOR;
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-};
 use uqm_engine::graphics::{
     context::ContextLease, context::LoadedContext, drawable::ContextFrame,
     drawable::LoadedDrawable, font::LoadedFont, geometry::Color, geometry::Extent, geometry::Point,
     geometry::Rect, geometry::TextAlign,
 };
-use uqm_engine::input::InputFrameHook;
-use uqm_engine::input::InputSession;
 use uqm_engine::observe::CheckpointView;
 use uqm_engine::strings::owned_table::LoadedTextTable;
 
@@ -63,12 +57,12 @@ impl CreditFrame {
     }
 }
 
-pub(super) struct Session {
+pub(super) struct Session<'a> {
     draw: LoadedContext,
     local: LoadedContext,
     frame: LoadedDrawable,
     frames: [Option<CreditFrame>; MAX_CREDIT_FRAMES],
-    pub resources: Rc<Resources>,
+    resources: &'a Resources,
     pub controls: CreditsControl,
     extent: Extent,
     first: usize,
@@ -191,19 +185,14 @@ fn formats(alignment: &[u8], width: i16, margin: i16) -> [ColumnFormat; 5] {
     result
 }
 
-impl Session {
+impl<'a> Session<'a> {
     fn active_frame(&self, index: usize) -> &CreditFrame {
         self.frames[index]
             .as_ref()
             .unwrap_or_else(|| panic!("empty credits ring entry {index}"))
     }
 
-    pub fn new(
-        context: &ContextLease,
-        resources: Rc<Resources>,
-        victory: bool,
-        window: CRect,
-    ) -> Self {
+    pub fn new(context: &ContextLease, resources: &'a Resources, victory: bool) -> Self {
         let local = LoadedContext::create(context.renderer(), c"Credits.LocalContext");
         let draw = LoadedContext::create(context.renderer(), c"Credits.DrawContext");
         let extent = context.clip_rect().extent;
@@ -222,15 +211,13 @@ impl Session {
             index: -1,
         });
         draw.lease().set_frame(context.target());
-        let mut controls = CreditsControl::new(victory);
-        controls.outtakes = false;
         let session = Self {
             draw,
             local,
             frame,
             frames,
             resources,
-            controls,
+            controls: CreditsControl::new(victory),
             extent,
             first: 0,
             last: 1,
@@ -238,7 +225,7 @@ impl Session {
             offset: 0,
             next_time: 0,
         };
-        session.render_screen(window);
+        session.render_screen(None);
         session
     }
 
@@ -304,7 +291,7 @@ impl Session {
         })
     }
 
-    fn render_screen(&self, window: CRect) {
+    fn render_screen(&self, window: Option<CRect>) {
         let context = self.local.lease();
         context.draw_stamp(&self.resources.background_frame(), Point { x: 0, y: 0 });
         let mut y = -self.offset;
@@ -317,7 +304,7 @@ impl Session {
             y += frame.height();
             i = frame_index(i as i32 + 1);
         }
-        if self.controls.outtakes {
+        if let Some(window) = window {
             context.fill_rectangle(
                 TRANS_COLOR,
                 Rect {
@@ -350,7 +337,7 @@ impl Session {
     pub fn process_frame(
         &mut self,
         now: u32,
-        window: &Cell<CRect>,
+        window: Option<CRect>,
         checkpoint: &mut dyn FnMut(CheckpointView<'_>),
     ) {
         if now < self.next_time {
@@ -381,7 +368,7 @@ impl Session {
         }
         self.retire_frame(direction);
         self.fill_frames(direction);
-        self.render_screen(window.get());
+        self.render_screen(window);
     }
 
     fn retire_frame(&mut self, direction: i32) {
@@ -443,24 +430,6 @@ impl Session {
     }
 }
 
-pub(super) struct HookRestore {
-    _scope: uqm_engine::input::CallbackScope,
-}
-impl HookRestore {
-    pub fn install(
-        input: &InputSession,
-        session: Rc<RefCell<Session>>,
-        window: Rc<Cell<CRect>>,
-    ) -> Self {
-        let clock = input.clone();
-        let scope = input.scoped_callback(Some(InputFrameHook::new(move |checkpoint, _| {
-            session
-                .borrow_mut()
-                .process_frame(clock.now().0, &window, checkpoint);
-        })));
-        Self { _scope: scope }
-    }
-}
 #[cfg(test)]
 #[path = "render_tests.rs"]
 mod tests;

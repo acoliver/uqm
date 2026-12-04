@@ -78,11 +78,11 @@ impl ChmmrApi for crate::comm::host::Host<'_, '_, Handler> {
         let starbase = self.get(StoryKey::STARBASE_AVAILABLE) != 0;
 
         {
-            refit(&mut self.cx.borrow_mut().world.data, starbase);
+            refit(&mut self.cx.world.data, starbase);
         }
     }
     fn intro_mode(&mut self, mode: i32, duration: i32) {
-        self.comm.borrow_mut().set_intro_transition(
+        self.comm.set_intro_transition(
             crate::comm::CommIntroMode::from(mode as u32),
             duration as u32,
         );
@@ -112,7 +112,7 @@ mod tests {
             ship.element_amounts.fill(100);
             cx.world.data.game.module_cost.fill(10);
             let mut comm = Comm::new();
-            Host::new(&mut comm, cx, |_: Handler| panic!("unexpected response")).refit();
+            Host::<Handler>::new(&mut comm, cx).refit();
             let ship = &cx.world.data.flagship;
             assert_eq!(ship.res_units, 1_000_000);
             assert_eq!(ship.num_landers, 0);
@@ -164,7 +164,7 @@ mod tests {
             ship.element_amounts = [50; 8];
             cx.world.data.game.module_cost.fill(8);
             let mut comm = Comm::new();
-            Host::new(&mut comm, cx, |_: Handler| panic!("unexpected response")).refit();
+            Host::<Handler>::new(&mut comm, cx).refit();
             let ship = &cx.world.data.flagship;
             assert_eq!(
                 ship.module_slots,

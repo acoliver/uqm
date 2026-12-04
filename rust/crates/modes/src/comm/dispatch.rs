@@ -2,16 +2,19 @@
 //! InitCommunication.
 //!
 //! Encounter dispatch uses typed views of the campaign pools owned by World.
-//! Race content supplies descriptors; the mode lifecycle table builds loaded sessions.
+//! Race content supplies descriptors; the authored script builds the loaded session.
 //!
 //! @plan PLAN-20260724-MAINLOOP-AND-COMM.P11
 //! @requirement REQ-ML-007, REQ-COMM-DISPATCH
 
 mod encounter;
-pub(super) use encounter::finish_callbacks;
+pub use encounter::finish_dialogue;
+#[cfg(test)]
+pub(super) use encounter::FinishProbe;
 mod routing;
 use crate::comm::Comm;
-use routing::conversation_setup;
+use routing::ship_conversation;
+pub use routing::{Conversation, UnknownConversation};
 use std::os::raw::c_void;
 use uqm_engine::battle::link_queue::LinkId;
 use uqm_engine::battle::Cx;
@@ -97,73 +100,6 @@ pub const NPC_PLAYER_NUM: u16 = 1;
 pub const RPG_PLAYER_NUM: u16 = 0;
 
 // ---------------------------------------------------------------------------
-// RACE_COMMUNICATION lookup table
-// Maps ship_id → conversation_id (C: RaceComm[] array)
-// ---------------------------------------------------------------------------
-
-/// C: `RACE_COMMUNICATION` macro — maps ship index to conversation ID.
-#[rustfmt::skip]
-pub const RACE_COMMUNICATION: [u32; 25] = [
-    conv::ARILOU,          // ARILOU_SHIP
-    conv::CHMMR,           // CHMMR_SHIP
-    conv::INVALID,         // HUMAN_SHIP
-    conv::ORZ,             // ORZ_SHIP
-    conv::PKUNK,           // PKUNK_SHIP
-    conv::SHOFIXTI,        // SHOFIXTI_SHIP
-    conv::SPATHI,          // SPATHI_SHIP
-    conv::SUPOX,           // SUPOX_SHIP
-    conv::THRADD,          // THRADDASH_SHIP
-    conv::UTWIG,           // UTWIG_SHIP
-    conv::VUX,             // VUX_SHIP
-    conv::YEHAT,           // YEHAT_SHIP
-    conv::MELNORME,        // MELNORME_SHIP
-    conv::DRUUGE,          // DRUUGE_SHIP
-    conv::ILWRATH,         // ILWRATH_SHIP
-    conv::MYCON,           // MYCON_SHIP
-    conv::SLYLANDRO,       // SLYLANDRO_SHIP
-    conv::UMGAH,           // UMGAH_SHIP
-    conv::URQUAN,          // URQUAN_SHIP
-    conv::ZOQFOTPIK,       // ZOQFOTPIK_SHIP
-    conv::INVALID,         // SYREEN_SHIP
-    conv::BLACKURQ,        // BLACK_URQUAN_SHIP
-    conv::YEHAT_REBEL,     // YEHAT_REBEL_SHIP
-    conv::URQUAN_DRONE,    // URQUAN_DRONE_SHIP
-    conv::INVALID,         // (padding)
-];
-
-/// C: `RACE_SHIP_FOR_COMM` macro — maps conversation ID to ship type.
-#[rustfmt::skip]
-pub const RACE_SHIP_FOR_COMM: [u8; 27] = [
-    ship::ARILOU_SHIP,        // ARILOU_CONVERSATION
-    ship::CHMMR_SHIP,         // CHMMR_CONVERSATION
-    ship::HUMAN_SHIP,         // COMMANDER_CONVERSATION
-    ship::ORZ_SHIP,           // ORZ_CONVERSATION
-    ship::PKUNK_SHIP,         // PKUNK_CONVERSATION
-    ship::SHOFIXTI_SHIP,      // SHOFIXTI_CONVERSATION
-    ship::SPATHI_SHIP,        // SPATHI_CONVERSATION
-    ship::SUPOX_SHIP,         // SUPOX_CONVERSATION
-    ship::THRADDASH_SHIP,     // THRADD_CONVERSATION
-    ship::UTWIG_SHIP,         // UTWIG_CONVERSATION
-    ship::VUX_SHIP,           // VUX_CONVERSATION
-    ship::YEHAT_SHIP,         // YEHAT_CONVERSATION
-    ship::MELNORME_SHIP,      // MELNORME_CONVERSATION
-    ship::DRUUGE_SHIP,        // DRUUGE_CONVERSATION
-    ship::ILWRATH_SHIP,       // ILWRATH_CONVERSATION
-    ship::MYCON_SHIP,         // MYCON_CONVERSATION
-    ship::SLYLANDRO_SHIP,     // SLYLANDRO_CONVERSATION
-    ship::UMGAH_SHIP,         // UMGAH_CONVERSATION
-    ship::URQUAN_SHIP,        // URQUAN_CONVERSATION
-    ship::ZOQFOTPIK_SHIP,     // ZOQFOTPIK_CONVERSATION
-    ship::SYREEN_SHIP,        // SYREEN_CONVERSATION
-    ship::BLACK_URQUAN_SHIP,  // BLACKURQ_CONVERSATION
-    ship::UMGAH_SHIP,         // TALKING_PET_CONVERSATION
-    ship::SLYLANDRO_SHIP,     // SLYLANDRO_HOME_CONVERSATION
-    ship::URQUAN_DRONE_SHIP,  // URQUAN_DRONE_CONVERSATION
-    ship::YEHAT_SHIP,         // YEHAT_REBEL_CONVERSATION
-    ship::HUMAN_SHIP,         // INVALID_CONVERSATION
-];
-
-// ---------------------------------------------------------------------------
 // Helper functions (porting C inline functions/macros)
 // ---------------------------------------------------------------------------
 
@@ -189,7 +125,7 @@ pub fn race_communication(cx: &mut Cx<'_>, io: &mut Io<'_>) {
         // Going into talking pet conversation
         cx.world.npc_built_ships().reinit();
         clone_npc_fragment(cx.world, ship::SAMATRA_SHIP, 0);
-        init_communication(cx, io, conv::TALKING_PET);
+        init_communication(cx, io, Conversation::TalkingPet);
 
         let activity = cx.world.activity();
         if (activity & (CHECK_ABORT | CHECK_LOAD)) == 0 {
@@ -227,7 +163,7 @@ pub fn race_communication(cx: &mut Cx<'_>, io: &mut Io<'_>) {
     if lobyte(cx.world.activity()) == IN_HYPERSPACE {
         cx.world.npc_built_ships().reinit();
         if cx.world.story_state(StoryKey::ARILOU_SPACE_SIDE) >= 2 {
-            init_communication(cx, io, conv::ARILOU);
+            init_communication(cx, io, Conversation::Arilou);
             return;
         }
         let queue = cx.world.encounters_ref();
@@ -244,15 +180,18 @@ pub fn race_communication(cx: &mut Cx<'_>, io: &mut Io<'_>) {
         return;
     };
 
-    let conv_id = if (i as usize) < RACE_COMMUNICATION.len() {
-        RACE_COMMUNICATION[i as usize]
-    } else {
-        conv::INVALID
-    };
-    io.observer
-        .checkpoint(&CheckpointView::EncounterDispatch(conv_id));
+    let conversation = ship_conversation(i);
+    io.observer.checkpoint(&CheckpointView::EncounterDispatch(
+        conversation.map_or(conv::INVALID, Conversation::external_id),
+    ));
 
-    let status = init_communication(cx, io, conv_id);
+    let status = dispatch_encounter(
+        cx,
+        io,
+        conversation,
+        crate::comm::CommOptions::default(),
+        None,
+    );
 
     let activity = cx.world.activity();
     if (activity & (CHECK_ABORT | CHECK_LOAD)) != 0 {
@@ -278,16 +217,47 @@ pub fn race_communication(cx: &mut Cx<'_>, io: &mut Io<'_>) {
 
 /// Map the conversation to a ship, run the dialogue or attack selection, and
 /// return whether combat was selected before EncounterBattle runs.
-pub fn init_communication(cx: &mut Cx<'_>, io: &mut Io<'_>, which_comm: u32) -> u16 {
-    init_communication_with_options(cx, io, which_comm, crate::comm::CommOptions::default())
+pub fn init_communication(cx: &mut Cx<'_>, io: &mut Io<'_>, conversation: Conversation) -> u16 {
+    init_communication_with_options(cx, io, conversation, crate::comm::CommOptions::default())
 }
 
 /// `InitCommunication` with presentation options supplied by the caller.
 pub fn init_communication_with_options(
     cx: &mut Cx<'_>,
     io: &mut Io<'_>,
-    which_comm: u32,
+    conversation: Conversation,
     options: crate::comm::CommOptions,
+) -> u16 {
+    dispatch_encounter(cx, io, Some(conversation), options, None)
+}
+
+pub(crate) fn present_outtake(
+    cx: &mut Cx<'_>,
+    io: &mut Io<'_>,
+    conversation: Conversation,
+    window: crate::comm::locdata::CRect,
+    background: &mut super::hail::Background<'_>,
+) {
+    dispatch_encounter(
+        cx,
+        io,
+        Some(conversation),
+        crate::comm::CommOptions {
+            oscilloscope: false,
+            slider: false,
+            window: Some(window),
+            intro: (cim::CROSSFADE_WINDOW, 0),
+        },
+        Some(background),
+    );
+}
+
+fn dispatch_encounter(
+    cx: &mut Cx<'_>,
+    io: &mut Io<'_>,
+    conversation: Option<Conversation>,
+    options: crate::comm::CommOptions,
+    background: Option<&mut super::hail::Background<'_>>,
 ) -> u16 {
     #[cfg(all(not(test), feature = "debug-process"))]
     {
@@ -301,7 +271,7 @@ pub fn init_communication_with_options(
         cx.world.last_activity = last_activity & !CHECK_LOAD;
     }
     let dimensions = cx.screen_dimensions();
-    if last_activity & CHECK_LOAD != 0 && which_comm != conv::COMMANDER {
+    if last_activity & CHECK_LOAD != 0 && conversation != Some(Conversation::Commander) {
         if lobyte(last_activity) == 0 {
             crate::ui::border::draw_sis_frame(cx.kernel, cx.world, dimensions);
         } else {
@@ -358,38 +328,30 @@ pub fn init_communication_with_options(
             );
         }
     }
-    let (conversation, ship_type) = conversation_setup(which_comm);
-    run_encounter(cx, io, conversation, ship_type, options)
+    run_encounter(cx, io, conversation, options, background)
 }
 
 /// Perform sphere tracking, battle setup, dialogue and teardown in C order.
 fn run_encounter(
     cx: &mut Cx<'_>,
     io: &mut Io<'_>,
-    which_comm: u32,
-    ship_type: u16,
+    conversation: Option<Conversation>,
     options: crate::comm::CommOptions,
+    background: Option<&mut super::hail::Background<'_>>,
 ) -> u16 {
-    if ship_type != u16::from(ship::URQUAN_DRONE_SHIP) {
-        uqm_engine::world::fleet::start_sphere_tracking(cx.world, ship_type);
-        let build = which_comm == conv::ORZ
-            || (which_comm == conv::TALKING_PET
-                && (cx.world.story_state(StoryKey::TALKING_PET_ON_SHIP) == 0
-                    || lobyte(cx.world.activity()) == IN_LAST_BATTLE))
-            || (which_comm != conv::CHMMR && which_comm != conv::SYREEN);
-        if build {
+    use Conversation::*;
+    let ship_type = conversation.map_or(ship::HUMAN_SHIP, Conversation::ship);
+    if ship_type != ship::URQUAN_DRONE_SHIP {
+        uqm_engine::world::fleet::start_sphere_tracking(cx.world, u16::from(ship_type));
+        if !matches!(conversation, Some(Chmmr | Syreen)) {
             crate::battle::encount_native::build_battle(cx.world, cx.kernel, NPC_PLAYER_NUM);
         }
     }
-    let comm_id = if ship_type != u16::from(ship::YEHAT_REBEL_SHIP) {
-        which_comm
-    } else {
-        conv::YEHAT_REBEL
-    };
-    io.observer
-        .checkpoint(&CheckpointView::DialogueDispatch(comm_id));
+    io.observer.checkpoint(&CheckpointView::DialogueDispatch(
+        routing::dialogue_dispatch_id(conversation),
+    ));
     let comm = &mut Comm::with_options(options);
-    encounter::load_descriptor(comm, cx, comm_id);
+    encounter::load_descriptor(comm, cx, conversation);
     let status = if cx.world.story_state(StoryKey::BATTLE_SEGUE) == 0 {
         HAIL
     } else {
@@ -406,9 +368,9 @@ fn run_encounter(
         }
     };
     if status == HAIL {
-        crate::comm::hail::hail_alien(comm, cx, io);
+        crate::comm::hail::hail_alien(comm, cx, io, background);
     } else {
-        encounter::finish_callbacks(comm, cx);
+        encounter::finish_dialogue(comm, cx);
     }
     let status = encounter::fight_if_selected(cx, io);
     let runtime = cx.kernel.input_runtime();
@@ -498,21 +460,36 @@ pub fn place_flagship_at_star(world: &mut World, location: (i16, i16)) -> Result
 pub fn race_descriptor(
     comm: &mut Comm,
     cx: &mut Cx<'_>,
-    comm_id: u32,
+    conversation: Conversation,
+) -> crate::comm::locdata::SessionData {
+    descriptor_for_encounter(comm, cx, Some(conversation))
+}
+
+fn descriptor_for_encounter(
+    comm: &mut Comm,
+    cx: &mut Cx<'_>,
+    conversation: Option<Conversation>,
 ) -> crate::comm::locdata::SessionData {
     use super::lifecycle::{self, DialogueKind};
     comm.presentation = super::presentation::Presentation::from(&*cx.kernel);
-    lifecycle::initialize_conversation(comm, cx, comm_id);
-    let kind = match comm_id {
-        conv::COMMANDER if cx.world.story_state(StoryKey::STARBASE_AVAILABLE) != 0 => {
+    let Some(conversation) = conversation else {
+        // Legacy fallback for campaign ships with no contact, never for an external ID.
+        return lifecycle::session(comm, cx, DialogueKind::Chmmr);
+    };
+    let first = conversation.first_script();
+    lifecycle::initialize(comm, first, cx);
+    let selected = match conversation {
+        Conversation::Commander if cx.world.story_state(StoryKey::STARBASE_AVAILABLE) != 0 => {
             DialogueKind::Starbas
         }
-        conv::SPATHI if cx.world.story_state(StoryKey::GLOBAL_FLAGS_AND_DATA) & (1 << 7) != 0 => {
+        Conversation::Spathi
+            if cx.world.story_state(StoryKey::GLOBAL_FLAGS_AND_DATA) & (1 << 7) != 0 =>
+        {
             DialogueKind::Spahome
         }
-        _ => lifecycle::for_conversation(comm_id).unwrap_or(DialogueKind::Chmmr),
+        _ => first,
     };
-    lifecycle::session(comm, cx, kind)
+    lifecycle::session(comm, cx, selected)
 }
 // ---------------------------------------------------------------------------
 // VisitStarBase — ported from starbase.c:430
@@ -546,65 +523,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn race_communication_table_has_25_entries() {
-        assert_eq!(RACE_COMMUNICATION.len(), 25);
-    }
-
-    #[test]
-    fn race_communication_maps_arilou_to_arilou_conv() {
-        assert_eq!(RACE_COMMUNICATION[ship::ARILOU_SHIP as usize], conv::ARILOU);
-    }
-
-    #[test]
-    fn race_communication_maps_human_to_invalid() {
-        assert_eq!(RACE_COMMUNICATION[ship::HUMAN_SHIP as usize], conv::INVALID);
-    }
-
-    #[test]
-    fn samatra_ship_is_the_urquan_drone_slot_of_avail_race_q() {
-        // races.h: `SAMATRA_SHIP = URQUAN_DRONE_SHIP`, the last of the 24
-        // `avail_race_q` entries; index 24 names no fleet at all.
+    fn ship_contacts_preserve_unmapped_slots_and_probe() {
+        assert_eq!((0..25).filter_map(ship_conversation).count(), 22);
+        assert_eq!(
+            ship_conversation(ship::ARILOU_SHIP),
+            Some(Conversation::Arilou)
+        );
+        assert_eq!(ship_conversation(ship::HUMAN_SHIP), None);
         assert_eq!(ship::SAMATRA_SHIP, ship::URQUAN_DRONE_SHIP);
         assert_eq!(ship::SAMATRA_SHIP, 23);
         assert_eq!(
-            RACE_COMMUNICATION[ship::SAMATRA_SHIP as usize],
-            conv::URQUAN_DRONE
+            ship_conversation(ship::SAMATRA_SHIP),
+            Some(Conversation::UrquanDrone)
         );
-        assert_eq!(RACE_COMMUNICATION[24], conv::INVALID);
-    }
-
-    #[test]
-    fn race_ship_for_comm_has_27_entries() {
-        assert_eq!(RACE_SHIP_FOR_COMM.len(), 27);
-    }
-
-    #[test]
-    fn race_ship_for_comm_maps_arilou_to_arilou_ship() {
-        assert_eq!(RACE_SHIP_FOR_COMM[conv::ARILOU as usize], ship::ARILOU_SHIP);
-    }
-
-    #[test]
-    fn race_ship_for_comm_maps_commander_to_human_ship() {
-        assert_eq!(
-            RACE_SHIP_FOR_COMM[conv::COMMANDER as usize],
-            ship::HUMAN_SHIP
-        );
-    }
-
-    #[test]
-    fn race_ship_for_comm_maps_talking_pet_to_umgah_ship() {
-        assert_eq!(
-            RACE_SHIP_FOR_COMM[conv::TALKING_PET as usize],
-            ship::UMGAH_SHIP
-        );
-    }
-
-    #[test]
-    fn race_ship_for_comm_maps_yehat_rebel_to_yehat_ship() {
-        assert_eq!(
-            RACE_SHIP_FOR_COMM[conv::YEHAT_REBEL as usize],
-            ship::YEHAT_SHIP
-        );
+        assert_eq!(ship_conversation(24), None);
+        assert_eq!(Conversation::Arilou.ship(), ship::ARILOU_SHIP);
+        assert_eq!(Conversation::Commander.ship(), ship::HUMAN_SHIP);
+        assert_eq!(Conversation::TalkingPet.ship(), ship::UMGAH_SHIP);
+        assert_eq!(Conversation::Yehat.ship(), ship::YEHAT_SHIP);
     }
 
     #[test]
@@ -640,22 +576,16 @@ mod tests {
 
     #[test]
     fn conversation_exceptions_keep_their_ship_identity() {
+        use super::super::lifecycle::DialogueKind;
+        assert_eq!(Conversation::UrquanDrone.ship(), ship::URQUAN_DRONE_SHIP);
         assert_eq!(
-            conversation_setup(conv::URQUAN_DRONE),
-            (conv::URQUAN, u16::from(ship::URQUAN_DRONE_SHIP))
+            Conversation::UrquanDrone.first_script(),
+            DialogueKind::Urquan
         );
-        assert_eq!(
-            conversation_setup(conv::YEHAT_REBEL),
-            (conv::YEHAT, u16::from(ship::YEHAT_REBEL_SHIP))
-        );
-        assert_eq!(
-            conversation_setup(conv::COMMANDER),
-            (conv::COMMANDER, u16::from(ship::HUMAN_SHIP))
-        );
-        assert_eq!(
-            conversation_setup(conv::SLYLANDRO_HOME),
-            (conv::SLYLANDRO_HOME, u16::from(ship::SLYLANDRO_SHIP))
-        );
+        assert_eq!(Conversation::YehatRebel.ship(), ship::YEHAT_REBEL_SHIP);
+        assert_eq!(Conversation::YehatRebel.first_script(), DialogueKind::Rebel);
+        assert_eq!(Conversation::Commander.ship(), ship::HUMAN_SHIP);
+        assert_eq!(Conversation::SlylandroHome.ship(), ship::SLYLANDRO_SHIP);
     }
 
     #[test]
@@ -728,7 +658,7 @@ fn selected_session_rechecks_variants_and_preserves_each_initialization_pass() {
                 .set_story_state(uqm_engine::StoryKey::STARBASE_AVAILABLE, unlocked);
             cx.world
                 .set_story_state(uqm_engine::StoryKey::BATTLE_SEGUE, 1);
-            let descriptor = race_descriptor(&mut comm, cx, conv::COMMANDER);
+            let descriptor = race_descriptor(&mut comm, cx, Conversation::Commander);
             assert_eq!(
                 descriptor.definition.conversation_phrases_res,
                 Some(phrases)
@@ -744,7 +674,7 @@ fn selected_session_rechecks_variants_and_preserves_each_initialization_pass() {
         ] {
             cx.world
                 .set_story_state(uqm_engine::StoryKey::GLOBAL_FLAGS_AND_DATA, flags);
-            let descriptor = race_descriptor(&mut comm, cx, conv::SPATHI);
+            let descriptor = race_descriptor(&mut comm, cx, Conversation::Spathi);
             assert_eq!(
                 descriptor.definition.conversation_phrases_res,
                 Some(phrases)
@@ -760,14 +690,14 @@ fn selected_session_rechecks_variants_and_preserves_each_initialization_pass() {
         for (has_ultron, battle) in [(0, 1), (1, 0), (0, 1)] {
             cx.world
                 .set_story_state(uqm_engine::StoryKey::UTWIG_HAVE_ULTRON, has_ultron);
-            let descriptor = race_descriptor(&mut comm, cx, conv::UTWIG);
+            let descriptor = race_descriptor(&mut comm, cx, Conversation::Utwig);
             assert_eq!(descriptor.definition.alien_song_flags & 1, has_ultron);
             assert_eq!(
                 cx.world.story_state(uqm_engine::StoryKey::BATTLE_SEGUE),
                 battle
             );
         }
-        let descriptor = race_descriptor(&mut comm, cx, u32::MAX);
+        let descriptor = descriptor_for_encounter(&mut comm, cx, None);
         assert_eq!(
             descriptor.definition.conversation_phrases_res,
             Some(c"comm.chmmr.dialogue")

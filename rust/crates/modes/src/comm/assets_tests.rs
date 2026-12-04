@@ -68,15 +68,14 @@ fn two_loaded_conversations_keep_kernel_scope_and_release_assets_after_leases() 
             let mut comm = Comm::new();
             comm.presentation = super::presentation::Presentation::from(&game.kernel);
             comm.data.definition = descriptor();
-            comm.data.post_encounter_func = Some(|comm, cx| {
+            comm.finish_probe.post = Some(|comm, cx| {
                 assert_eq!(comm.assets().frame.lease().context_frame(0).frame_count(), 3);
                 cx.world.set_story_state(uqm_engine::StoryKey::CHMMR_BOMB_STATE, 1);
             });
-            comm.data.uninit_encounter_func = Some(|comm, cx| {
+            comm.finish_probe.uninit = Some(|comm, cx| {
                 assert_eq!(comm.assets().frame.lease().context_frame(0).frame_count(), 3);
                 assert_eq!(cx.world.story_state(uqm_engine::StoryKey::CHMMR_BOMB_STATE), u32::from(cx.world.activity() & 0x5000 == 0));
                 cx.world.set_story_state(uqm_engine::StoryKey::CHMMR_BOMB_STATE, 2);
-                0
             });
             game.world.set_story_state(uqm_engine::StoryKey::CHMMR_BOMB_STATE, 0);
             comm.data.definition.num_animations = 1;
@@ -149,7 +148,7 @@ fn failed_loads_drop_partial_owners_and_duplicate_admission_is_rejected() {
             }));
             assert!(duplicate.is_err());
             drop(comm.display.assets.as_mut().unwrap().intro_batch.take());
-            comm.data.uninit_encounter_func = Some(|comm, _| {
+            comm.finish_probe.uninit = Some(|comm, _| {
                 ContextLease::require(&comm.presentation.renderer, comm.presentation.space_context)
                     .draw_text(
                         &comm.assets().player.lease(),
@@ -163,7 +162,6 @@ fn failed_loads_drop_partial_owners_and_duplicate_admission_is_rejected() {
                             a: 255,
                         },
                     );
-                0
             });
             let mut battle = Battle::new();
             let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);

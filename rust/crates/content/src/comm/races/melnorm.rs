@@ -7,7 +7,7 @@ pub mod numbers;
 mod phrases;
 mod rescue;
 pub(crate) use api::MelnormApi;
-use phrases::*;
+use {self::phrases::*, super::script::TextFragment};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Handler {
@@ -491,7 +491,7 @@ impl<A: MelnormApi> Dialogue<'_, A> {
     pub(crate) fn yack0_respond(&mut self) {
         match self.api.get(StoryKey::MELNORME_YACK_STACK0) {
             0 => {
-                let mut fragments = vec![i32::from(WE_ARE_FROM_ALLIANCE0)];
+                let mut fragments = vec![TextFragment::phrase(WE_ARE_FROM_ALLIANCE0)];
                 fragments.extend(self.api.alliance_fragments(NAME_1));
                 self.api
                     .response(WE_ARE_FROM_ALLIANCE0, Handler::DoFirstMeeting, &fragments);

@@ -19,7 +19,9 @@ fn run_loop(reset: bool, step: &mut InputLoop<'_, '_, '_, '_>) {
                 .world
                 .activity_control()
                 .raise_flags(uqm_engine::world::activity::activity_flags::CHECK_ABORT);
-            break;
+            if !step.frame.handles_utility_abort() {
+                break;
+            }
         }
         super::yield_input_loop(|| {
             uqm_engine::graphics::events::process_events(&renderer, controls);
@@ -31,15 +33,17 @@ fn run_loop(reset: bool, step: &mut InputLoop<'_, '_, '_, '_>) {
         {
             break;
         }
-        update_input_state(step.cx, controls);
-        let activity = step.cx.world.activity();
-        if step
-            .input(uqm_engine::observe::InputView::AfterUpdate(activity))
-            .stop
-        {
-            break;
+        if step.frame.samples_controls_automatically() {
+            update_input_state(step.cx, controls);
+            let activity = step.cx.world.activity();
+            if step
+                .input(uqm_engine::observe::InputView::AfterUpdate(activity))
+                .stop
+            {
+                break;
+            }
+            step.play_menu_sound();
         }
-        step.play_menu_sound();
         step.input_hook();
         let keep = step.frame();
         if !step.complete(keep) {
@@ -105,6 +109,12 @@ impl InputLoop<'_, '_, '_, '_> {
     }
 
     fn input_hook(&mut self) {
+        if self
+            .cx
+            .present_input_background(self.input.now().0, self.io)
+        {
+            return;
+        }
         let callback = self.input.callback();
         if let Some(callback) = callback {
             let io = &mut self.io;

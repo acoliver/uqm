@@ -10,7 +10,9 @@ use super::segue::Segue;
 mod response_commands;
 pub(crate) use response_commands::observe_responses;
 mod speech;
-pub use response_commands::{do_response_phrase, rust_clear_responses};
+#[cfg(test)]
+pub use response_commands::do_response_phrase;
+pub use response_commands::rust_clear_responses;
 
 // ============================================================================
 // Response System
@@ -31,26 +33,22 @@ pub fn response_choices(comm: &Comm) -> uqm_engine::observe::ResponseChoices {
 }
 
 /// Execute selected response callback — passes response_ref as argument (RS-REQ-011).
+#[cfg(test)]
 pub fn rust_execute_response(comm: &mut Comm, cx: &mut uqm_engine::battle::Cx<'_>) -> u16 {
-    let state = &*comm;
-    let response = match state.responses().get_selected() {
-        Some(r) => r,
-        None => return 0,
+    let Some(response) = comm.responses().get_selected() else {
+        return 0;
     };
-
-    let func = match response.response_func {
-        Some(f) => f,
-        None => return response.response_ref,
-    };
-
-    let response_ref = response.response_ref;
-
-    // Drop the lock before calling the callback (callback may re-enter comm state)
-
-    // Call with response_ref per RS-REQ-011
-    func(comm, cx, response_ref);
-
-    response_ref
+    let reference = response.reference();
+    if let Some(choice) = response.selection() {
+        choice.dispatch(
+            comm,
+            cx,
+            &mut uqm_engine::observe::Io {
+                observer: &mut uqm_engine::observe::Unobserved,
+            },
+        );
+    }
+    reference
 }
 
 // ============================================================================
@@ -268,9 +266,6 @@ pub fn rust_update_speech_graphics(comm: &mut Comm) {
 // @requirement REQ-NP-001, REQ-NP-002, REQ-NP-003, REQ-NP-004
 // ============================================================================
 
-const GLOBAL_PLAYER_NAME: c_int = -1_000_000;
-const GLOBAL_SHIP_NAME: c_int = -999_999;
-const GLOBAL_ALLIANCE_NAME: c_int = -999_998;
 const ALLIANCE_NAME_BUF_SIZE: usize = 400;
 
 fn format_alliance_name(buffer: &mut [u8], phrase: &[u8], commander: Option<&[u8]>) {
@@ -288,93 +283,97 @@ fn format_alliance_name(buffer: &mut [u8], phrase: &[u8], commander: Option<&[u8
     buffer[used] = 0;
 }
 
-pub fn npc_phrase(
-    world: &uqm_engine::World,
-    comm: &mut Comm,
-    index: c_int,
-    callback: super::glue::PhraseCallback,
-) {
-    if index == 0 {
-        return;
-    }
-    let callback = comm.queue_phrase_callback(callback);
-    if index == GLOBAL_PLAYER_NAME || index == GLOBAL_SHIP_NAME {
-        let resources = comm.conversation_resources();
-        let name = if index == GLOBAL_PLAYER_NAME {
-            resources.commander_name.as_bytes()
-        } else {
-            resources.ship_name.as_bytes()
-        };
-        uqm_engine::sound::heart_ffi::splice_track(
-            comm.phrase_files.as_ref(),
-            None,
-            Some(name),
-            None,
-            callback,
-        );
-    } else if index < 0 {
-        let variant = world.story_state(StoryKey::NEW_ALLIANCE_NAME) as c_int;
-        let adjusted = index - GLOBAL_ALLIANCE_NAME;
-        let Some(phrase) = comm
-            .display
-            .phrases
-            .as_ref()
-            .and_then(|table| table.phrase(((adjusted - 1) + variant) as u16))
-            .and_then(|phrase| phrase.text)
-        else {
-            return;
-        };
-        let mut buffer = [0; ALLIANCE_NAME_BUF_SIZE];
-        format_alliance_name(
-            &mut buffer,
-            phrase,
-            (variant == 3).then_some(world.data.flagship.commander_name.as_slice()),
-        );
-        let end = buffer
-            .iter()
-            .position(|&byte| byte == 0)
-            .unwrap_or(buffer.len());
-        let text = &buffer[..end];
-        uqm_engine::sound::heart_ffi::splice_track(
-            comm.phrase_files.as_ref(),
-            None,
-            Some(text),
-            None,
-            callback,
-        );
-    } else {
-        let Some(phrase) = comm
-            .display
-            .phrases
-            .as_ref()
-            .and_then(|table| table.phrase((index - 1) as u16))
-        else {
-            return;
-        };
-        let Some(text) = phrase.text else { return };
-        uqm_engine::sound::heart_ffi::splice_track(
-            comm.phrase_files.as_ref(),
-            phrase.clip,
-            Some(text),
-            phrase.timestamp,
-            callback,
-        );
+pub(crate) fn admitted_name(comm: &Comm, name: super::races::script::Name) -> &[u8] {
+    use super::races::script::Name;
+    let resources = comm.conversation_resources();
+    match name {
+        Name::Commander => resources.commander_name.as_bytes(),
+        Name::Ship => resources.ship_name.as_bytes(),
     }
 }
 
-pub fn splice_phrase(world: &uqm_engine::World, comm: &mut Comm, index: c_int) {
-    if index == 0 {
-        return;
+pub fn npc_phrase(
+    comm: &mut Comm,
+    fragment: super::races::script::TextFragment,
+    callback: super::glue::PhraseCallback,
+) {
+    use super::races::script::TextFragment;
+    let callback = comm.queue_phrase_callback(callback);
+    match fragment {
+        TextFragment::Name(name) => {
+            uqm_engine::sound::heart_ffi::splice_track(
+                comm.phrase_files.as_ref(),
+                None,
+                Some(admitted_name(comm, name)),
+                None,
+                callback,
+            );
+        }
+        TextFragment::Phrase(id) => {
+            let Some(phrase) = comm
+                .display
+                .phrases
+                .as_ref()
+                .and_then(|table| table.phrase(id.table_index()))
+            else {
+                return;
+            };
+            let Some(text) = phrase.text else { return };
+            uqm_engine::sound::heart_ffi::splice_track(
+                comm.phrase_files.as_ref(),
+                phrase.clip,
+                Some(text),
+                phrase.timestamp,
+                callback,
+            );
+        }
     }
-    if index < 0 {
-        npc_phrase(world, comm, index, None);
-        return;
-    }
+}
+
+/// Speak the alliance variant beginning at `first`, without treating a negative ID as text.
+pub fn npc_alliance_name(
+    world: &uqm_engine::World,
+    comm: &mut Comm,
+    first: super::races::script::PhraseId,
+    callback: super::glue::PhraseCallback,
+) {
+    let callback = comm.queue_phrase_callback(callback);
+    let variant = world.story_state(StoryKey::NEW_ALLIANCE_NAME) as u16;
     let Some(phrase) = comm
         .display
         .phrases
         .as_ref()
-        .and_then(|table| table.phrase((index - 1) as u16))
+        .and_then(|table| table.phrase(first.table_index().checked_add(variant)?))
+        .and_then(|phrase| phrase.text)
+    else {
+        return;
+    };
+    let mut buffer = [0; ALLIANCE_NAME_BUF_SIZE];
+    format_alliance_name(
+        &mut buffer,
+        phrase,
+        (variant == 3).then_some(world.data.flagship.commander_name.as_slice()),
+    );
+    let end = buffer
+        .iter()
+        .position(|&byte| byte == 0)
+        .unwrap_or(buffer.len());
+    let text = &buffer[..end];
+    uqm_engine::sound::heart_ffi::splice_track(
+        comm.phrase_files.as_ref(),
+        None,
+        Some(text),
+        None,
+        callback,
+    );
+}
+
+pub(crate) fn splice_phrase(comm: &mut Comm, id: super::races::script::PhraseId) {
+    let Some(phrase) = comm
+        .display
+        .phrases
+        .as_ref()
+        .and_then(|table| table.phrase(id.table_index()))
     else {
         return;
     };

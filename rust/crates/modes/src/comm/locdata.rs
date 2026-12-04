@@ -1,9 +1,8 @@
-use crate::comm::Comm;
 // Mode-owned conversation instances and retained presentation ABI values.
 // @plan PLAN-20260314-COMM.P03
 // @requirement EC-REQ-003, DS-REQ-004, SC-REQ-003
 
-use std::ffi::c_char;
+pub use super::lifecycle::DialogueKind;
 
 #[cfg(test)]
 use super::races::descriptor::AnimationDescriptor;
@@ -31,26 +30,32 @@ pub struct CRect {
 pub use uqm_engine::battle::schema::GameRecord as CGameState;
 pub use uqm_engine::world::SisState as CSisState;
 
-/// Loaded resources and callbacks owned by one conversation mode.
+/// Selected authored script and its encounter-local resource definition.
 #[derive(Default)]
 pub struct SessionData {
     pub definition: CommDescriptor,
-    pub init_encounter_func: Option<fn(&mut Comm, &mut uqm_engine::battle::Cx<'_>)>,
-    pub post_encounter_func: Option<fn(&mut Comm, &mut uqm_engine::battle::Cx<'_>)>,
-    pub uninit_encounter_func: Option<fn(&mut Comm, &mut uqm_engine::battle::Cx<'_>) -> u16>,
+    pub(super) script: Option<DialogueKind>,
 }
 
 impl SessionData {
+    /// Build a presentation-only session without an authored script.
     pub fn new(definition: CommDescriptor) -> Self {
         Self {
             definition,
-            ..Self::default()
+            script: None,
         }
     }
-}
 
-pub(crate) fn resource_key(key: Option<&'static std::ffi::CStr>) -> *const c_char {
-    key.map_or(std::ptr::null(), std::ffi::CStr::as_ptr)
+    pub(super) fn authored(definition: CommDescriptor, script: DialogueKind) -> Self {
+        Self {
+            definition,
+            script: Some(script),
+        }
+    }
+
+    pub fn script(&self) -> Option<DialogueKind> {
+        self.script
+    }
 }
 
 fn color_to_u32(c: CColor) -> u32 {
@@ -64,15 +69,13 @@ pub fn session_view(ld: &SessionData) -> CommData {
     ambient[..count].copy_from_slice(&ld.definition.alien_ambient_array[..count]);
     let definition = &ld.definition;
     CommData {
-        init_encounter_func: ld.init_encounter_func,
-        post_encounter_func: ld.post_encounter_func,
-        uninit_encounter_func: ld.uninit_encounter_func,
-        alien_frame_res: resource_key(definition.alien_frame_res),
-        alien_font_res: resource_key(definition.alien_font_res),
-        alien_colormap_res: resource_key(definition.alien_colormap_res),
-        alien_song_res: resource_key(definition.alien_song_res),
-        alien_alt_song_res: resource_key(definition.alien_alt_song_res),
-        conversation_phrases_res: resource_key(definition.conversation_phrases_res),
+        script: ld.script(),
+        alien_frame_res: definition.alien_frame_res,
+        alien_font_res: definition.alien_font_res,
+        alien_colormap_res: definition.alien_colormap_res,
+        alien_song_res: definition.alien_song_res,
+        alien_alt_song_res: definition.alien_alt_song_res,
+        conversation_phrases_res: definition.conversation_phrases_res,
         alien_text_fcolor: color_to_u32(definition.alien_text_fcolor),
         alien_text_bcolor: color_to_u32(definition.alien_text_bcolor),
         alien_text_baseline_x: definition.alien_text_baseline.x,
@@ -98,44 +101,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn descriptor_conversion_preserves_typed_lifecycle_callbacks() {
-        use std::sync::atomic::{AtomicU8, Ordering};
-        static CALLS: AtomicU8 = AtomicU8::new(0);
-        fn init(_comm: &mut Comm, _cx: &mut uqm_engine::battle::Cx<'_>) {
-            assert_eq!(CALLS.fetch_add(1, Ordering::SeqCst), 0);
-        }
-        fn post(_comm: &mut Comm, _cx: &mut uqm_engine::battle::Cx<'_>) {
-            assert_eq!(CALLS.fetch_add(1, Ordering::SeqCst), 1);
-        }
-        fn uninit(_comm: &mut Comm, _cx: &mut uqm_engine::battle::Cx<'_>) -> u16 {
-            assert_eq!(CALLS.fetch_add(1, Ordering::SeqCst), 2);
-            17
-        }
-        let descriptor = SessionData {
-            init_encounter_func: Some(init),
-            post_encounter_func: Some(post),
-            uninit_encounter_func: Some(uninit),
-            ..SessionData::default()
-        };
-        let data = session_view(&descriptor);
-        crate::comm::with_test_context(|cx| {
-            data.init_encounter_func.unwrap()(&mut Comm::new(), cx)
-        });
-        crate::comm::with_test_context(|cx| {
-            data.post_encounter_func.unwrap()(&mut Comm::new(), cx)
-        });
-        assert_eq!(
-            crate::comm::with_test_context(|cx| data.uninit_encounter_func.unwrap()(
-                &mut Comm::new(),
-                cx
-            )),
-            17
-        );
-        assert_eq!(CALLS.load(Ordering::SeqCst), 3);
-        let empty = session_view(&SessionData::default());
-        assert!(empty.init_encounter_func.is_none());
-        assert!(empty.post_encounter_func.is_none());
-        assert!(empty.uninit_encounter_func.is_none());
+    fn descriptor_conversion_preserves_script_identity() {
+        let definition = crate::comm::races::chmmr::descriptor::descriptor();
+        let authored = SessionData::authored(definition, DialogueKind::Chmmr);
+        assert_eq!(session_view(&authored).script, Some(DialogueKind::Chmmr));
+        assert_eq!(session_view(&SessionData::default()).script, None);
     }
 
     #[test]
@@ -146,7 +116,7 @@ mod tests {
         assert_eq!(first.definition.alien_ambient_array[12].block_mask, 0);
         assert_eq!(
             session_view(&second).conversation_phrases_res,
-            resource_key(second.definition.conversation_phrases_res)
+            second.definition.conversation_phrases_res
         );
         assert_eq!(second.definition.alien_ambient_array[12].block_mask, 1024);
         assert_eq!(

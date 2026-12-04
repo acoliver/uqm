@@ -61,8 +61,8 @@ fn parsed_columns_borrow_the_admitted_record_without_copying_text() {
 
 #[test]
 #[serial_test::serial]
-fn renderer_draws_pixels_and_releases_hook_state_on_unwind() {
-    if !uqm_engine::test_support::native_process::own_graphics_process("front_end::credits::render::tests::renderer_draws_pixels_and_releases_hook_state_on_unwind") { return; }
+fn renderer_draws_pixels_and_keeps_the_outtake_window_transparent() {
+    if !uqm_engine::test_support::native_process::own_graphics_process("front_end::credits::render::tests::renderer_draws_pixels_and_keeps_the_outtake_window_transparent") { return; }
     let mut game = crate::test_support::native_game();
     let mut loaded = None;
     let renderer = game.kernel.renderer.clone();
@@ -95,7 +95,7 @@ fn renderer_draws_pixels_and_releases_hook_state_on_unwind() {
         context.set_background(crate::ui::rgb15(31, 0, 0));
         context.clear();
     });
-    let resources = Rc::new(Resources {
+    let resources = Resources {
         table: LoadedTextTable::new(vec![
             b"".to_vec(),
             b"13 L/10 A".to_vec(),
@@ -105,39 +105,31 @@ fn renderer_draws_pixels_and_releases_hook_state_on_unwind() {
         ]),
         background: Some(background),
         fonts: loaded.fonts,
-    });
-    let window = Rc::new(Cell::new(CRect {
+    };
+    let window = CRect {
         corner: Point { x: 7, y: 5 },
         width: 306,
         height: 80,
-    }));
-    let session = Rc::new(RefCell::new(Session::new(
-        &context,
-        resources.clone(),
-        true,
-        window.get(),
-    )));
-    let independent = Session::new(&context, resources.clone(), false, window.get());
-    {
-        let mut scroll = session.borrow_mut();
-        scroll.process_frame(0, &window, &mut |_| {});
-        assert_eq!((scroll.first, scroll.last, scroll.offset), (0, 2, 1));
-        scroll.controls.rate = -36;
-        scroll.next_time = 0;
-        scroll.process_frame(0, &window, &mut |_| {});
-        assert_eq!(
-            (
-                scroll.first,
-                scroll.last,
-                scroll.offset,
-                scroll.total_height
-            ),
-            (0, 1, 0, 240)
-        );
-        scroll.controls.rate = 9;
-    }
+    };
+    let mut session = Session::new(&context, &resources, true);
+    let independent = Session::new(&context, &resources, false);
+    session.process_frame(0, None, &mut |_| {});
+    assert_eq!((session.first, session.last, session.offset), (0, 2, 1));
+    session.controls.rate = -36;
+    session.next_time = 0;
+    session.process_frame(0, None, &mut |_| {});
+    assert_eq!(
+        (
+            session.first,
+            session.last,
+            session.offset,
+            session.total_height
+        ),
+        (0, 1, 0, 240)
+    );
+    session.controls.rate = 9;
     let mut index = 0;
-    let text = session.borrow().render_text_frame(&mut index, 1).unwrap();
+    let text = session.render_text_frame(&mut index, 1).unwrap();
     assert_eq!(index, 2);
     let frame = text.frame();
     context.flush();
@@ -155,47 +147,20 @@ fn renderer_draws_pixels_and_releases_hook_state_on_unwind() {
     ] {
         let mut index = start;
         assert_eq!(
-            session
-                .borrow()
-                .render_text_frame(&mut index, direction)
-                .is_some(),
+            session.render_text_frame(&mut index, direction).is_some(),
             expected
         );
     }
-    session.borrow_mut().controls.outtakes = true;
-    session.borrow().render_screen(window.get());
+    session.render_screen(Some(window));
     context.flush();
-    let composed = session.borrow().frame.lease().context_frame(0);
+    let composed = session.frame.lease().context_frame(0);
     assert_eq!(composed.pixel(Point { x: 0, y: 0 }).r, 255);
     assert_eq!(composed.pixel(Point { x: 8, y: 6 }).b, 255);
     assert_eq!(independent.controls.rate, 9);
-    let input = InputSession::default();
-    let calls = Rc::new(Cell::new(0));
-    let previous = calls.clone();
-    input.install_callback(InputFrameHook::new(move |_, _| {
-        previous.set(previous.get() + 1)
-    }));
-    let retained = Rc::downgrade(&session);
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let _hook = HookRestore::install(&input, session.clone(), window.clone());
-        input
-            .callback()
-            .unwrap()
-            .call(&mut |_| {}, input.controls());
-        panic!("credits fixture unwind");
-    }));
-    assert!(result.is_err());
-    input
-        .callback()
-        .unwrap()
-        .call(&mut |_| {}, input.controls());
-    assert_eq!(calls.get(), 1);
-    input.clear_callback();
     drop(frame);
     drop(text);
     drop(composed);
     drop(session);
-    assert!(retained.upgrade().is_none());
     drop(independent);
     drop(resources);
     drop(context);

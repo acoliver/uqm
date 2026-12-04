@@ -1,4 +1,5 @@
 use super::descriptor::descriptor;
+use crate::comm::races::script::{Name, TextFragment};
 use uqm_engine::StoryKey;
 mod branches;
 use super::*;
@@ -31,7 +32,10 @@ impl DialogueHost<Handler> for Api {
     fn npc(&mut self, p: i32) {
         self.base.npc(p);
     }
-    fn response(&mut self, p: u16, h: Handler, f: &[i32]) {
+    fn npc_name(&mut self, name: Name) {
+        self.base.npc_name(name);
+    }
+    fn response(&mut self, p: u16, h: Handler, f: &[TextFragment]) {
         self.base.response(p, h, f);
     }
     fn enabled(&self, p: u16) -> bool {

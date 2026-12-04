@@ -7,11 +7,12 @@ mod npcs;
 mod resources;
 
 use crate::battle::gendef::*;
+use crate::comm::dispatch::Conversation;
 use crate::planets::generate::special::Story;
 use std::ffi::CStr;
 use uqm_engine::battle::Cx;
 use uqm_engine::observe::Io;
-use uqm_engine::species::{conv, ship};
+use uqm_engine::species::ship;
 use uqm_engine::world::generation::{ReportDisposition, SolarSys};
 use uqm_engine::world::StarId;
 
@@ -73,30 +74,36 @@ impl<'a, 'game, 'observer> Site<'a, 'game, 'observer> {
         self.report_resources.snapshot()
     }
 
-    fn contact(&self) -> (u8, u32, &'static CStr) {
+    fn contact(&self) -> (u8, Conversation, &'static CStr) {
         match self.index {
-            ILWRATH_DEFINED => (ship::ILWRATH_SHIP, conv::ILWRATH, c"text.ruins"),
-            TALKING_PET_DEFINED => (ship::UMGAH_SHIP, conv::UMGAH, c"text.ruins"),
-            PKUNK_DEFINED => (ship::PKUNK_SHIP, conv::PKUNK, c"text.spindle"),
-            SUPOX_DEFINED => (ship::SUPOX_SHIP, conv::SUPOX, c"text.ultron"),
-            DRUUGE_DEFINED => (ship::DRUUGE_SHIP, conv::DRUUGE, c"text.sphere"),
+            ILWRATH_DEFINED => (ship::ILWRATH_SHIP, Conversation::Ilwrath, c"text.ruins"),
+            TALKING_PET_DEFINED => (ship::UMGAH_SHIP, Conversation::Umgah, c"text.ruins"),
+            PKUNK_DEFINED => (ship::PKUNK_SHIP, Conversation::Pkunk, c"text.spindle"),
+            SUPOX_DEFINED => (ship::SUPOX_SHIP, Conversation::Supox, c"text.ultron"),
+            DRUUGE_DEFINED => (ship::DRUUGE_SHIP, Conversation::Druuge, c"text.sphere"),
             AQUA_HELIX_DEFINED | THRADD_DEFINED => {
-                (ship::THRADDASH_SHIP, conv::THRADD, c"text.ruins")
+                (ship::THRADDASH_SHIP, Conversation::Thradd, c"text.ruins")
             }
-            TAALO_PROTECTOR_DEFINED | ORZ_DEFINED => (ship::ORZ_SHIP, conv::ORZ, c"text.ruins"),
-            ZOQFOT_DEFINED => (ship::ZOQFOTPIK_SHIP, conv::ZOQFOTPIK, c"text.ruins"),
-            BOMB_DEFINED | UTWIG_DEFINED => (ship::UTWIG_SHIP, conv::UTWIG, c"text.ruins"),
+            TAALO_PROTECTOR_DEFINED | ORZ_DEFINED => {
+                (ship::ORZ_SHIP, Conversation::Orz, c"text.ruins")
+            }
+            ZOQFOT_DEFINED => (ship::ZOQFOTPIK_SHIP, Conversation::Zoqfotpik, c"text.ruins"),
+            BOMB_DEFINED | UTWIG_DEFINED => (ship::UTWIG_SHIP, Conversation::Utwig, c"text.ruins"),
             SUN_DEVICE_DEFINED | MYCON_DEFINED | EGG_CASE0_DEFINED | EGG_CASE1_DEFINED
-            | EGG_CASE2_DEFINED => (ship::MYCON_SHIP, conv::MYCON, c"text.ruins"),
+            | EGG_CASE2_DEFINED => (ship::MYCON_SHIP, Conversation::Mycon, c"text.ruins"),
             MAIDENS_DEFINED | VUX_BEAST_DEFINED | VUX_DEFINED => {
-                (ship::VUX_SHIP, conv::VUX, c"text.ruins")
+                (ship::VUX_SHIP, Conversation::Vux, c"text.ruins")
             }
-            SAMATRA_DEFINED => (ship::BLACK_URQUAN_SHIP, conv::BLACKURQ, c"text.ruins"),
+            SAMATRA_DEFINED => (
+                ship::BLACK_URQUAN_SHIP,
+                Conversation::Blackurq,
+                c"text.ruins",
+            ),
             _ => panic!("generator {} has no race-home contact", self.index),
         }
     }
 
-    fn communicate(&mut self, conversation: u32) {
+    fn communicate(&mut self, conversation: Conversation) {
         let game = &mut *self.game;
         let io = &mut *self.io;
         crate::comm::dispatch::init_communication(game, io, conversation);

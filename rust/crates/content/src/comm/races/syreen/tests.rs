@@ -1,6 +1,7 @@
 use super::descriptor::descriptor;
 use super::*;
 use crate::comm::races::encounter::testing::{Effect, Fake};
+use crate::comm::races::encounter::testing::{GLOBAL_PLAYER_NAME, GLOBAL_SHIP_NAME};
 use crate::comm::races::script::DialogueHost;
 use uqm_engine::StoryKey;
 type Api = Fake<Handler, api::World>;
@@ -115,9 +116,9 @@ fn stack_priority_and_constructed_intro_and_speech_are_preserved() {
         Handler::InitialSyreen,
         vec![
             WE_ARE_VINDICATOR0,
-            super::super::script::GLOBAL_PLAYER_NAME,
+            GLOBAL_PLAYER_NAME,
             WE_ARE_VINDICATOR1,
-            super::super::script::GLOBAL_SHIP_NAME,
+            GLOBAL_SHIP_NAME,
             WE_ARE_VINDICATOR2
         ]
     )));
@@ -131,9 +132,9 @@ fn stack_priority_and_constructed_intro_and_speech_are_preserved() {
             } else {
                 vec![
                     WELCOME_VINDICATOR0,
-                    super::super::script::GLOBAL_PLAYER_NAME,
+                    GLOBAL_PLAYER_NAME,
                     WELCOME_VINDICATOR1,
-                    super::super::script::GLOBAL_SHIP_NAME,
+                    GLOBAL_SHIP_NAME,
                     WELCOME_VINDICATOR2,
                     HOW_CAN_YOU_BE_HERE,
                 ]

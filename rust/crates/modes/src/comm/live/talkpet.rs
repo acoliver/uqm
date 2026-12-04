@@ -3,57 +3,20 @@ use crate::comm::races::talkpet::*;
 use crate::comm::Comm;
 use uqm_engine::battle::Cx;
 fn run(comm: &mut Comm, cx: &mut Cx<'_>, f: impl FnOnce(&mut Dialogue<'_, Host<'_, '_, Handler>>)) {
-    let mut api = Host::new(comm, cx, callback);
+    let mut api = Host::new(comm, cx);
     f(&mut Dialogue { api: &mut api });
 }
-fn exit_conversation(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| {
-        s.handle(Handler::ExitConversation, i32::from(r))
+pub(crate) fn respond(comm: &mut Comm, cx: &mut Cx<'_>, handler: Handler, phrase: u16) {
+    run(comm, cx, |dialogue| {
+        dialogue.handle(handler, i32::from(phrase))
     });
 }
-fn mind_fuck_urquan(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| {
-        s.handle(Handler::MindFuckUrquan, i32::from(r))
-    });
-}
-fn mind_control(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::MindControl, i32::from(r)));
-}
-fn pet_info(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::PetInfo, i32::from(r)));
-}
-fn pet_device(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::PetDevice, i32::from(r)));
-}
-fn compel_player(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::CompelPlayer, i32::from(r)));
-}
-fn kill_pet(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::KillPet, i32::from(r)));
-}
-fn pet_deal(comm: &mut Comm, cx: &mut Cx<'_>, r: u16) {
-    run(comm, cx, |s| s.handle(Handler::PetDeal, i32::from(r)));
-}
-pub(super) fn callback(h: Handler) -> crate::comm::response::ResponseFunc {
-    match h {
-        Handler::ExitConversation => exit_conversation,
-        Handler::MindFuckUrquan => mind_fuck_urquan,
-        Handler::MindControl => mind_control,
-        Handler::PetInfo => pet_info,
-        Handler::PetDevice => pet_device,
-        Handler::CompelPlayer => compel_player,
-        Handler::KillPet => kill_pet,
-        Handler::PetDeal => pet_deal,
-    }
-}
+
 pub(crate) fn intro(comm: &mut Comm, cx: &mut Cx<'_>) {
     run(comm, cx, |s| s.intro());
 }
 pub(crate) fn post(comm: &mut Comm, cx: &mut Cx<'_>) {
     run(comm, cx, |s| s.post_talkpet_enc());
-}
-pub(crate) fn uninit(_comm: &mut Comm, _cx: &mut Cx<'_>) -> u16 {
-    0
 }
 /// Initialize the encounter on the game thread.
 pub(crate) fn initialize(
@@ -72,24 +35,19 @@ mod api {
 
     impl TalkpetApi for crate::comm::host::Host<'_, '_, Handler> {
         fn flags(&self) -> u8 {
-            self.cx.borrow().world.data.game.glob_flags
+            self.cx.world.data.game.glob_flags
         }
         fn npc_ships(&self) -> bool {
-            self.cx
-                .borrow()
-                .world
-                .npc_built_ships_ref()
-                .head()
-                .is_some()
+            self.cx.world.npc_built_ships_ref().head().is_some()
         }
         fn umgah_alive(&mut self) -> bool {
             uqm_engine::world::fleet::start_sphere_tracking(
-                self.cx.borrow_mut().world,
+                self.cx.world,
                 uqm_engine::species::ship::UMGAH_SHIP as u16,
             ) != 0
         }
         fn strobe(&mut self) {
-            self.comm.borrow_mut().set_ambient_animation(16, true);
+            self.comm.set_ambient_animation(16, true);
         }
     }
 }

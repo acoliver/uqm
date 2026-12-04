@@ -45,12 +45,10 @@ fn clock_adapters_schedule_and_dispatch_on_the_supplied_campaign() {
             crate::comm::lifecycle::DialogueKind::Shofixt,
         );
         assert_eq!(cx.world.story_state(StoryKey::BATTLE_SEGUE), 0);
-        assert!(std::ptr::fn_addr_eq(
-            shofixt.init_encounter_func.unwrap(),
-            super::shofixt::intro as fn(&mut Comm, &mut Cx<'_>)
-        ));
-        assert!(shofixt.post_encounter_func.is_some());
-        assert!(shofixt.uninit_encounter_func.is_some());
+        assert_eq!(
+            shofixt.script(),
+            Some(crate::comm::lifecycle::DialogueKind::Shofixt)
+        );
         // SAFETY: the same retained display and exclusive loans remain live.
         let yehat = crate::comm::lifecycle::session(
             &mut comm,
@@ -58,14 +56,12 @@ fn clock_adapters_schedule_and_dispatch_on_the_supplied_campaign() {
             crate::comm::lifecycle::DialogueKind::Yehat,
         );
         assert_eq!(cx.world.story_state(StoryKey::BATTLE_SEGUE), 1);
-        assert!(std::ptr::fn_addr_eq(
-            yehat.init_encounter_func.unwrap(),
-            super::yehat::intro as fn(&mut Comm, &mut Cx<'_>)
-        ));
-        assert!(yehat.post_encounter_func.is_some());
-        assert!(yehat.uninit_encounter_func.is_some());
+        assert_eq!(
+            yehat.script(),
+            Some(crate::comm::lifecycle::DialogueKind::Yehat)
+        );
         {
-            let mut script = Host::new(&mut comm, &mut cx, |_: ()| panic!("response callback"));
+            let mut script = Host::<crate::comm::races::arilou::Handler>::new(&mut comm, &mut cx);
             script.event(1, 0, 0, 0, ARILOU_UMGAH_CHECK as u8);
             script.advance_ilwrath();
         }
@@ -73,8 +69,7 @@ fn clock_adapters_schedule_and_dispatch_on_the_supplied_campaign() {
         assert_eq!(cx.world.clock.events_ref().count(), 0);
         {
             use crate::comm::races::shofixt::{api::ShofixtApi, Handler};
-            let mut script =
-                Host::new(&mut comm, &mut cx, |_: Handler| panic!("response callback"));
+            let mut script = Host::<Handler>::new(&mut comm, &mut cx);
             script.schedule_return();
         }
         let events = cx.world.clock.events_ref();
@@ -90,8 +85,7 @@ fn clock_adapters_schedule_and_dispatch_on_the_supplied_campaign() {
         );
         {
             use crate::comm::races::yehat::{api::YehatApi, Handler};
-            let mut script =
-                Host::new(&mut comm, &mut cx, |_: Handler| panic!("response callback"));
+            let mut script = Host::<Handler>::new(&mut comm, &mut cx);
             script.schedule_rebel_event();
         }
         let fleets = cx.world.avail_races_ref();

@@ -18,6 +18,8 @@ pub struct Comm {
     phrase_events: PhraseEvents,
     pub(crate) race_scratch: super::races::RuntimeScratch,
     pub(crate) data: super::locdata::SessionData,
+    #[cfg(test)]
+    pub(crate) finish_probe: super::dispatch::FinishProbe,
     pub options: super::CommOptions,
     pub(crate) scope: super::oscill_abi::runtime::RuntimeState,
     pub(crate) display: super::comm_abi::RuntimeState,
@@ -86,6 +88,8 @@ impl Comm {
             phrase_events: Default::default(),
             race_scratch: Default::default(),
             data: Default::default(),
+            #[cfg(test)]
+            finish_probe: Default::default(),
             options: Default::default(),
             scope: Default::default(),
             display: Default::default(),
@@ -127,8 +131,8 @@ impl Comm {
 
     pub fn with_options(options: super::CommOptions) -> Self {
         let mut comm = Self::new();
-        if let Some(window) = &options.window {
-            comm.display.window = window.get();
+        if let Some(window) = options.window {
+            comm.display.window = window;
         }
         comm.set_intro_mode(CommIntroMode::from(options.intro.0));
         comm.set_fade_time(options.intro.1);
@@ -225,6 +229,7 @@ impl Comm {
     }
 
     /// Add a response option
+    #[cfg(test)]
     pub fn add_response(
         &mut self,
         response_ref: u16,
@@ -384,7 +389,7 @@ mod tests {
         second.add_response(23, "Second conversation", None);
         second.clear_responses();
         assert_eq!(first.responses().count(), 1);
-        assert_eq!(first.responses().get(0).unwrap().response_ref, 17);
+        assert_eq!(first.responses().get(0).unwrap().reference(), 17);
         assert!(!first.phrase_enabled(9));
         assert!(second.phrase_enabled(9));
         assert_eq!(first.top_response, Some(0));
@@ -605,7 +610,7 @@ mod session_owner_tests {
         let mut comm = Comm::with_options(super::super::CommOptions {
             oscilloscope: false,
             slider: false,
-            window: Some(std::rc::Rc::new(std::cell::Cell::new(window))),
+            window: Some(window),
             intro: (2, 840),
         });
         assert!(comm.is_initialized());

@@ -1,9 +1,9 @@
 //! Earth Commander dialogue, ported from comm/comandr/comandr.c.
 
+use crate::comm::races::script::{Name, TextFragment};
+
 pub use super::script::DialogueHost;
-pub(crate) use super::script::{
-    ANIM_DISABLED, FUEL_TANK_SCALE, GLOBAL_PLAYER_NAME, GLOBAL_SHIP_NAME, ONE_SECOND,
-};
+pub(crate) use super::script::{ANIM_DISABLED, FUEL_TANK_SCALE, ONE_SECOND};
 pub use crate::comm::races::descriptor::CommDescriptor;
 pub use uqm_engine::StoryKey;
 
@@ -176,7 +176,11 @@ impl<A: DialogueHost<Handler>> Commander<'_, A> {
                 self.0.response(
                     NAME_40,
                     Handler::ByeBye,
-                    &[i32::from(NAME_40), GLOBAL_PLAYER_NAME, i32::from(NAME_41)],
+                    &[
+                        TextFragment::phrase(NAME_40),
+                        TextFragment::Name(Name::Commander),
+                        TextFragment::phrase(NAME_41),
+                    ],
                 );
                 self.0.set(StoryKey::STARBASE_AVAILABLE, 1);
             }
@@ -196,7 +200,7 @@ impl<A: DialogueHost<Handler>> Commander<'_, A> {
                     }
                     _ => {
                         self.say(OK_THE_NAME_IS_EMPIRE0);
-                        self.0.npc(GLOBAL_PLAYER_NAME);
+                        self.0.npc_name(Name::Commander);
                         self.say(OK_THE_NAME_IS_EMPIRE1);
                         3
                     }
@@ -418,11 +422,11 @@ impl<A: DialogueHost<Handler>> Commander<'_, A> {
                     WE_ARE_VINDICATOR0,
                     Handler::RevealSelf,
                     &[
-                        i32::from(WE_ARE_VINDICATOR0),
-                        GLOBAL_PLAYER_NAME,
-                        i32::from(WE_ARE_VINDICATOR1),
-                        GLOBAL_SHIP_NAME,
-                        i32::from(WE_ARE_VINDICATOR2),
+                        TextFragment::phrase(WE_ARE_VINDICATOR0),
+                        TextFragment::Name(Name::Commander),
+                        TextFragment::phrase(WE_ARE_VINDICATOR1),
+                        TextFragment::Name(Name::Ship),
+                        TextFragment::phrase(WE_ARE_VINDICATOR2),
                     ],
                 );
             } else if self.0.enabled(OUR_MISSION_WAS_SECRET) {
@@ -500,9 +504,9 @@ impl<A: DialogueHost<Handler>> Commander<'_, A> {
                 NO_BUT_WELL_HELP0,
                 Handler::NoRadioactives,
                 &[
-                    i32::from(NO_BUT_WELL_HELP0),
-                    GLOBAL_SHIP_NAME,
-                    i32::from(NO_BUT_WELL_HELP1),
+                    TextFragment::phrase(NO_BUT_WELL_HELP0),
+                    TextFragment::Name(Name::Ship),
+                    TextFragment::phrase(NO_BUT_WELL_HELP1),
                 ],
             );
             self.offer(YES_THIS_IS_SUPPLY_SHIP, Handler::NoRadioactives);

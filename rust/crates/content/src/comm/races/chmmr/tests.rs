@@ -1,6 +1,7 @@
 use super::descriptor::descriptor;
 use super::*;
 use crate::comm::races::encounter::testing::{Effect, Fake};
+use crate::comm::races::encounter::testing::{GLOBAL_PLAYER_NAME, GLOBAL_SHIP_NAME};
 use crate::comm::races::script::DialogueHost;
 use uqm_engine::StoryKey;
 type Api = Fake<Handler, api::World>;
@@ -75,9 +76,9 @@ fn shielded_advice_and_emergence_keep_state_and_animation_order() {
         Handler::ChmmrFree,
         vec![
             I_AM_CAPTAIN0,
-            super::super::script::GLOBAL_PLAYER_NAME,
+            GLOBAL_PLAYER_NAME,
             I_AM_CAPTAIN1,
-            super::super::script::GLOBAL_SHIP_NAME,
+            GLOBAL_SHIP_NAME,
             I_AM_CAPTAIN2
         ]
     )));

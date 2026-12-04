@@ -12,7 +12,7 @@ use intro::comm_intro_transition;
 #[cfg(test)]
 use intro::sis_space_rect;
 
-use super::response::ResponseFunc;
+use super::response::SelectedResponse;
 use super::state::Comm;
 use c_bridge::music_volume::{BACKGROUND, FOREGROUND};
 use std::ffi::c_int;
@@ -381,17 +381,12 @@ const KEY_MENU_CANCEL: c_int = 10;
 ///
 /// Keeps the chosen text as the player's statement for replay and the
 /// summary, shows it, stops the alien track and clears the offered list.
-/// Returns the callback and its reference for the caller to run, or `None`
-/// when the highlighted response has no callback.
-pub fn select_response(activity: u16, comm: &mut Comm) -> Option<(ResponseFunc, u16)> {
-    let (func, response_ref, statement) = {
-        let response = comm.responses().get_selected()?;
-        (
-            response.response_func?,
-            response.response_ref,
-            super::sis_graphics::response_page_text(&response.response_text),
-        )
-    };
+/// Returns the typed choice for the caller to dispatch, or `None` when the
+/// highlighted response has no handler.
+pub fn select_response(activity: u16, comm: &mut Comm) -> Option<SelectedResponse> {
+    let response = comm.responses().get_selected()?;
+    let choice = response.selection()?;
+    let statement = super::sis_graphics::response_page_text(&response.response_text);
     comm.player_statement = std::ffi::CString::new(statement)
         .unwrap_or_else(|_| unreachable!("response_page_text stops at NUL"));
     super::sis_graphics::feedback_player_phrase(
@@ -408,7 +403,7 @@ pub fn select_response(activity: u16, comm: &mut Comm) -> Option<(ResponseFunc, 
     comm.responses_mut().clear();
     comm.top_response = None;
 
-    Some((func, response_ref))
+    Some(choice)
 }
 
 // ============================================================================

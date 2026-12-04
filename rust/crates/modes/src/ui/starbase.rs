@@ -1,4 +1,5 @@
 //! Starbase encounters, menus and retained flagship drawing.
+use crate::comm::dispatch::Conversation;
 use crate::starbase::draw::draw_base_state_strings;
 use crate::starbase::draw::rotate_starbase;
 use crate::starbase::draw::StarbaseAnimation;
@@ -58,12 +59,7 @@ fn activate_starbase_selection(
         StarbaseState::TalkCommander => {
             io.observer.checkpoint(&CheckpointView::StarbaseMenu(false));
             cx.kernel.input_runtime().flush();
-            (services.communicate)(
-                cx,
-                io,
-                uqm_engine::species::conv::COMMANDER,
-                Default::default(),
-            );
+            (services.communicate)(cx, io, Conversation::Commander, Default::default());
             io.observer.checkpoint(&CheckpointView::StarbaseMenu(true));
             cx.world
                 .set_story_state(StoryKey::GLOBAL_FLAGS_AND_DATA, u8::MAX as u32);
@@ -182,7 +178,7 @@ fn talk_to_commander(
     (services.communicate)(
         cx,
         io,
-        uqm_engine::species::conv::COMMANDER,
+        Conversation::Commander,
         crate::comm::CommOptions {
             intro,
             ..Default::default()
@@ -202,7 +198,7 @@ fn prepare_starbase_visit(
     }
     if cx.world.story_state(StoryKey::STARBASE_AVAILABLE) == 0 {
         io.observer.checkpoint(&CheckpointView::EncounterDispatch(
-            uqm_engine::species::conv::COMMANDER,
+            Conversation::Commander.external_id(),
         ));
         talk_to_commander(cx, io, services, (CROSSFADE_SCREEN, 0));
         if cx.world.story_state(StoryKey::PROBE_ILWRATH_ENCOUNTER) == 0
@@ -218,12 +214,7 @@ fn prepare_starbase_visit(
         )
         .unwrap_or_else(|| panic!("starbase Ilwrath fragment capacity"));
         cx.world.npc_built_ships().get_mut(ship).race_id = u8::MAX;
-        (services.communicate)(
-            cx,
-            io,
-            uqm_engine::species::conv::ILWRATH,
-            Default::default(),
-        );
+        (services.communicate)(cx, io, Conversation::Ilwrath, Default::default());
         if cx.world.data.flagship.crew_enlisted == u16::MAX
             || cx.world.activity() & activity_flags::CHECK_ABORT != 0
         {
@@ -247,7 +238,7 @@ fn prepare_starbase_visit(
             return None;
         }
         io.observer.checkpoint(&CheckpointView::EncounterDispatch(
-            uqm_engine::species::conv::COMMANDER,
+            Conversation::Commander.external_id(),
         ));
         talk_to_commander(cx, io, services, (FADE_IN_SCREEN, ONE_SECOND * 2));
         if cx.world.activity() & activity_flags::CHECK_ABORT != 0 {

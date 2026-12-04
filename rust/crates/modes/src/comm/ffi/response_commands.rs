@@ -1,10 +1,12 @@
 //! Response mutations and their ordered observer notifications.
 
 use crate::comm::Comm;
+#[cfg(test)]
 use std::ffi::{c_int, CStr};
 
 /// Add a response option, rejecting absent or non-UTF-8 resource text.
 /// `func` receives `response_ref` when the response is selected.
+#[cfg(test)]
 pub fn do_response_phrase(
     comm: &mut Comm,
     response_ref: u16,
@@ -50,8 +52,8 @@ pub(super) fn deliver_selected(
     io.observer
         .checkpoint(&uqm_engine::observe::CheckpointView::ResponsesReady(false));
     let activity = cx.world.activity();
-    if let Some((func, reference)) = crate::comm::talk_segue::select_response(activity, comm) {
-        func(comm, cx, reference);
+    if let Some(choice) = crate::comm::talk_segue::select_response(activity, comm) {
+        choice.dispatch(comm, cx, io);
         observe_responses(comm, io);
     }
 }
@@ -116,7 +118,7 @@ mod tests {
                 assert_eq!(counts.0, [0, 1]);
                 assert_eq!(comm.player_statement.as_c_str(), c"A");
                 assert_eq!(
-                    comm.responses().get(0).map(|entry| entry.response_ref),
+                    comm.responses().get(0).map(|entry| entry.reference()),
                     Some(18)
                 );
             },

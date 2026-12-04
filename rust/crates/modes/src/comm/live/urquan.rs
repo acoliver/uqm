@@ -8,56 +8,12 @@ fn run(
     cx: &mut Cx<'_>,
     f: impl FnOnce(&mut dialogue::Dialogue<'_, Host<'_, '_, Handler>>),
 ) {
-    let mut api = Host::new(comm, cx, callback);
+    let mut api = Host::new(comm, cx);
     f(&mut dialogue::Dialogue { api: &mut api });
 }
 
-fn combat(comm: &mut Comm, cx: &mut Cx<'_>, response: u16) {
-    run(comm, cx, |dialogue| {
-        dialogue.handle(Handler::Combat, response as i32)
-    });
-}
-fn normal(comm: &mut Comm, cx: &mut Cx<'_>, response: u16) {
-    run(comm, cx, |dialogue| {
-        dialogue.handle(Handler::Normal, response as i32)
-    });
-}
-fn hypno(comm: &mut Comm, cx: &mut Cx<'_>, response: u16) {
-    run(comm, cx, |dialogue| {
-        dialogue.handle(Handler::Hypno, response as i32)
-    });
-}
-fn mention_compulsion(comm: &mut Comm, cx: &mut Cx<'_>, response: u16) {
-    run(comm, cx, |dialogue| {
-        dialogue.handle(Handler::MentionCompulsion, response as i32)
-    });
-}
-fn describe_pet(comm: &mut Comm, cx: &mut Cx<'_>, response: u16) {
-    run(comm, cx, |dialogue| {
-        dialogue.handle(Handler::DescribePet, response as i32)
-    });
-}
-fn describe_compulsion(comm: &mut Comm, cx: &mut Cx<'_>, response: u16) {
-    run(comm, cx, |dialogue| {
-        dialogue.handle(Handler::DescribeCompulsion, response as i32)
-    });
-}
-fn loser(comm: &mut Comm, cx: &mut Cx<'_>, response: u16) {
-    run(comm, cx, |dialogue| {
-        dialogue.handle(Handler::Loser, response as i32)
-    });
-}
-
-pub(super) fn callback(handler: Handler) -> crate::comm::response::ResponseFunc {
-    match handler {
-        Handler::Combat => combat,
-        Handler::Normal => normal,
-        Handler::Hypno => hypno,
-        Handler::MentionCompulsion => mention_compulsion,
-        Handler::DescribePet => describe_pet,
-        Handler::DescribeCompulsion => describe_compulsion,
-        Handler::Loser => loser,
-    }
+pub(crate) fn respond(comm: &mut Comm, cx: &mut Cx<'_>, handler: Handler, phrase: u16) {
+    run(comm, cx, |dialogue| dialogue.handle(handler, phrase as i32));
 }
 
 pub(crate) fn intro(comm: &mut Comm, cx: &mut Cx<'_>) {
@@ -65,9 +21,6 @@ pub(crate) fn intro(comm: &mut Comm, cx: &mut Cx<'_>) {
 }
 pub(crate) fn post(comm: &mut Comm, cx: &mut Cx<'_>) {
     run(comm, cx, |dialogue| dialogue.post());
-}
-pub(crate) fn uninit(_comm: &mut Comm, _cx: &mut Cx<'_>) -> u16 {
-    0
 }
 
 pub(crate) fn initialize(
@@ -87,7 +40,7 @@ mod api {
 
     impl UrquanApi for crate::comm::host::Host<'_, '_, Handler> {
         fn group_battle(&self, state_key: StoryKey) -> bool {
-            let cx = self.cx.borrow();
+            let cx = &*self.cx;
             let offset = cx
                 .world
                 .story
@@ -100,7 +53,6 @@ mod api {
 
         fn intro_mode(&mut self, mode: i32, duration: u32) {
             self.comm
-                .borrow_mut()
                 .set_intro_transition(crate::comm::CommIntroMode::from(mode as u32), duration);
         }
     }

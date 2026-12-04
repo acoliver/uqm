@@ -1,7 +1,7 @@
 use super::super::encounter::testing::{Effect, Fake};
-use super::super::script::{GLOBAL_PLAYER_NAME, GLOBAL_SHIP_NAME};
 use super::descriptor::descriptor;
 use super::*;
+use crate::comm::races::encounter::testing::{GLOBAL_PLAYER_NAME, GLOBAL_SHIP_NAME};
 use uqm_engine::StoryKey;
 
 #[test]

@@ -1,7 +1,8 @@
 //! Supox dialogue, ported from the original C script.
+
 pub(crate) use super::alliance::AllianceApi;
-pub(crate) use super::script::{GLOBAL_PLAYER_NAME, GLOBAL_SHIP_NAME};
 pub(crate) use crate::comm::races::descriptor::CommDescriptor;
+use crate::comm::races::script::{Name, TextFragment};
 pub(crate) use uqm_engine::StoryKey;
 mod phrases;
 pub(crate) use super::alliance::{SUPOX_SHIP, UTWIG_SHIP};
@@ -204,7 +205,7 @@ impl<A: AllianceApi<Handler>> Dialogue<'_, A> {
             .response(BYE_AFTER_SPACE, Handler::ExitConversation, &[]);
     }
     pub(crate) fn neutral_supox(&mut self, r: u16) {
-        let mut fragments: Vec<i32> = Vec::new();
+        let mut fragments: Vec<TextFragment> = Vec::new();
         let _i: u8;
         let mut last_stack: u8;
 
@@ -281,26 +282,26 @@ impl<A: AllianceApi<Handler>> Dialogue<'_, A> {
         match self.api.get(StoryKey::SUPOX_STACK1) {
             0 => {
                 fragments.clear();
-                fragments.push(I_AM0 as i32);
-                fragments.push(GLOBAL_PLAYER_NAME);
-                fragments.push(I_AM1 as i32);
+                fragments.push(TextFragment::phrase(I_AM0));
+                fragments.push(TextFragment::Name(Name::Commander));
+                fragments.push(TextFragment::phrase(I_AM1));
                 p_str[0_usize] = I_AM0;
                 p_str[1_usize] = 0;
             }
             1 => {
                 fragments.clear();
-                fragments.push(MY_SHIP0 as i32);
-                fragments.push(GLOBAL_SHIP_NAME);
-                fragments.push(MY_SHIP1 as i32);
+                fragments.push(TextFragment::phrase(MY_SHIP0));
+                fragments.push(TextFragment::Name(Name::Ship));
+                fragments.push(TextFragment::phrase(MY_SHIP1));
                 p_str[0_usize] = MY_SHIP0;
                 p_str[1_usize] = 0;
             }
             2 => {
                 {
                     fragments.clear();
-                    fragments.push(FROM_ALLIANCE0 as i32);
+                    fragments.push(TextFragment::phrase(FROM_ALLIANCE0));
                     fragments.extend(self.api.alliance_fragments(NAME_1));
-                    fragments.push(FROM_ALLIANCE1 as i32);
+                    fragments.push(TextFragment::phrase(FROM_ALLIANCE1));
                 }
                 p_str[0_usize] = FROM_ALLIANCE0;
                 p_str[1_usize] = 0;

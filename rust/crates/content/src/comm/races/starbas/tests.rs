@@ -1,6 +1,7 @@
 use super::descriptor::descriptor;
 use super::*;
 use crate::comm::races::encounter::testing::{Effect, Fake};
+use crate::comm::races::encounter::testing::{GLOBAL_PLAYER_NAME, GLOBAL_SHIP_NAME};
 use crate::comm::races::script::DialogueHost;
 use std::collections::VecDeque;
 use uqm_engine::StoryKey;
@@ -8,13 +9,10 @@ use uqm_engine::StoryKey;
 struct World {
     date: Date,
     ship: Ship,
-    minerals: [u16; 8],
-    worth: [u8; 8],
     fleet: u16,
     speech: bool,
     random: VecDeque<u32>,
     random_calls: usize,
-    skip: bool,
 }
 impl Default for World {
     fn default() -> Self {
@@ -30,13 +28,10 @@ impl Default for World {
                 modules: [20; 16],
                 ..Ship::default()
             },
-            minerals: [0; 8],
-            worth: [1, 2, 3, 4, 5, 6, 8, 25],
             fleet: 0,
             speech: false,
             random: VecDeque::new(),
             random_calls: 0,
-            skip: false,
         }
     }
 }
@@ -61,43 +56,6 @@ impl StarbaseApi for Api {
     fn talking_animation(&mut self, e: bool) {
         self.effects.push(Effect::Talking(e));
     }
-    fn mineral_amount(&self, i: usize) -> u16 {
-        self.world.minerals[i]
-    }
-    fn mineral_worth(&self, i: usize) -> u8 {
-        self.world.worth[i]
-    }
-    fn remove_minerals(&mut self, i: usize, n: u16) {
-        self.world.minerals[i] -= n;
-        self.world.ship.mineral_mass -= n;
-        self.effects.push(Effect::Remove(i, n));
-    }
-    fn draw_cargo(&mut self, o: u8, n: u8) {
-        self.effects.push(Effect::DrawCargo(o, n));
-    }
-    fn show_capacity(&mut self) {
-        self.effects.push(Effect::Capacity);
-    }
-    fn clear_display(&mut self) {
-        self.effects.push(Effect::Clear);
-    }
-    fn now(&mut self) -> u32 {
-        self.effects.push(Effect::Now);
-        100
-    }
-    fn sleep(&mut self, t: u32) {
-        self.effects.push(Effect::Sleep(t));
-    }
-    fn sleep_until(&mut self, t: u32) {
-        self.effects.push(Effect::Until(t));
-    }
-    fn task_switch(&mut self) {
-        self.effects.push(Effect::Switch);
-    }
-    fn skip_sale(&mut self) -> bool {
-        self.effects.push(Effect::Skip);
-        self.world.skip
-    }
 }
 fn ready() -> Api {
     let mut f = Api::default();
@@ -107,7 +65,10 @@ fn ready() -> Api {
 }
 fn run(f: &mut Api, s: &mut Session, h: Handler, r: u16) {
     f.effects.clear();
-    Dialogue { api: f, session: s }.handle(h, r);
+    assert_eq!(
+        Dialogue { api: f, session: s }.handle(h, r),
+        Response::Complete
+    );
 }
 fn choices(f: &Api) -> Vec<u16> {
     f.offers().iter().map(|(p, _)| *p).collect()
@@ -847,56 +808,30 @@ fn analysis_reports_minimum_maximum_fleet_bomb_and_pet_branches() {
     }
 }
 #[test]
-fn mineral_sale_animation_and_skip_transfer_identical_quantities() {
-    for skip in [false, true] {
-        let mut f = ready();
-        let mut s = Session::default();
-        f.world.minerals = [2, 0, 1, 0, 0, 0, 0, 0];
-        f.world.ship.mineral_mass = 3;
-        f.world.skip = skip;
-        run(&mut f, &mut s, Handler::SellMinerals, HAVE_MINERALS);
-        assert_eq!(f.world.minerals, [0; 8]);
-        assert_eq!(f.world.ship.mineral_mass, 0);
-        let paid: i32 = f
-            .effects
-            .iter()
-            .map(|e| {
-                if let Effect::Gauges(_, _, u) = e {
-                    *u
-                } else {
-                    0
-                }
-            })
-            .sum();
-        assert_eq!(paid, 5);
-        assert_eq!(f.get(StoryKey::LIGHT_MINERAL_LOAD), 1);
-        assert_eq!(f.spoken(), vec![42, 300, GLOBAL_PLAYER_NAME, 43]);
-        assert_eq!(
-            &f.effects[..4],
-            &[
-                Effect::DrawCargo(255, 255),
-                Effect::Sleep(420),
-                Effect::Now,
-                Effect::DrawCargo(0, 0)
-            ]
-        );
-        if !skip {
-            assert_eq!(
-                &f.effects[4..11],
-                &[
-                    Effect::Skip,
-                    Effect::Remove(0, 1),
-                    Effect::Switch,
-                    Effect::Now,
-                    Effect::DrawCargo(0, 0),
-                    Effect::Capacity,
-                    Effect::Gauges(0, 0, 1)
-                ]
-            );
-        } else {
-            assert!(!f.effects.iter().any(|e| matches!(e, Effect::Capacity)));
-        }
-    }
+fn sale_request_waits_for_ui_then_writes_story_before_text_and_offers() {
+    let mut f = ready();
+    let mut s = Session::default();
+    let mut dialogue = Dialogue {
+        api: &mut f,
+        session: &mut s,
+    };
+    assert_eq!(
+        dialogue.handle(Handler::SellMinerals, HAVE_MINERALS),
+        Response::SellMinerals
+    );
+    assert!(dialogue.api.effects.is_empty());
+    dialogue.finish_mineral_sale(HAVE_MINERALS, 5);
+    assert_eq!(
+        &f.effects[..5],
+        &[
+            Effect::Set(StoryKey::LIGHT_MINERAL_LOAD, 1),
+            Effect::Npc(42),
+            Effect::Npc(300),
+            Effect::Npc(GLOBAL_PLAYER_NAME),
+            Effect::Npc(43),
+        ]
+    );
+    assert!(!f.offers().is_empty());
 }
 #[test]
 fn mineral_load_thresholds_counter_saturation_and_u16_total_wrap() {
@@ -910,13 +845,13 @@ fn mineral_load_thresholds_counter_saturation_and_u16_total_wrap() {
         for visit in 0..=6 {
             let mut f = ready();
             let mut s = Session::default();
-            f.world.skip = true;
             f.world.speech = true;
-            f.world.minerals[0] = amount;
-            f.world.worth[0] = worth;
-            f.world.ship.mineral_mass = amount;
             f.put(key, visit);
-            run(&mut f, &mut s, Handler::SellMinerals, HAVE_MINERALS);
+            Dialogue {
+                api: &mut f,
+                session: &mut s,
+            }
+            .finish_mineral_sale(HAVE_MINERALS, u16::wrapping_mul(amount, worth));
             let p = if visit == 6 {
                 last
             } else {

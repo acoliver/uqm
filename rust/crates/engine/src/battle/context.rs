@@ -89,6 +89,7 @@ pub use crate::world::World;
 
 pub struct Cx<'a> {
     pub b: &'a mut Battle,
+    pub(crate) input_background: Option<&'a mut crate::input::FrameBackground<'a>>,
     pub world: &'a mut World,
     pub kernel: &'a mut super::record::Kernel,
     pub solar_flight: Option<&'a std::cell::Cell<Option<crate::world::generation::SolarFlight>>>,
@@ -132,9 +133,25 @@ impl<'a> Cx<'a> {
             b,
             world,
             kernel,
+            input_background: None,
             solar_flight: None,
             solar_frame: None,
         }
+    }
+
+    pub fn with_input_background<'scope, R>(
+        &'scope mut self,
+        background: &'scope mut crate::input::FrameBackground<'scope>,
+        call: impl FnOnce(&mut Cx<'_>) -> R,
+    ) -> R {
+        call(&mut Cx {
+            b: self.b,
+            world: self.world,
+            kernel: self.kernel,
+            input_background: Some(background),
+            solar_flight: self.solar_flight,
+            solar_frame: self.solar_frame,
+        })
     }
 
     pub fn reborrow(&mut self) -> Cx<'_> {
@@ -142,6 +159,10 @@ impl<'a> Cx<'a> {
             b: self.b,
             world: self.world,
             kernel: self.kernel,
+            input_background: match &mut self.input_background {
+                Some(background) => Some(&mut **background),
+                None => None,
+            },
             solar_flight: self.solar_flight,
             solar_frame: self.solar_frame,
         }

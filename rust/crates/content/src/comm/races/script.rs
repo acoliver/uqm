@@ -6,8 +6,46 @@ pub(crate) use uqm_engine::StoryKey;
 pub const ANIM_DISABLED: u8 = 1 << 7;
 pub(crate) const ONE_SECOND: u16 = 840;
 pub(crate) const FUEL_TANK_SCALE: u32 = 100;
-pub const GLOBAL_PLAYER_NAME: i32 = -1_000_000;
-pub const GLOBAL_SHIP_NAME: i32 = -999_999;
+/// One-based entry in the active conversation's phrase table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PhraseId(std::num::NonZeroU16);
+
+impl PhraseId {
+    pub const fn new(reference: u16) -> Option<Self> {
+        match std::num::NonZeroU16::new(reference) {
+            Some(id) => Some(Self(id)),
+            None => None,
+        }
+    }
+
+    pub const fn get(self) -> u16 {
+        self.0.get()
+    }
+    pub const fn table_index(self) -> u16 {
+        self.get() - 1
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Name {
+    Commander,
+    Ship,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextFragment {
+    Phrase(PhraseId),
+    Name(Name),
+}
+
+impl TextFragment {
+    pub const fn phrase(reference: u16) -> Self {
+        match PhraseId::new(reference) {
+            Some(id) => Self::Phrase(id),
+            None => panic!("authored fragment must name a phrase"),
+        }
+    }
+}
 
 #[derive(Clone, Copy, Default)]
 pub struct Supplies {
@@ -20,15 +58,18 @@ pub trait DialogueHost<H> {
     fn get(&self, key: StoryKey) -> u8;
     fn set(&mut self, key: StoryKey, value: u8);
     fn npc(&mut self, phrase: i32);
-    fn response(&mut self, phrase: u16, handler: H, fragments: &[i32]);
+    fn npc_name(&mut self, name: Name);
+    fn response(&mut self, phrase: u16, handler: H, fragments: &[TextFragment]);
     fn enabled(&self, phrase: u16) -> bool;
     fn disable(&mut self, phrase: u16);
-    fn alliance_fragments(&self, first: u16) -> Vec<i32> {
-        let name = i32::from(self.get(StoryKey::NEW_ALLIANCE_NAME));
-        let first = i32::from(first);
-        let mut fragments = vec![first + name];
+    fn alliance_fragments(&self, first: u16) -> Vec<TextFragment> {
+        let name = u16::from(self.get(StoryKey::NEW_ALLIANCE_NAME));
+        let mut fragments = vec![TextFragment::phrase(first + name)];
         if name == 3 {
-            fragments.extend([GLOBAL_PLAYER_NAME, first + 4]);
+            fragments.extend([
+                TextFragment::Name(Name::Commander),
+                TextFragment::phrase(first + 4),
+            ]);
         }
         fragments
     }

@@ -2,6 +2,8 @@
 //!
 //! @plan PLAN-20260724-MAINLOOP-AND-COMM.P13-15
 
+use crate::comm::races::script::{Name, TextFragment};
+
 pub(crate) use uqm_engine::StoryKey;
 
 mod phrases;
@@ -166,11 +168,11 @@ impl<A: SpahomeApi> Dialogue<'_, A> {
                 WE_ARE_VINDICATOR0 as u16,
                 Handler::Exit,
                 &[
-                    WE_ARE_VINDICATOR0 as i32,
-                    super::script::GLOBAL_PLAYER_NAME,
-                    WE_ARE_VINDICATOR1 as i32,
-                    super::script::GLOBAL_SHIP_NAME,
-                    WE_ARE_VINDICATOR2 as i32,
+                    TextFragment::phrase(WE_ARE_VINDICATOR0 as u16),
+                    TextFragment::Name(Name::Commander),
+                    TextFragment::phrase(WE_ARE_VINDICATOR1 as u16),
+                    TextFragment::Name(Name::Ship),
+                    TextFragment::phrase(WE_ARE_VINDICATOR2 as u16),
                 ],
             );
             for p in [

@@ -60,9 +60,6 @@ pub fn prepare(
     ));
     comm.display.window.width = (dimensions.0 - 78) as i16;
     comm.display.window.height = assets.frame.lease().context_frame(0).rect().extent.height;
-    if let Some(window) = &comm.options.window {
-        window.set(comm.display.window);
-    }
     animation.transition_source(None);
     assets.intro_batch = Some(animation.batch());
     if world.activity() & 0xff != 5 && comm.options.window.is_none() {
@@ -118,7 +115,7 @@ pub fn finish(comm: &mut Comm, cx: &mut Cx<'_>) {
         cx.kernel.input_runtime().input().clone(),
     )
     .sleep_until(fade_end.wrapping_add(840 / 60));
-    super::dispatch::finish_callbacks(comm, cx);
+    super::dispatch::finish_dialogue(comm, cx);
     let mut assets = comm
         .display
         .assets
@@ -131,7 +128,24 @@ pub fn finish(comm: &mut Comm, cx: &mut Cx<'_>) {
     comm.clear_comm_data();
 }
 
-pub fn hail_alien(comm: &mut Comm, cx: &mut Cx<'_>, io: &mut Io<'_>) {
+/// Enter the authored script after admitting its conversation resources.
+pub fn start_dialogue(comm: &mut Comm, cx: &mut Cx<'_>) -> bool {
+    let Some(script) = comm.data.script() else {
+        return false;
+    };
+    script.intro(comm, cx);
+    true
+}
+
+/// Draw behind an admitted conversation window, including during nested speech and replay.
+pub(super) type Background<'a> = dyn FnMut(super::locdata::CRect, u32, &mut Io<'_>) + 'a;
+
+pub(super) fn hail_alien(
+    comm: &mut Comm,
+    cx: &mut Cx<'_>,
+    io: &mut Io<'_>,
+    background: Option<&mut Background<'_>>,
+) {
     use uqm_engine::observe::CheckpointView;
     let input = cx.kernel.input_runtime().input().clone();
     let activity = cx.world.activity();
@@ -145,16 +159,26 @@ pub fn hail_alien(comm: &mut Comm, cx: &mut Cx<'_>, io: &mut Io<'_>) {
         }
         super::sis_graphics::draw_sis_com_window(comm, activity);
         cx.world.last_activity |= 0x1000;
-        if let Some(callback) = comm.data.init_encounter_func {
-            callback(comm, cx);
-            super::ffi::observe_responses(comm, io);
+        let window = comm.display.window;
+        let mut converse = |cx: &mut Cx<'_>| {
+            if start_dialogue(comm, cx) {
+                super::ffi::observe_responses(comm, io);
+            }
+            input.set_menu_sounds((1 << 0) | (1 << 1), 1 << 4);
+            io.observer
+                .checkpoint(&CheckpointView::CommunicationStarted);
+            comm.run_input(cx, io, false, |comm, cx, io| {
+                super::ffi::rust_do_communication(comm, &input, cx, io) != 0
+            });
+        };
+        if let Some(background) = background {
+            cx.with_input_background(
+                &mut |now, io: &mut Io<'_>| background(window, now, io),
+                converse,
+            );
+        } else {
+            converse(cx);
         }
-        input.set_menu_sounds((1 << 0) | (1 << 1), 1 << 4);
-        io.observer
-            .checkpoint(&CheckpointView::CommunicationStarted);
-        comm.run_input(cx, io, false, |comm, cx, io| {
-            super::ffi::rust_do_communication(comm, &input, cx, io) != 0
-        });
         io.observer.checkpoint(&CheckpointView::CommunicationEnded);
     }
     finish(comm, cx);

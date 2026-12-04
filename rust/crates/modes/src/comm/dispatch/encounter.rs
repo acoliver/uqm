@@ -4,23 +4,46 @@ use crate::comm::Comm;
 
 use super::*;
 
-pub(super) fn load_descriptor(comm: &mut Comm, cx: &mut Cx<'_>, comm_id: u32) {
-    let descriptor = race_descriptor(comm, cx, comm_id);
+pub(super) fn load_descriptor(
+    comm: &mut Comm,
+    cx: &mut Cx<'_>,
+    conversation: Option<Conversation>,
+) {
+    let descriptor = descriptor_for_encounter(comm, cx, conversation);
     comm.install_descriptor(descriptor);
 }
 
-pub(in crate::comm) fn finish_callbacks(comm: &mut Comm, cx: &mut Cx<'_>) {
+/// Run authored post effects before retiring the script. Abort and load
+/// suppress post effects but still retire the encounter.
+pub fn finish_dialogue(comm: &mut Comm, cx: &mut Cx<'_>) {
     let active = cx.world.activity() & (CHECK_ABORT | CHECK_LOAD) == 0;
-    let post = comm.data.post_encounter_func;
     if active {
-        if let Some(callback) = post {
-            callback(comm, cx);
+        if let Some(script) = comm.data.script() {
+            script.post(comm, cx);
+        }
+        #[cfg(test)]
+        if let Some(post) = comm.finish_probe.post.take() {
+            post(comm, cx);
         }
     }
-    let uninit = comm.data.uninit_encounter_func;
-    if let Some(callback) = uninit {
-        callback(comm, cx);
+    #[cfg(test)]
+    {
+        comm.finish_probe.post = None;
+        if let Some(uninit) = comm.finish_probe.uninit.take() {
+            uninit(comm, cx);
+        }
     }
+    comm.data.script = None;
+    if let Some(view) = comm.comm_data_mut() {
+        view.script = None;
+    }
+}
+
+#[cfg(test)]
+#[derive(Default)]
+pub(crate) struct FinishProbe {
+    pub(crate) post: Option<fn(&mut Comm, &mut Cx<'_>)>,
+    pub(crate) uninit: Option<fn(&mut Comm, &mut Cx<'_>)>,
 }
 
 pub(super) fn fight_if_selected(cx: &mut Cx<'_>, io: &mut Io<'_>) -> u16 {
@@ -85,70 +108,135 @@ mod tests {
     #[serial_test::serial]
     fn descriptor_install_runs_both_passes_and_keeps_the_selected_session() {
         crate::comm::with_test_context(|cx| {
-            use crate::comm::{live, locdata::resource_key};
+            use crate::comm::locdata::DialogueKind;
             cx.world.story = Some(uqm_engine::world::story::StoryState::new());
             let mut comm = Comm::new();
             assert!(comm.race_scratch.spathi.is_none());
             cx.world
                 .set_story_state(StoryKey::GLOBAL_FLAGS_AND_DATA, 128);
             cx.world.set_story_state(StoryKey::BATTLE_SEGUE, 0);
-            load_descriptor(&mut comm, cx, conv::SPATHI);
+            load_descriptor(&mut comm, cx, Some(Conversation::Spathi));
             assert!(comm.race_scratch.spathi.is_some());
             assert_eq!(cx.world.story_state(StoryKey::BATTLE_SEGUE), 1);
             assert_eq!(
                 comm.data.definition.conversation_phrases_res,
                 Some(c"comm.safeones.dialogue")
             );
-            assert!(std::ptr::fn_addr_eq(
-                comm.data.init_encounter_func.unwrap(),
-                live::spahome::intro as fn(&mut Comm, &mut Cx<'_>)
-            ));
+            assert_eq!(comm.data.script(), Some(DialogueKind::Spahome));
             let view = comm.comm_data().unwrap();
             assert_eq!(
                 view.conversation_phrases_res,
-                resource_key(comm.data.definition.conversation_phrases_res)
+                comm.data.definition.conversation_phrases_res
             );
             assert_eq!(view.alien_text_width, comm.data.definition.alien_text_width);
-            assert!(std::ptr::fn_addr_eq(
-                view.post_encounter_func.unwrap(),
-                comm.data.post_encounter_func.unwrap()
-            ));
-            assert!(std::ptr::fn_addr_eq(
-                view.uninit_encounter_func.unwrap(),
-                comm.data.uninit_encounter_func.unwrap()
-            ));
+            assert_eq!(view.script, comm.data.script());
             assert!(comm.display.phrases.is_none());
 
             cx.world.set_story_state(StoryKey::GLOBAL_FLAGS_AND_DATA, 0);
             cx.world.set_story_state(StoryKey::FOUND_PLUTO_SPATHI, 1);
-            load_descriptor(&mut comm, cx, conv::SPATHI);
+            load_descriptor(&mut comm, cx, Some(Conversation::Spathi));
             assert_eq!(cx.world.story_state(StoryKey::BATTLE_SEGUE), 0);
             assert_eq!(
                 comm.data.definition.conversation_phrases_res,
                 Some(c"comm.spathi.dialogue")
             );
             assert_eq!(comm.data.definition.alien_song_flags & 1, 1);
-            assert!(std::ptr::fn_addr_eq(
-                comm.data.init_encounter_func.unwrap(),
-                live::spathi::intro as fn(&mut Comm, &mut Cx<'_>)
-            ));
+            assert_eq!(comm.data.script(), Some(DialogueKind::Spathi));
 
             cx.world.set_story_state(StoryKey::STARBASE_AVAILABLE, 1);
             cx.world.set_story_state(StoryKey::BATTLE_SEGUE, 1);
-            load_descriptor(&mut comm, cx, conv::COMMANDER);
+            load_descriptor(&mut comm, cx, Some(Conversation::Commander));
             assert_eq!(cx.world.story_state(StoryKey::BATTLE_SEGUE), 0);
             assert_eq!(
                 comm.data.definition.conversation_phrases_res,
                 Some(c"comm.starbase.dialogue")
             );
-            assert!(std::ptr::fn_addr_eq(
-                comm.data.init_encounter_func.unwrap(),
-                live::starbas::intro as fn(&mut Comm, &mut Cx<'_>)
-            ));
+            assert_eq!(comm.data.script(), Some(DialogueKind::Starbas));
             assert_eq!(
                 comm.comm_data().unwrap().conversation_phrases_res,
-                resource_key(comm.data.definition.conversation_phrases_res)
+                comm.data.definition.conversation_phrases_res
             );
+        });
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn commander_dispatch_reselects_authored_post_effects_when_starbase_availability_changes() {
+        crate::comm::with_test_context(|cx| {
+            cx.world.story = Some(uqm_engine::world::story::StoryState::new());
+            cx.world.set_activity(IN_INTERPLANETARY);
+            let mut comm = Comm::new();
+            for (available, expected_moonbase, expected_bomb) in [(0, 1, 2), (1, 0, 3), (0, 1, 2)] {
+                cx.world
+                    .set_story_state(StoryKey::STARBASE_AVAILABLE, available);
+                cx.world.set_story_state(StoryKey::MOONBASE_ON_SHIP, 1);
+                cx.world.set_story_state(StoryKey::CHMMR_BOMB_STATE, 2);
+                cx.world.set_story_state(StoryKey::BATTLE_SEGUE, 1);
+
+                load_descriptor(&mut comm, cx, Some(Conversation::Commander));
+                assert_eq!(cx.world.story_state(StoryKey::BATTLE_SEGUE), 0);
+                assert_eq!(cx.world.story_state(StoryKey::MOONBASE_ON_SHIP), 1);
+                assert_eq!(cx.world.story_state(StoryKey::CHMMR_BOMB_STATE), 2);
+
+                finish_dialogue(&mut comm, cx);
+                assert_eq!(
+                    cx.world.story_state(StoryKey::MOONBASE_ON_SHIP),
+                    expected_moonbase,
+                    "STARBASE_AVAILABLE={available}"
+                );
+                assert_eq!(
+                    cx.world.story_state(StoryKey::CHMMR_BOMB_STATE),
+                    expected_bomb,
+                    "STARBASE_AVAILABLE={available}"
+                );
+                assert_eq!(
+                    cx.world.story_state(StoryKey::STARBASE_AVAILABLE),
+                    available
+                );
+            }
+        });
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn routed_spathi_peaceful_and_hostile_segues_survive_until_battle_selection() {
+        crate::comm::with_test_context(|cx| {
+            cx.world.story = Some(uqm_engine::world::story::StoryState::new());
+            cx.world.set_activity(IN_INTERPLANETARY);
+            cx.world.set_story_state(StoryKey::GLOBAL_FLAGS_AND_DATA, 0);
+            cx.world.set_story_state(StoryKey::FOUND_PLUTO_SPATHI, 0);
+            let mut comm = Comm::new();
+
+            for (manner, segue, expected_manner, expected_visits) in
+                [(3, 0, 3, 5), (0, 1, 1, 0), (3, 0, 3, 5)]
+            {
+                cx.world.set_story_state(StoryKey::SPATHI_MANNER, manner);
+                cx.world.set_story_state(StoryKey::SPATHI_VISITS, 5);
+                cx.world.set_story_state(StoryKey::SPATHI_HOME_VISITS, 4);
+                cx.world.set_story_state(StoryKey::BATTLE_SEGUE, 1 - segue);
+
+                load_descriptor(&mut comm, cx, Some(Conversation::Spathi));
+                assert_eq!(cx.world.story_state(StoryKey::BATTLE_SEGUE), segue);
+                assert_eq!(
+                    comm.data.definition.conversation_phrases_res,
+                    Some(c"comm.spathi.dialogue")
+                );
+
+                finish_dialogue(&mut comm, cx);
+                assert_eq!(cx.world.story_state(StoryKey::BATTLE_SEGUE), segue);
+                assert_eq!(
+                    cx.world.story_state(StoryKey::SPATHI_MANNER),
+                    expected_manner
+                );
+                assert_eq!(
+                    cx.world.story_state(StoryKey::SPATHI_VISITS),
+                    expected_visits
+                );
+                assert_eq!(
+                    cx.world.story_state(StoryKey::SPATHI_HOME_VISITS),
+                    if segue == 1 { 0 } else { 4 }
+                );
+            }
         });
     }
 
@@ -162,14 +250,13 @@ mod tests {
             cx.world
                 .set_story_state(uqm_engine::StoryKey::CHMMR_BOMB_STATE, 1);
         }
-        fn uninit(_comm: &mut crate::comm::Comm, cx: &mut uqm_engine::battle::Cx<'_>) -> u16 {
+        fn uninit(_comm: &mut crate::comm::Comm, cx: &mut uqm_engine::battle::Cx<'_>) {
             assert_eq!(
                 cx.world.story_state(uqm_engine::StoryKey::CHMMR_BOMB_STATE),
                 u32::from(cx.world.activity() & (CHECK_ABORT | CHECK_LOAD) == 0)
             );
             cx.world
                 .set_story_state(uqm_engine::StoryKey::CHMMR_BOMB_STATE, 2);
-            0
         }
         crate::comm::with_test_context(|cx| {
             cx.world.story = Some(uqm_engine::world::story::StoryState::new());
@@ -178,26 +265,44 @@ mod tests {
                 cx.world
                     .set_story_state(uqm_engine::StoryKey::CHMMR_BOMB_STATE, 0);
                 let mut comm = crate::comm::Comm::new();
-                let data = crate::comm::locdata::SessionData {
-                    post_encounter_func: Some(post),
-                    uninit_encounter_func: Some(uninit),
-                    ..crate::comm::locdata::SessionData::new(
-                        crate::comm::races::chmmr::descriptor::descriptor(),
-                    )
-                };
-                comm.install_descriptor(data);
-                finish_callbacks(&mut comm, cx);
+                load_descriptor(&mut comm, cx, Some(Conversation::Commander));
+                comm.finish_probe.post = Some(post);
+                comm.finish_probe.uninit = Some(uninit);
+                finish_dialogue(&mut comm, cx);
                 assert_eq!(
                     cx.world.story_state(uqm_engine::StoryKey::CHMMR_BOMB_STATE),
                     2
                 );
-                comm.data.post_encounter_func = None;
-                comm.data.uninit_encounter_func = None;
-                finish_callbacks(&mut comm, cx);
+                assert_eq!(comm.data.script(), None);
+                finish_dialogue(&mut comm, cx);
                 assert_eq!(
                     cx.world.story_state(uqm_engine::StoryKey::CHMMR_BOMB_STATE),
                     2
                 );
+            }
+        });
+    }
+
+    #[test]
+    fn interrupted_starbase_retires_the_script_without_committing_post_effects() {
+        crate::comm::with_test_context(|cx| {
+            cx.world.story = Some(uqm_engine::world::story::StoryState::new());
+            cx.world.set_story_state(StoryKey::STARBASE_AVAILABLE, 1);
+            for flag in [CHECK_ABORT, CHECK_LOAD] {
+                cx.world.set_activity(IN_INTERPLANETARY);
+                cx.world.set_story_state(StoryKey::MOONBASE_ON_SHIP, 1);
+                cx.world.set_story_state(StoryKey::CHMMR_BOMB_STATE, 2);
+                let mut comm = Comm::new();
+                load_descriptor(&mut comm, cx, Some(Conversation::Commander));
+                cx.world.set_activity(IN_INTERPLANETARY | flag);
+                finish_dialogue(&mut comm, cx);
+                assert_eq!(cx.world.story_state(StoryKey::MOONBASE_ON_SHIP), 1);
+                assert_eq!(cx.world.story_state(StoryKey::CHMMR_BOMB_STATE), 2);
+                assert!(!crate::comm::hail::start_dialogue(&mut comm, cx));
+                cx.world.set_activity(IN_INTERPLANETARY);
+                finish_dialogue(&mut comm, cx);
+                assert_eq!(cx.world.story_state(StoryKey::MOONBASE_ON_SHIP), 1);
+                assert_eq!(cx.world.story_state(StoryKey::CHMMR_BOMB_STATE), 2);
             }
         });
     }

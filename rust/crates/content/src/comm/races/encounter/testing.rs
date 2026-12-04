@@ -1,5 +1,5 @@
 use super::*;
-use crate::comm::races::script::Supplies;
+use crate::comm::races::script::{Name, Supplies, TextFragment};
 use std::collections::{HashMap, HashSet};
 use uqm_engine::StoryKey;
 
@@ -23,15 +23,6 @@ pub(crate) enum Effect<H> {
     RemoveEscorts(u16),
     Palette(u16),
     FadePalette(u16, i16),
-    Remove(usize, u16),
-    DrawCargo(u8, u8),
-    Capacity,
-    Clear,
-    Now,
-    Sleep(u32),
-    Until(u32),
-    Switch,
-    Skip,
 }
 
 /// Story values for keys no test has set, drawn once per key from a seeded stream.
@@ -133,9 +124,15 @@ impl<H: Copy, E> DialogueHost<H> for Fake<H, E> {
     fn npc(&mut self, phrase: i32) {
         self.effects.push(Effect::Npc(phrase));
     }
-    fn response(&mut self, phrase: u16, handler: H, fragments: &[i32]) {
-        self.effects
-            .push(Effect::Offer(phrase, handler, fragments.to_vec()));
+    fn npc_name(&mut self, name: Name) {
+        self.npc(name_reference(name));
+    }
+    fn response(&mut self, phrase: u16, handler: H, fragments: &[TextFragment]) {
+        self.effects.push(Effect::Offer(
+            phrase,
+            handler,
+            fragments.iter().copied().map(fragment_reference).collect(),
+        ));
     }
     fn enabled(&self, phrase: u16) -> bool {
         !self.disabled.contains(&phrase)
@@ -228,5 +225,23 @@ pub(crate) fn walk<H: Copy + std::fmt::Debug, E: Default>(
                 "seed {seed} step {step}: {handler:?} ignored response {phrase}"
             );
         }
+    }
+}
+
+// Preserve the existing C-reference effect assertions at the fixture boundary.
+pub(crate) const GLOBAL_PLAYER_NAME: i32 = -1_000_000;
+pub(crate) const GLOBAL_SHIP_NAME: i32 = -999_999;
+
+pub(crate) fn name_reference(name: Name) -> i32 {
+    match name {
+        Name::Commander => GLOBAL_PLAYER_NAME,
+        Name::Ship => GLOBAL_SHIP_NAME,
+    }
+}
+
+pub(crate) fn fragment_reference(fragment: TextFragment) -> i32 {
+    match fragment {
+        TextFragment::Phrase(id) => i32::from(id.get()),
+        TextFragment::Name(name) => name_reference(name),
     }
 }

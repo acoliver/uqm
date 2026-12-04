@@ -3,7 +3,7 @@ use crate::comm::{races, Comm, CommIntroMode};
 
 fn local_effect<H>(comm: &mut Comm, action: impl FnOnce(&mut Host<'_, '_, H>)) {
     crate::comm::with_test_context(|cx| {
-        let mut host = Host::new(comm, cx, |_| panic!("unexpected response registration"));
+        let mut host = Host::new(comm, cx);
         action(&mut host);
     });
 }
@@ -14,7 +14,7 @@ fn phrase_and_ambient_controls_need_only_the_supplied_conversation() {
     let mut first = Comm::new();
     let second = Comm::new();
     first.data.definition.alien_ambient_array[2].anim_flags = 3;
-    local_effect::<()>(&mut first, |host| {
+    local_effect::<races::arilou::Handler>(&mut first, |host| {
         assert!(host.enabled(7));
         host.disable(7);
         assert!(!host.enabled(7));
@@ -34,9 +34,9 @@ fn enabled_query_does_not_need_an_exclusive_context_or_conversation() {
     use races::script::DialogueHost;
     let mut comm = Comm::new();
     crate::comm::with_test_context(|cx| {
-        let host = Host::<()>::new(&mut comm, cx, |_| panic!("unexpected response"));
-        let _context = host.cx.borrow();
-        let _conversation = host.comm.borrow();
+        let host = Host::<races::arilou::Handler>::new(&mut comm, cx);
+        let _context = &*host.cx;
+        let _conversation = &*host.comm;
         assert!(host.enabled(9));
     });
 }

@@ -54,8 +54,8 @@
       "sha256": "e26c6622385012c5d6fc3c8caa6d6259c331b28f40014190f8e8d78500dd11bd"
     },
     "parity/counts/campaign-s01-funded-sol.toml": {
-      "bytes": 193053,
-      "sha256": "6ff3d5a5be1de88d95a0aa3c03c4f5a5ef4c37b498527721cf0578b9086b49a6"
+      "bytes": 394626,
+      "sha256": "3554fdfab592e53d75cb1d832666983c4901d1c61b882175abcaa4d603258c9e"
     },
     "parity/counts/campaign-s02-spindle-pkunk.toml": {
       "bytes": 914141,
