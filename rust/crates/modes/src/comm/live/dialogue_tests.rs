@@ -15,7 +15,8 @@ use uqm_engine::{
     Game, StoryKey, World,
 };
 
-/// Runs every input frame to completion; time and presentation are free.
+/// Runs every input frame to completion; time and presentation are free, so
+/// sleeping until a deadline also lets the queued alien speech finish.
 struct Pacing(InputSession);
 
 impl InputRuntime for Pacing {
@@ -28,7 +29,9 @@ impl InputRuntime for Pacing {
     fn yield_poll(&self, _: &mut Cx<'_>) {}
     fn yield_task(&self, _: &mut Cx<'_>) {}
     fn sleep(&self, _: &mut Cx<'_>, _: u32) {}
-    fn sleep_until(&self, _: &mut Cx<'_>, _: u32) {}
+    fn sleep_until(&self, _: &mut Cx<'_>, _: u32) {
+        uqm_engine::sound::heart_ffi::jump_track();
+    }
     fn flush(&self) {}
     fn confirm_exit(&self, _: &mut Cx<'_>) -> bool {
         false
@@ -236,7 +239,8 @@ fn with_fixture(mut body: impl FnMut(&mut Game, uqm_engine::graphics::drawable::
                     .tiny_font
                     .unwrap_or_else(|| panic!("tiny font fixture")),
             ));
-            // Cargo and status panels the starbase and trader scripts redraw.
+            // Cargo and status panels the starbase and trader scripts redraw,
+            // and the slider and oscilloscope frames the talk segue draws.
             let icons = uqm_engine::graphics::drawable::LoadedDrawable::create(
                 &game.kernel.renderer,
                 8,
@@ -252,6 +256,7 @@ fn with_fixture(mut body: impl FnMut(&mut Game, uqm_engine::graphics::drawable::
             game.kernel.misc_data_frame = first;
             game.kernel.flag_stat_frame = first;
             game.kernel.font_grad_frame = first;
+            game.kernel.activity_frame = first;
             game.kernel.star_con_font = game.kernel.tiny_font;
             let input = InputSession::new(Default::default(), game.kernel.configuration.clone());
             game.kernel
@@ -260,6 +265,7 @@ fn with_fixture(mut body: impl FnMut(&mut Game, uqm_engine::graphics::drawable::
             game.kernel.misc_data_frame = uqm_engine::graphics::drawable::FrameId::NULL;
             game.kernel.flag_stat_frame = uqm_engine::graphics::drawable::FrameId::NULL;
             game.kernel.font_grad_frame = uqm_engine::graphics::drawable::FrameId::NULL;
+            game.kernel.activity_frame = uqm_engine::graphics::drawable::FrameId::NULL;
             drop(icons);
         },
     )
@@ -936,9 +942,8 @@ fn zoq_and_pik_speaker_switches_when_its_line_starts() {
 #[test]
 #[serial_test::serial]
 fn first_talk_segue_presents_once_and_consumes_only_the_load_flag() {
-    use crate::comm::talk_segue::{
-        alien_talk_segue, do_communication, CommunicationResult, WAIT_TRACK_ALL,
-    };
+    use crate::comm::ffi::{rust_alien_talk_segue, rust_do_communication};
+    use crate::comm::talk_segue::WAIT_TRACK_ALL;
     if !uqm_engine::test_support::native_process::own_graphics_process(concat!(
         module_path!(),
         "::first_talk_segue_presents_once_and_consumes_only_the_load_flag"
@@ -951,9 +956,16 @@ fn first_talk_segue_presents_once_and_consumes_only_the_load_flag() {
         let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
         converse(&mut cx, DialogueKind::Arilou, |comm, cx| {
             let input = InputSession::default();
+            let mut observer = uqm_engine::observe::Unobserved;
+            let mut io = uqm_engine::observe::Io {
+                observer: &mut observer,
+            };
             cx.world.last_activity = 0x5003;
             cx.world.set_activity(0x4003);
-            alien_talk_segue(&input, cx, comm, WAIT_TRACK_ALL);
+            assert_eq!(
+                rust_alien_talk_segue(comm, &input, cx, &mut io, WAIT_TRACK_ALL),
+                0
+            );
             assert_eq!(
                 cx.world.last_activity, 0x5003,
                 "an aborting segue changes nothing"
@@ -961,7 +973,10 @@ fn first_talk_segue_presents_once_and_consumes_only_the_load_flag() {
             assert!(!comm.first_talk_call);
 
             cx.world.set_activity(3);
-            alien_talk_segue(&input, cx, comm, WAIT_TRACK_ALL);
+            assert_eq!(
+                rust_alien_talk_segue(comm, &input, cx, &mut io, WAIT_TRACK_ALL),
+                1
+            );
             assert_eq!(
                 cx.world.last_activity, 0x4003,
                 "the first segue consumes CHECK_LOAD"
@@ -974,7 +989,7 @@ fn first_talk_segue_presents_once_and_consumes_only_the_load_flag() {
 
             comm.set_talking_finished(false);
             cx.world.last_activity |= 0x1000;
-            alien_talk_segue(&input, cx, comm, WAIT_TRACK_ALL);
+            rust_alien_talk_segue(comm, &input, cx, &mut io, WAIT_TRACK_ALL);
             assert_eq!(
                 cx.world.last_activity, 0x5003,
                 "later segues leave the flag alone"
@@ -988,14 +1003,336 @@ fn first_talk_segue_presents_once_and_consumes_only_the_load_flag() {
             };
             assert!(!comm.is_talking_finished());
             assert_eq!(
-                do_communication(&input, cx, &mut io, comm),
-                CommunicationResult::Talking,
-                "while the alien talks, communication stays in the talking phase"
+                rust_do_communication(comm, &input, cx, &mut io),
+                1,
+                "the frame that plays the speech keeps the conversation going"
             );
+            assert!(comm.is_talking_finished());
             assert!(
                 comm.top_response.is_none(),
                 "responses are not offered while talking"
             );
+        });
+        cx.world.clock.uninit();
+    });
+}
+
+/// Every pixel of the frame the conversation draws into.
+fn screen(
+    space: &uqm_engine::graphics::context::ContextLease,
+) -> Vec<uqm_engine::graphics::geometry::Color> {
+    use uqm_engine::graphics::geometry::Point;
+    space.flush();
+    let frame = space.target();
+    let extent = frame.rect().extent;
+    (0..extent.height)
+        .flat_map(|y| (0..extent.width).map(move |x| Point { x, y }))
+        .map(|point| frame.pixel(point))
+        .collect()
+}
+
+/// The frame showing `statement` under "(In response to your statement)",
+/// and the frame with no statement, drawn by the production renderer.
+fn statement_frames(
+    comm: &Comm,
+    space: &uqm_engine::graphics::context::ContextLease,
+    activity: u16,
+    statement: &[u8],
+) -> (
+    Vec<uqm_engine::graphics::geometry::Color>,
+    Vec<uqm_engine::graphics::geometry::Color>,
+) {
+    crate::comm::sis_graphics::feedback_player_phrase(comm, activity, Some(statement));
+    let shown = screen(space);
+    crate::comm::sis_graphics::feedback_player_phrase(comm, activity, None);
+    let blank = screen(space);
+    assert_ne!(shown, blank, "the statement fixture draws visible text");
+    (shown, blank)
+}
+
+/// Offer refs 58, 60 and 61, choose 61, and highlight index 1 (ref 69) of the
+/// list its callback offers, as the Commander replay fixture does.
+fn choose_then_highlight_another(comm: &mut Comm, cx: &mut Cx<'_>) {
+    fn offer_next(comm: &mut Comm, _: &mut Cx<'_>, reference: u16) {
+        assert_eq!(reference, 61);
+        comm.add_response(70, "A A A", None);
+        comm.add_response(69, "A A", None);
+    }
+    comm.add_response(58, "A A A A", None);
+    comm.add_response(60, "A A A", None);
+    comm.add_response(61, "A", Some(offer_next));
+    comm.responses_mut().start_display();
+    assert!(comm.responses_mut().select(2));
+    let activity = cx.world.activity();
+    let (func, reference) = crate::comm::talk_segue::select_response(activity, comm)
+        .unwrap_or_else(|| panic!("the chosen response has a handler"));
+    func(comm, cx, reference);
+    assert!(comm.responses_mut().select(1));
+    crate::comm::sis_graphics::refresh_responses(comm, activity, 0, 2, 1);
+}
+
+/// C copies the chosen response into `phrase_buf` (comm.c:943) and replay
+/// shows it under "(In response to your statement)" (comm.c:980).
+#[test]
+#[serial_test::serial]
+fn replay_shows_the_statement_the_player_chose() {
+    if !uqm_engine::test_support::native_process::own_graphics_process(concat!(
+        module_path!(),
+        "::replay_shows_the_statement_the_player_chose"
+    )) {
+        return;
+    }
+    with_fixture(|game, art| {
+        campaign(&game.kernel.renderer, &mut game.world, art, &[]);
+        let mut battle = Battle::new();
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+        converse(&mut cx, DialogueKind::Comandr, |comm, cx| {
+            let space = uqm_engine::graphics::context::ContextLease::require(
+                &cx.kernel.renderer,
+                cx.kernel.space_context,
+            );
+            choose_then_highlight_another(comm, cx);
+            crate::comm::talk_segue::c_bridge::call_feedback_player_phrase(comm, cx);
+            let replayed = screen(&space);
+            let (chosen, blank) = statement_frames(comm, &space, cx.world.activity(), b"A");
+            assert_ne!(replayed, blank, "replay drew no statement");
+            assert_eq!(replayed, chosen, "replay shows the chosen statement");
+        });
+        cx.world.clock.uninit();
+    });
+}
+
+/// The summary also shows `phrase_buf` (comm.c:965), not the entry highlighted
+/// in the list the choice produced.
+#[test]
+#[serial_test::serial]
+fn summary_shows_the_statement_the_player_chose_not_the_highlighted_entry() {
+    use uqm_engine::observe::{CheckpointView, Injected, Presented};
+    struct FirstSummaryFrame {
+        space: uqm_engine::graphics::context::ContextLease,
+        shown: Option<Vec<uqm_engine::graphics::geometry::Color>>,
+    }
+    impl Observer for FirstSummaryFrame {
+        fn input_admitted(&mut self, _: &InputView, _: &mut Cx<'_>) -> Injected {
+            Injected::default()
+        }
+        fn checkpoint(&mut self, view: &CheckpointView<'_>) {
+            if matches!(view, CheckpointView::CommunicationSummary(false)) && self.shown.is_none() {
+                self.shown = Some(screen(&self.space));
+            }
+        }
+        fn presented(&mut self, _: &mut Presented) {}
+    }
+    if !uqm_engine::test_support::native_process::own_graphics_process(concat!(
+        module_path!(),
+        "::summary_shows_the_statement_the_player_chose_not_the_highlighted_entry"
+    )) {
+        return;
+    }
+    with_fixture(|game, art| {
+        campaign(&game.kernel.renderer, &mut game.world, art, &[]);
+        let mut battle = Battle::new();
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+        converse(&mut cx, DialogueKind::Comandr, |comm, cx| {
+            let space = uqm_engine::graphics::context::ContextLease::require(
+                &cx.kernel.renderer,
+                cx.kernel.space_context,
+            );
+            choose_then_highlight_another(comm, cx);
+            let runtime = cx.kernel.input_runtime();
+            let input = runtime.input().clone();
+            let cancel = uqm_engine::input_port::frames::KEY_MENU_CANCEL as usize;
+            input.set_menu_key(cancel, true);
+            input.advance(input.immediate(), input.immediate(), 0);
+            let mut observer = FirstSummaryFrame {
+                space: space.clone(),
+                shown: None,
+            };
+            crate::comm::sis_graphics::select_conversation_summary(
+                comm,
+                cx,
+                &mut Io {
+                    observer: &mut observer,
+                },
+            );
+            input.set_menu_key(cancel, false);
+            input.advance(input.immediate(), input.immediate(), 0);
+            let summarized = observer
+                .shown
+                .unwrap_or_else(|| panic!("the summary published its first frame"));
+            let activity = cx.world.activity();
+            let (highlighted, _) = statement_frames(comm, &space, activity, b"A A");
+            let (chosen, _) = statement_frames(comm, &space, activity, b"A");
+            assert_ne!(
+                summarized, highlighted,
+                "summary shows the highlighted entry"
+            );
+            assert_eq!(summarized, chosen, "summary shows the chosen statement");
+        });
+        cx.world.clock.uninit();
+    });
+}
+
+/// One conversation through the frame loop `hail_alien` runs: the first
+/// speech, the offered list, a choice whose callback offers the next list,
+/// the next speech and an abort, with the observer boundaries in order.
+#[test]
+#[serial_test::serial]
+fn a_conversation_runs_speech_choice_callback_and_speech_through_its_frame_loop() {
+    use uqm_engine::observe::{CheckpointView, Injected, Presented};
+    #[derive(Debug, PartialEq)]
+    enum Seen {
+        Offered(usize),
+        Ready(bool),
+    }
+    /// Presses Select on the first offered list and aborts on the next one.
+    struct Player {
+        seen: Vec<Seen>,
+        ready: bool,
+        chosen: bool,
+    }
+    impl Observer for Player {
+        fn input_admitted(&mut self, view: &InputView, cx: &mut Cx<'_>) -> Injected {
+            if !matches!(view, InputView::BeforeUpdate) {
+                return Injected::default();
+            }
+            let runtime = cx.kernel.input_runtime();
+            let input = runtime.input();
+            let select = uqm_engine::input_port::frames::KEY_MENU_SELECT as usize;
+            let press = self.ready && !self.chosen;
+            if self.ready && self.chosen {
+                cx.world.set_activity(cx.world.activity() | 0x4000);
+            }
+            self.chosen |= press;
+            input.set_menu_key(select, press);
+            input.advance(input.immediate(), input.immediate(), 0);
+            Injected::default()
+        }
+        fn checkpoint(&mut self, view: &CheckpointView<'_>) {
+            match view {
+                CheckpointView::CommunicationResponses { count, .. } => {
+                    self.seen.push(Seen::Offered(*count));
+                }
+                CheckpointView::ResponsesReady(ready) => {
+                    self.ready = *ready;
+                    self.seen.push(Seen::Ready(*ready));
+                }
+                _ => {}
+            }
+        }
+        fn presented(&mut self, _: &mut Presented) {}
+    }
+    fn offer_next(comm: &mut Comm, _: &mut Cx<'_>, reference: u16) {
+        assert_eq!(reference, 61);
+        comm.add_response(69, "A A", None);
+    }
+    if !uqm_engine::test_support::native_process::own_graphics_process(concat!(
+        module_path!(),
+        "::a_conversation_runs_speech_choice_callback_and_speech_through_its_frame_loop"
+    )) {
+        return;
+    }
+    with_fixture(|game, art| {
+        campaign(&game.kernel.renderer, &mut game.world, art, &[]);
+        let mut battle = Battle::new();
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+        converse(&mut cx, DialogueKind::Arilou, |comm, cx| {
+            comm.add_response(61, "A", Some(offer_next));
+            let input = cx.kernel.input_runtime().input().clone();
+            let activity = cx.world.activity();
+            let mut player = Player {
+                seen: Vec::new(),
+                ready: false,
+                chosen: false,
+            };
+            comm.run_input(
+                cx,
+                &mut Io {
+                    observer: &mut player,
+                },
+                false,
+                |comm, cx, io| crate::comm::ffi::rust_do_communication(comm, &input, cx, io) != 0,
+            );
+            assert!(crate::comm::talk_segue::check_abort_external(cx.world));
+            cx.world.set_activity(activity);
+            use Seen::{Offered, Ready};
+            assert_eq!(
+                player.seen,
+                [
+                    Ready(false),
+                    Offered(1),
+                    Ready(true),
+                    Offered(1),
+                    Ready(true),
+                    Offered(0),
+                    Ready(false),
+                    Offered(1),
+                    Ready(false),
+                    Offered(1),
+                    Ready(true),
+                ]
+            );
+            assert_eq!(comm.player_statement.as_c_str(), c"A");
+            assert_eq!(
+                comm.responses().get(0).map(|entry| entry.response_ref),
+                Some(69)
+            );
+            assert!(comm.is_talking_finished());
+        });
+        cx.world.clock.uninit();
+    });
+}
+
+#[test]
+#[serial_test::serial]
+fn response_selection_scrolls_the_highlight_into_a_tall_list_window() {
+    use crate::comm::response::MAX_RESPONSES;
+    use uqm_engine::observe::Unobserved;
+    if !uqm_engine::test_support::native_process::own_graphics_process(concat!(
+        module_path!(),
+        "::response_selection_scrolls_the_highlight_into_a_tall_list_window"
+    )) {
+        return;
+    }
+    fn selected(_: &mut Comm, _: &mut Cx<'_>, _: u16) {}
+    with_fixture(|game, art| {
+        campaign(&game.kernel.renderer, &mut game.world, art, &[]);
+        let mut battle = Battle::new();
+        let mut cx = Cx::new(&mut battle, &mut game.world, &mut game.kernel);
+        converse(&mut cx, DialogueKind::Arilou, |comm, cx| {
+            // Two of these words exceed the response width in the fixture font.
+            // Seven four-line responses fit; the final ten-line response overflows.
+            let word = "2".repeat(60);
+            let short = [word.as_str(); 4].join(" ");
+            let long = [word.as_str(); 10].join(" ");
+            for reference in 1..=MAX_RESPONSES {
+                let text = if reference == MAX_RESPONSES {
+                    &long
+                } else {
+                    &short
+                };
+                assert!(comm.add_response(reference as u16, text, Some(selected)));
+            }
+            comm.responses_mut().start_display();
+            comm.set_talking_finished(true);
+            let input = cx.kernel.input_runtime().input().clone();
+            let down = uqm_engine::input_port::frames::KEY_MENU_DOWN as usize;
+            let mut observer = Unobserved;
+            let mut io = Io {
+                observer: &mut observer,
+            };
+            for _ in 1..MAX_RESPONSES {
+                input.set_menu_key(down, true);
+                input.advance(input.immediate(), input.immediate(), 0);
+                crate::comm::ffi::rust_do_communication(comm, &input, cx, &mut io);
+                input.set_menu_key(down, false);
+                input.advance(input.immediate(), input.immediate(), 0);
+            }
+            let selected = comm.responses().selected() as u8;
+            assert_eq!(usize::from(selected), MAX_RESPONSES - 1);
+            let top = comm.top_response.unwrap_or(0);
+            assert_eq!(top, selected, "C scrolls the selected response to the top");
+            assert!(top > 0, "the tall response list has scrolled");
         });
         cx.world.clock.uninit();
     });

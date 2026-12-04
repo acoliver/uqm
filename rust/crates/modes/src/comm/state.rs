@@ -3,16 +3,10 @@
 //! State retained by one synchronous conversation.
 
 use super::encounter::EncounterState;
-use super::oscilloscope::Oscilloscope;
 use super::phrase_state::PhraseState;
 use super::response::ResponseSystem;
-use super::response_ui::ResponseUI;
 use super::segue::Segue;
 use super::speech_graphics::SpeechGraphics;
-use super::subtitle::SubtitleTracker;
-use super::subtitle_display::SubtitleDisplay;
-use super::summary::ConversationSummary;
-use super::track::TrackManager;
 use super::types::{CommData, CommError, CommIntroMode, CommResult};
 
 type PhraseEvents = std::sync::Arc<parking_lot::Mutex<Vec<fn(&mut Comm)>>>;
@@ -28,28 +22,17 @@ pub struct Comm {
     pub(crate) scope: super::oscill_abi::runtime::RuntimeState,
     pub(crate) display: super::comm_abi::RuntimeState,
     pub(crate) animation_runtime: super::commanim_abi::runtime::RuntimeState,
-    pub(crate) response_display: [u8; 3],
-    pub(crate) next_speech_time: u32,
+    /// What the player last said this encounter (C `phrase_buf`, comm.c:943),
+    /// shown again on replay and in the conversation summary.
+    pub(crate) player_statement: std::ffi::CString,
     /// Whether communication is initialized
     initialized: bool,
 
     /// Current alien data
     comm_data: Option<CommData>,
 
-    /// Track manager for speech
-    track: TrackManager,
-
-    /// Subtitle tracker
-    subtitles: SubtitleTracker,
-
     /// Response system
     responses: ResponseSystem,
-
-    /// Oscilloscope display
-    oscilloscope: Oscilloscope,
-
-    /// Whether alien is currently talking
-    talking: bool,
 
     /// Whether talking has finished
     talking_finished: bool,
@@ -69,10 +52,6 @@ pub struct Comm {
     /// Segue state (controls encounter exit behavior)
     segue: Segue,
 
-    /// Conversation summary — derived cache over trackplayer subtitle history.
-    /// @plan PLAN-20260314-COMM.P06
-    summary: ConversationSummary,
-
     /// Encounter lifecycle state (callback tracking, resource handles).
     /// @plan PLAN-20260314-COMM.P08
     pub encounter: EncounterState,
@@ -90,18 +69,6 @@ pub struct Comm {
     /// Speech graphics state (oscilloscope + slider).
     /// @plan PLAN-20260314-COMM.P10
     speech_graphics: SpeechGraphics,
-
-    /// Response list UI rendering state.
-    /// @plan PLAN-20260314-COMM.P10
-    response_ui: ResponseUI,
-
-    /// Subtitle display state with change detection.
-    /// @plan PLAN-20260314-COMM.P10
-    subtitle_display: SubtitleDisplay,
-
-    /// Previous subtitle text for change detection in the talk loop.
-    /// @plan PLAN-20260314-COMM.P10
-    prev_subtitle: Option<String>,
 }
 
 impl Default for Comm {
@@ -123,29 +90,20 @@ impl Comm {
             scope: Default::default(),
             display: Default::default(),
             animation_runtime: Default::default(),
-            response_display: [0; 3],
-            next_speech_time: 0,
+            player_statement: Default::default(),
             initialized: false,
             comm_data: None,
-            track: TrackManager::new(),
-            subtitles: SubtitleTracker::new(),
             responses: ResponseSystem::new(),
-            oscilloscope: Oscilloscope::new(),
-            talking: false,
             talking_finished: false,
             intro_mode: CommIntroMode::Default,
             fade_time: 0,
             input_paused: false,
             phrase_state: PhraseState::new(),
             segue: Segue::default(),
-            summary: ConversationSummary::new(10),
             encounter: EncounterState::new(),
             first_talk_call: false,
             top_response: None,
             speech_graphics: SpeechGraphics::new(),
-            response_ui: ResponseUI::new(),
-            subtitle_display: SubtitleDisplay::new(),
-            prev_subtitle: None,
         }
     }
 
@@ -176,7 +134,6 @@ impl Comm {
         comm.set_fade_time(options.intro.1);
         comm.options = options;
         comm.initialized = true;
-        comm.oscilloscope.activate();
         comm
     }
 
@@ -187,7 +144,6 @@ impl Comm {
         }
 
         self.initialized = true;
-        self.oscilloscope.activate();
         Ok(())
     }
 
@@ -195,7 +151,6 @@ impl Comm {
     pub fn uninit(&mut self) {
         self.clear();
         self.initialized = false;
-        self.oscilloscope.deactivate();
     }
 
     /// Check if initialized
@@ -217,25 +172,18 @@ impl Comm {
     /// Clear all state (but stay initialized)
     pub fn clear(&mut self) {
         self.comm_data = None;
-        self.track.clear();
-        self.subtitles.clear();
+        self.player_statement = Default::default();
         self.responses.clear();
-        self.oscilloscope.clear();
-        self.talking = false;
         self.talking_finished = false;
         self.intro_mode = CommIntroMode::Default;
         self.fade_time = 0;
         self.input_paused = false;
         self.phrase_state.reset();
         self.segue = Segue::default();
-        self.summary.clear();
         self.encounter.reset();
         self.first_talk_call = false;
         self.top_response = None;
         self.speech_graphics.clear();
-        self.response_ui.clear();
-        self.subtitle_display.clear();
-        self.prev_subtitle = None;
     }
 
     /// Install the descriptor and its typed conversation view together.
@@ -262,60 +210,6 @@ impl Comm {
     /// Clear communication data (encounter teardown — resources already freed)
     pub fn clear_comm_data(&mut self) {
         self.comm_data = None;
-    }
-
-    // Track management
-
-    /// Get the track manager
-    pub fn track(&self) -> &TrackManager {
-        &self.track
-    }
-
-    /// Get mutable track manager
-    pub fn track_mut(&mut self) -> &mut TrackManager {
-        &mut self.track
-    }
-
-    /// Start playing the track
-    pub fn start_track(&mut self) -> CommResult<()> {
-        if !self.initialized {
-            return Err(CommError::NotInitialized);
-        }
-        self.track.start();
-        self.talking = true;
-        self.talking_finished = false;
-        Ok(())
-    }
-
-    /// Stop the track
-    pub fn stop_track(&mut self) {
-        self.track.stop();
-        self.talking = false;
-    }
-
-    /// Wait for track to finish
-    pub fn wait_track(&self) -> bool {
-        self.track.wait()
-    }
-
-    // Subtitle management
-
-    /// Get subtitle tracker
-    pub fn subtitles(&self) -> &SubtitleTracker {
-        &self.subtitles
-    }
-
-    /// Get mutable subtitle tracker
-    pub fn subtitles_mut(&mut self) -> &mut SubtitleTracker {
-        &mut self.subtitles
-    }
-
-    /// Get current subtitle
-    pub fn current_subtitle(&self) -> Option<&str> {
-        // Prefer track's subtitle, fall back to subtitle tracker
-        self.track
-            .current_subtitle()
-            .or_else(|| self.subtitles.current_subtitle())
     }
 
     // Response management
@@ -365,29 +259,7 @@ impl Comm {
         self.responses.selected()
     }
 
-    // Oscilloscope
-
-    /// Get oscilloscope
-    pub fn oscilloscope(&self) -> &Oscilloscope {
-        &self.oscilloscope
-    }
-
-    /// Get mutable oscilloscope
-    pub fn oscilloscope_mut(&mut self) -> &mut Oscilloscope {
-        &mut self.oscilloscope
-    }
-
-    /// Add samples to oscilloscope
-    pub fn add_oscilloscope_samples(&mut self, samples: &[i16]) {
-        self.oscilloscope.add_samples(samples);
-    }
-
     // State queries
-
-    /// Check if alien is talking
-    pub fn is_talking(&self) -> bool {
-        self.talking
-    }
 
     /// Check if talking has finished
     pub fn is_talking_finished(&self) -> bool {
@@ -397,9 +269,6 @@ impl Comm {
     /// Set talking finished
     pub fn set_talking_finished(&mut self, finished: bool) {
         self.talking_finished = finished;
-        if finished {
-            self.talking = false;
-        }
     }
 
     /// Get intro mode
@@ -483,16 +352,6 @@ impl Comm {
         self.segue = segue;
     }
 
-    /// Get conversation summary (read-only).
-    pub fn summary(&self) -> &ConversationSummary {
-        &self.summary
-    }
-
-    /// Get conversation summary (mutable).
-    pub fn summary_mut(&mut self) -> &mut ConversationSummary {
-        &mut self.summary
-    }
-
     // Speech graphics
 
     /// Get speech graphics state.
@@ -503,88 +362,6 @@ impl Comm {
     /// Get mutable speech graphics state.
     pub fn speech_graphics_mut(&mut self) -> &mut SpeechGraphics {
         &mut self.speech_graphics
-    }
-
-    // Response UI
-
-    /// Get response UI state.
-    pub fn response_ui(&self) -> &ResponseUI {
-        &self.response_ui
-    }
-
-    /// Get mutable response UI state.
-    pub fn response_ui_mut(&mut self) -> &mut ResponseUI {
-        &mut self.response_ui
-    }
-
-    pub fn refresh_response_ui(&mut self, activity: u16) {
-        let selected = self.responses.selected().max(0) as usize;
-        self.response_ui
-            .refresh_responses(activity, &self.responses, selected);
-        #[cfg(not(test))]
-        super::sis_graphics::refresh_responses(
-            self,
-            activity,
-            self.response_ui.top_response() as u8,
-            self.responses.count() as u8,
-            selected as u8,
-        );
-    }
-
-    // Subtitle display
-
-    /// Get subtitle display state.
-    pub fn subtitle_display(&self) -> &SubtitleDisplay {
-        &self.subtitle_display
-    }
-
-    /// Get mutable subtitle display state.
-    pub fn subtitle_display_mut(&mut self) -> &mut SubtitleDisplay {
-        &mut self.subtitle_display
-    }
-
-    /// Get previous subtitle text (for change detection).
-    pub fn prev_subtitle(&self) -> Option<&str> {
-        self.prev_subtitle.as_deref()
-    }
-
-    /// Set previous subtitle text.
-    pub fn set_prev_subtitle(&mut self, text: Option<String>) {
-        self.prev_subtitle = text;
-    }
-
-    /// Rebuild the summary from current track subtitle history.
-    /// In test mode, reads from TrackManager chunks.
-    pub fn rebuild_summary(&mut self) {
-        let entries: Vec<String> = self
-            .track
-            .chunks()
-            .iter()
-            .filter_map(|c| c.subtitle.clone())
-            .collect();
-        self.summary.rebuild(entries);
-    }
-
-    /// Update communication state (call each frame)
-    pub fn update(&mut self, delta_time: f32) {
-        if !self.initialized {
-            return;
-        }
-
-        // Update track
-        self.track.update(delta_time);
-
-        // Update subtitles
-        self.subtitles.update(self.track.position());
-
-        // Update oscilloscope
-        self.oscilloscope.update();
-
-        // Check if track finished
-        if self.track.is_finished() && self.talking {
-            self.talking = false;
-            self.talking_finished = true;
-        }
     }
 }
 
@@ -613,12 +390,10 @@ mod tests {
         assert_eq!(first.top_response, Some(0));
         assert_eq!(first.fade_time(), 1680);
         assert_eq!(second.fade_time(), 0);
-        first.response_display = [7, 8, 9];
-        first.next_speech_time = 1680;
+        first.player_statement = c"Who are you?".into();
         first.race_scratch.slyland_choices[0] = 17;
         first.race_scratch.last_alien = 5;
-        assert_eq!(second.response_display, [0; 3]);
-        assert_eq!(second.next_speech_time, 0);
+        assert_eq!(second.player_statement.as_c_str(), c"");
         assert_eq!(second.race_scratch.slyland_choices, [0; 5]);
         assert_eq!(second.race_scratch.last_alien, 0);
         assert!(second.race_scratch.druuge.is_none());
@@ -628,6 +403,11 @@ mod tests {
         assert!(second.race_scratch.starbas.is_none());
         first.reset_for_encounter();
         assert_eq!(first.responses().count(), 0);
+        assert_eq!(
+            first.player_statement.as_c_str(),
+            c"",
+            "a new hail starts with nothing said (comm.c:1233)"
+        );
         assert!(first.phrase_enabled(9));
         assert_eq!(first.intro_mode(), CommIntroMode::from(3));
         assert_eq!(first.fade_time(), 1680);
@@ -639,7 +419,6 @@ mod tests {
     fn test_comm_state_new() {
         let state = Comm::new();
         assert!(!state.is_initialized());
-        assert!(!state.is_talking());
     }
 
     #[test]
@@ -682,32 +461,6 @@ mod tests {
 
     #[test]
     #[serial]
-    fn test_track_management() {
-        let mut state = Comm::new();
-        state.init().unwrap();
-
-        state.track_mut().splice_track(1, Some("Hello"), 0.0, 2.0);
-
-        assert!(state.start_track().is_ok());
-        assert!(state.is_talking());
-
-        state.stop_track();
-        assert!(!state.is_talking());
-    }
-
-    #[test]
-    #[serial]
-    fn test_track_not_initialized() {
-        let mut state = Comm::new();
-
-        assert!(matches!(
-            state.start_track(),
-            Err(CommError::NotInitialized)
-        ));
-    }
-
-    #[test]
-    #[serial]
     fn test_response_management() {
         let mut state = Comm::new();
 
@@ -729,34 +482,6 @@ mod tests {
 
     #[test]
     #[serial]
-    fn test_subtitle_tracking() {
-        let mut state = Comm::new();
-        state.init().unwrap();
-
-        state.subtitles_mut().add_subtitle(0.0, "First");
-        state.subtitles_mut().add_subtitle(2.0, "Second");
-
-        state.subtitles_mut().update(0.5);
-        assert_eq!(state.current_subtitle(), Some("First"));
-
-        state.subtitles_mut().update(2.5);
-        assert_eq!(state.current_subtitle(), Some("Second"));
-    }
-
-    #[test]
-    #[serial]
-    fn test_oscilloscope() {
-        let mut state = Comm::new();
-        state.init().unwrap();
-
-        state.add_oscilloscope_samples(&[100, 200, 300]);
-
-        assert!(state.oscilloscope().is_active());
-        assert!(state.oscilloscope().peak() > 1);
-    }
-
-    #[test]
-    #[serial]
     fn test_talking_state() {
         let mut state = Comm::new();
 
@@ -764,7 +489,6 @@ mod tests {
 
         state.set_talking_finished(true);
         assert!(state.is_talking_finished());
-        assert!(!state.is_talking());
     }
 
     #[test]
@@ -796,23 +520,6 @@ mod tests {
 
         state.set_input_paused(true);
         assert!(state.is_input_paused());
-    }
-
-    #[test]
-    #[serial]
-    fn test_update() {
-        let mut state = Comm::new();
-        state.init().unwrap();
-
-        state.track_mut().splice_track(1, Some("Test"), 0.0, 1.0);
-        state.start_track().unwrap();
-
-        state.update(0.5);
-        assert!(state.is_talking());
-        assert_eq!(state.track().position(), 0.5);
-
-        state.update(1.0);
-        assert!(state.is_talking_finished());
     }
 
     #[test]

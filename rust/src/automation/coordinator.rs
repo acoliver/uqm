@@ -215,9 +215,9 @@ pub const MAIN_MENU_READINESS_OBSERVATION: &str = "restart_menu_first_frame_init
 //  AutomationObserver state (global, single-threaded in RUST_OWNS_MAIN mode)
 // ===========================================================================
 
-/// Maximum number of script steps ahead of the current step that semantic
-/// communication actions may lookahead. Bounded to keep the search cheap
-/// and avoid scanning past unrelated actions.
+/// Maximum number of non-state-assertion steps, including the current step,
+/// searched for a pending communication response action. State assertions only
+/// observe the synchronous prerequisite chain and do not consume a slot.
 const SEMANTIC_LOOKAHEAD: usize = 4;
 /// Mutable inner state, protected by a Mutex. In RUST_OWNS_MAIN mode this
 /// is effectively uncontended (single-threaded), but the Mutex ensures
@@ -684,16 +684,17 @@ impl AutomationObserver {
     /// prerequisite chain targets the pending communication list.
     #[must_use]
     pub fn pending_communication_response_action(&self, response_count: usize) -> bool {
-        let coord = self;
         if response_count == 0 {
             return false;
         }
-        let inner = coord.inner.lock();
-        coord
-            .actions
+        let inner = self.inner.lock();
+        self.actions
             .get(inner.sched_state.step_index..)
             .unwrap_or_default()
             .iter()
+            // State assertions observe the prerequisite chain without injecting
+            // input or waiting. Adding one must not disable semantic speech skip.
+            .filter(|action| !matches!(action, Action::AssertState(_)))
             .take(SEMANTIC_LOOKAHEAD)
             .any(|action| {
                 matches!(action, Action::SelectCommunicationResponse(select) if response_count > select.index)
@@ -2956,6 +2957,43 @@ mod tests {
         crate::automation::input_admission::with_supplied(|setup| {
             coord.process_input_at_boundary(&mut campaign_state::empty_view, false, setup)
         })
+    }
+
+    #[test]
+    fn commander_fixtures_keep_selection_in_pending_speech_lookahead() {
+        for name in ["comm-encounter-v1", "u14-commander-replay-summary"] {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("scripts")
+                .join(format!("{name}.json"));
+            let script = crate::automation::validate_script(
+                crate::automation::parse_script(&std::fs::read(&path).unwrap(), &path).unwrap(),
+                &path,
+            )
+            .unwrap();
+            let directory = tempfile::tempdir().unwrap();
+            let coord = AutomationObserver::new(
+                script,
+                directory.path().into(),
+                uqm_engine::World::new().activity_control(),
+                Default::default(),
+                Default::default(),
+            );
+            coord.inner.lock().sched_state.step_index = 13;
+            assert!(matches!(
+                coord.actions[13],
+                Action::WaitForCommunicationResponses(_)
+            ));
+            assert!(coord.pending_communication_response_action(3), "{name}");
+            assert!(!coord.pending_communication_response_action(0), "{name}");
+
+            if name == "u14-commander-replay-summary" {
+                assert!(!coord.pending_communication_response_action(2));
+                // The extra tail assertion displaced selection from the unchanged
+                // four-action window and let the timed voice fallback run instead.
+                coord.inner.lock().sched_state.step_index = 12;
+                assert!(!coord.pending_communication_response_action(3));
+            }
+        }
     }
 
     #[test]

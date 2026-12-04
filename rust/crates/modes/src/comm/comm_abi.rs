@@ -287,9 +287,9 @@ use uqm_engine::graphics::{drawable::LoadedDrawable, geometry::Color, geometry::
             comm.data.definition.alien_text_fcolor = Color { r: 255, g: 255, b: 255, a: 255 };
             comm.display.subtitle.baseline = Point { x: 10, y: 20 };
             comm.display.subtitle.current = Some(snapshot.clone());
-            super::super::subtitle_display::SubtitleDisplay::redraw(comm, false);
+            comm_redraw_subtitles(comm, false);
             assert_eq!(comm.display.last_subtitle, None);
-            super::super::subtitle_display::SubtitleDisplay::redraw(comm, true);
+            comm_redraw_subtitles(comm, true);
             context.flush();
             assert_eq!(comm.display.last_subtitle, Some(snapshot.identity));
             let pixels = || (0..122).flat_map(|y| (0..242).map(move |x| Point { x, y })).map(|point| drawable.lease().context_frame(0).pixel(point)).map(|pixel| (pixel.r, pixel.g, pixel.b, pixel.a)).collect::<Vec<_>>();

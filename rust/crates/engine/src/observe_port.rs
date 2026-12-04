@@ -46,6 +46,8 @@ pub enum CheckpointView<'a> {
     CommunicationStarted,
     CommunicationEnded,
     CommunicationReplay(bool),
+    /// A nested summary page has been drawn and can accept paging input.
+    CommunicationSummary(bool),
     GameOptions(bool),
     PlanetMenu(usize),
     StarbaseMenu(bool),

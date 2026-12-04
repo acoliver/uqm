@@ -27,6 +27,7 @@ fn assert_idle(owner: &AutomationObserver) {
     assert_eq!(ui.communication_responses(), (0, 0, false));
     assert_eq!(ui.communication_lifecycle(), (false, 0));
     assert_eq!(ui.communication_replay_observation(), (0, false));
+    assert!(!ui.communication_summary_ready());
     assert!(!ui.starbase_menu_active());
     assert!(!ui.encounter_menu_active());
     assert_eq!(
@@ -58,6 +59,7 @@ fn checkpoint_observations_belong_to_each_observer() {
         },
         CheckpointView::ResponsesReady(true),
         CheckpointView::CommunicationReplay(true),
+        CheckpointView::CommunicationSummary(true),
         CheckpointView::StarbaseMenu(true),
         CheckpointView::EncounterMenu(true),
         CheckpointView::PlanetMenu(3),
@@ -78,6 +80,10 @@ fn checkpoint_observations_belong_to_each_observer() {
     assert_eq!(ui.communication_responses(), (1, 3, true));
     assert_eq!(ui.communication_lifecycle(), (true, 0));
     assert_eq!(ui.communication_replay_observation(), (1, true));
+    assert!(ui.communication_summary_ready());
+    first.checkpoint(&CheckpointView::CommunicationSummary(false));
+    let ui = &first.0.ui;
+    assert!(!ui.communication_summary_ready());
     assert!(ui.starbase_menu_active() && ui.encounter_menu_active());
     assert_eq!(
         ui.planet_menu_observation(),

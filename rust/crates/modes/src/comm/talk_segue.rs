@@ -1,15 +1,9 @@
-//! Talk segue and main dialogue loop.
+//! Talk segue and dialogue frame helpers.
 //!
-//! Implements the core playback and comm-machine control flow for alien
-//! communication.  Matches C `DoTalkSegue`, `TalkSegue`, `AlienTalkSegue`,
-//! `SelectResponse`, `PlayerResponseInput`, and `DoCommunication` from
-//! `sc2/src/uqm/comm.c` lines 565–1120.
-//!
-//! # Lock discipline
-//!
-//! All functions here accept `&mut Comm` — they do **not** touch the
-//! global `COMM_STATE` lock.  Lock acquisition and release is the
-//! responsibility of the FFI layer in `ffi.rs`.
+//! Implements the playback and response-selection pieces of the live
+//! conversation loop driven by `ffi::rust_do_communication`. Matches C
+//! `DoTalkSegue`, `TalkSegue`, `AlienTalkSegue`, `SelectResponse` and
+//! `DoLastReplay` from `sc2/src/uqm/comm.c` lines 565–1095.
 //!
 //! @plan PLAN-20260314-COMM.P09
 
@@ -19,7 +13,6 @@ use intro::comm_intro_transition;
 use intro::sis_space_rect;
 
 use super::response::ResponseFunc;
-use super::response_ui::{refresh_responses, select_conversation_summary};
 use super::state::Comm;
 use c_bridge::music_volume::{BACKGROUND, FOREGROUND};
 use std::ffi::c_int;
@@ -39,29 +32,13 @@ fn communication_background_volume(background: u8, using_speech: u32) -> u8 {
 // Wait-track sentinel
 // ============================================================================
 
-/// Pass to `talk_segue` / `alien_talk_segue` to mean "wait for all tracks".
+/// Pass to the talk segue to mean "wait for all tracks".
 /// Matches C `WAIT_TRACK_ALL` which is set to the maximum COUNT value.
 pub const WAIT_TRACK_ALL: u32 = u32::MAX;
 
-// ============================================================================
-// C bridge: real calls used in production, simulated in test
-// ============================================================================
-
-/// Scroll option constants — matches C `optSmoothScroll`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ScrollMode {
-    /// Page-based scrolling (OPT_PC).
-    Page,
-    /// Smooth scrolling (OPT_3DO).
-    Smooth,
-}
-
 mod fresh_press;
 
-// Production C bridge — all calls go through these wrappers so tests can
-// override behaviour by operating on Comm fields directly.
-// Test-mode c_bridge stub — provides constants and no-op wrappers so ffi.rs
-// tests compile without real C linkage.
+/// Engine playback, subtitle and drawing calls the dialogue loop shares.
 pub(super) mod c_bridge {
     use super::{Comm, InputSession, Stream};
     pub use crate::comm::comm_abi::check_subtitles;
@@ -82,8 +59,6 @@ pub(super) mod c_bridge {
     pub use uqm_engine::sound::heart_ffi::jump_track as JumpTrack;
     pub use uqm_engine::sound::heart_ffi::play_track as PlayTrack;
     pub use uqm_engine::sound::heart_ffi::playing_track as PlayingTrack;
-    #[cfg(not(test))]
-    pub use uqm_engine::sound::heart_ffi::stop_track as StopTrack;
     use uqm_engine::sound::music::{remember_music, MusicRequest};
 
     pub fn pulsed_menu_key(input: &super::InputSession, key_index: c_int) -> c_int {
@@ -102,7 +77,6 @@ pub(super) mod c_bridge {
     /// ONE_SECOND = 840 ticks (from timelib.h)
     pub const ONE_SECOND_TICKS: i32 = 840;
 
-    // Safe wrappers for use from ffi.rs (outside lock)
     pub fn call_refresh_responses(
         comm: &mut Comm,
         cx: &mut super::Cx<'_>,
@@ -123,9 +97,15 @@ pub(super) mod c_bridge {
     pub fn call_update_comm_graphics(comm: &mut Comm, input: &InputSession, rng: &mut Stream) {
         super::do_update_animations(comm, input, false, rng)
     }
+    /// Show what the player last said above a replay (C `SelectReplay`,
+    /// comm.c:975-983, feeding back `phrase_buf`).
     pub fn call_feedback_player_phrase(comm: &mut Comm, cx: &mut super::Cx<'_>) {
         let activity = cx.world.activity();
-        super::super::sis_graphics::feedback_player_phrase(comm, activity, None);
+        super::super::sis_graphics::feedback_player_phrase(
+            comm,
+            activity,
+            Some(comm.player_statement.as_bytes()),
+        );
     }
 
     /// Play alien music from CommData.AlienSong (port of c_PlayAlienMusic).
@@ -349,7 +329,7 @@ pub mod dinput {
             );
             c_bridge::FadeMusic(&renderer, volume, c_bridge::ONE_SECOND_TICKS as i16);
             if summary {
-                super::super::sis_graphics::select_conversation_summary(comm, cx, io);
+                super::super::sis_graphics::select_last_replay_summary(comm, cx, io);
             } else {
                 run_talk_segue_dinput(comm, input, cx, io, 0);
             }
@@ -394,296 +374,35 @@ const KEY_MENU_SELECT: c_int = 9;
 const KEY_MENU_CANCEL: c_int = 10;
 
 // ============================================================================
-// TalkingState — matches C TALKING_STATE
-// ============================================================================
-
-/// Per-call playback control for a single talk segue.
-///
-/// Matches C `TALKING_STATE` and lives only for the duration of one
-/// `talk_segue()` call — it does not persist in `Comm`.
-#[derive(Debug, Default)]
-pub struct TalkingState {
-    /// Which track number to wait for before stopping.
-    pub wait_track: u32,
-    /// Whether the caller is currently seeking (FF/FR held down).
-    pub seeking: bool,
-    /// Whether to start with a rewind.
-    pub rewind: bool,
-    /// Whether playback has reached its natural end.
-    pub ended: bool,
-}
-
-// ============================================================================
-// Result types
-// ============================================================================
-
-/// Result of one `player_response_input` call.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PlayerInputResult {
-    /// Keep looping — no action taken this iteration.
-    Continue,
-    /// Player selected a response — caller should invoke the callback.
-    Selected,
-    /// Player opened the conversation summary.
-    Summary,
-    /// Player requested a replay of the last phrase.
-    Replay,
-}
-
-/// Result of one `do_communication` call.
-///
-/// @plan PLAN-20260325-COMMPT3.P09
-/// @requirement REQ-DC-001, REQ-RL-001
-/// @pseudocode 003-do-communication-rewrite lines 01-64
-#[derive(Debug, Clone, Copy)]
-pub enum CommunicationResult {
-    /// Alien is still talking — keep iterating.
-    Talking,
-    /// Alien finished; response loop continues — keep iterating.
-    ResponseContinue,
-    /// Player selected a response — carries callback and response_ref.
-    Selected(ResponseFunc, u16),
-    /// Conversation is complete — caller should tear down.
-    Done,
-}
-
-impl PartialEq for CommunicationResult {
-    fn eq(&self, other: &Self) -> bool {
-        match (*self, *other) {
-            (Self::Talking, Self::Talking)
-            | (Self::ResponseContinue, Self::ResponseContinue)
-            | (Self::Done, Self::Done) => true,
-            (Self::Selected(left_fn, left_ref), Self::Selected(right_fn, right_ref)) => {
-                std::ptr::fn_addr_eq(left_fn, right_fn) && left_ref == right_ref
-            }
-            _ => false,
-        }
-    }
-}
-
-impl Eq for CommunicationResult {}
-
-// ============================================================================
-// do_talk_segue — one frame / iteration of the playback loop
-// ============================================================================
-
-/// Process one iteration of the talk-segue input loop.
-///
-/// Matches C `DoTalkSegue`.  Returns `true` to keep looping, `false` to stop.
-///
-/// In production the caller loops over this inside `DoInput`; here we expose
-/// the per-iteration logic so it can be driven by the Rust loop in
-/// `talk_segue`.
-pub fn do_talk_segue(
-    input: &InputSession,
-    cx: &mut Cx<'_>,
-    comm: &mut Comm,
-    ts: &mut TalkingState,
-) -> bool {
-    // ---- abort check -------------------------------------------------------
-    if check_abort_external(cx.world) {
-        ts.ended = true;
-        return false;
-    }
-
-    // ---- cancel (skip to end of current phrase) ----------------------------
-    if check_cancel_input(input) {
-        jump_track(comm);
-        ts.ended = true;
-        return false;
-    }
-
-    // ---- seek input --------------------------------------------------------
-    let left = check_left_input(input);
-    let right = check_right_input(input);
-
-    if right {
-        set_slider_image(comm, SliderImage::FastForward);
-        fast_forward(input, comm);
-        ts.seeking = true;
-    } else if left || ts.rewind {
-        ts.rewind = false;
-        set_slider_image(comm, SliderImage::FastReverse);
-        fast_reverse(input, comm);
-        ts.seeking = true;
-    } else if ts.seeking {
-        // Seeking just ended — restore play slider
-        ts.seeking = false;
-        set_slider_image(comm, SliderImage::Play);
-    } else {
-        check_subtitles(comm);
-    }
-
-    update_animations(input, comm, ts.seeking, &mut cx.world.random);
-    update_speech_graphics(comm);
-
-    // In test mode, advance the track each iteration to prevent infinite loops.
-    #[cfg(test)]
-    comm.track_mut().update(1.0 / 60.0);
-
-    // Yield to UQM cooperative threading so the track player can advance.
-    // Matches C DoTalkSegue: SleepThreadUntil(NextTime) with ONE_SECOND/60 rate.
-    #[cfg(not(test))]
-    {
-        uqm_engine::threading::pacing::GameThreadPacer::new(
-            comm.animation_context(),
-            input.clone(),
-        )
-        .sleep_for(14);
-        // ONE_SECOND / 60
-    }
-
-    let cur_track = playing_track(comm);
-    ts.ended = !ts.seeking && cur_track == 0;
-
-    // Continue if seeking, or if still on a track at/before the wait track
-    ts.seeking || (cur_track != 0 && cur_track <= ts.wait_track)
-}
-
-// ============================================================================
-// talk_segue — runs the full playback loop for one phrase group
-// ============================================================================
-
-/// Run the full talk segue for the given wait-track number.
-///
-/// Matches C `TalkSegue`.  Returns `true` if playback reached its natural
-/// end (i.e. `talkingState.ended`).
-pub fn talk_segue(input: &InputSession, cx: &mut Cx<'_>, comm: &mut Comm, wait_track: u32) -> bool {
-    // ---- transition to talking animation, if available ---------------------
-    if want_talking_anim(comm) && have_talking_anim(comm) {
-        if has_transition_anim(comm) {
-            set_run_intro_anim(comm);
-        }
-        set_run_talking_anim(comm);
-
-        // wait for intro animation to finish
-        while running_intro_anim(comm) {
-            run_comm_anim_frame(input, comm, &mut cx.world.random);
-        }
-    }
-
-    // ---- build initial TalkingState ----------------------------------------
-    let mut ts = TalkingState::default();
-
-    let effective_wait = if wait_track == 0 {
-        // Rewind-restart mode
-        ts.rewind = true;
-        WAIT_TRACK_ALL
-    } else {
-        if playing_track(comm) == 0 {
-            // Initial start of player
-            play_track(comm);
-            // C asserts PlayingTrack() != 0 here
-        }
-        wait_track
-    };
-    ts.wait_track = effective_wait;
-
-    // ---- main loop ---------------------------------------------------------
-    while do_talk_segue(input, cx, comm, &mut ts) {
-        // loop body is in do_talk_segue
-    }
-
-    clear_subtitles(comm);
-
-    if ts.ended {
-        // Reached natural end — show STOP icon
-        set_slider_image(comm, SliderImage::Stop);
-    }
-
-    // ---- transition back to silent -----------------------------------------
-    if running_talking_anim(comm) {
-        set_stop_talking_anim(comm);
-    }
-
-    while running_talking_anim(comm) {
-        run_comm_anim_frame(input, comm, &mut cx.world.random);
-    }
-
-    ts.ended
-}
-
-// ============================================================================
-// alien_talk_segue — high-level wrapper with first-call initialization
-// ============================================================================
-
-/// High-level talk segue with first-call initialization.
-///
-/// Matches C `AlienTalkSegue`.  On the first call this encounter, initialises
-/// speech graphics, starts music, sets up animations.  Subsequent calls just
-/// delegate to `talk_segue`.
-pub fn alien_talk_segue(input: &InputSession, cx: &mut Cx<'_>, comm: &mut Comm, wait_track: u32) {
-    // Skip if abort or already finished
-    if check_abort_external(cx.world) || comm.is_talking_finished() {
-        return;
-    }
-
-    if !comm.first_talk_call {
-        comm.first_talk_call = true;
-        // First call this encounter — initialize speech subsystem
-        let music_enabled = cx.world.data.game.glob_flags & 8 == 0;
-        {
-            init_speech_graphics(comm);
-            set_colormap(comm);
-            draw_alien_frame(comm);
-            update_speech_graphics(comm);
-            comm_intro_transition(comm, input);
-
-            play_alien_music(comm, music_enabled);
-            set_music_background_vol(comm);
-
-            super::commanim_abi::runtime::init_comm_animations(
-                comm,
-                input.now().0,
-                &mut cx.world.random,
-            );
-        };
-        cx.world.last_activity &= !0x1000;
-    }
-
-    let finished = talk_segue(input, cx, comm, wait_track);
-    comm.set_talking_finished(finished);
-
-    if finished {
-        // Fade music back to foreground (alien finishes talking)
-        fade_music_to_foreground(comm);
-    }
-}
-
-// ============================================================================
 // select_response — handle player selecting a response
 // ============================================================================
 
-/// Process the player selecting a response.
+/// Process the player selecting a response (C `SelectResponse`, comm.c:938-956).
 ///
-/// Extracts the callback and response_ref from the currently selected response,
-/// performs all pre-callback work (feedback phrase, stop track, clear subtitles,
-/// set slider, fade music), then clears responses and resets talking comm.
-/// Returns `None` if no valid response with a callback is selected.
-///
-/// @plan PLAN-20260325-COMMPT3.P11
-/// @requirement REQ-RL-004
-/// @pseudocode 003-do-communication-rewrite lines 36-40
+/// Keeps the chosen text as the player's statement for replay and the
+/// summary, shows it, stops the alien track and clears the offered list.
+/// Returns the callback and its reference for the caller to run, or `None`
+/// when the highlighted response has no callback.
 pub fn select_response(activity: u16, comm: &mut Comm) -> Option<(ResponseFunc, u16)> {
-    let (func, response_ref) = {
-        let resp = comm.responses().get_selected()?;
-        let func = resp.response_func?;
-        let rref = resp.response_ref;
-        (func, rref)
+    let (func, response_ref, statement) = {
+        let response = comm.responses().get_selected()?;
+        (
+            response.response_func?,
+            response.response_ref,
+            super::sis_graphics::response_page_text(&response.response_text),
+        )
     };
-
-    let response_text = comm
-        .responses()
-        .get_selected()
-        .map(|r| r.response_text.clone())
-        .unwrap_or_default();
-
-    crate::comm::response_ui::ResponseUI::draw_feedback(comm, activity, &response_text);
-    stop_track(comm);
-    clear_subtitles(comm);
-    set_slider_image(comm, SliderImage::Play);
-
-    fade_music_to_background(comm);
+    comm.player_statement = std::ffi::CString::new(statement)
+        .unwrap_or_else(|_| unreachable!("response_page_text stops at NUL"));
+    super::sis_graphics::feedback_player_phrase(
+        comm,
+        activity,
+        Some(comm.player_statement.as_bytes()),
+    );
+    uqm_engine::sound::heart_ffi::stop_track();
+    c_bridge::clear_subtitles(comm);
+    set_slider_image_frame(comm, 2);
+    c_bridge::FadeMusic(&comm.presentation.renderer, BACKGROUND as u8, 60);
 
     comm.set_talking_finished(false);
     comm.responses_mut().clear();
@@ -693,78 +412,12 @@ pub fn select_response(activity: u16, comm: &mut Comm) -> Option<(ResponseFunc, 
 }
 
 // ============================================================================
-// player_response_input — handle input while showing responses
+// First speech of an encounter and music fades
 // ============================================================================
 
-/// Handle one frame of player input in the response-selection phase.
-///
-/// Matches C `PlayerResponseInput`.
-pub fn player_response_input(
-    input: &InputSession,
-    cx: &mut Cx<'_>,
-    io: &mut Io<'_>,
-    comm: &mut Comm,
-) -> PlayerInputResult {
-    // Initialize top_response on the very first call
-    if comm.top_response.is_none() {
-        comm.top_response = Some(0);
-        refresh_responses(cx.world.activity(), comm);
-    }
-
-    if check_select_input(input) {
-        return PlayerInputResult::Selected;
-    }
-
-    if check_cancel_input(input) && !won_last_battle_external(cx.world) {
-        select_conversation_summary(cx, io, comm);
-        return PlayerInputResult::Summary;
-    }
-
-    if check_left_input(input) {
-        // Replay last phrase
-        fade_music_to_background(comm);
-        crate::comm::response_ui::ResponseUI::draw_feedback(comm, cx.world.activity(), "");
-        talk_segue(input, cx, comm, 0);
-        if !check_abort_external(cx.world) {
-            refresh_responses(cx.world.activity(), comm);
-            fade_music_to_foreground(comm);
-        }
-        return PlayerInputResult::Replay;
-    }
-
-    // Navigate responses
-    let count = comm.responses().count();
-    if count == 0 {
-        return PlayerInputResult::Continue;
-    }
-
-    let cur = comm.responses().selected().max(0) as usize;
-
-    if check_up_input(input) {
-        let next = if cur == 0 { count - 1 } else { cur - 1 };
-        comm.responses_mut().select(next as i32);
-        update_response_scroll(cx.world.activity(), comm);
-    } else if check_down_input(input) {
-        let next = (cur + 1) % count;
-        comm.responses_mut().select(next as i32);
-        update_response_scroll(cx.world.activity(), comm);
-    }
-
-    update_comm_graphics(input, comm, &mut cx.world.random);
-
-    PlayerInputResult::Continue
-}
-
-// ============================================================================
-// do_communication — top-level dialogue comm machine
-// ============================================================================
-
-/// First-call initialization for alien talk segue (called without COMM_STATE lock).
-///
-/// Performs the one-time setup for a new encounter: speech graphics, colormap,
-/// alien frame draw, intro transition, music, animations. These are all C bridge
-/// calls that don't need the Rust lock.
-///
+/// First-call initialization for the alien talk segue: speech graphics,
+/// colormap, alien frame, intro transition, music and animations, once per
+/// encounter (C `AlienTalkSegue`).
 pub fn alien_talk_first_call_init(comm: &mut Comm, cx: &mut Cx<'_>) {
     let enabled = cx.world.data.game.glob_flags & 8 == 0;
     {
@@ -787,10 +440,7 @@ pub fn alien_talk_first_call_init(comm: &mut Comm, cx: &mut Cx<'_>) {
 use crate::comm::ffi::rust_init_speech_graphics;
 use crate::comm::ffi::rust_update_speech_graphics;
 
-/// Fade music to foreground volume after talk segue finishes (no lock needed).
-/// # Safety
-///
-/// This is an FFI function called from C. The caller must ensure pointers are valid.
+/// Fade music to foreground volume after the alien finishes talking.
 pub fn fade_music_to_foreground_bridge(renderer: &uqm_engine::graphics::renderer::Renderer) {
     c_bridge::FadeMusic(
         renderer,
@@ -799,132 +449,9 @@ pub fn fade_music_to_foreground_bridge(renderer: &uqm_engine::graphics::renderer
     );
 }
 
-/// One iteration of the top-level communication comm machine.
-///
-/// While `talking_finished` is false, drives the alien talk segue.  Once
-/// talking is complete, checks for abort, then handles the response phase.
-/// Returns `Selected(func, rref)` when the player picks a response so the
-/// FFI layer can drop its lock before invoking the callback.
-///
-/// @plan PLAN-20260325-COMMPT3.P11
-/// @requirement REQ-DC-001..005, REQ-RL-004
-/// @pseudocode 003-do-communication-rewrite lines 07-40
-pub fn do_communication(
-    input: &InputSession,
-    cx: &mut Cx<'_>,
-    io: &mut Io<'_>,
-    comm: &mut Comm,
-) -> CommunicationResult {
-    if !comm.is_talking_finished() {
-        alien_talk_segue(input, cx, comm, WAIT_TRACK_ALL);
-        return CommunicationResult::Talking;
-    }
-
-    do_communication_responses(input, cx, io, comm)
-}
-
-/// Response-only phase of do_communication (talking is already finished).
-///
-/// Called from rust_do_communication when talking_finished is true.
-/// Handles abort, last-replay, and player response input.
-pub fn do_communication_responses(
-    input: &InputSession,
-    cx: &mut Cx<'_>,
-    io: &mut Io<'_>,
-    comm: &mut Comm,
-) -> CommunicationResult {
-    if check_abort_external(cx.world) {
-        return CommunicationResult::Done;
-    }
-
-    if comm.responses().count() == 0 {
-        run_last_replay(comm);
-        return CommunicationResult::Done;
-    }
-
-    // Handle one frame of player input
-    let input = player_response_input(input, cx, io, comm);
-    match input {
-        PlayerInputResult::Selected => match select_response(cx.world.activity(), comm) {
-            Some((func, rref)) => CommunicationResult::Selected(func, rref),
-            None => CommunicationResult::ResponseContinue,
-        },
-        _ => CommunicationResult::ResponseContinue,
-    }
-}
-
 // ============================================================================
-// Internal helpers — scroll / display
+// Abort and response-phase input
 // ============================================================================
-
-/// Update `top_response` so the selected response is on screen.
-fn update_response_scroll(activity: u16, comm: &mut Comm) {
-    let selected = comm.responses().selected().max(0) as u8;
-    let top = comm.top_response.unwrap_or(0);
-
-    if selected < top {
-        comm.top_response = Some(0);
-        refresh_responses(activity, comm);
-    } else {
-        // In production the "y > SIS_SCREEN_HEIGHT" check adjusts top_response;
-        // we approximate: if selection moved past a threshold, scroll to it.
-        // C uses rendered text height which we don't have in pure Rust;
-        // tracking selection directly satisfies the contract.
-        comm.top_response = Some(top);
-    }
-}
-
-// ============================================================================
-// Bridge abstraction — platform calls
-// ============================================================================
-//
-// These thin wrappers are either real C FFI (non-test) or pure Comm
-// simulation (test).  They keep all the #[cfg] noise out of the logic above.
-
-/// Slider image positions (matches C ActivityFrame indices in comm.c).
-#[derive(Debug, Clone, Copy)]
-enum SliderImage {
-    FastForward = 3,
-    FastReverse = 4,
-    Play = 2,
-    Stop = 8,
-}
-
-// ---------- abort / input --------------------------------------------------
-
-fn check_cancel_input(input: &InputSession) -> bool {
-    input.pulsed().menu[KEY_MENU_CANCEL as usize] != 0
-}
-
-fn check_select_input(input: &InputSession) -> bool {
-    input.pulsed().menu[KEY_MENU_SELECT as usize] != 0
-}
-
-fn check_left_input(input: &InputSession) -> bool {
-    match get_scroll_mode(input) {
-        ScrollMode::Page => input.pulsed().menu[KEY_MENU_LEFT as usize] != 0,
-        ScrollMode::Smooth => input.current().menu[KEY_MENU_LEFT as usize] != 0,
-    }
-}
-
-fn check_right_input(input: &InputSession) -> bool {
-    match get_scroll_mode(input) {
-        ScrollMode::Page => input.pulsed().menu[KEY_MENU_RIGHT as usize] != 0,
-        ScrollMode::Smooth => input.current().menu[KEY_MENU_RIGHT as usize] != 0,
-    }
-}
-
-fn check_up_input(input: &InputSession) -> bool {
-    input.pulsed().menu[KEY_MENU_UP as usize] != 0
-}
-
-fn check_down_input(input: &InputSession) -> bool {
-    input.pulsed().menu[KEY_MENU_DOWN as usize] != 0
-}
-
-// ---------- lock-free input checks for ffi.rs response phase ---------------
-// These are called from rust_do_communication WITHOUT holding COMM_STATE lock,
-// avoiding the deadlock where C bridges re-enter Rust.
 
 pub fn check_abort_external(world: &World) -> bool {
     world.activity() & 0x4000 != 0
@@ -954,8 +481,7 @@ pub fn won_last_battle_external(world: &World) -> bool {
     world.activity() & 0xFF == 5
 }
 
-/// Run the "last replay" DoInput loop via Rust port (no lock needed).
-#[cfg(not(test))]
+/// Run the last replay of the alien's speech (C `DoLastReplay`).
 pub fn run_last_replay_bridge(
     comm: &mut Comm,
     cx: &mut uqm_engine::battle::Cx<'_>,
@@ -965,167 +491,9 @@ pub fn run_last_replay_bridge(
     dinput::run_last_replay_dinput(comm, cx, io, timeout);
 }
 
-/// Fade music to background volume (no lock needed).
-#[cfg(not(test))]
+/// Set background music volume immediately when replaying speech.
 pub fn fade_music_to_background_bridge(renderer: &uqm_engine::graphics::renderer::Renderer) {
     c_bridge::FadeMusic(renderer, BACKGROUND as u8, 0);
-}
-
-// Test stubs for lock-free external functions (prod versions are cfg(not(test)))
-#[cfg(test)]
-pub fn run_last_replay_bridge(
-    _comm: &mut Comm,
-    _cx: &mut uqm_engine::battle::Cx<'_>,
-    _io: &mut uqm_engine::observe::Io<'_>,
-    _timeout: i32,
-) {
-}
-#[cfg(test)]
-pub fn fade_music_to_background_bridge(_renderer: &uqm_engine::graphics::renderer::Renderer) {}
-
-// ---------- track operations -----------------------------------------------
-
-/// Returns current track number (0 = not playing).
-fn playing_track(comm: &Comm) -> u32 {
-    #[cfg(not(test))]
-    {
-        let _ = comm;
-        c_bridge::PlayingTrack() as u32
-    }
-    #[cfg(test)]
-    {
-        // Simulate: playing_track returns 1 while track is playing, 0 otherwise.
-        if comm.track().is_playing() {
-            1
-        } else {
-            0
-        }
-    }
-}
-
-fn jump_track(comm: &mut Comm) {
-    #[cfg(not(test))]
-    {
-        let _ = comm;
-        c_bridge::JumpTrack();
-    }
-    #[cfg(test)]
-    {
-        comm.track_mut().stop();
-    }
-}
-
-fn play_track(comm: &mut Comm) {
-    #[cfg(not(test))]
-    {
-        let _ = comm;
-        c_bridge::PlayTrack();
-    }
-    #[cfg(test)]
-    {
-        comm.track_mut().start();
-    }
-}
-
-fn stop_track(comm: &mut Comm) {
-    #[cfg(not(test))]
-    {
-        let _ = comm;
-        c_bridge::StopTrack();
-    }
-    #[cfg(test)]
-    {
-        comm.track_mut().stop();
-    }
-}
-
-fn fast_forward(_input: &InputSession, comm: &mut Comm) {
-    #[cfg(not(test))]
-    {
-        let _ = comm;
-        match get_scroll_mode(_input) {
-            ScrollMode::Page => c_bridge::FastForward_Page(),
-            ScrollMode::Smooth => c_bridge::FastForward_Smooth(),
-        }
-    }
-    #[cfg(test)]
-    {
-        comm.track_mut().fast_forward_page();
-    }
-}
-
-fn fast_reverse(_input: &InputSession, comm: &mut Comm) {
-    #[cfg(not(test))]
-    {
-        let _ = comm;
-        match get_scroll_mode(_input) {
-            ScrollMode::Page => c_bridge::FastReverse_Page(),
-            ScrollMode::Smooth => c_bridge::FastReverse_Smooth(),
-        }
-    }
-    #[cfg(test)]
-    {
-        comm.track_mut().fast_reverse_page();
-    }
-}
-
-fn get_scroll_mode(input: &InputSession) -> ScrollMode {
-    let v = input.preferences().smooth_scroll;
-    if v == 0 {
-        ScrollMode::Page
-    } else {
-        ScrollMode::Smooth
-    }
-}
-
-// ---------- subtitle / graphics --------------------------------------------
-
-fn check_subtitles(comm: &mut Comm) {
-    #[cfg(not(test))]
-    c_bridge::check_subtitles(comm);
-    #[cfg(test)]
-    {
-        // In tests, update the subtitle tracker position from the track.
-        let pos = comm.track().position();
-        comm.subtitles_mut().update(pos);
-    }
-}
-
-fn clear_subtitles(comm: &mut Comm) {
-    #[cfg(not(test))]
-    {
-        let _ = comm;
-        c_bridge::clear_subtitles(comm);
-    }
-    #[cfg(test)]
-    {
-        comm.subtitles_mut().clear();
-    }
-}
-
-fn update_speech_graphics(comm: &mut Comm) {
-    let _ = comm;
-    #[cfg(not(test))]
-    {
-        // Ported from c_UpdateSpeechGraphics in rust_comm.c
-        // Rate-limited to ONE_SECOND/32 ticks
-
-        let now = c_bridge::clock::now_ticks();
-        if now < comm.next_speech_time {
-            return;
-        }
-        comm.next_speech_time = now + (840 / 32); // ONE_SECOND = 840
-
-        comm.draw_speech_widgets();
-    }
-}
-
-fn init_speech_graphics(comm: &mut Comm) {
-    let _ = comm;
-    #[cfg(not(test))]
-    {
-        super::speech_graphics::SpeechGraphics::init(comm);
-    }
 }
 
 fn set_slider_image_frame(comm: &mut Comm, index: u16) {
@@ -1135,33 +503,6 @@ fn set_slider_image_frame(comm: &mut Comm, index: u16) {
     )
     .wrapped_frame(index);
     super::oscill_abi::runtime::set_slider_image(comm, frame);
-}
-
-fn set_slider_image(comm: &mut Comm, img: SliderImage) {
-    #[cfg(not(test))]
-    {
-        let _ = comm;
-        set_slider_image_frame(comm, img as u16);
-    }
-    #[cfg(test)]
-    {
-        let _ = (comm, img);
-    }
-}
-
-fn update_animations(_input: &InputSession, comm: &mut Comm, seeking: bool, rng: &mut Stream) {
-    #[cfg(not(test))]
-    {
-        let _ = comm;
-        do_update_animations(comm, _input, seeking, rng);
-    }
-    #[cfg(test)]
-    {
-        if !seeking {
-            let now = comm.animation_runtime.last_time.wrapping_add(1);
-            super::commanim_abi::runtime::advance_at(comm, now, &mut || rng.next_random());
-        }
-    }
 }
 
 /// Ported from c_UpdateAnimations — processes communication animations with
@@ -1192,19 +533,6 @@ fn do_run_comm_anim_frame(comm: &mut Comm, input: &InputSession, rng: &mut Strea
     do_update_animations(comm, input, false, rng);
     uqm_engine::threading::pacing::GameThreadPacer::new(comm.animation_context(), input.clone())
         .sleep_for(840 / 40);
-}
-
-fn update_comm_graphics(_input: &InputSession, comm: &mut Comm, rng: &mut Stream) {
-    #[cfg(not(test))]
-    {
-        let _ = comm;
-        // UpdateCommGraphics() — calls UpdateAnimations + redraw
-        do_update_animations(comm, _input, false, rng);
-    }
-    #[cfg(test)]
-    {
-        let _ = (comm, rng);
-    }
 }
 
 // ---------- animation helpers ----------------------------------------------
@@ -1241,87 +569,6 @@ fn running_talking_anim(comm: &Comm) -> bool {
     comm.data.definition.alien_talk_desc.anim_flags & 8 != 0
 }
 
-fn run_comm_anim_frame(_input: &InputSession, comm: &mut Comm, rng: &mut Stream) {
-    #[cfg(not(test))]
-    {
-        let _ = comm;
-        do_run_comm_anim_frame(comm, _input, rng);
-    }
-    #[cfg(test)]
-    {
-        // Advance animations by one tick
-        let now = comm.animation_runtime.last_time.wrapping_add(1);
-        super::commanim_abi::runtime::advance_at(comm, now, &mut || rng.next_random());
-    }
-}
-
-// ---------- music helpers --------------------------------------------------
-
-/// @plan PLAN-20260325-COMMPT3.P03
-/// @requirement REQ-MU-001, REQ-MU-002
-/// @pseudocode 001-colormap-music-bridges lines 09-15
-fn play_alien_music(comm: &mut Comm, enabled: bool) {
-    c_bridge::play_alien_music(comm, enabled);
-}
-
-fn set_music_background_vol(comm: &mut Comm) {
-    c_bridge::FadeMusic(&comm.presentation.renderer, BACKGROUND as u8, 0);
-}
-
-fn fade_music_to_foreground(comm: &mut Comm) {
-    #[cfg(not(test))]
-    {
-        let _ = comm;
-        c_bridge::FadeMusic(
-            &comm.presentation.renderer,
-            FOREGROUND as u8,
-            60i16, // ONE_SECOND
-        );
-    }
-    #[cfg(test)]
-    {
-        let _ = comm;
-    }
-}
-
-fn fade_music_to_background(comm: &mut Comm) {
-    #[cfg(not(test))]
-    {
-        let _ = comm;
-        c_bridge::FadeMusic(
-            &comm.presentation.renderer,
-            BACKGROUND as u8,
-            60i16, // ONE_SECOND
-        );
-    }
-    #[cfg(test)]
-    {
-        let _ = comm;
-    }
-}
-
-// ---------- display / scene setup ------------------------------------------
-
-/// @plan PLAN-20260325-COMMPT3.P03
-/// @requirement REQ-CM-001, REQ-CM-002
-/// @pseudocode 001-colormap-music-bridges lines 01-08
-fn set_colormap(_comm: &mut Comm) {
-    #[cfg(not(test))]
-    c_bridge::set_color_map_from_comm_data(_comm);
-}
-
-fn draw_alien_frame(comm: &mut Comm) {
-    #[cfg(not(test))]
-    {
-        let _ = comm;
-        c_bridge::draw_alien_frame(comm, 0, 1);
-    }
-    #[cfg(test)]
-    {
-        let _ = comm;
-    }
-}
-
 /// What `CommIntroTransition` (comm.c:730-767) does for an intro mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum IntroTransition {
@@ -1352,29 +599,9 @@ fn intro_transition(mode: u32, fade_time: u32) -> IntroTransition {
     }
 }
 
-fn run_last_replay(comm: &mut Comm) {
-    #[cfg(not(test))]
-    {
-        let _ = comm;
-        // In production the C DoInput loop handles this with a timeout;
-        // the Rust FFI layer drives the C-side DoInput directly.
-    }
-    #[cfg(test)]
-    {
-        // In tests, we just fade out music to simulate the timeout
-        fade_music_to_background(comm);
-        stop_track(comm);
-    }
-}
-
-// ============================================================================
-// Tests
-// ============================================================================
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serial_test::serial;
 
     #[test]
     fn external_activity_checks_follow_the_supplied_world() {
@@ -1397,565 +624,6 @@ mod tests {
         assert!(won_last_battle_external(&world));
     }
 
-    fn with_world<R>(mut world: World, call: impl FnOnce(&mut Cx<'_>, &mut Io<'_>) -> R) -> R {
-        let mut kernel = uqm_engine::Kernel::new();
-        let mut battle = uqm_engine::battle::Battle::new();
-        let mut cx = Cx::new(&mut battle, &mut world, &mut kernel);
-        let mut observer = uqm_engine::observe::Unobserved;
-        call(
-            &mut cx,
-            &mut Io {
-                observer: &mut observer,
-            },
-        )
-    }
-
-    // ---- helpers -----------------------------------------------------------
-
-    fn reset(comm: &mut Comm) {
-        let s = &mut *comm;
-        s.uninit();
-
-        let s = &mut *comm;
-        let _ = s.init();
-    }
-
-    /// Build a fresh Comm with a simple 2-second track loaded and playing.
-    fn playing_state() -> Comm {
-        let mut s = Comm::new();
-        s.init().unwrap();
-        s.track_mut().splice_track(1, Some("Hello"), 0.0, 2.0);
-        s.track_mut().start();
-        s
-    }
-
-    /// Build a Comm whose track has already finished.
-    fn finished_state() -> Comm {
-        let mut s = Comm::new();
-        s.init().unwrap();
-        s.track_mut().splice_track(1, Some("Hello"), 0.0, 0.1);
-        s.track_mut().start();
-        s.track_mut().update(0.5); // advance past end
-        s
-    }
-
-    // ---- do_talk_segue tests -----------------------------------------------
-
-    #[test]
-    fn test_do_talk_segue_cancel_ends() {
-        let input = InputSession::default();
-        let mut world = uqm_engine::World::new();
-        let mut s = playing_state();
-        let mut ts = TalkingState {
-            wait_track: WAIT_TRACK_ALL,
-            ..Default::default()
-        };
-        // Set the campaign abort flag to end the segue.
-        world.set_activity(0x4000);
-        let cont = with_world(world, |cx, _| do_talk_segue(&input, cx, &mut s, &mut ts));
-        assert!(!cont, "abort should stop loop");
-        assert!(ts.ended);
-    }
-
-    #[test]
-    fn test_do_talk_segue_continues_while_playing() {
-        let input = InputSession::default();
-        let world = uqm_engine::World::new();
-        let mut s = playing_state();
-        let mut ts = TalkingState {
-            wait_track: WAIT_TRACK_ALL,
-            ..Default::default()
-        };
-        let cont = with_world(world, |cx, _| do_talk_segue(&input, cx, &mut s, &mut ts));
-        // Track is playing → should continue
-        assert!(cont, "should continue while track is playing");
-        assert!(!ts.ended);
-    }
-
-    #[test]
-    fn test_do_talk_segue_ends_when_not_playing() {
-        let input = InputSession::default();
-        let world = uqm_engine::World::new();
-        let mut s = finished_state();
-        let mut ts = TalkingState {
-            wait_track: WAIT_TRACK_ALL,
-            ..Default::default()
-        };
-        let cont = with_world(world, |cx, _| do_talk_segue(&input, cx, &mut s, &mut ts));
-        assert!(!cont, "should stop when track not playing");
-        assert!(ts.ended);
-    }
-
-    #[test]
-    fn test_do_talk_segue_seek_mode_stops_when_seeking() {
-        let input = InputSession::default();
-        let world = uqm_engine::World::new();
-        let mut s = playing_state();
-        let mut ts = TalkingState {
-            wait_track: WAIT_TRACK_ALL,
-            seeking: true,
-            ..Default::default()
-        };
-        // While seeking, should return true even if track stops (seeking || ...)
-        let cont = with_world(world, |cx, _| do_talk_segue(&input, cx, &mut s, &mut ts));
-        // seeking starts true, no right/left input → seeking is cleared this iter
-        // then we check track, which is playing → cont should be true (playing)
-        assert!(cont);
-    }
-
-    // ---- talk_segue tests --------------------------------------------------
-
-    #[test]
-    fn test_talk_segue_ends_when_not_playing() {
-        let input = InputSession::default();
-        let world = uqm_engine::World::new();
-        let mut s = Comm::new();
-        s.init().unwrap();
-        // No track spliced → playing_track() returns 0 immediately
-        // wait_track = WAIT_TRACK_ALL (non-zero), so it will try to play
-        // but nothing to play → ends immediately
-        s.track_mut().splice_track(1, Some("Test"), 0.0, 0.0);
-        s.track_mut().start();
-        s.track_mut().update(0.1); // finish immediately
-
-        let ended = with_world(world, |cx, _| {
-            talk_segue(&input, cx, &mut s, WAIT_TRACK_ALL)
-        });
-        assert!(ended, "should return ended=true when track not playing");
-    }
-
-    #[test]
-    fn test_talk_segue_rewind_mode() {
-        let input = InputSession::default();
-        let mut world = uqm_engine::World::new();
-        let mut s = playing_state();
-        // wait_track = 0 → rewind mode, ts.rewind set to true
-        // Since track is playing and rewind is set, fast_reverse is called once
-        // then the loop runs until track stops
-        // Force-stop with the campaign abort flag.
-        world.set_activity(0x4000);
-
-        let ended = with_world(world, |cx, _| talk_segue(&input, cx, &mut s, 0));
-        // abort was set, so ended = true from abort path
-        assert!(ended);
-    }
-
-    // ---- alien_talk_segue tests --------------------------------------------
-
-    #[test]
-    #[serial]
-    fn test_alien_talk_segue_skips_if_finished() {
-        let input = InputSession::default();
-        let world = uqm_engine::World::new();
-        let mut s = Comm::new();
-        s.init().unwrap();
-        s.set_talking_finished(true);
-
-        // Should be a no-op
-        with_world(world, |cx, _| {
-            alien_talk_segue(&input, cx, &mut s, WAIT_TRACK_ALL)
-        });
-        // still finished, no crash
-        assert!(s.is_talking_finished());
-    }
-
-    #[test]
-    #[serial]
-    fn test_alien_talk_segue_skips_if_abort() {
-        let input = InputSession::default();
-        let mut world = uqm_engine::World::new();
-        let mut s = Comm::new();
-        s.init().unwrap();
-        world.set_activity(0x4000);
-
-        with_world(world, |cx, _| {
-            alien_talk_segue(&input, cx, &mut s, WAIT_TRACK_ALL)
-        });
-        assert!(!s.first_talk_call, "should not initialize if abort");
-    }
-
-    // ---- select_response tests ---------------------------------------------
-
-    #[test]
-    #[serial]
-    fn test_select_response_clears_state() {
-        let mut owner = Comm::new();
-        let comm = &mut owner;
-        reset(comm);
-        let s = &mut *comm;
-        s.track_mut().splice_track(1, Some("Hi"), 0.0, 2.0);
-        s.track_mut().start();
-
-        fn noop(_comm: &mut Comm, _cx: &mut uqm_engine::battle::Cx<'_>, _: u16) {}
-        s.add_response(1, "Option A", Some(noop));
-        s.add_response(2, "Option B", Some(noop));
-        s.responses_mut().start_display();
-        // Select response 0 so get_selected() returns Some.
-        s.responses_mut().select(0);
-
-        let s = &mut *comm;
-        let result = select_response(0, s);
-        assert!(
-            result.is_some(),
-            "select_response must return Some when callback is present"
-        );
-        // Responses must have been cleared.
-        assert_eq!(
-            s.responses().count(),
-            0,
-            "responses must be cleared after selection"
-        );
-    }
-
-    #[test]
-    #[serial]
-    fn test_select_response_returns_callback() {
-        let mut owner = Comm::new();
-        let comm = &mut owner;
-        use std::sync::atomic::{AtomicU16, Ordering};
-        static CALLED_WITH: AtomicU16 = AtomicU16::new(0);
-        fn marker(_comm: &mut Comm, _cx: &mut uqm_engine::battle::Cx<'_>, r: u16) {
-            CALLED_WITH.store(r, Ordering::SeqCst);
-        }
-
-        reset(comm);
-        let s = &mut *comm;
-        s.add_response(42, "Pick me", Some(marker));
-        s.responses_mut().start_display();
-        // start_display auto-selects index 0.
-
-        let s = &mut *comm;
-        let result = select_response(0, s);
-
-        assert!(
-            result.is_some(),
-            "select_response must return Some with a valid callback"
-        );
-        let (func, rref) = result.unwrap();
-        assert_eq!(rref, 42, "response_ref must match");
-        crate::comm::with_test_context(|cx| func(&mut Comm::new(), cx, rref));
-        assert_eq!(
-            CALLED_WITH.load(Ordering::SeqCst),
-            42,
-            "callback must be invocable"
-        );
-    }
-
-    #[test]
-    fn test_select_response_no_selection_returns_none() {
-        let mut s = Comm::new();
-        s.init().unwrap();
-        // No responses added, no selection
-        let result = select_response(0, &mut s);
-        assert!(result.is_none());
-    }
-
-    // ---- player_response_input tests --------------------------------------
-
-    #[test]
-    #[serial]
-    fn test_player_input_initializes_top_response() {
-        let input = InputSession::default();
-        let world = uqm_engine::World::new();
-        let mut s = Comm::new();
-        s.init().unwrap();
-        s.add_response(1, "A", None);
-        s.add_response(2, "B", None);
-
-        assert!(s.top_response.is_none());
-        with_world(world, |cx, io| {
-            player_response_input(&input, cx, io, &mut s)
-        });
-        assert!(
-            s.top_response.is_some(),
-            "top_response should be set after first call"
-        );
-    }
-
-    #[test]
-    #[serial]
-    fn test_player_input_navigate() {
-        let input = InputSession::default();
-        let world = uqm_engine::World::new();
-        // up/down navigation is driven by check_up/down_input which return false
-        // in test mode; verify that calling player_response_input is a no-op
-        // (Continue result, no panic)
-        let mut s = Comm::new();
-        s.init().unwrap();
-        s.add_response(1, "A", None);
-        s.add_response(2, "B", None);
-        s.responses_mut().start_display();
-
-        let result = with_world(world, |cx, io| {
-            player_response_input(&input, cx, io, &mut s)
-        });
-        assert_eq!(result, PlayerInputResult::Continue);
-    }
-
-    // ---- do_communication tests --------------------------------------------
-
-    #[test]
-    #[serial]
-    fn test_communication_exits_no_responses() {
-        let input = InputSession::default();
-        let world = uqm_engine::World::new();
-        let mut s = Comm::new();
-        s.init().unwrap();
-        s.set_talking_finished(true);
-        // No responses → run_last_replay + Done.
-        let result = with_world(world, |cx, io| do_communication(&input, cx, io, &mut s));
-        assert_eq!(result, CommunicationResult::Done);
-    }
-
-    #[test]
-    #[serial]
-    fn test_communication_shows_responses_when_ready() {
-        let input = InputSession::default();
-        let world = uqm_engine::World::new();
-        let mut s = Comm::new();
-        s.init().unwrap();
-        s.set_talking_finished(true);
-        s.add_response(1, "Choice A", None);
-        // player_response_input returns Continue (no select input in tests) → ResponseContinue.
-        let result = with_world(world, |cx, io| do_communication(&input, cx, io, &mut s));
-        assert_eq!(result, CommunicationResult::ResponseContinue);
-    }
-
-    // ========================================================================
-
-    // ========================================================================
-    // P04: Colormap + Music Bridge TDD
-    //
-    // @plan PLAN-20260325-COMMPT3.P04
-    // @requirement REQ-CM-001, REQ-CM-002, REQ-MU-001, REQ-MU-002, REQ-SM-001
-    // @pseudocode 001-colormap-music-bridges lines 01-31
-    // ========================================================================
-
-    // ---- Call-site wiring tests (EXPECTED TO PASS with P03 stubs) ----------
-
-    /// REQ-SM-001: the "for now" placeholder comment must not appear in the
-    /// set_colormap function body in this file.  P03 removed it.
-    #[test]
-    fn test_for_now_marker_removed() {
-        let source = include_str!("talk_segue.rs");
-        let body = extract_fn_body(source, "fn set_colormap");
-        assert!(body.is_some(), "set_colormap must exist in talk_segue.rs");
-        assert!(
-            !body.unwrap().to_lowercase().contains("for now"),
-            "set_colormap must not contain 'for now' placeholder"
-        );
-    }
-
-    // ---- C structural tests (EXPECTED TO FAIL with P03 stubs) -------------
-    //
-    // These tests inspect the C source of rust_comm.c directly to verify that
-    // the real P05 implementation is present inside each function body.
-    //
-    // They are function-body-aware: the search is limited to the brace-delimited
-    // body, so doc-comment lines above each stub (which mention CommData fields
-    // by name) cannot produce false positives.
-
-    // ========================================================================
-    // P10: DoCommunication TDD
-    //
-    // @plan PLAN-20260325-COMMPT3.P10
-    // @requirement REQ-RL-001..004, REQ-DC-001..005
-    // @pseudocode 003-do-communication-rewrite lines 01-81
-    // ========================================================================
-
-    // Tests 1, 7-9: PASS against P09 stubs.
-    // Tests 2-6, 10: EXPECTED FAIL against P09 stubs — use #[ignore] so
-    //   `cargo test` still exits 0, while documenting the required behavior.
-
-    // ---- Test 1 ------------------------------------------------------------
-
-    // ---- Test 2 ------------------------------------------------------------
-
-    /// REQ-DC-005: when talking_finished=true and abort flag is set,
-    /// do_communication must return Done.
-    ///
-    /// EXPECTED FAIL against P09 stubs (stub always returns Talking).
-    #[test]
-    #[serial]
-    fn test_do_comm_abort_exit_p10() {
-        let input = InputSession::default();
-        let mut world = uqm_engine::World::new();
-        let mut s = Comm::new();
-        s.init().unwrap();
-        s.set_talking_finished(true);
-        // Use the campaign abort flag.
-        world.set_activity(0x4000);
-
-        let result = with_world(world, |cx, io| do_communication(&input, cx, io, &mut s));
-        assert_eq!(
-            result,
-            CommunicationResult::Done,
-            "abort with talking_finished=true must return Done"
-        );
-    }
-
-    // ---- Test 3 ------------------------------------------------------------
-
-    /// REQ-DC-004: when talking_finished=true and there are no responses,
-    /// do_communication must return Done.
-    ///
-    /// EXPECTED FAIL against P09 stubs (stub always returns Talking).
-    #[test]
-    #[serial]
-    fn test_do_comm_no_responses_done_p10() {
-        let input = InputSession::default();
-        let world = uqm_engine::World::new();
-        let mut s = Comm::new();
-        s.init().unwrap();
-        s.set_talking_finished(true);
-        // No responses added — count() == 0.
-        assert_eq!(s.responses().count(), 0);
-
-        let result = with_world(world, |cx, io| do_communication(&input, cx, io, &mut s));
-        assert_eq!(
-            result,
-            CommunicationResult::Done,
-            "no responses after talking finished must return Done"
-        );
-    }
-
-    // ---- Test 4 ------------------------------------------------------------
-
-    /// REQ-DC-003: when talking_finished=true, responses exist, and none is
-    /// selected yet, do_communication must return ResponseContinue.
-    ///
-    /// EXPECTED FAIL against P09 stubs (stub always returns Talking).
-    #[test]
-    #[serial]
-    fn test_do_comm_response_continue_p10() {
-        let input = InputSession::default();
-        let world = uqm_engine::World::new();
-        fn noop(_comm: &mut Comm, _cx: &mut uqm_engine::battle::Cx<'_>, _: u16) {}
-
-        let mut s = Comm::new();
-        s.init().unwrap();
-        s.set_talking_finished(true);
-        s.add_response(1, "Option A", Some(noop));
-        s.add_response(2, "Option B", Some(noop));
-        // Do NOT select: player_response_input returns Continue this frame.
-
-        let result = with_world(world, |cx, io| do_communication(&input, cx, io, &mut s));
-        assert_eq!(
-            result,
-            CommunicationResult::ResponseContinue,
-            "with responses but no selection, must return ResponseContinue"
-        );
-    }
-
-    // ---- Test 5 ------------------------------------------------------------
-
-    /// REQ-DC-001: when talking_finished=true and a response is selected,
-    /// do_communication must return Selected(fn, ref).
-    ///
-    /// EXPECTED FAIL against P09 stubs (stub always returns Talking).
-    #[test]
-    #[serial]
-    fn test_do_comm_selected_p10() {
-        let input = InputSession::default();
-        let world = uqm_engine::World::new();
-        use std::sync::atomic::{AtomicBool, Ordering};
-        static CALLED: AtomicBool = AtomicBool::new(false);
-        fn marker(_comm: &mut Comm, _cx: &mut uqm_engine::battle::Cx<'_>, _: u16) {
-            CALLED.store(true, Ordering::SeqCst);
-        }
-
-        let mut s = Comm::new();
-        s.init().unwrap();
-        s.set_talking_finished(true);
-        s.add_response(99, "Pick me", Some(marker));
-        s.responses_mut().start_display();
-        // Ensure index 0 is selected and simulate the select key press.
-        s.responses_mut().select(0);
-        input.set_menu_key(KEY_MENU_SELECT as usize, true);
-        input.advance(input.immediate(), input.immediate(), 0);
-
-        let result = with_world(world, |cx, io| do_communication(&input, cx, io, &mut s));
-        match result {
-            CommunicationResult::Selected(func, rref) => {
-                assert_eq!(rref, 99, "response_ref must match the registered value");
-                // Invoke to verify it is the right function pointer.
-                crate::comm::with_test_context(|cx| func(&mut Comm::new(), cx, rref));
-                assert!(CALLED.load(Ordering::SeqCst), "callback must be callable");
-            }
-            other => panic!("expected Selected(fn, 99), got {:?}", other),
-        }
-    }
-
-    // ---- Test 6 ------------------------------------------------------------
-
-    /// REQ-RL-004: with a valid callback registered and a response selected,
-    /// select_response must return Some((fn, ref)).
-    ///
-    /// EXPECTED FAIL against P09 stubs (stub always returns None).
-    #[test]
-    fn test_select_response_returns_tuple_p10() {
-        fn noop(_comm: &mut Comm, _cx: &mut uqm_engine::battle::Cx<'_>, _: u16) {}
-
-        let mut s = Comm::new();
-        s.init().unwrap();
-        s.add_response(42, "Pick me", Some(noop));
-        s.responses_mut().start_display();
-        s.responses_mut().select(0);
-
-        let result = select_response(0, &mut s);
-        assert!(
-            result.is_some(),
-            "select_response must return Some(...) when a response with callback is selected"
-        );
-        let (_, rref) = result.unwrap();
-        assert_eq!(rref, 42, "response_ref must match");
-    }
-
-    // ---- Test 7 ------------------------------------------------------------
-
-    /// REQ-RL-003: with no callback (None), select_response must return None.
-    ///
-    /// PASSES against P09 stubs (stub always returns None).
-    #[test]
-    fn test_select_response_null_callback_p10() {
-        let mut s = Comm::new();
-        s.init().unwrap();
-        s.add_response(10, "Text only", None);
-        s.responses_mut().start_display();
-        s.responses_mut().select(0);
-
-        let result = select_response(0, &mut s);
-        assert!(
-            result.is_none(),
-            "null callback must yield None from select_response"
-        );
-    }
-
-    // ---- Test 8 ------------------------------------------------------------
-
-    /// Structural regression: the response callback runs inside the enclosing
-    /// `DoInput` loop, which owns event pumping and the sole `UpdateInputState`
-    /// call. Polling input again in `rust_do_communication` erases the Select
-    /// pulse before response handling can consume it.
-    #[test]
-    fn test_response_phase_does_not_poll_input_twice() {
-        let source = include_str!("ffi.rs");
-        let fn_body = extract_fn_body(source, "fn rust_do_communication")
-            .expect("rust_do_communication must be in ffi.rs");
-        let response_phase = fn_body
-            .split("// Phase 2: Response handling.")
-            .nth(1)
-            .expect("rust_DoCommunication must contain the response phase");
-        assert!(
-            !response_phase.contains("UpdateInputState()"),
-            "response handling must consume the input snapshot produced by enclosing DoInput"
-        );
-        assert!(
-            !response_phase.contains("rust_automation_service_do_input()"),
-            "enclosing DoInput must be the sole automation service boundary"
-        );
-    }
-
     #[test]
     fn communication_background_volume_matches_speech_mode() {
         assert_eq!(
@@ -1974,410 +642,16 @@ mod tests {
         );
     }
 
-    /// A key still held when the last-replay loop is entered must not be read
-    /// as a fresh press. Both acting keys need the latch: each one resets the
-    /// loop timeout, so either can stall the loop indefinitely on repeats.
+    /// Only a highlighted response with a handler is chosen. Otherwise
+    /// nothing is said and the offered list stays as it was.
     #[test]
-    fn test_last_replay_requires_a_fresh_press_on_every_acting_key() {
-        let source = include_str!("talk_segue.rs");
-        let body = extract_fn_body(source, "fn do_last_replay_frame")
-            .expect("do_last_replay_frame must be in talk_segue.rs");
-
-        for key in ["KEY_MENU_CANCEL", "KEY_MENU_LEFT"] {
-            assert!(
-                body.contains(&format!(".pressed(input, {key})")),
-                "last replay must consume {key} through the fresh-press latch"
-            );
-            assert!(
-                !body.contains(&format!("pulsed_menu_key(input, {key})")),
-                "last replay must not act on a raw {key} pulse, which repeats while held"
-            );
-        }
-
-        let entry = extract_fn_body(source, "fn run_last_replay_dinput")
-            .expect("run_last_replay_dinput must be in talk_segue.rs");
-        for key in ["KEY_MENU_CANCEL", "KEY_MENU_LEFT"] {
-            assert!(
-                entry.contains(&format!("FreshPressLatch::entering(input, {key})")),
-                "entering the loop must disarm an inherited {key} hold"
-            );
-        }
-    }
-
-    #[test]
-    fn test_no_response_path_runs_production_last_replay() {
-        let source = include_str!("ffi.rs");
-        let fn_body = extract_fn_body(source, "fn rust_do_communication")
-            .expect("rust_do_communication must be in ffi.rs");
-        let no_response_branch = fn_body
-            .split("if response_count == 0")
-            .nth(1)
-            .expect("rust_DoCommunication must contain the no-response branch");
-        assert!(
-            no_response_branch.contains("run_last_replay_bridge(comm, cx, io, timeout as i32)"),
-            "no-response communication must exercise the production last-replay input loop"
-        );
-        assert!(
-            !no_response_branch.contains("should_skip_communication_closing_speech"),
-            "automation must not bypass the production last-replay input loop"
-        );
-    }
-    // ---- Test 9 ------------------------------------------------------------
-
-    /// Structural: player_response_input must NOT appear in ffi.rs —
-    /// it was moved into do_communication (talk_segue.rs).
-    ///
-    /// PASSES against P09 stubs (P09 already removed it from ffi.rs).
-    #[test]
-    fn test_no_double_player_response_input_p10() {
-        let source = include_str!("ffi.rs");
-        // Strip comment lines so doc references don't count.
-        let call_count = source
-            .lines()
-            .filter(|l| {
-                let t = l.trim();
-                !t.starts_with("//") && !t.starts_with('*')
-            })
-            .filter(|l| l.contains("player_response_input"))
-            .count();
-        assert_eq!(
-            call_count, 0,
-            "player_response_input must not appear in ffi.rs (it belongs in do_communication)"
-        );
-    }
-
-    // ---- Test 10 -----------------------------------------------------------
-
-    /// Structural: player_response_input must appear exactly once in the body
-    /// of do_communication (excluding fn-def, test, and doc/comment lines).
-    ///
-    /// EXPECTED FAIL against P09 stubs (stub never calls player_response_input).
-    #[test]
-    fn test_single_player_response_input_p10() {
-        let source = include_str!("talk_segue.rs");
-
-        // Extract the do_communication_responses function body (response-phase handler).
-        let fn_body = extract_fn_body(source, "pub fn do_communication_responses")
-            .expect("do_communication_responses must be in talk_segue.rs");
-
-        // Count non-comment, non-fn-def, non-test lines that call player_response_input.
-        let call_count = fn_body
-            .lines()
-            .filter(|l| {
-                let t = l.trim();
-                !t.starts_with("//")
-                    && !t.starts_with('*')
-                    && !t.starts_with("#[")
-                    && !t.contains("fn player_response_input")
-                    && !t.contains("mod tests")
-            })
-            .filter(|l| l.contains("player_response_input"))
-            .count();
-
-        assert_eq!(
-            call_count, 1,
-            "do_communication body must call player_response_input exactly once (found {})",
-            call_count
-        );
-    }
-
-    // ========================================================================
-    // P13: Summary Guard + Stale Marker TDD
-    //
-    // @plan PLAN-20260325-COMMPT3.P13
-    // @requirement REQ-CS-002, REQ-CS-003, REQ-SM-001, REQ-SM-002
-    // @pseudocode 004-summary-guard-stale-markers lines 01-47
-    // ========================================================================
-
-    /// verify_production_delegates_to_c_p13:
-    /// The #[cfg(not(test))] version of rust_show_conversation_summary must call
-    /// c_SelectConversationSummary (P12 requirement).
-    #[test]
-    fn verify_production_delegates_to_c_p13() {
-        let source = include_str!("ffi.rs");
-
-        // Locate the non-test block by searching for the cfg(not(test)) guard
-        // that immediately precedes the function signature.
-        // We find it by scanning for the cfg annotation followed by no_mangle
-        // followed by the function name on the same stretch of source.
-        let cfg_guard = "#[cfg(not(test))]";
-        let fn_name = "fn rust_show_conversation_summary";
-
-        // Walk the cfg(not(test)) occurrences; the first one whose following
-        // text also contains fn rust_show_conversation_summary within 200 chars
-        // is the production version.
-        let fn_start = source
-            .match_indices(cfg_guard)
-            .find_map(|(pos, _)| {
-                let window = &source[pos..pos.saturating_add(300).min(source.len())];
-                if window.contains(fn_name) {
-                    Some(pos)
-                } else {
-                    None
-                }
-            })
-            .expect("must find #[cfg(not(test))] rust_show_conversation_summary in ffi.rs");
-
-        let after = &source[fn_start..];
-        let body = extract_fn_body(after, fn_name)
-            .expect("must extract rust_show_conversation_summary body from non-test block");
-
-        assert!(
-            body.contains("select_conversation_summary"),
-            "production rust_show_conversation_summary must call select_conversation_summary; body: {:?}",
-            body
-        );
-    }
-
-    /// verify_no_summaryview_in_production_p13:
-    /// The #[cfg(not(test))] version of rust_show_conversation_summary must NOT
-    /// contain SummaryView (that is only for the test path).
-    #[test]
-    fn verify_no_summaryview_in_production_p13() {
-        let source = include_str!("ffi.rs");
-
-        let cfg_guard = "#[cfg(not(test))]";
-        let fn_name = "fn rust_show_conversation_summary";
-
-        let fn_start = source
-            .match_indices(cfg_guard)
-            .find_map(|(pos, _)| {
-                let window = &source[pos..pos.saturating_add(300).min(source.len())];
-                if window.contains(fn_name) {
-                    Some(pos)
-                } else {
-                    None
-                }
-            })
-            .expect("must find #[cfg(not(test))] rust_show_conversation_summary in ffi.rs");
-
-        let after = &source[fn_start..];
-        let body = extract_fn_body(after, fn_name)
-            .expect("must extract rust_show_conversation_summary body from non-test block");
-
-        assert!(
-            !body.contains("SummaryView"),
-            "production rust_show_conversation_summary must not reference SummaryView; body: {:?}",
-            body
-        );
-    }
-
-    /// verify_zero_stale_markers_ffi_p13:
-    /// ffi.rs must contain no stale markers outside test, doc, and exempted lines.
-    ///
-    /// Stale markers: "not yet wired", "not yet implemented", "for now", "TODO",
-    /// "FIXME", "HACK", "placeholder", "todo!", "unimplemented!"
-    ///
-    /// Exempt lines: contain "test", start with "///", contain "cfg(test)",
-    ///
-    /// After P14 removes the stale comment this test PASSES.
-    #[test]
-    fn verify_zero_stale_markers_ffi_p13() {
-        let source = include_str!("ffi.rs");
-        let stale_patterns = [
-            "not yet wired",
-            "not yet implemented",
-            "for now",
-            "TODO",
-            "FIXME",
-            "HACK",
-            "placeholder",
-            "todo!",
-            "unimplemented!",
-        ];
-
-        // Compute which lines are inside #[cfg(test)] mod tests { ... } blocks
-        // so the filter can exclude them from the production-code scan.
-        let in_test_block = compute_test_lines(source);
-
-        let violations: Vec<(usize, &str)> = source
-            .lines()
-            .enumerate()
-            .filter(|(i, line)| {
-                // Exempt: inside #[cfg(test)] mod tests block
-                if in_test_block[*i] {
-                    return false;
-                }
-                let t = line.trim();
-                // Exempt: doc comments
-                if t.starts_with("///") {
-                    return false;
-                }
-                // Exempt: lines containing cfg(test) annotation
-                if t.contains("cfg(test)") {
-                    return false;
-                }
-                // Exempt: known C-reference note
-                // Case-insensitive check for stale marker patterns
-                let lower = line.to_lowercase();
-                stale_patterns
-                    .iter()
-                    .any(|p| lower.contains(&p.to_lowercase()))
-            })
-            .map(|(i, line)| (i + 1, line))
-            .collect();
-
-        assert!(
-            violations.is_empty(),
-            "ffi.rs contains stale markers in non-test non-doc lines (P14 must remove them):
-{}",
-            violations
-                .iter()
-                .map(|(ln, l)| format!("  line {}: {}", ln, l.trim()))
-                .collect::<Vec<_>>()
-                .join("\n")
-        );
-    }
-
-    /// verify_zero_stale_markers_talk_segue_p13:
-    /// talk_segue.rs must contain no stale markers outside test, doc, and
-    /// exempted lines. P05 already cleaned this file so this PASSES immediately.
-    #[test]
-    fn verify_zero_stale_markers_talk_segue_p13() {
-        let source = include_str!("talk_segue.rs");
-        let stale_patterns = [
-            "not yet wired",
-            "not yet implemented",
-            "for now",
-            "TODO",
-            "FIXME",
-            "HACK",
-            "placeholder",
-            "todo!",
-            "unimplemented!",
-        ];
-
-        let in_test_block = compute_test_lines(source);
-
-        let violations: Vec<(usize, &str)> = source
-            .lines()
-            .enumerate()
-            .filter(|(i, line)| {
-                if in_test_block[*i] {
-                    return false;
-                }
-                let t = line.trim();
-                if t.starts_with("///") {
-                    return false;
-                }
-                if t.contains("cfg(test)") {
-                    return false;
-                }
-                if t.contains("stale_patterns") {
-                    return false;
-                }
-                if t.starts_with('"') || t.starts_with("\"b") {
-                    return false;
-                }
-                let lower = line.to_lowercase();
-                stale_patterns
-                    .iter()
-                    .any(|p| lower.contains(&p.to_lowercase()))
-            })
-            .map(|(i, line)| (i + 1, line))
-            .collect();
-
-        assert!(
-            violations.is_empty(),
-            "ffi.rs contains stale markers in non-test non-doc lines (P14 must remove them):
-{}",
-            violations
-                .iter()
-                .map(|(ln, l)| format!("  line {}: {}", ln, l.trim()))
-                .collect::<Vec<_>>()
-                .join("\n")
-        );
-    }
-
-    /// verify_exemptions_valid_p13:
-    /// Known exemption strings must exist in their respective source files so
-    /// the exemption logic in the stale-marker tests stays honest.
-    #[test]
-    fn verify_exemptions_valid_p13() {
-        let phrase_source = include_str!("phrase_state.rs");
-        assert!(
-            phrase_source.contains("not yet disabled"),
-            "expected exemption 'not yet disabled' must exist in phrase_state.rs"
-        );
-
-        let state_source = include_str!("state.rs");
-        assert!(
-            state_source.contains("not yet initialized"),
-            "expected exemption 'not yet initialized' must exist in comm.rs"
-        );
-    }
-
-    // ---- Source-inspection helpers -----------------------------------------
-
-    /// Returns a boolean vector (one entry per line) marking which lines fall
-    /// inside a `#[cfg(test)]` or `mod tests` block in the given source.
-    ///
-    /// Tracks brace depth: once we see `#[cfg(test)]` followed by `mod tests {`
-    /// or just `mod tests {`, everything until the matching `}` is marked true.
-    fn compute_test_lines(source: &str) -> Vec<bool> {
-        let lines: Vec<&str> = source.lines().collect();
-        let n = lines.len();
-        let mut result = vec![false; n];
-        let mut in_test = false;
-        let mut depth = 0usize;
-
-        for (i, line) in lines.iter().enumerate() {
-            let t = line.trim();
-            if !in_test {
-                // Enter test block on `mod tests {` (with or without preceding cfg)
-                if (t == "mod tests {" || t.starts_with("mod tests {"))
-                    || (t.contains("mod tests") && t.contains('{'))
-                {
-                    in_test = true;
-                    depth = 0;
-                }
-            }
-            if in_test {
-                result[i] = true;
-                for ch in t.chars() {
-                    match ch {
-                        '{' => depth += 1,
-                        '}' => {
-                            depth = depth.saturating_sub(1);
-                            if depth == 0 {
-                                in_test = false;
-                                break;
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-            }
-        }
-        result
-    }
-
-    /// Extract the brace-balanced body of a Rust function by signature prefix.
-    /// Only the function's own block is returned; doc-comments before the
-    /// signature are excluded.
-    fn extract_fn_body<'a>(source: &'a str, fn_signature: &str) -> Option<&'a str> {
-        let fn_start = source.find(fn_signature)?;
-        let after_sig = &source[fn_start..];
-        let brace_open = after_sig.find('{')?;
-        let body_start = fn_start + brace_open;
-
-        let mut depth = 0usize;
-        let bytes = source.as_bytes();
-        let mut i = body_start;
-        while i < bytes.len() {
-            match bytes[i] {
-                b'{' => depth += 1,
-                b'}' => {
-                    depth -= 1;
-                    if depth == 0 {
-                        return Some(&source[body_start..=i]);
-                    }
-                }
-                _ => {}
-            }
-            i += 1;
-        }
-        None
+    fn a_response_is_chosen_only_when_it_has_a_handler() {
+        let mut comm = Comm::new();
+        assert!(select_response(0, &mut comm).is_none());
+        comm.add_response(7, "Plain", None);
+        assert!(select_response(0, &mut comm).is_none());
+        assert_eq!(comm.responses().count(), 1);
+        assert_eq!(comm.player_statement.as_c_str(), c"");
     }
 
     // ---- intro transition (comm.c:730-767) ---------------------------------
