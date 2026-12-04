@@ -234,16 +234,8 @@ pub mod engine {
             h = cx.elements().succ(obj);
             let object = cx.element(obj);
             let flags = object.flags;
-            let marine = (object.pre == Some(INTRUDER_PREPROCESS)
-                && object.collide == Some(MARINE_COLLISION))
-                // The glory-damage fixture labels the same Orz callbacks with Shofixti IDs.
-                || matches!(
-                    (object.pre.map(|hook| hook.id), object.collide.map(|hook| hook.id)),
-                    (
-                        Some("ships::races::shofixti_native::intruder_preprocess"),
-                        Some("ships::races::shofixti_native::marine_collision"),
-                    )
-                );
+            let marine =
+                object.pre == Some(INTRUDER_PREPROCESS) && object.collide == Some(MARINE_COLLISION);
             if flags & (NONSOLID | DISAPPEARING) as u16 == 0 || marine {
                 let mut dx = (i32::from(object.next.location.x)
                     - i32::from(cx.element(e).next.location.x)) as i16;
