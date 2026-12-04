@@ -46,7 +46,7 @@ fn committed_uniform_menu_fixture_cannot_release_the_native_checkpoint() {
     {
         let mut inner = observer.inner.lock();
         inner.present_seen = 10;
-        assert!(!observer.write_presentation_trace(&mut inner, &frame));
+        assert!(!observer.write_presentation_trace(&inner, &frame));
         assert!(!observer.commit_native_checkpoints(&mut inner, &frame));
         assert!(
             observer.native_checkpoint_pending(&inner),
@@ -69,7 +69,7 @@ fn committed_uniform_menu_fixture_cannot_release_the_native_checkpoint() {
     {
         let mut inner = observer.inner.lock();
         inner.present_seen = 11;
-        assert!(!observer.write_presentation_trace(&mut inner, &frame));
+        assert!(!observer.write_presentation_trace(&inner, &frame));
         assert!(!observer.commit_native_checkpoints(&mut inner, &frame));
         assert!(!observer.native_checkpoint_pending(&inner));
     }

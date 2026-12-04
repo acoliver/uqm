@@ -25,7 +25,7 @@ impl AutomationObserver {
             return;
         }
         if let Err(error) = request.load(cx) {
-            self.write_trace_labeled(&mut inner, format!("save_capture_load_failed:{error:#}"));
+            self.write_trace_labeled(&inner, format!("save_capture_load_failed:{error:#}"));
             self.set_terminal(TerminalClass::SemanticMismatch);
         }
     }
@@ -69,7 +69,7 @@ impl AutomationObserver {
                 format!("save_capture_failed:{error:#}"),
             ),
         };
-        self.write_trace_labeled(&mut inner, label);
+        self.write_trace_labeled(&inner, label);
         self.set_terminal(class);
     }
 }

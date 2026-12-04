@@ -536,7 +536,7 @@ impl AutomationObserver {
             {
                 Ok(scene) => scene,
                 Err(error) => {
-                    self.write_trace_labeled(&mut inner, error.to_string());
+                    self.write_trace_labeled(&inner, error.to_string());
                     self.set_terminal(TerminalClass::SemanticMismatch);
                     return None;
                 }
@@ -548,8 +548,8 @@ impl AutomationObserver {
         match self.activate_scene(cx, scene, SceneActivationBoundary::GameInitialized, |_| {}) {
             Ok(plan) => Some(plan),
             Err(error) => {
-                let mut inner = self.inner.lock();
-                self.write_trace_labeled(&mut inner, error.to_string());
+                let inner = self.inner.lock();
+                self.write_trace_labeled(&inner, error.to_string());
                 self.set_terminal(TerminalClass::SemanticMismatch);
                 None
             }
@@ -560,10 +560,10 @@ impl AutomationObserver {
         let Some(_callback) = self.enter_callback() else {
             return;
         };
-        let Some(mut inner) = self.transaction() else {
+        let Some(inner) = self.transaction() else {
             return;
         };
-        self.write_trace_labeled(&mut inner, format!("scene_activated:{}", plan.scene.name()));
+        self.write_trace_labeled(&inner, format!("scene_activated:{}", plan.scene.name()));
     }
 
     // -----------------------------------------------------------------------
@@ -590,7 +590,7 @@ impl AutomationObserver {
         if !discard_held_repeat(held, |index| {
             input_ffi::discard_menu_pulse(&self.input, index)
         }) {
-            self.write_trace_labeled(&mut inner, "held_menu_repeat_discard_rejected".to_string());
+            self.write_trace_labeled(&inner, "held_menu_repeat_discard_rejected".to_string());
             self.set_terminal(TerminalClass::SemanticMismatch);
             return true;
         }
@@ -613,10 +613,7 @@ impl AutomationObserver {
                 );
                 let Some(next) = accepted_player_input_count(inner.accepted_player_inputs, pulsed)
                 else {
-                    self.write_trace_labeled(
-                        &mut inner,
-                        "accepted_player_inputs_overflow".to_string(),
-                    );
+                    self.write_trace_labeled(&inner, "accepted_player_inputs_overflow".to_string());
                     self.set_terminal(TerminalClass::CounterOverflow);
                     return true;
                 };
@@ -2218,7 +2215,7 @@ impl AutomationObserver {
         }
 
         if self.native_checkpoint_pending(&inner) {
-            if self.write_presentation_trace(&mut inner, &frame) {
+            if self.write_presentation_trace(&inner, &frame) {
                 return true;
             }
             return self.commit_native_checkpoints(&mut inner, &frame);
@@ -2237,7 +2234,7 @@ impl AutomationObserver {
         let previous_state = inner.sched_state;
         inner.sched_state = transition.new_state;
 
-        if self.write_presentation_trace(&mut inner, &frame) {
+        if self.write_presentation_trace(&inner, &frame) {
             inner.sched_state = previous_state;
             return true;
         }
@@ -2328,7 +2325,7 @@ impl AutomationObserver {
             return;
         }
         inner.quit_selected = true;
-        coord.write_trace_labeled(&mut inner, "quit_selected:activity=0x4000".to_string());
+        coord.write_trace_labeled(&inner, "quit_selected:activity=0x4000".to_string());
     }
 
     /// Settle a run that ended with no terminal outcome. A quit is a success

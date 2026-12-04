@@ -452,6 +452,90 @@ mod tests {
             uqm_engine::Game::new().with_context(|cx| operation(cx));
         }
     }
+    struct ChangingFrame<'a> {
+        game: &'a mut uqm_engine::Game,
+        borrowed: bool,
+    }
+
+    impl InputSetup for ChangingFrame<'_> {
+        fn with_context(&mut self, operation: &mut dyn FnMut(&mut uqm_engine::battle::Cx<'_>)) {
+            if self.borrowed {
+                self.game.world.set_activity(4);
+            }
+            self.borrowed = true;
+            self.game.with_context(operation);
+        }
+
+        fn configure_fleet(&mut self, _: [[u8; 7]; 2], _: bool) -> Result<(), String> {
+            Err("no fleet in this frame".into())
+        }
+
+        fn connect_peer(
+            &mut self,
+            _: u16,
+            _: bool,
+            _: u16,
+            _: &mut dyn Observer,
+        ) -> Result<Option<u16>, String> {
+            Err("no peer in this frame".into())
+        }
+
+        fn peer_setup(&self, _: u16) -> Option<PeerSetup> {
+            None
+        }
+
+        fn poll_peer(&mut self, _: &mut dyn Observer) {
+            panic!("no peer in this frame");
+        }
+    }
+
+    #[test]
+    fn admission_observes_activity_before_the_setup_frame_is_lent_again(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let source = br#"{"version":1,"name":"pre-effect","steps":[{"action":"assert_activity","mask":255,"equals":3},{"action":"assert_activity","mask":255,"equals":4},{"action":"finish"}],"budgets":{"max_input_ticks":10,"max_presentations":10,"max_wallclock_seconds":60}}"#;
+        let script = crate::automation::validate_script(
+            crate::automation::parse_script(source, "test.json")?,
+            "test.json",
+        )?;
+        let output = tempfile::tempdir()?;
+        let mut game = uqm_engine::Game::new();
+        game.world.set_activity(3);
+        let owner = AutomationObserver::new(
+            script,
+            output.path().into(),
+            game.world.activity_control(),
+            Default::default(),
+            Default::default(),
+        );
+        let mut observer = crate::automation::observer::Handle(owner.clone());
+        let mut setup = ChangingFrame {
+            game: &mut game,
+            borrowed: false,
+        };
+        for _ in 0..2 {
+            assert!(
+                !observer
+                    .input_admitted_with_setup(&InputView::BeforeUpdate, &mut setup)
+                    .stop
+            );
+        }
+        assert_eq!(game.world.activity(), 4);
+        assert!(
+            game.with_context(|cx| observer.input_admitted(&InputView::BeforeUpdate, cx))
+                .stop
+        );
+        assert_eq!(owner.finalize(0), Ok(0));
+        let trace = std::fs::read_to_string(output.path().join("trace.jsonl"))?;
+        let mut observed = Vec::new();
+        for line in trace.lines() {
+            if let Some(activity) = TraceRecord::from_jsonl(line)?.activity {
+                observed.push((activity.word, activity.passed));
+            }
+        }
+        assert_eq!(observed, [(3, true), (4, true)]);
+        Ok(())
+    }
+
     #[test]
     fn setup_effects_complete_inside_the_admitted_scheduler_transaction() {
         exercise_admission(CallbackCase::Active).unwrap();
